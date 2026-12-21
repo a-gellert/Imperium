@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Package data is content-addressed (content_id = SHA-256 of the exact bytes, architecture §11):
+# the same checkout must give the same bytes on every machine.
+content/** text eol=lf
+tests/fixtures/** text eol=lf

@@ -28,6 +28,9 @@
   набора даёт новый отряд, который сражается в бою; движок событий на данных (`scenario/events`): реестр условий
   и эффектов, проверка пакета при загрузке, атомарный выбор ветки через `Ledger`, кулдаун в сохранении,
   детерминированный выбор кандидата на начале сезона.
+- **Фиксация профиля (§11)** — `content_id` (SHA-256 точных байтов пакета), `sim_fingerprint` (только игровые
+  данные: переводы и визуальные поля его не меняют), `mods.lock`, архив `package_store/<content_id>/`, открытие
+  кампании по lock-файлу без подмены пакетов, явный выбор автора конфликта профилем, переводы с резервным `en`.
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
   (самостоятельный клиент стратегии), `packc` (проверка пакетов).
 - **Контракт `Session` (срез)** `games/imperium/session` — фазы Planning → Resolving → Deployment →
@@ -78,6 +81,7 @@ out\dev\battle_lab.exe --case two_fords --plan east_reserve --trace 200  # по�
 out\dev\strategy_lab.exe --case swap --outcome attacker_wins   # defender_wins | draw
 out\dev\packc.exe validate --packages content
 out\dev\packc.exe resolve --packages tests\fixtures\packages --profile tests\profiles\guard.json
+out\dev\packc.exe lock content\base content\examples\campanian_guard   # проверка, content_id, отпечаток, mods.lock
 ```
 
 Пример мода: `content/examples/campanian_guard/` (отряд-наследник `base:spearmen`, патч римского ростера
@@ -110,7 +114,7 @@ engine/
   tactics/      TacticsCore: BattleSpec/BattlePlan/Battle/BattleResult, кадры
 games/imperium/ codecs (чтение пакетов с диска, каталог), battle_rules, scenario (бой, события,
                 загрузка содержимого игры), session, тесты
-content/base/   manifest.json и definitions/{units,schools,rosters}/*.json (данные §10 GDD)
+content/base/   manifest.json, definitions/{units,schools,rosters}/*.json (данные §10 GDD), locales/{en,ru}.json
 content/scenarios/two_fords/  сценарий «Два брода» для сессии и клиента
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,

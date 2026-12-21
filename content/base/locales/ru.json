@@ -1,0 +1,20 @@
+{
+  "unit.militia": "Ополчение",
+  "unit.spearmen": "Копейщики",
+  "unit.swordsmen": "Мечники",
+  "unit.heavy_infantry": "Тяжёлая пехота",
+  "unit.slingers": "Пращники",
+  "unit.archers": "Лучники",
+  "unit.light_cavalry": "Лёгкая конница",
+  "unit.shock_cavalry": "Ударная конница",
+  "school.roman": "Рим",
+  "school.roman.desc": "Мечники резерва получают +8 морали при вступлении. Нужна вторая линия.",
+  "school.samnite": "Самниты",
+  "school.samnite.desc": "Пехота сохраняет скорость на холмах. На равнине бонуса нет.",
+  "school.greek": "Греческие города",
+  "school.greek.desc": "Копейщики могут принять фалангу. Долгий разворот.",
+  "school.gallic": "Галльские племена",
+  "school.gallic.desc": "Первый натиск пехоты ×1,3 на 8 секунд. Длительный бой истощает.",
+  "school.carthaginian": "Карфаген",
+  "school.carthaginian.desc": "Набор местного наёмного ополчения за золото без рекрутов по двойной цене. Зависимость от казны."
+}

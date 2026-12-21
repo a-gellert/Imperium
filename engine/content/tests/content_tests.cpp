@@ -170,7 +170,8 @@ PackageFile make_pf(const std::string& pkg, const std::string& path, const std::
 }
 
 // Resolves packages in the given order and runs content resolution.
-sim::foundation::Result<ResolvedContent> resolve_pkgs(const std::vector<LoadedPkg>& pkgs) {
+sim::foundation::Result<ResolvedContent> resolve_pkgs(const std::vector<LoadedPkg>& pkgs,
+                                                    const std::vector<ConflictResolution>& resolutions = {}) {
     std::vector<Manifest> available;
     std::vector<std::string> enabled;
     std::map<std::string, std::vector<PackageFile>> files;
@@ -181,7 +182,7 @@ sim::foundation::Result<ResolvedContent> resolve_pkgs(const std::vector<LoadedPk
     }
     auto profile = resolve_packages(available, enabled);
     if (!profile.ok()) return profile.error();
-    return resolve_content(profile.value().ordered, files);
+    return resolve_content(profile.value().ordered, files, resolutions);
 }
 }  // namespace
 
@@ -414,6 +415,93 @@ SIM_TEST(mod_resolution_edge_cases) {
     SIM_CHECK_EQ(error_key({base, bad_extends}), std::string("invalid_definition"));
     auto bad_def = addon("a", {make_pf("a", "x.json", R"({"type":"unit","id":7})")});
     SIM_CHECK_EQ(error_key({base, bad_def}), std::string("invalid_definition"));
+}
+
+SIM_TEST(profile_resolves_a_conflict_explicitly) {
+    LoadedPkg base;
+    base.manifest = make_manifest(R"({"id":"base","version":"1.0.0","mod_api":1,"kind":"base","files":["c.json","r.json","u.json"]})");
+    base.files = {make_pf("base", "c.json", R"({"type":"config","id":"base:config","value":10})"),
+                  make_pf("base", "u.json", R"({"type":"unit","id":"base:spear"})"),
+                  make_pf("base", "r.json", R"({"type":"roster","id":"base:roster","unit_ids":["base:spear"]})")};
+    auto addon = [](const char* id, const char* patch) {
+        LoadedPkg p;
+        p.manifest = make_manifest(std::string(R"({"id":")") + id +
+                                   R"(","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["x.json"]})");
+        p.files = {make_pf(id, "x.json", patch)};
+        return p;
+    };
+    auto a = addon("a", R"({"target":"base:config","op":"set","path":"/value","value":1})");
+    auto b = addon("b", R"({"target":"base:config","op":"set","path":"/value","value":2})");
+    // Load order alone does not settle it.
+    auto plain = resolve_pkgs({base, a, b});
+    SIM_CHECK(!plain.ok() && plain.error().key == "patch_conflict");
+    // The profile names the author, whatever the order.
+    auto pick_a = resolve_pkgs({base, a, b}, {ConflictResolution{"base:config", "/value", "a"}});
+    SIM_CHECK(pick_a.ok());
+    SIM_CHECK_EQ(pick_a.value().find("config", "base:config")->data["value"].as_int(), 1LL);
+    bool overridden_b = false;
+    for (const PatchAudit& au : pick_a.value().patch_audit()) overridden_b = overridden_b || (au.author == "b@1.0.0" && au.overridden);
+    SIM_CHECK(overridden_b);
+    auto pick_b = resolve_pkgs({base, a, b}, {ConflictResolution{"base:config", "/value", "b"}});
+    SIM_CHECK(pick_b.ok() && pick_b.value().find("config", "base:config")->data["value"].as_int() == 2);
+    // The choice is part of the game data: it changes the fingerprint.
+    SIM_CHECK(sim_fingerprint(pick_a.value()) != sim_fingerprint(pick_b.value()));
+    // A resolution must name a package that patches that pair, once.
+    auto stray = resolve_pkgs({base, a, b}, {ConflictResolution{"base:config", "/value", "base"}});
+    SIM_CHECK(!stray.ok() && stray.error().key == "resolution_without_patch");
+    auto twice = resolve_pkgs({base, a, b}, {ConflictResolution{"base:config", "/value", "a"},
+                                             ConflictResolution{"base:config", "/value", "b"}});
+    SIM_CHECK(!twice.ok() && twice.error().key == "duplicate_resolution");
+    // b removes the unit a added: a conflict until the profile names the author of the list.
+    auto add = addon("a", R"({"target":"base:roster","op":"add_unique","path":"/unit_ids","value":"a:x"})");
+    add.files.push_back(make_pf("a", "u.json", R"({"type":"unit","id":"a:x"})"));
+    auto rem = addon("b", R"({"target":"base:roster","op":"remove_value","path":"/unit_ids","value":"a:x"})");
+    auto fight = resolve_pkgs({base, add, rem});
+    SIM_CHECK(!fight.ok() && fight.error().key == "patch_conflict");
+    auto keep = resolve_pkgs({base, add, rem}, {ConflictResolution{"base:roster", "/unit_ids", "a"}});
+    SIM_CHECK(keep.ok() && keep.value().find("roster", "base:roster")->data["unit_ids"].size() == 2U);
+    // Choosing b skips a's insertion, so b's removal has nothing to remove: reported, not hidden.
+    auto drop = resolve_pkgs({base, add, rem}, {ConflictResolution{"base:roster", "/unit_ids", "b"}});
+    SIM_CHECK(!drop.ok() && drop.error().key == "remove_missing_value");
+}
+
+SIM_TEST(sim_fingerprint_tracks_game_data_only) {
+    auto make_base = [](const char* spear_json, const char* order) {
+        LoadedPkg base;
+        base.manifest = make_manifest(std::string(R"({"id":"base","version":"1.0.0","mod_api":1,"kind":"base","files":[)") + order + "]}");
+        base.files = {make_pf("base", "u.json", spear_json),
+                      make_pf("base", "r.json", R"({"type":"roster","id":"base:roster","unit_ids":["base:spear"]})"),
+                      make_pf("base", "l.json", R"({"base.spear":"Spearmen"})")};
+        return base;
+    };
+    const char* spear = R"({"type":"unit","id":"base:spear","name_key":"base.spear","visual":"v1","stats":{"attack":8,"defense":10}})";
+    auto fp = [](const std::vector<LoadedPkg>& pkgs) {
+        auto r = resolve_pkgs(pkgs);
+        return r.ok() ? sim_fingerprint(r.value()) : std::string("error:") + r.error().key;
+    };
+    const std::string ref = fp({make_base(spear, R"("u.json","r.json","l.json")")});
+    SIM_CHECK_EQ(ref.size(), 64U);
+    // Same game data: other file order, key order, visual template, translation key or text.
+    SIM_CHECK_EQ(fp({make_base(spear, R"("r.json","l.json","u.json")")}), ref);
+    SIM_CHECK_EQ(fp({make_base(R"({"stats":{"defense":10,"attack":8},"id":"base:spear","type":"unit","name_key":"x.y","visual":"v2"})",
+                               R"("u.json","r.json","l.json")")}), ref);
+    LoadedPkg base_text = make_base(spear, R"("u.json","r.json","l.json")");
+    base_text.files[2] = make_pf("base", "l.json", R"({"base.spear":"Копейщики"})");
+    SIM_CHECK_EQ(fp({base_text}), ref);
+    // A translation-only package and another version number do not count either.
+    LoadedPkg lang;
+    lang.manifest = make_manifest(R"({"id":"lang_de","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["de.json"]})");
+    lang.files = {make_pf("lang_de", "de.json", R"({"base.spear":"Speerträger"})")};
+    SIM_CHECK_EQ(fp({make_base(spear, R"("u.json","r.json","l.json")"), lang}), ref);
+    LoadedPkg v2 = make_base(spear, R"("u.json","r.json","l.json")");
+    v2.manifest = make_manifest(R"({"id":"base","version":"1.0.1","mod_api":1,"kind":"base","files":["u.json","r.json","l.json"]})");
+    SIM_CHECK_EQ(fp({v2}), ref);
+    // A changed statistic or an added unit does.
+    SIM_CHECK(fp({make_base(R"({"type":"unit","id":"base:spear","stats":{"attack":9,"defense":10}})", R"("u.json","r.json","l.json")")}) != ref);
+    LoadedPkg extra;
+    extra.manifest = make_manifest(R"({"id":"x","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["x.json"]})");
+    extra.files = {make_pf("x", "x.json", R"({"type":"unit","id":"x:new","extends":"base:spear"})")};
+    SIM_CHECK(fp({make_base(spear, R"("u.json","r.json","l.json")"), extra}) != ref);
 }
 
 SIM_TEST_MAIN("sim_content")

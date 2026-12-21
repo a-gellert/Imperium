@@ -24,6 +24,8 @@
     "definitions/rosters/gallic_roster.json",
     "definitions/schools/gallic.json",
     "definitions/rosters/carthaginian_roster.json",
-    "definitions/schools/carthaginian.json"
+    "definitions/schools/carthaginian.json",
+    "locales/en.json",
+    "locales/ru.json"
   ]
 }

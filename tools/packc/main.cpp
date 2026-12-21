@@ -2,6 +2,8 @@
 // Usage:
 //   packc validate --package <dir>
 //   packc validate --packages <content-dir> [--profile <profile.json>]
+//   packc resolve --packages <content-dir> --profile <profile.json>
+//   packc lock <package-dir>... [--choose <target> <path> <author>]...
 
 #include <cstdio>
 #include <fstream>
@@ -12,8 +14,10 @@
 
 #include "content/json.hpp"
 #include "content/manifest.hpp"
+#include "codecs/package_lock.hpp"
 #include "content/resolver.hpp"
 #include "foundation/string_id.hpp"
+#include "scenario/game_content.hpp"
 
 using namespace sim::content;
 
@@ -205,16 +209,64 @@ int resolve_profile(const std::string& content_dir, const std::string& profile_p
     return 0;
 }
 
+// packc lock <dirs...>: full game check (catalog, events, translations) of the packages in this
+// order, then their content ids, the sim_fingerprint and the mods.lock document.
+int lock_packages(const std::vector<std::string>& dirs, const std::vector<ConflictResolution>& choices) {
+    auto loaded = sim::imperium::load_packages(dirs, choices);
+    if (!loaded.ok()) {
+        std::fprintf(stderr, "error: %s: %s (%s)\n", loaded.error().key.c_str(), loaded.error().detail.c_str(),
+                     loaded.error().field.c_str());
+        return 2;
+    }
+    auto game = sim::imperium::compile_game_content(loaded.value());
+    if (!game.ok()) {
+        std::fprintf(stderr, "error: %s: %s (%s)\n", game.error().key.c_str(), game.error().detail.c_str(),
+                     game.error().field.c_str());
+        return 2;
+    }
+    for (const sim::imperium::LoadedPackage& p : loaded.value().packages) {
+        std::fprintf(stderr, "%-28s %s\n", p.manifest.key().c_str(), p.content_id.c_str());
+    }
+    std::fprintf(stderr, "sim_fingerprint              %s\n", loaded.value().sim_fingerprint.c_str());
+    std::fprintf(stderr, "units %zu, schools %zu, events %zu\n", game.value().catalog.units().size(),
+                 game.value().catalog.schools().size(), game.value().events.events().size());
+    std::printf("%s\n", sim::imperium::lock_to_json(sim::imperium::make_lock(loaded.value())).dump(2).c_str());
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::fprintf(stderr,
                      "usage: packc validate --package <dir> | --packages <content-dir> [--profile <file>]\n"
-                     "       packc resolve --packages <content-dir> --profile <file>\n");
+                     "       packc resolve --packages <content-dir> --profile <file>\n"
+                     "       packc lock <package-dir>... [--choose <target> <path> <author>]...\n");
         return 2;
     }
     const std::string cmd = argv[1];
+    if (cmd == "lock") {
+        std::vector<std::string> dirs;
+        std::vector<ConflictResolution> choices;
+        for (int i = 2; i < argc; ++i) {
+            const std::string a = argv[i];
+            if (a == "--choose") {
+                if (i + 3 >= argc) {
+                    std::fprintf(stderr, "error: --choose needs <target> <path> <author>\n");
+                    return 2;
+                }
+                choices.push_back(ConflictResolution{argv[i + 1], argv[i + 2], argv[i + 3]});
+                i += 3;
+            } else {
+                dirs.push_back(a);
+            }
+        }
+        if (dirs.empty()) {
+            std::fprintf(stderr, "error: lock needs at least the base package directory\n");
+            return 2;
+        }
+        return lock_packages(dirs, choices);
+    }
     if (cmd != "validate" && cmd != "resolve") {
         std::fprintf(stderr, "error: unknown command '%s'\n", cmd.c_str());
         return 2;

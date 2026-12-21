@@ -2,6 +2,8 @@
 add_library(imperium_game STATIC
     codecs/catalog.cpp
     codecs/package_source.cpp
+    codecs/package_lock.cpp
+    codecs/locales.cpp
     battle_rules/adapter.cpp
     scenario/battle_fixture.cpp
     scenario/events.cpp

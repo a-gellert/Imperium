@@ -2,6 +2,7 @@
 #include "foundation/rng.hpp"
 #include "foundation/stable_hash.hpp"
 #include "foundation/string_id.hpp"
+#include "foundation/sha256.hpp"
 #include "foundation/test.hpp"
 #include "foundation/wide.hpp"
 
@@ -94,6 +95,24 @@ SIM_TEST(qualified_keys) {
 SIM_TEST(fnv1a_stable) {
     SIM_CHECK_EQ(fnv1a64(""), 0xCBF29CE484222325ULL);
     SIM_CHECK_EQ(fnv1a64("foobar"), 0x85944171F73967E8ULL);
+}
+
+SIM_TEST(sha256_published_vectors) {
+    // FIPS 180-4 examples.
+    SIM_CHECK_EQ(sha256_hex(""), std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+    SIM_CHECK_EQ(sha256_hex("abc"), std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+    SIM_CHECK_EQ(sha256_hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+                 std::string("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
+    // One million 'a', fed in uneven pieces.
+    Sha256 h;
+    const std::string chunk(997, 'a');
+    std::size_t left = 1000000;
+    while (left > 0) {
+        const std::size_t n = left < chunk.size() ? left : chunk.size();
+        h.update(chunk.data(), n);
+        left -= n;
+    }
+    SIM_CHECK_EQ(h.hex_digest(), std::string("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
 }
 
 SIM_TEST_MAIN("sim_foundation")

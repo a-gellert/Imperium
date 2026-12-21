@@ -1,0 +1,20 @@
+{
+  "unit.militia": "Militia",
+  "unit.spearmen": "Spearmen",
+  "unit.swordsmen": "Swordsmen",
+  "unit.heavy_infantry": "Heavy infantry",
+  "unit.slingers": "Slingers",
+  "unit.archers": "Archers",
+  "unit.light_cavalry": "Light cavalry",
+  "unit.shock_cavalry": "Shock cavalry",
+  "school.roman": "Rome",
+  "school.roman.desc": "Reserve swordsmen gain +8 morale when they join the fight. Needs a second line.",
+  "school.samnite": "Samnites",
+  "school.samnite.desc": "Infantry keeps its speed on hills. No bonus on the plain.",
+  "school.greek": "Greek cities",
+  "school.greek.desc": "Spearmen can form a phalanx. Slow to turn.",
+  "school.gallic": "Gallic tribes",
+  "school.gallic.desc": "The first infantry charge strikes ×1.3 for 8 seconds. Long fights wear them down.",
+  "school.carthaginian": "Carthage",
+  "school.carthaginian.desc": "Hires local mercenary militia for gold at double price, without recruits. Depends on the treasury."
+}

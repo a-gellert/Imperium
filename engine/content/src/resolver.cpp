@@ -4,6 +4,7 @@
 #include <set>
 #include <tuple>
 
+#include "foundation/sha256.hpp"
 #include "foundation/string_id.hpp"
 
 namespace sim::content {
@@ -106,7 +107,8 @@ const ResolvedDefinition* ResolvedContent::find(const std::string& type, const s
 }
 
 foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>& ordered,
-                                                    const std::map<std::string, std::vector<PackageFile>>& files) {
+                                                    const std::map<std::string, std::vector<PackageFile>>& files,
+                                                    const std::vector<ConflictResolution>& resolutions) {
     // ---- 1. Registration (in package load order, files in manifest order) ----
     std::vector<RawDef> raw_defs;
     struct RawPatch {
@@ -263,7 +265,31 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
     };
     std::map<std::tuple<std::string, std::string, std::string>, AddedRecord> added_records;  // (target,path,value)
 
+    // Profile choices: one author per (target, path); the author must exist and patch that pair.
+    std::map<std::pair<std::string, std::string>, std::string> chosen;
+    for (const ConflictResolution& r : resolutions) {
+        if (!chosen.emplace(std::make_pair(r.target, r.path), r.author).second) {
+            return rerr("duplicate_resolution", "profile", r.target + r.path);
+        }
+        bool authored = false;
+        for (const RawPatch& p : patches) authored = authored || (p.target == r.target && p.path == r.path && p.package_id == r.author);
+        if (!authored) {
+            return rerr("resolution_without_patch", "profile", r.author + " has no patch on " + r.target + r.path);
+        }
+    }
+    std::set<std::string> contributors;
+    for (const RawDef& d : raw_defs) contributors.insert(d.package_key);
+
     for (const RawPatch& p : patches) {
+        auto choice = chosen.find(std::make_pair(p.target, p.path));
+        if (choice != chosen.end() && choice->second != p.package_id) {
+            PatchAudit skipped{p.target, p.path, p.op, p.package_key, canonical_dump(p.value)};
+            skipped.overridden = true;
+            resolved.audit_.push_back(std::move(skipped));
+            continue;
+        }
+        const bool resolved_pair = choice != chosen.end();
+        contributors.insert(p.package_key);
         ResolvedDefinition* def = find_def(p.target);
         if (!def) return rerr("patch_target_missing", p.file, p.target);
         // The target definition itself cannot be renamed or retyped.
@@ -286,7 +312,7 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
             }
             const auto key = std::make_pair(p.target, p.path);
             for (const auto& rec : set_records) {
-                if (rec.first.first != p.target || rec.second.author == p.package_key) continue;
+                if (resolved_pair || rec.first.first != p.target || rec.second.author == p.package_key) continue;
                 const bool same_path = rec.first.second == p.path;
                 if (same_path ? rec.second.value != canonical : paths_overlap(rec.first.second, p.path)) {
                     return rerr("patch_conflict", p.file,
@@ -321,7 +347,7 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
                 }
                 const auto key = std::make_tuple(p.target, p.path, canonical);
                 auto rec = added_records.find(key);
-                if (rec != added_records.end() && rec->second.author != p.package_key) {
+                if (!resolved_pair && rec != added_records.end() && rec->second.author != p.package_key) {
                     return rerr("patch_conflict", p.file,
                                 "removal of an element added by " + rec->second.author + ": " + p.target + p.path);
                 }
@@ -331,6 +357,14 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
             }
         }
         resolved.audit_.push_back(PatchAudit{p.target, p.path, p.op, p.package_key, canonical});
+    }
+
+    resolved.resolutions_ = resolutions;
+    std::sort(resolved.resolutions_.begin(), resolved.resolutions_.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.target, a.path, a.author) < std::tie(b.target, b.path, b.author);
+    });
+    for (const Manifest& m : ordered) {
+        if (contributors.count(m.key()) != 0) resolved.game_packages_.push_back(m.key());
     }
 
     // ---- 4. Reference checks (roster unit_ids must point to existing unit definitions) ----
@@ -346,6 +380,64 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
         }
     }
     return resolved;
+}
+
+namespace {
+
+bool ends_with(const std::string& s, const char* suffix) {
+    const std::size_t n = std::char_traits<char>::length(suffix);
+    return s.size() >= n && s.compare(s.size() - n, n, suffix) == 0;
+}
+
+// Game fields only: translation keys and visual templates never change the simulation.
+Json strip_presentation(const Json& v) {
+    if (v.is_object()) {
+        Json::Object members;
+        for (const auto& kv : v.members()) {
+            if (kv.first == "visual" || ends_with(kv.first, "_key")) continue;
+            members.emplace_back(kv.first, strip_presentation(kv.second));
+        }
+        return Json(std::move(members));
+    }
+    if (v.is_array()) {
+        Json::Array items;
+        for (const Json& item : v.items()) items.push_back(strip_presentation(item));
+        return Json(std::move(items));
+    }
+    return v;
+}
+
+}  // namespace
+
+std::string sim_fingerprint(const ResolvedContent& content) {
+    foundation::Sha256 h;
+    auto field = [&](const std::string& s) {
+        // Length-prefixed, so no two different sequences of fields hash the same text.
+        const std::string len = std::to_string(s.size()) + ":";
+        h.update(len);
+        h.update(s);
+    };
+    field("imperium.sim_fingerprint/1");
+    field("packages");
+    for (const std::string& key : content.game_packages()) field(key.substr(0, key.find('@')));
+    std::vector<const ResolvedDefinition*> defs;
+    for (const ResolvedDefinition& d : content.definitions()) defs.push_back(&d);
+    std::sort(defs.begin(), defs.end(), [](const ResolvedDefinition* a, const ResolvedDefinition* b) {
+        return std::tie(a->type, a->id) < std::tie(b->type, b->id);
+    });
+    field("definitions");
+    for (const ResolvedDefinition* d : defs) {
+        field(d->type);
+        field(d->id);
+        field(canonical_dump(strip_presentation(d->data)));
+    }
+    field("resolutions");
+    for (const ConflictResolution& r : content.resolutions()) {
+        field(r.target);
+        field(r.path);
+        field(r.author);
+    }
+    return h.hex_digest();
 }
 
 }  // namespace sim::content

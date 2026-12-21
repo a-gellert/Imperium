@@ -1,8 +1,10 @@
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
 #include "battle_rules/adapter.hpp"
 #include "codecs/catalog.hpp"
+#include "codecs/package_lock.hpp"
 #include "codecs/package_source.hpp"
 #include "scenario/game_content.hpp"
 #include "foundation/test.hpp"
@@ -666,7 +668,7 @@ std::string compile_with_events(const std::vector<std::string>& event_docs, Game
     if (!catalog.ok()) return catalog.error().key;
     auto events = compile_events(resolved.value(), catalog.value());
     if (!events.ok()) return events.error().key;
-    if (out) *out = GameContent{catalog.value(), events.value()};
+    if (out) *out = GameContent{catalog.value(), events.value(), Localization{}};
     return "ok";
 }
 
@@ -741,6 +743,174 @@ SIM_TEST(event_pick_is_deterministic_and_weighted) {
     SIM_CHECK_EQ(compile_with_event(R"({"type":"event","id":"t:z","trigger":"season_start","scope":"country","title_key":"t.z","weight":0,"choices":[{"label_key":"t.ok","effects":[]}]})", &zero),
                  std::string("ok"));
     SIM_CHECK(pick_event(zero.events, "season_start", p, state, 1, 99) == nullptr);
+}
+
+namespace {
+namespace fs = std::filesystem;
+
+// A scratch directory for one test, emptied first.
+fs::path scratch(const char* name) {
+    const fs::path dir = fs::temp_directory_path() / (std::string("imperium_tests_") + name);
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir);
+    return dir;
+}
+
+void replace_in_file(const fs::path& file, const std::string& from, const std::string& to) {
+    std::string text = read_file_text(file.string());
+    const std::size_t at = text.find(from);
+    if (at != std::string::npos) text.replace(at, from.size(), to);
+    std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+}
+}  // namespace
+
+SIM_TEST(content_id_follows_exact_bytes) {
+    const fs::path tmp = scratch("content_id");
+    fs::copy(IMPERIUM_CONTENT_DIR "/examples/campanian_guard", tmp / "guard", fs::copy_options::recursive);
+    auto original = read_package_dir(IMPERIUM_CONTENT_DIR "/examples/campanian_guard");
+    auto copy = read_package_dir((tmp / "guard").string());
+    SIM_CHECK(original.ok() && copy.ok());
+    // The folder does not matter, the bytes do.
+    SIM_CHECK_EQ(copy.value().content_id, original.value().content_id);
+    SIM_CHECK_EQ(original.value().content_id.size(), 64U);
+    // Same version number, one changed translation: another content id.
+    replace_in_file(tmp / "guard" / "locales" / "en.json", "Campanian Guard", "Campanian Guards");
+    auto edited = read_package_dir((tmp / "guard").string());
+    SIM_CHECK(edited.ok() && edited.value().manifest.key() == original.value().manifest.key());
+    SIM_CHECK(edited.value().content_id != original.value().content_id);
+    // ...but the same game data: translations do not change the sim fingerprint.
+    auto a = load_packages({IMPERIUM_CONTENT_DIR "/base", IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    auto b = load_packages({IMPERIUM_CONTENT_DIR "/base", (tmp / "guard").string()});
+    SIM_CHECK(a.ok() && b.ok());
+    SIM_CHECK_EQ(a.value().sim_fingerprint, b.value().sim_fingerprint);
+    // A balance change does.
+    replace_in_file(tmp / "guard" / "units" / "guard.json", "\"cost_gold\": 42", "\"cost_gold\": 41");
+    auto c = load_packages({IMPERIUM_CONTENT_DIR "/base", (tmp / "guard").string()});
+    SIM_CHECK(c.ok());
+    SIM_CHECK(c.value().sim_fingerprint != a.value().sim_fingerprint);
+    auto base_only = load_packages({IMPERIUM_CONTENT_DIR "/base"});
+    SIM_CHECK(base_only.ok() && base_only.value().sim_fingerprint != a.value().sim_fingerprint);
+}
+
+SIM_TEST(campaign_opens_from_the_archive_after_the_mod_is_gone) {
+    const fs::path tmp = scratch("archive");
+    const fs::path mods = tmp / "mods";
+    const fs::path store = tmp / "package_store";
+    fs::create_directories(mods);
+    fs::copy(IMPERIUM_CONTENT_DIR "/examples/campanian_guard", mods / "campanian_guard", fs::copy_options::recursive);
+    const std::string base_dir = IMPERIUM_CONTENT_DIR "/base";
+    const std::string guard_dir = (mods / "campanian_guard").string();
+
+    auto loaded = load_packages({base_dir, guard_dir});
+    SIM_CHECK(loaded.ok());
+    const ModsLock lock = make_lock(loaded.value());
+    SIM_CHECK_EQ(lock.packages.size(), 2U);
+    SIM_CHECK_EQ(lock.packages[0].id, std::string("base"));
+    SIM_CHECK_EQ(lock.packages[1].id, std::string("campanian_guard"));
+    SIM_CHECK_EQ(lock.sim_fingerprint, loaded.value().sim_fingerprint);
+
+    // The lock survives its JSON form.
+    auto text = lock_to_json(lock).dump(2);
+    auto reparsed = sim::content::Json::parse(text);
+    SIM_CHECK(reparsed.ok());
+    auto lock2 = lock_from_json(reparsed.value());
+    SIM_CHECK(lock2.ok());
+    SIM_CHECK_EQ(lock2.value().packages[1].content_id, lock.packages[1].content_id);
+    SIM_CHECK_EQ(lock2.value().sim_fingerprint, lock.sim_fingerprint);
+
+    // Archive, twice: the second time only checks.
+    SIM_CHECK(archive_packages(loaded.value(), store.string()).ok());
+    SIM_CHECK(archive_packages(loaded.value(), store.string()).ok());
+    SIM_CHECK(fs::exists(store / lock.packages[1].content_id / "units" / "guard.json"));
+    SIM_CHECK(!fs::exists(store / (lock.packages[1].content_id + ".tmp")));
+
+    // The mod is removed from the mods folder: the campaign still opens from the archive.
+    fs::remove_all(mods / "campanian_guard");
+    auto reopened = load_locked(lock2.value(), store.string(), {});
+    SIM_CHECK(reopened.ok());
+    auto game = compile_game_content(reopened.value());
+    SIM_CHECK(game.ok() && game.value().catalog.find_unit("campanian_guard:guard") != nullptr);
+    SIM_CHECK(game.value().events.find("campanian_guard:veterans") != nullptr);
+
+    // No archive: an installed copy with the same bytes is accepted...
+    auto from_installed = load_locked(lock, "", {base_dir, IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(from_installed.ok());
+    // ...an updated copy of the same version is not substituted.
+    fs::copy(IMPERIUM_CONTENT_DIR "/examples/campanian_guard", mods / "campanian_guard", fs::copy_options::recursive);
+    replace_in_file(mods / "campanian_guard" / "units" / "guard.json", "\"morale\": 68", "\"morale\": 70");
+    auto substituted = load_locked(lock, "", {base_dir, guard_dir});
+    SIM_CHECK(!substituted.ok());
+    SIM_CHECK_EQ(substituted.error().key, std::string("package_unavailable"));
+    SIM_CHECK_EQ(substituted.error().field, std::string("campanian_guard"));
+
+    // A damaged archive entry is reported, never rewritten.
+    replace_in_file(store / lock.packages[1].content_id / "units" / "guard.json", "\"morale\": 68", "\"morale\": 99");
+    auto damaged = archive_packages(loaded.value(), store.string());
+    SIM_CHECK(!damaged.ok());
+    SIM_CHECK_EQ(damaged.error().key, std::string("archive_corrupted"));
+    // ...and is not used to open the campaign.
+    SIM_CHECK(!load_locked(lock, store.string(), {base_dir}).ok());
+
+    // A lock with another fingerprint (data changed under the same bytes is impossible, so
+    // tamper the lock itself) is refused.
+    ModsLock wrong = lock;
+    wrong.sim_fingerprint = std::string(64, '0');
+    auto mismatch = load_locked(wrong, "", {base_dir, IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(!mismatch.ok());
+    SIM_CHECK_EQ(mismatch.error().key, std::string("fingerprint_mismatch"));
+    fs::remove_all(tmp);
+}
+
+SIM_TEST(translations_fall_back_and_never_touch_the_simulation) {
+    auto game = load_game_content({IMPERIUM_CONTENT_DIR "/base", IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(game.ok());
+    const Localization& t = game.value().texts;
+    const UnitDef* guard = game.value().catalog.find_unit("campanian_guard:guard");
+    SIM_CHECK_EQ(t.text("ru", guard->name_key), std::string("Кампанская стража"));
+    SIM_CHECK_EQ(t.text("en", guard->name_key), std::string("Campanian Guard"));
+    SIM_CHECK_EQ(t.text("de", guard->name_key), std::string("Campanian Guard"));  // fallback language
+    SIM_CHECK_EQ(t.text("ru", "unit.spearmen"), std::string("Копейщики"));
+    SIM_CHECK_EQ(t.text("ru", "no.such.key"), std::string("no.such.key"));
+    SIM_CHECK_EQ(t.text("ru", game.value().events.find("campanian_guard:veterans")->title_key),
+                 std::string("Стража просит награду"));
+    // Every school has its name and description in both languages.
+    for (const SchoolDef& s : game.value().catalog.schools()) {
+        SIM_CHECK(t.has("ru", s.name_key) && t.has("ru", s.description_key));
+        SIM_CHECK(t.has("en", s.name_key) && t.has("en", s.description_key));
+    }
+
+    // A translation pack loaded later replaces texts and keeps the sim fingerprint.
+    const fs::path tmp = scratch("locales");
+    fs::create_directories(tmp / "lang_fix" / "locales");
+    std::ofstream(tmp / "lang_fix" / "manifest.json")
+        << R"({"id":"lang_fix","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["locales/ru.json","locales/pt_BR.json"]})";
+    std::ofstream(tmp / "lang_fix" / "locales" / "ru.json") << R"({"unit.spearmen":"Гастаты"})";
+    std::ofstream(tmp / "lang_fix" / "locales" / "pt_BR.json") << R"({"unit.spearmen":"Lanceiros"})";
+    auto with_pack = load_packages({IMPERIUM_CONTENT_DIR "/base", (tmp / "lang_fix").string()});
+    auto plain = load_packages({IMPERIUM_CONTENT_DIR "/base"});
+    SIM_CHECK(with_pack.ok() && plain.ok());
+    SIM_CHECK_EQ(with_pack.value().sim_fingerprint, plain.value().sim_fingerprint);
+    auto packed = compile_game_content(with_pack.value());
+    SIM_CHECK(packed.ok());
+    SIM_CHECK_EQ(packed.value().texts.text("ru", "unit.spearmen"), std::string("Гастаты"));
+    SIM_CHECK_EQ(packed.value().texts.text("pt_BR", "unit.spearmen"), std::string("Lanceiros"));
+    SIM_CHECK_EQ(packed.value().texts.text("ru", "unit.swordsmen"), std::string("Мечники"));
+
+    // A unit without a fallback text blocks the package; so does a malformed table.
+    fs::create_directories(tmp / "untranslated" / "units");
+    std::ofstream(tmp / "untranslated" / "manifest.json")
+        << R"({"id":"untranslated","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["units/x.json"]})";
+    std::ofstream(tmp / "untranslated" / "units" / "x.json")
+        << R"({"type":"unit","id":"untranslated:x","extends":"base:spearmen","name_key":"untranslated.x"})";
+    auto missing = load_game_content({IMPERIUM_CONTENT_DIR "/base", (tmp / "untranslated").string()});
+    SIM_CHECK(!missing.ok());
+    SIM_CHECK_EQ(missing.error().key, std::string("missing_translation"));
+    std::ofstream(tmp / "lang_fix" / "locales" / "ru.json", std::ios::trunc) << R"({"unit.spearmen":5})";
+    auto malformed = load_game_content({IMPERIUM_CONTENT_DIR "/base", (tmp / "lang_fix").string()});
+    SIM_CHECK(!malformed.ok());
+    SIM_CHECK_EQ(malformed.error().key, std::string("expected_string"));
+    fs::remove_all(tmp);
 }
 
 SIM_TEST_MAIN("sim_imperium")
