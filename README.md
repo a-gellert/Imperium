@@ -21,14 +21,20 @@
   овердрафта; заявки на марш, встречные обмены по ребру, вход в одну область, приоритет
   инициативы и ID, третья враждебная сторона, заморозка области и армий до конца сезона,
   перенос контроля по исходу политики.
-- **Слой игры `imperium_game`** — каталог базового набора (8 отрядов и 5 школ из §10 GDD,
-  `content/base/`), адаптер `battle_rules` (армия → `BattleSpec`, `BattleResult` → потери).
+- **Слой игры `imperium_game`** — каталог отрядов, школ и наборов собирается из пакетов: `content/base/`
+  (8 отрядов и 5 школ из §10 GDD) и включённых модов, после `extends` и патчей. Адаптер `battle_rules`
+  (армия → `BattleSpec` с проверкой набора школы, `BattleResult` → потери).
+- **Моды без пересборки (шаг 3 §15)** — пример `content/examples/campanian_guard` поверх настоящего базового
+  набора даёт новый отряд, который сражается в бою; движок событий на данных (`scenario/events`): реестр условий
+  и эффектов, проверка пакета при загрузке, атомарный выбор ветки через `Ledger`, кулдаун в сохранении,
+  детерминированный выбор кандидата на начале сезона.
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
   (самостоятельный клиент стратегии), `packc` (проверка пакетов).
 - **Контракт `Session` (срез)** `games/imperium/session` — фазы Planning → Resolving → Deployment →
   Fighting → Report → Finished, ревизии, идемпотентность `request_id`, `preview`-расстановка с тика 0.
 - **Нативное расширение `sim_ext`** (`clients/defold/sim_ext`) — Lua-модуль `sim` (`open`, `query`,
-  `submit`, `advance`, `write_frame`, `close`); исходники ядра заносятся `tools/stage_defold/stage_defold.ps1`.
+  `preview`, `submit`, `advance`, `write_frame`, `save`, `restore`, `close`); исходники ядра заносятся
+  `tools/stage_defold/stage_defold.ps1`, тест `defold_stage_in_sync` падает, если копии отстали от ядра.
   Собирается облачным Build Server Defold в составе wasm-бандла.
 - **Клиент Defold** `clients/defold/` — рабочий вьюер «Двух бродов»: поле, реки и броды, прямоугольники
   строёв с поворотом, подписи (токен, численность, мораль), выбор плана A/B, Commit / Start / Skip /
@@ -102,15 +108,16 @@ engine/
   modifiers/    Реестр модификаторов и вычислитель (§9.1): add → pct → mul, группы, сроки
   strategy/     StrategyCore: Ledger, мир, заявки движения, встречи, политики
   tactics/      TacticsCore: BattleSpec/BattlePlan/Battle/BattleResult, кадры
-games/imperium/ Каталог (codecs), адаптер battle_rules, сценарий боя, Session, тесты
-content/base/   manifest.json, units.json, schools.json (данные §10 GDD)
+games/imperium/ codecs (чтение пакетов с диска, каталог), battle_rules, scenario (бой, события,
+                загрузка содержимого игры), session, тесты
+content/base/   manifest.json и definitions/{units,schools,rosters}/*.json (данные §10 GDD)
 content/scenarios/two_fords/  сценарий «Два брода» для сессии и клиента
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
-tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests
+tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
+                проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (заглушка),
                 stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1)
 clients/defold/ Клиент Defold: main/ (вьюер боя), input/, lua/ (gateway, store, presenters),
                 sim_ext/ (нативное расширение), data/ (сценарий как custom resource)
-tests/          Агрегатор sim_tests (цель зависит от всех зарегистрированных тестов)
 docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, screenshots/
 ```

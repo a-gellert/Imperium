@@ -40,6 +40,9 @@ foundation::Result<BattleSpec> build_battle_spec(const Catalog& catalog, const F
             if (!unit) return adapter_error(ptr + "/unit_key", "unknown_unit", e.unit_key);
             const SchoolDef* school = catalog.find_school(e.school_key);
             if (!school) return adapter_error(ptr + "/school_key", "unknown_school", e.school_key);
+            if (!catalog.can_recruit(e.school_key, e.unit_key)) {
+                return adapter_error(ptr + "/unit_key", "not_in_roster", e.unit_key + " for " + e.school_key);
+            }
 
             RegimentSpec rs;
             rs.token = e.token;

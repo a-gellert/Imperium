@@ -41,8 +41,14 @@ inline U128 add_u128(U128 a, U128 b) {
     return r;
 }
 
-// Divides a 128-bit value by a 64-bit divisor. The quotient must fit in 64 bits.
+// Divides a 128-bit value by a 64-bit divisor. A quotient that does not fit in 64 bits saturates
+// to UINT64_MAX (remainder 0) on every compiler: MSVC's _udiv128 would trap and the GCC/Clang
+// path would truncate, so the two builds could not agree.
 inline uint64_t div_u128_u64(U128 n, uint64_t d, uint64_t* remainder) {
+    if (n.hi >= d) {
+        *remainder = 0;
+        return UINT64_MAX;
+    }
 #if defined(_MSC_VER) && !defined(__clang__)
     return _udiv128(n.hi, n.lo, d, remainder);
 #else

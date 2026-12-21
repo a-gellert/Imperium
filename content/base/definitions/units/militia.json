@@ -1,0 +1,23 @@
+{
+  "type": "unit",
+  "id": "base:militia",
+  "name_key": "unit.militia",
+  "stats": {
+    "men": 100,
+    "attack": 6,
+    "defense": 5,
+    "morale": 45,
+    "cost_gold": 18,
+    "upkeep_gold": 1,
+    "grain": 1,
+    "speed_mps": 1.4
+  },
+  "traits": [],
+  "tactics_role": "",
+  "ai": {
+    "role": "line_infantry",
+    "tags": [],
+    "recruit_weight_bp": 8000
+  },
+  "visual": "base:militia"
+}

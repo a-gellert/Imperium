@@ -58,9 +58,62 @@ int push_foundation_error(lua_State* L, const sim::foundation::Error& e) {
     return push_error(L, sim::foundation::to_string(e.code), e.field, e.key, e.detail);
 }
 
+// Lua 5.1 numbers are doubles, and lua_isnumber/lua_isstring also accept numeric strings: every
+// reader below checks lua_type first and range-checks before casting.
+
+// An integral number in [lo, hi] (no NaN, no fraction).
+bool read_integral(lua_State* L, int index, double lo, double hi, double& out) {
+    if (lua_type(L, index) != LUA_TNUMBER) return false;
+    const double v = lua_tonumber(L, index);
+    if (!(v >= lo && v <= hi) || static_cast<double>(static_cast<long long>(v)) != v) return false;
+    out = v;
+    return true;
+}
+
+// Decimal digits only, no sign, no overflow (64-bit values travel as strings).
+bool parse_u64(const char* s, std::uint64_t& out) {
+    if (s == nullptr || *s == '\0') return false;
+    std::uint64_t v = 0;
+    for (; *s != '\0'; ++s) {
+        if (*s < '0' || *s > '9') return false;
+        const std::uint64_t d = static_cast<std::uint64_t>(*s - '0');
+        if (v > (UINT64_MAX - d) / 10) return false;
+        v = v * 10 + d;
+    }
+    out = v;
+    return true;
+}
+
+// The string value at index without converting numbers in place (which breaks lua_next).
+std::string scalar_to_string(lua_State* L, int index) {
+    switch (lua_type(L, index)) {
+        case LUA_TSTRING: {
+            std::size_t len = 0;
+            const char* s = lua_tolstring(L, index, &len);
+            return std::string(s, len);
+        }
+        case LUA_TNUMBER: {
+            const double v = lua_tonumber(L, index);
+            char buf[64];
+            if (v >= -9007199254740992.0 && v <= 9007199254740992.0 &&
+                static_cast<double>(static_cast<long long>(v)) == v) {
+                std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(v));
+            } else {
+                std::snprintf(buf, sizeof(buf), "%.17g", v);
+            }
+            return buf;
+        }
+        case LUA_TBOOLEAN:
+            return lua_toboolean(L, index) ? "true" : "false";
+        default:
+            return std::string();
+    }
+}
+
 sim::imperium::Session* get_session(lua_State* L, int index) {
-    if (!lua_isnumber(L, index)) return nullptr;
-    const int handle = static_cast<int>(lua_tonumber(L, index));
+    double h = 0;
+    if (!read_integral(L, index, 1.0, 2147483647.0, h)) return nullptr;
+    const int handle = static_cast<int>(h);
     auto it = g_registry.sessions.find(handle);
     return it == g_registry.sessions.end() ? nullptr : it->second.get();
 }
@@ -129,7 +182,7 @@ int l_open(lua_State* L) {
     spec.scenario = lua_tostring(L, 2);
     if (lua_istable(L, 3)) {
         lua_getfield(L, 3, "scenario_json");
-        if (lua_isstring(L, -1)) spec.scenario_json = lua_tostring(L, -1);
+        if (lua_type(L, -1) == LUA_TSTRING) spec.scenario_json = scalar_to_string(L, -1);
         lua_pop(L, 1);
         lua_getfield(L, 3, "variant");
         if (lua_isstring(L, -1)) spec.variant = lua_tostring(L, -1);
@@ -137,10 +190,21 @@ int l_open(lua_State* L) {
         lua_getfield(L, 3, "session_id");
         if (lua_isstring(L, -1)) spec.session_id = lua_tostring(L, -1);
         lua_pop(L, 1);
+        // A seed is a number up to 2^53 or a decimal string (as query() returns it).
         lua_getfield(L, 3, "seed");
-        if (lua_isnumber(L, -1)) spec.seed = static_cast<std::uint64_t>(lua_tonumber(L, -1));
-        else if (lua_isstring(L, -1)) spec.seed = std::strtoull(lua_tostring(L, -1), nullptr, 10);
+        const int seed_type = lua_type(L, -1);
+        bool seed_ok = true;
+        double seed_num = 0;
+        if (seed_type == LUA_TSTRING) {
+            seed_ok = parse_u64(lua_tostring(L, -1), spec.seed);
+        } else if (seed_type == LUA_TNUMBER) {
+            seed_ok = read_integral(L, -1, 0.0, 9007199254740992.0, seed_num);
+            spec.seed = static_cast<std::uint64_t>(seed_num);
+        } else if (seed_type != LUA_TNIL) {
+            seed_ok = false;
+        }
         lua_pop(L, 1);
+        if (!seed_ok) return push_error(L, "INVALID_ARGUMENT", "seed", "invalid_seed", "");
     }
     auto created = sim::imperium::Session::create(spec);
     if (!created.ok()) return push_foundation_error(L, created.error());
@@ -164,13 +228,17 @@ int l_query(lua_State* L) {
 
 // Reads one command envelope table at stack index `idx`. Returns false on malformed input.
 bool read_envelope(lua_State* L, int idx, sim::imperium::CommandEnvelope& env) {
+    if (idx < 0) idx = lua_gettop(L) + idx + 1;  // the stack grows below; keep an absolute index
     if (!lua_istable(L, idx)) return false;
     lua_getfield(L, idx, "session_id");
     if (lua_isstring(L, -1)) env.session_id = lua_tostring(L, -1);
     lua_pop(L, 1);
     lua_getfield(L, idx, "expected_revision");
-    if (lua_isnumber(L, -1)) env.expected_revision = static_cast<std::uint32_t>(lua_tonumber(L, -1));
+    double revision = 0;
+    const bool revision_ok = read_integral(L, -1, 0.0, 4294967295.0, revision);
     lua_pop(L, 1);
+    if (!revision_ok) return false;
+    env.expected_revision = static_cast<std::uint32_t>(revision);
     lua_getfield(L, idx, "request_id");
     if (lua_isstring(L, -1)) env.request_id = lua_tostring(L, -1);
     lua_pop(L, 1);
@@ -181,19 +249,8 @@ bool read_envelope(lua_State* L, int idx, sim::imperium::CommandEnvelope& env) {
     if (lua_istable(L, -1)) {
         lua_pushnil(L);
         while (lua_next(L, -2) != 0) {
-            std::string key;
-            if (lua_isstring(L, -2)) key = lua_tostring(L, -2);
-            else if (lua_isnumber(L, -2)) key = std::to_string(static_cast<long long>(lua_tonumber(L, -2)));
-            std::string value;
-            if (lua_isstring(L, -1)) {
-                value = lua_tostring(L, -1);
-            } else if (lua_isnumber(L, -1)) {
-                char buf[64];
-                std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(lua_tonumber(L, -1)));
-                value = buf;
-            } else if (lua_isboolean(L, -1)) {
-                value = lua_toboolean(L, -1) ? "true" : "false";
-            }
+            const std::string key = scalar_to_string(L, -2);
+            const std::string value = scalar_to_string(L, -1);
             if (!key.empty()) env.payload[key] = value;
             lua_pop(L, 1);
         }
@@ -306,9 +363,10 @@ int l_advance(lua_State* L) {
     sim::imperium::Session* s = get_session(L, 1);
     if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
     std::uint32_t units = 0;
-    if (lua_isnumber(L, 2)) {
+    if (lua_type(L, 2) == LUA_TNUMBER) {
         const double v = lua_tonumber(L, 2);
-        units = v <= 0.0 ? 0u : (v > 100000000.0 ? 100000000u : static_cast<std::uint32_t>(v));
+        // !(v > 0) also catches NaN.
+        units = !(v > 0.0) ? 0u : (v > 100000000.0 ? 100000000u : static_cast<std::uint32_t>(v));
     }
     auto res = s->advance(units);
     if (!res.ok()) return push_foundation_error(L, res.error());
@@ -358,9 +416,9 @@ int l_write_frame(lua_State* L) {
 }
 
 int l_close(lua_State* L) {
-    if (lua_isnumber(L, 1)) {
-        const int handle = static_cast<int>(lua_tonumber(L, 1));
-        g_registry.sessions.erase(handle);  // repeated close is safe
+    double handle = 0;
+    if (read_integral(L, 1, 1.0, 2147483647.0, handle)) {
+        g_registry.sessions.erase(static_cast<int>(handle));  // repeated close is safe
     }
     lua_pushboolean(L, 1);
     return 1;

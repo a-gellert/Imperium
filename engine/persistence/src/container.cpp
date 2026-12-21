@@ -102,7 +102,8 @@ foundation::Result<SaveReader> SaveReader::open(const std::vector<std::uint8_t>&
     }
 
     SaveReader reader;
-    reader.bytes_ = bytes;
+    auto own = std::make_shared<const std::vector<std::uint8_t>>(bytes);
+    reader.bytes_ = own;
     std::uint64_t prev_end = dir_end;
     for (std::uint16_t i = 0; i < count; ++i) {
         const std::uint8_t* e = bytes.data() + kHeaderSize + static_cast<std::size_t>(i) * kDirectoryEntry;
@@ -115,7 +116,7 @@ foundation::Result<SaveReader> SaveReader::open(const std::vector<std::uint8_t>&
         if (offset < prev_end || offset > bytes.size() || size > bytes.size() - offset) {
             return foundation::make_error(ErrorCode::InvalidArgument, "", "container_section_bounds", "section out of bounds");
         }
-        v.data = bytes.data() + offset;
+        v.data = own->data() + offset;
         v.size = static_cast<std::size_t>(size);
         if (crc32(v.data, v.size) != expected_crc) {
             return foundation::make_error(ErrorCode::InvariantFailed, "", "container_checksum",

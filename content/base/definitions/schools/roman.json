@@ -1,0 +1,8 @@
+{
+  "type": "school",
+  "id": "base:roman",
+  "name_key": "school.roman",
+  "description_key": "school.roman.desc",
+  "roster": "base:roman_roster",
+  "sword_reserve_morale": true
+}

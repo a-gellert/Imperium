@@ -38,6 +38,11 @@ SIM_TEST(wide_products) {
     const uint64_t q = div_u128_u64(mul_u64(1000000000000ULL, 1000000000000ULL), 1000000ULL, &rem);
     SIM_CHECK_EQ(q, 1000000000000000000ULL);
     SIM_CHECK_EQ(rem, 0ULL);
+    // A quotient wider than 64 bits saturates instead of trapping (MSVC) or truncating (GCC/Clang).
+    rem = 7;
+    SIM_CHECK_EQ(div_u128_u64(mul_u64(UINT64_MAX, UINT64_MAX), 3ULL, &rem), UINT64_MAX);
+    SIM_CHECK_EQ(rem, 0ULL);
+    SIM_CHECK_EQ(div_u128_u64(mul_u64(1ULL << 40, 1ULL << 40), 1ULL << 17, &rem), 1ULL << 63);
 }
 
 SIM_TEST(rng_published_sequence) {

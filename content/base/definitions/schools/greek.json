@@ -1,0 +1,8 @@
+{
+  "type": "school",
+  "id": "base:greek",
+  "name_key": "school.greek",
+  "description_key": "school.greek.desc",
+  "roster": "base:greek_roster",
+  "phalanx_spearmen": true
+}

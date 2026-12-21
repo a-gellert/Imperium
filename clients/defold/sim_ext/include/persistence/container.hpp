@@ -3,6 +3,7 @@
 // All integers are explicit little-endian; no C++ object images are stored.
 
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "foundation/result.hpp"
@@ -37,14 +38,16 @@ public:
         std::size_t size = 0;
     };
 
-    // Validates header, directory bounds and CRC32 of every section.
+    // Validates header, directory bounds and CRC32 of every section. The reader keeps its own
+    // copy of the image (shared between copies of the reader), so section views stay valid after
+    // the caller's vector is gone.
     static foundation::Result<SaveReader> open(const std::vector<std::uint8_t>& bytes);
 
     std::size_t section_count() const { return sections_.size(); }
     const SectionView* find(std::uint32_t type) const;
 
 private:
-    std::vector<std::uint8_t> bytes_;
+    std::shared_ptr<const std::vector<std::uint8_t>> bytes_;
     std::vector<SectionView> sections_;
 };
 

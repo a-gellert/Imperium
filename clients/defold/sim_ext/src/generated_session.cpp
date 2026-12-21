@@ -203,9 +203,10 @@ Result<Receipt> Session::submit(const CommandEnvelope& env) {
         if (s.loaded.plans_a.find(pv->second) == s.loaded.plans_a.end()) {
             return make_err(ErrorCode::InvalidReference, "variant", "unknown_plan_variant", pv->second);
         }
-        s.variant = pv->second;
-        auto rebuilt = tactics::Battle::create(s.loaded.spec, s.loaded.plans_a[s.variant], s.loaded.plans_b[s.variant]);
+        // The variant changes only together with its battle: a failed rebuild leaves both as they were.
+        auto rebuilt = tactics::Battle::create(s.loaded.spec, s.loaded.plans_a[pv->second], s.loaded.plans_b[pv->second]);
         if (!rebuilt.ok()) return rebuilt.error();
+        s.variant = pv->second;
         s.battle = std::make_unique<tactics::Battle>(std::move(rebuilt.value()));
     } else if (env.kind == "commit_orders") {
         if (s.phase != SessionPhase::Planning) return wrong_phase();
@@ -416,6 +417,10 @@ Result<std::unique_ptr<Session>> Session::restore(const std::vector<std::uint8_t
     if ((phase == SessionPhase::Report || phase == SessionPhase::Finished) && (!s.battle || !s.battle->finished())) {
         return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_not_finished", to_string(phase));
     }
+    // Before Fighting the battle has not started: a later tick means the image is inconsistent.
+    if (phase < SessionPhase::Fighting && battle_tick != 0) {
+        return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_started_early", to_string(phase));
+    }
     s.phase = phase;
     s.revision = revision;
     s.season = season;
@@ -431,6 +436,9 @@ Result<std::unique_ptr<Session>> Session::restore(const std::vector<std::uint8_t
         std::uint8_t rec_phase = 0;
         if (!rc.str(id) || !rc.str(fingerprint) || !rc.str(kind) || !rc.u32(rec_revision) || !rc.u8(rec_phase)) {
             return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "truncated receipt");
+        }
+        if (rec_phase > static_cast<std::uint8_t>(SessionPhase::Finished) || rec_revision > revision) {
+            return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "receipt " + id);
         }
         Receipt r;
         r.request_id = id;

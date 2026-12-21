@@ -1,0 +1,23 @@
+{
+  "type": "unit",
+  "id": "base:heavy_infantry",
+  "name_key": "unit.heavy_infantry",
+  "stats": {
+    "men": 100,
+    "attack": 13,
+    "defense": 14,
+    "morale": 75,
+    "cost_gold": 60,
+    "upkeep_gold": 5,
+    "grain": 2,
+    "speed_mps": 1.1
+  },
+  "traits": [],
+  "tactics_role": "",
+  "ai": {
+    "role": "line_infantry",
+    "tags": ["armoured"],
+    "recruit_weight_bp": 9000
+  },
+  "visual": "base:heavy_infantry"
+}

@@ -1,0 +1,8 @@
+{
+  "type": "school",
+  "id": "base:gallic",
+  "name_key": "school.gallic",
+  "description_key": "school.gallic.desc",
+  "roster": "base:gallic_roster",
+  "first_charge_bonus": true
+}

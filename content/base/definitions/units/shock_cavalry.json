@@ -1,0 +1,23 @@
+{
+  "type": "unit",
+  "id": "base:shock_cavalry",
+  "name_key": "unit.shock_cavalry",
+  "stats": {
+    "men": 60,
+    "attack": 14,
+    "defense": 9,
+    "morale": 70,
+    "cost_gold": 70,
+    "upkeep_gold": 6,
+    "grain": 2,
+    "speed_mps": 2.7
+  },
+  "traits": ["cavalry", "shock_cavalry"],
+  "tactics_role": "",
+  "ai": {
+    "role": "cavalry",
+    "tags": ["shock"],
+    "recruit_weight_bp": 8000
+  },
+  "visual": "base:shock_cavalry"
+}

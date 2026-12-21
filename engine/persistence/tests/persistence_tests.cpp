@@ -45,4 +45,18 @@ SIM_TEST(crc32_vector) {
     SIM_CHECK_EQ(crc32(data, sizeof(data)), 0xCBF43926u);
 }
 
+SIM_TEST(reader_owns_its_image) {
+    // The caller's buffer is gone before the sections are read; copies of the reader stay valid.
+    auto make = [] {
+        SaveWriter w;
+        w.add_section(7, 1, {9, 8, 7});
+        return w.finish();
+    };
+    auto r = SaveReader::open(make());
+    SIM_CHECK(r.ok());
+    const SaveReader copy = r.value();
+    const auto* s = copy.find(7);
+    SIM_CHECK(s != nullptr && s->size == 3U && s->data[0] == 9 && s->data[2] == 7);
+}
+
 SIM_TEST_MAIN("sim_persistence")

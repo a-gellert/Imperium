@@ -3,6 +3,8 @@
 
 #include "battle_rules/adapter.hpp"
 #include "codecs/catalog.hpp"
+#include "codecs/package_source.hpp"
+#include "scenario/game_content.hpp"
 #include "foundation/test.hpp"
 #include "session/session.hpp"
 
@@ -438,6 +440,307 @@ SIM_TEST(session_snapshot_restore_continues_identically) {
     std::vector<std::uint8_t> broken = snap.value();
     broken.back() ^= 0x5A;
     SIM_CHECK(!Session::restore(broken, "s8").ok());
+}
+
+namespace {
+// One roman regiment (`unit`) advances on a samnite line; returns the battle checksum (0 on error).
+std::uint64_t duel(const Catalog& c, const char* unit, std::string* error = nullptr) {
+    OrderSpec advance;
+    advance.type = OrderType::Advance;
+    advance.waypoints = {Vec2{180000, 185000}};
+    SideSetup a;
+    a.side = Side::A;
+    a.regiments.push_back(entry(1, unit, "base:roman", 180000, 50000, 90000, advance));
+    SideSetup b;
+    b.side = Side::B;
+    b.regiments.push_back(entry(11, "base:swordsmen", "base:samnite", 180000, 190000, 270000));
+    auto built = build_battle_spec(c, FieldSpec{}, 4800, 1, 42, a, b);
+    if (!built.ok()) {
+        if (error) *error = built.error().key;
+        return 0;
+    }
+    auto plan = [](const SideSetup& s) {
+        BattlePlan p;
+        p.side = s.side;
+        for (const DeploymentEntry& e : s.regiments) {
+            RegimentPlan rp;
+            rp.token = e.token; rp.pos = e.pos; rp.heading_mdeg = e.heading_mdeg; rp.formation = e.formation; rp.order = e.order;
+            p.regiments.push_back(rp);
+        }
+        return p;
+    };
+    auto created = Battle::create(built.value(), plan(a), plan(b));
+    if (!created.ok()) return 0;
+    Battle battle = std::move(created.value());
+    battle.run();
+    return battle.finished() ? battle.result().checksum : 0;
+}
+}  // namespace
+
+// Architecture §15 step 3: a new unit from a package, without rebuilding the game.
+SIM_TEST(mod_package_adds_a_unit_to_the_real_catalog) {
+    const std::string base_dir = IMPERIUM_CONTENT_DIR "/base";
+    const std::string guard_dir = IMPERIUM_CONTENT_DIR "/examples/campanian_guard";
+    auto base_only = load_base_catalog(base_dir);
+    auto modded = load_catalog({base_dir, guard_dir});
+    SIM_CHECK(base_only.ok());
+    SIM_CHECK(modded.ok());
+    const Catalog& b = base_only.value();
+    const Catalog& m = modded.value();
+
+    SIM_CHECK(b.find_unit("campanian_guard:guard") == nullptr);
+    SIM_CHECK_EQ(m.packages().size(), 2U);
+    SIM_CHECK_EQ(m.packages()[0], std::string("base@1.0.0"));
+    SIM_CHECK_EQ(m.packages()[1], std::string("campanian_guard@1.0.0"));
+
+    // Spec check (architecture §9): price 42, upkeep 3, morale 68, the rest from base:spearmen.
+    const UnitDef* guard = m.find_unit("campanian_guard:guard");
+    const UnitDef* spear = m.find_unit("base:spearmen");
+    SIM_CHECK(guard != nullptr && spear != nullptr);
+    SIM_CHECK_EQ(guard->cost_gold_milli, 42000LL);
+    SIM_CHECK_EQ(guard->upkeep_gold_milli, 3000LL);
+    SIM_CHECK_EQ(guard->morale_milli, 68000LL);
+    SIM_CHECK_EQ(guard->men, spear->men);
+    SIM_CHECK_EQ(guard->attack_milli, spear->attack_milli);
+    SIM_CHECK_EQ(guard->defense_milli, spear->defense_milli);
+    SIM_CHECK_EQ(guard->speed_mm_per_tick, spear->speed_mm_per_tick);
+    SIM_CHECK_EQ(guard->traits, spear->traits);
+    SIM_CHECK_EQ(guard->tactics_role, std::string("spearmen"));
+    SIM_CHECK_EQ(guard->ai_role, std::string("line_infantry"));
+    SIM_CHECK_EQ(guard->recruit_weight_bp, 11000);  // weight 1.10
+    SIM_CHECK_EQ(guard->package, std::string("campanian_guard@1.0.0"));
+    SIM_CHECK_EQ(guard->name_key, std::string("campanian_guard.guard"));
+
+    // The roman roster lists the guard once; other schools do not get it.
+    const RosterDef* roman = m.find_roster("base:roman_roster");
+    SIM_CHECK(roman != nullptr);
+    int guards = 0;
+    for (const std::string& k : roman->unit_keys) guards += k == "campanian_guard:guard" ? 1 : 0;
+    SIM_CHECK_EQ(guards, 1);
+    SIM_CHECK(m.can_recruit("base:roman", "campanian_guard:guard"));
+    SIM_CHECK(!m.can_recruit("base:samnite", "campanian_guard:guard"));
+    SIM_CHECK(!b.can_recruit("base:roman", "campanian_guard:guard"));
+
+    // Base units keep their dense ids when a mod is added after the base.
+    for (const UnitDef& u : b.units()) SIM_CHECK_EQ(m.find_unit(u.key)->type_id, u.type_id);
+
+    // The guard fights: deterministic, and its stats change the outcome against plain spearmen.
+    const std::uint64_t with_guard = duel(m, "campanian_guard:guard");
+    SIM_CHECK(with_guard != 0);
+    SIM_CHECK_EQ(duel(m, "campanian_guard:guard"), with_guard);
+    SIM_CHECK(duel(m, "base:spearmen") != with_guard);
+    // Without the mod the unit is unknown; a school outside its roster cannot field it.
+    std::string error;
+    SIM_CHECK_EQ(duel(b, "campanian_guard:guard", &error), 0ULL);
+    SIM_CHECK_EQ(error, std::string("unknown_unit"));
+}
+
+SIM_TEST(adapter_rejects_units_outside_the_school_roster) {
+    auto loaded = load_catalog({IMPERIUM_CONTENT_DIR "/base", IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(loaded.ok());
+    SideSetup a;
+    a.side = Side::A;
+    a.regiments.push_back(entry(1, "campanian_guard:guard", "base:samnite", 100000, 50000, 90000));
+    SideSetup b;
+    b.side = Side::B;
+    b.regiments.push_back(entry(11, "base:spearmen", "base:roman", 100000, 190000, 270000));
+    auto r = build_battle_spec(loaded.value(), FieldSpec{}, 4800, 1, 42, a, b);
+    SIM_CHECK(!r.ok());
+    SIM_CHECK_EQ(r.error().key, std::string("not_in_roster"));
+}
+
+SIM_TEST(catalog_load_errors_leave_nothing_behind) {
+    // A mod alone, without its base, is rejected by the dependency check.
+    auto no_base = load_catalog({IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(!no_base.ok());
+    // A missing directory names the file.
+    auto missing = load_catalog({IMPERIUM_CONTENT_DIR "/no_such_package"});
+    SIM_CHECK(!missing.ok());
+    SIM_CHECK_EQ(missing.error().key, std::string("file_not_found"));
+    // The same package twice.
+    auto twice = load_catalog({IMPERIUM_CONTENT_DIR "/base", IMPERIUM_CONTENT_DIR "/base"});
+    SIM_CHECK(!twice.ok());
+}
+
+// Architecture §9 example check of the reward event, on the real base plus the example mod.
+SIM_TEST(guard_reward_event_follows_the_spec) {
+    auto loaded = load_game_content({IMPERIUM_CONTENT_DIR "/base", IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(loaded.ok());
+    const GameContent& gc = loaded.value();
+    const EventDef* veterans = gc.events.find("campanian_guard:veterans");
+    SIM_CHECK(veterans != nullptr);
+    SIM_CHECK_EQ(veterans->cooldown, 8U);
+    SIM_CHECK_EQ(veterans->choices.size(), 2U);
+
+    CountryProjection rome;
+    rome.country_id = 1;
+    rome.capital_loyalty = 98;
+    rome.unit_keys = {"base:swordsmen"};
+    EventState state;
+    // No guard in the army: the event does not fire.
+    rome.gold_milli = 15000;
+    SIM_CHECK(pick_event(gc.events, "season_start", rome, state, 3, 42) == nullptr);
+    rome.unit_keys.push_back("campanian_guard:guard");
+    SIM_CHECK(pick_event(gc.events, "season_start", rome, state, 3, 42) == veterans);
+    SIM_CHECK(pick_event(gc.events, "season_end", rome, state, 3, 42) == nullptr);
+
+    // 14 gold: paying is unavailable, declining always is.
+    rome.gold_milli = 14000;
+    std::vector<std::size_t> avail = available_choices(*veterans, rome);
+    SIM_CHECK_EQ(avail.size(), 1U);
+    SIM_CHECK_EQ(avail[0], 1U);
+    auto refused = resolve_choice(*veterans, 0, rome);
+    SIM_CHECK(!refused.ok());
+    SIM_CHECK(refused.error().code == ErrorCode::InsufficientResource);
+    auto declined = resolve_choice(*veterans, 1, rome);
+    SIM_CHECK(declined.ok() && declined.value().gold_milli == 0 && declined.value().capital_loyalty == 0);
+
+    // 15 gold: after paying 0 is left; loyalty grows by 5 but stops at 100.
+    rome.gold_milli = 15000;
+    SIM_CHECK_EQ(available_choices(*veterans, rome).size(), 2U);
+    auto paid = resolve_choice(*veterans, 0, rome);
+    SIM_CHECK(paid.ok());
+    SIM_CHECK_EQ(paid.value().gold_milli, -15000LL);
+    SIM_CHECK_EQ(paid.value().capital_loyalty, 2);
+    sim::strategy::Ledger ledger;
+    const auto treasury = ledger.open_account("country:1:gold", sim::strategy::Currency::Gold);
+    const auto mint = ledger.system_account(sim::strategy::Currency::Gold);
+    SIM_CHECK(ledger.post(sim::strategy::Currency::Gold, mint, treasury, 15000, "start", 3).ok());
+    std::int32_t loyalty = rome.capital_loyalty;
+    SIM_CHECK(apply_changes(*veterans, paid.value(), ledger, treasury, loyalty, 3).ok());
+    SIM_CHECK_EQ(ledger.balance(treasury), 0LL);
+    SIM_CHECK_EQ(loyalty, 100);
+    SIM_CHECK(ledger.balanced());
+    SIM_CHECK_EQ(ledger.postings().back().reason_id, std::string("event:campanian_guard:veterans"));
+    // Applying the same payment again would overdraw: the Ledger refuses and loyalty stays.
+    loyalty = 50;
+    SIM_CHECK(!apply_changes(*veterans, paid.value(), ledger, treasury, loyalty, 3).ok());
+    SIM_CHECK_EQ(loyalty, 50);
+
+    // Cooldown 8: fired in season 3, back in season 11; the term survives a save and reload.
+    state.fired(*veterans, rome.country_id, 3);
+    auto reloaded = EventState::decode(state.encode());
+    SIM_CHECK(reloaded.ok());
+    SIM_CHECK_EQ(reloaded.value().size(), 1U);
+    for (std::uint32_t season = 3; season <= 11; ++season) {
+        const bool expect = season >= 11;
+        SIM_CHECK_EQ(reloaded.value().ready(veterans->key, 1, season), expect);
+        SIM_CHECK_EQ(pick_event(gc.events, "season_start", rome, reloaded.value(), season, 42) != nullptr, expect);
+    }
+    SIM_CHECK(reloaded.value().ready(veterans->key, 2, 4));  // other countries are not affected
+    std::vector<std::uint8_t> broken = state.encode();
+    broken.pop_back();
+    SIM_CHECK(!EventState::decode(broken).ok());
+
+    // Without the mod there is no event.
+    auto base_only = load_game_content({IMPERIUM_CONTENT_DIR "/base"});
+    SIM_CHECK(base_only.ok() && base_only.value().events.events().empty());
+}
+
+namespace {
+// Compiles the base package plus in-memory addon files; returns the error key or "ok".
+std::string compile_with_events(const std::vector<std::string>& event_docs, GameContent* out = nullptr) {
+    auto base = read_package_dir(IMPERIUM_CONTENT_DIR "/base");
+    if (!base.ok()) return "base:" + base.error().key;
+    std::string list;
+    std::vector<sim::content::PackageFile> addon;
+    for (std::size_t i = 0; i < event_docs.size(); ++i) {
+        const std::string name = "e" + std::to_string(i) + ".json";
+        list += (i ? ",\"" : "\"") + name + "\"";
+        auto edoc = sim::content::Json::parse(event_docs[i]);
+        if (!edoc.ok()) return "json";
+        addon.push_back(sim::content::PackageFile{"t", name, edoc.value()});
+    }
+    auto mdoc = sim::content::Json::parse(
+        R"({"id":"t","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":[)" + list + "]}");
+    auto manifest = sim::content::parse_manifest(mdoc.value());
+    std::map<std::string, std::vector<sim::content::PackageFile>> files;
+    files[base.value().manifest.key()] = base.value().files;
+    files[manifest.value().key()] = addon;
+    auto profile = sim::content::resolve_packages({base.value().manifest, manifest.value()},
+                                                  {base.value().manifest.key(), manifest.value().key()});
+    if (!profile.ok()) return profile.error().key;
+    auto resolved = sim::content::resolve_content(profile.value().ordered, files);
+    if (!resolved.ok()) return resolved.error().key;
+    auto catalog = compile_catalog(resolved.value(), {});
+    if (!catalog.ok()) return catalog.error().key;
+    auto events = compile_events(resolved.value(), catalog.value());
+    if (!events.ok()) return events.error().key;
+    if (out) *out = GameContent{catalog.value(), events.value()};
+    return "ok";
+}
+
+std::string compile_with_event(const std::string& event_json, GameContent* out = nullptr) {
+    return compile_with_events({event_json}, out);
+}
+
+std::string simple_event(const char* id, int priority, int weight) {
+    return std::string(R"({"type":"event","id":")") + id + R"(","trigger":"season_start","scope":"country","title_key":"t.x","cooldown":2,"priority":)" +
+           std::to_string(priority) + R"(,"weight":)" + std::to_string(weight) + R"(,"choices":[{"label_key":"t.ok","effects":[]}]})";
+}
+}  // namespace
+
+SIM_TEST(event_definitions_are_validated) {
+    const std::string head = R"({"type":"event","id":"t:e","trigger":"season_start","scope":"country","title_key":"t.e",)";
+    auto ev = [&](const std::string& rest) { return compile_with_event(head + rest + "}"); };
+    SIM_CHECK_EQ(ev(R"("choices":[{"label_key":"t.ok","effects":[]}])"), std::string("ok"));
+    // Unknown operations block the package.
+    SIM_CHECK_EQ(ev(R"("when":{"op":"has_wonder"},"choices":[{"label_key":"t.ok","effects":[]}])"), std::string("unknown_condition"));
+    SIM_CHECK_EQ(ev(R"("choices":[{"label_key":"t.ok","effects":[{"op":"add_wonder","amount":1}]}])"), std::string("unknown_effect"));
+    // References and arguments.
+    SIM_CHECK_EQ(ev(R"("when":{"op":"has_unit","id":"t:ghost"},"choices":[{"label_key":"t.ok","effects":[]}])"), std::string("unknown_unit"));
+    SIM_CHECK_EQ(ev(R"("choices":[{"label_key":"t.ok","effects":[{"op":"spend_gold","amount":-3}]}])"), std::string("out_of_range"));
+    SIM_CHECK_EQ(ev(R"("choices":[{"label_key":"t.ok","effects":[{"op":"spend_gold","amount":1.5}]}])"), std::string("out_of_range"));
+    // A fired event can always be answered.
+    SIM_CHECK_EQ(ev(R"("choices":[{"label_key":"t.pay","requires":{"op":"gold_at_least","amount":1},"effects":[]}])"),
+                 std::string("no_unconditional_choice"));
+    SIM_CHECK_EQ(ev(R"("choices":[])"), std::string("invalid_choices"));
+    SIM_CHECK_EQ(compile_with_event(R"({"type":"event","id":"t:e","trigger":"on_battle","scope":"country","title_key":"t.e","choices":[{"label_key":"t.ok","effects":[]}]})"),
+                 std::string("unsupported_trigger"));
+    // Operation budget: 1 025 effects.
+    std::string many = R"("choices":[{"label_key":"t.ok","effects":[)";
+    for (int i = 0; i < 1025; ++i) many += std::string(i ? "," : "") + R"({"op":"add_gold","amount":1})";
+    SIM_CHECK_EQ(ev(many + "]}]"), std::string("too_many_operations"));
+    // Nested conditions evaluate as written.
+    GameContent gc;
+    SIM_CHECK_EQ(compile_with_event(head + R"("when":{"op":"all","of":[{"op":"has_unit","id":"base:slingers"},{"op":"not","of":{"op":"capital_loyalty_at_least","amount":50}}]},"choices":[{"label_key":"t.ok","effects":[]}]})", &gc),
+                 std::string("ok"));
+    CountryProjection p;
+    p.unit_keys = {"base:slingers"};
+    p.capital_loyalty = 40;
+    SIM_CHECK(holds(gc.events.find("t:e")->when, p));
+    p.capital_loyalty = 50;
+    SIM_CHECK(!holds(gc.events.find("t:e")->when, p));
+}
+
+SIM_TEST(event_pick_is_deterministic_and_weighted) {
+    // Two events of one priority, weights 1 and 3, plus a lower-priority one that never wins.
+    GameContent gc;
+    SIM_CHECK_EQ(compile_with_events({simple_event("t:b", 5, 3), simple_event("t:a", 5, 1), simple_event("t:low", 0, 1000)}, &gc),
+                 std::string("ok"));
+    CountryProjection p;
+    p.country_id = 7;
+    EventState state;
+    int a = 0, b = 0, other = 0;
+    for (std::uint32_t season = 1; season <= 400; ++season) {
+        const EventDef* e = pick_event(gc.events, "season_start", p, state, season, 99);
+        // Same inputs, same pick.
+        SIM_CHECK(e == pick_event(gc.events, "season_start", p, state, season, 99));
+        if (e == gc.events.find("t:a")) ++a;
+        else if (e == gc.events.find("t:b")) ++b;
+        else ++other;
+    }
+    SIM_CHECK_EQ(other, 0);
+    SIM_CHECK(a + b == 400 && b > 2 * a && a > 50);  // about 1:3
+    // A cooldown on the top events lets the lower priority through.
+    state.fired(*gc.events.find("t:a"), 7, 1);
+    state.fired(*gc.events.find("t:b"), 7, 1);
+    SIM_CHECK(pick_event(gc.events, "season_start", p, state, 1, 99) == gc.events.find("t:low"));
+    // Weight 0 everywhere: nothing fires.
+    GameContent zero;
+    SIM_CHECK_EQ(compile_with_event(R"({"type":"event","id":"t:z","trigger":"season_start","scope":"country","title_key":"t.z","weight":0,"choices":[{"label_key":"t.ok","effects":[]}]})", &zero),
+                 std::string("ok"));
+    SIM_CHECK(pick_event(zero.events, "season_start", p, state, 1, 99) == nullptr);
 }
 
 SIM_TEST_MAIN("sim_imperium")

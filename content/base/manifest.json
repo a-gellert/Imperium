@@ -6,5 +6,24 @@
   "requires": [],
   "after": [],
   "conflicts": [],
-  "files": ["units.json", "schools.json"]
+  "files": [
+    "definitions/units/militia.json",
+    "definitions/units/spearmen.json",
+    "definitions/units/swordsmen.json",
+    "definitions/units/heavy_infantry.json",
+    "definitions/units/slingers.json",
+    "definitions/units/archers.json",
+    "definitions/units/light_cavalry.json",
+    "definitions/units/shock_cavalry.json",
+    "definitions/rosters/roman_roster.json",
+    "definitions/schools/roman.json",
+    "definitions/rosters/samnite_roster.json",
+    "definitions/schools/samnite.json",
+    "definitions/rosters/greek_roster.json",
+    "definitions/schools/greek.json",
+    "definitions/rosters/gallic_roster.json",
+    "definitions/schools/gallic.json",
+    "definitions/rosters/carthaginian_roster.json",
+    "definitions/schools/carthaginian.json"
+  ]
 }

@@ -1,0 +1,23 @@
+{
+  "type": "unit",
+  "id": "base:light_cavalry",
+  "name_key": "unit.light_cavalry",
+  "stats": {
+    "men": 60,
+    "attack": 9,
+    "defense": 6,
+    "morale": 60,
+    "cost_gold": 48,
+    "upkeep_gold": 4,
+    "grain": 2,
+    "speed_mps": 3.2
+  },
+  "traits": ["cavalry"],
+  "tactics_role": "light_cavalry",
+  "ai": {
+    "role": "cavalry",
+    "tags": ["flanker"],
+    "recruit_weight_bp": 9000
+  },
+  "visual": "base:light_cavalry"
+}

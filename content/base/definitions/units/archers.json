@@ -1,0 +1,29 @@
+{
+  "type": "unit",
+  "id": "base:archers",
+  "name_key": "unit.archers",
+  "stats": {
+    "men": 80,
+    "attack": 6,
+    "defense": 5,
+    "morale": 50,
+    "cost_gold": 36,
+    "upkeep_gold": 3,
+    "grain": 1,
+    "speed_mps": 1.6
+  },
+  "traits": ["ranged"],
+  "tactics_role": "",
+  "volley": {
+    "range_m": 100,
+    "power": 8,
+    "volleys": 12,
+    "interval_ticks": 100
+  },
+  "ai": {
+    "role": "skirmisher",
+    "tags": ["ranged"],
+    "recruit_weight_bp": 9000
+  },
+  "visual": "base:archers"
+}

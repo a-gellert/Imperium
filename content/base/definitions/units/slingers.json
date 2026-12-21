@@ -1,0 +1,29 @@
+{
+  "type": "unit",
+  "id": "base:slingers",
+  "name_key": "unit.slingers",
+  "stats": {
+    "men": 80,
+    "attack": 5,
+    "defense": 4,
+    "morale": 45,
+    "cost_gold": 24,
+    "upkeep_gold": 2,
+    "grain": 1,
+    "speed_mps": 1.7
+  },
+  "traits": ["ranged"],
+  "tactics_role": "slingers",
+  "volley": {
+    "range_m": 70,
+    "power": 7,
+    "volleys": 10,
+    "interval_ticks": 100
+  },
+  "ai": {
+    "role": "skirmisher",
+    "tags": ["ranged"],
+    "recruit_weight_bp": 9000
+  },
+  "visual": "base:slingers"
+}

@@ -342,4 +342,78 @@ SIM_TEST(mod_resolution_conflicts_cycles_and_references) {
     SIM_CHECK(expect_error({base, bad_target}, "patch_target_missing"));
 }
 
+SIM_TEST(json_integers_and_many_keys) {
+    // Out-of-range integers are an error, not a silently rounded double.
+    SIM_CHECK(!Json::parse("[18446744073709551615]").ok());
+    SIM_CHECK(Json::parse("[9223372036854775807]").ok());
+    SIM_CHECK(Json::parse("[1.5e300]").ok());
+    // Many keys parse quickly; a late duplicate is still found.
+    std::string big = "{";
+    for (int i = 0; i < 20000; ++i) big += (i ? ",\"k" : "\"k") + std::to_string(i) + "\":0";
+    SIM_CHECK(Json::parse(big + "}").ok());
+    SIM_CHECK(!Json::parse(big + ",\"k7\":1}").ok());
+}
+
+SIM_TEST(mod_resolution_edge_cases) {
+    LoadedPkg base;
+    base.manifest = make_manifest(R"({"id":"base","version":"1.0.0","mod_api":1,"kind":"base","files":["u.json","r.json","c.json"]})");
+    base.files = {
+        make_pf("base", "u.json", R"({"type":"unit","id":"base:spear","stats":{"attack":8}})"),
+        make_pf("base", "r.json", R"({"type":"roster","id":"base:roster","unit_ids":["base:spear"],"tags":[{"a":1,"b":2}]})"),
+        make_pf("base", "c.json", R"({"type":"config","id":"base:config","value":10,"limits":{"min":1,"max":5},"a/b":1})"),
+    };
+    auto addon = [&](const char* id, std::vector<PackageFile> files) {
+        LoadedPkg p;
+        p.manifest = make_manifest(std::string(R"({"id":")") + id +
+                                   R"(","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["x.json"]})");
+        p.files = std::move(files);
+        return p;
+    };
+    auto error_key = [&](const std::vector<LoadedPkg>& pkgs) {
+        auto r = resolve_pkgs(pkgs);
+        return r.ok() ? std::string("ok") : r.error().key;
+    };
+
+    // Equal objects with a different key order are one value: no conflict, no duplicate.
+    auto set_a = addon("a", {make_pf("a", "x.json", R"({"target":"base:config","op":"set","path":"/limits","value":{"min":2,"max":6}})")});
+    auto set_b = addon("b", {make_pf("b", "x.json", R"({"target":"base:config","op":"set","path":"/limits","value":{"max":6,"min":2}})")});
+    SIM_CHECK_EQ(error_key({base, set_a, set_b}), std::string("ok"));
+    auto add_reordered = addon("a", {make_pf("a", "x.json", R"({"target":"base:roster","op":"add_unique","path":"/tags","value":{"b":2,"a":1}})")});
+    auto r = resolve_pkgs({base, add_reordered});
+    SIM_CHECK(r.ok() && r.value().find("roster", "base:roster")->data["tags"].size() == 1U);
+
+    // Re-adding a value the base already has authors nothing: another package may remove it.
+    auto readd = addon("a", {make_pf("a", "x.json", R"({"target":"base:roster","op":"add_unique","path":"/unit_ids","value":"base:spear"})")});
+    auto remove = addon("b", {make_pf("b", "x.json", R"({"target":"base:roster","op":"remove_value","path":"/unit_ids","value":"base:spear"})")});
+    SIM_CHECK_EQ(error_key({base, readd, remove}), std::string("ok"));
+
+    // Setting a whole object and one of its fields from two packages overlaps.
+    auto set_field = addon("b", {make_pf("b", "x.json", R"({"target":"base:config","op":"set","path":"/limits/max","value":9})")});
+    SIM_CHECK_EQ(error_key({base, set_a, set_field}), std::string("patch_conflict"));
+    // ...but not for one author.
+    auto both = addon("a", {make_pf("a", "x.json", R"({"target":"base:config","op":"set","path":"/limits","value":{"min":2,"max":6}})"),
+                            make_pf("a", "y.json", R"({"target":"base:config","op":"set","path":"/limits/max","value":9})")});
+    SIM_CHECK_EQ(error_key({base, both}), std::string("ok"));
+
+    // RFC 6901 escape: "/a~1b" names the field "a/b".
+    auto escaped = addon("a", {make_pf("a", "x.json", R"({"target":"base:config","op":"set","path":"/a~1b","value":7})")});
+    r = resolve_pkgs({base, escaped});
+    SIM_CHECK(r.ok() && r.value().find("config", "base:config")->data["a/b"].as_int() == 7);
+    auto bad_escape = addon("a", {make_pf("a", "x.json", R"({"target":"base:config","op":"set","path":"/a~2b","value":7})")});
+    SIM_CHECK_EQ(error_key({base, bad_escape}), std::string("invalid_patch_path"));
+
+    // One id is one definition, whatever the type (patches name targets by id).
+    auto same_id = addon("a", {make_pf("a", "x.json", R"({"type":"unit","id":"a:x"})"),
+                               make_pf("a", "y.json", R"({"type":"roster","id":"a:x","unit_ids":[]})")});
+    SIM_CHECK_EQ(error_key({base, same_id}), std::string("duplicate_definition"));
+
+    // Malformed documents are errors, not silently skipped.
+    auto bad_patch = addon("a", {make_pf("a", "x.json", R"({"target":"base:config","op":"set"})")});
+    SIM_CHECK_EQ(error_key({base, bad_patch}), std::string("invalid_patch"));
+    auto bad_extends = addon("a", {make_pf("a", "x.json", R"({"type":"unit","id":"a:x","extends":5})")});
+    SIM_CHECK_EQ(error_key({base, bad_extends}), std::string("invalid_definition"));
+    auto bad_def = addon("a", {make_pf("a", "x.json", R"({"type":"unit","id":7})")});
+    SIM_CHECK_EQ(error_key({base, bad_def}), std::string("invalid_definition"));
+}
+
 SIM_TEST_MAIN("sim_content")

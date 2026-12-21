@@ -1,9 +1,11 @@
 #include "content/json.hpp"
 
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <set>
 
 namespace sim::content {
 
@@ -111,7 +113,8 @@ private:
                 out = Json(static_cast<std::int64_t>(v));
                 return foundation::Status::success();
             }
-            // Falls back to double for integers outside int64 range.
+            // A double would silently round it (seeds, tokens): 64-bit unsigned values travel as strings.
+            return foundation::Status::err(error("integer out of int64 range"));
         }
         char* end = nullptr;
         const double d = std::strtod(token.c_str(), &end);
@@ -233,6 +236,7 @@ private:
     foundation::Status parse_object(Json& out, int depth) {
         ++pos_;  // '{'
         Json::Object obj;
+        std::set<std::string> seen;  // duplicate check without a scan per key
         skip_ws();
         if (pos_ < s_.size() && s_[pos_] == '}') {
             ++pos_;
@@ -244,9 +248,7 @@ private:
             std::string key;
             auto st = parse_string(key);
             if (!st.ok()) return st;
-            for (const auto& kv : obj) {
-                if (kv.first == key) return foundation::Status::err(error("duplicate key '" + key + "'"));
-            }
+            if (!seen.insert(key).second) return foundation::Status::err(error("duplicate key '" + key + "'"));
             skip_ws();
             if (pos_ >= s_.size() || s_[pos_] != ':') return foundation::Status::err(error("expected ':'"));
             ++pos_;

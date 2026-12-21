@@ -1,0 +1,23 @@
+{
+  "type": "unit",
+  "id": "base:swordsmen",
+  "name_key": "unit.swordsmen",
+  "stats": {
+    "men": 100,
+    "attack": 11,
+    "defense": 9,
+    "morale": 65,
+    "cost_gold": 40,
+    "upkeep_gold": 3,
+    "grain": 1,
+    "speed_mps": 1.5
+  },
+  "traits": [],
+  "tactics_role": "swordsmen",
+  "ai": {
+    "role": "line_infantry",
+    "tags": [],
+    "recruit_weight_bp": 10000
+  },
+  "visual": "base:swordsmen"
+}

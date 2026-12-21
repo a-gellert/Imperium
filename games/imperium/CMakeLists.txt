@@ -1,8 +1,11 @@
 # imperium_game: game-domain modules of Imperium (one target for now, architecture §2).
 add_library(imperium_game STATIC
     codecs/catalog.cpp
+    codecs/package_source.cpp
     battle_rules/adapter.cpp
     scenario/battle_fixture.cpp
+    scenario/events.cpp
+    scenario/game_content.cpp
     session/session.cpp
 )
 target_include_directories(imperium_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -1,0 +1,8 @@
+{
+  "type": "school",
+  "id": "base:samnite",
+  "name_key": "school.samnite",
+  "description_key": "school.samnite.desc",
+  "roster": "base:samnite_roster",
+  "hill_infantry_speed": true
+}

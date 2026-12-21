@@ -986,7 +986,13 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
         return fail(ErrorCode::Unsupported, "/rules_version", "unsupported_rules_version",
                     "rules_version=" + std::to_string(spec.rules_version));
     }
+    // Upper bounds keep squared distances and the damage products inside 64/128 bits.
+    constexpr std::int64_t kMaxFieldMm = 1000000000;   // 1000 km
+    constexpr std::int32_t kMaxMen = 100000;
+    constexpr std::int64_t kMaxStatMilli = 1000000;    // 1000.0
+    constexpr std::int64_t kMaxSpeedMmPerTick = 100000;
     if (spec.field.width_mm <= 0 || spec.field.height_mm <= 0 || spec.field.deployment_depth_mm <= 0 ||
+        spec.field.width_mm > kMaxFieldMm || spec.field.height_mm > kMaxFieldMm ||
         spec.field.deployment_depth_mm * 2 > spec.field.height_mm) {
         return fail(ErrorCode::ValidationFailed, "/field", "invalid_field", "field size or deployment depth");
     }
@@ -1019,12 +1025,16 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
             return fail(ErrorCode::ValidationFailed, ptr, "roster_limit", "more than 12 regiments on a side");
         }
         if (r.men <= 0) return fail(ErrorCode::ValidationFailed, ptr + "/men", "zero_strength", "starting strength must be positive");
-        if (r.attack_milli < 0 || r.defense_milli <= 0 || r.speed_mm_per_tick <= 0) {
+        if (r.men > kMaxMen) return fail(ErrorCode::ValidationFailed, ptr + "/men", "strength_limit", std::to_string(r.men));
+        if (r.attack_milli < 0 || r.defense_milli <= 0 || r.speed_mm_per_tick <= 0 ||
+            r.attack_milli > kMaxStatMilli || r.defense_milli > kMaxStatMilli ||
+            r.speed_mm_per_tick > kMaxSpeedMmPerTick) {
             return fail(ErrorCode::ValidationFailed, ptr, "invalid_stats", "attack, defense and speed out of range");
         }
         if (r.volley.enabled) {
             if (r.volley.range_mm <= 0 || r.volley.power_milli <= 0 || r.volley.volleys <= 0 ||
-                r.volley.interval_ticks <= 0) {
+                r.volley.interval_ticks <= 0 || r.volley.power_milli > kMaxStatMilli ||
+                r.volley.range_mm > kMaxFieldMm) {
                 return fail(ErrorCode::ValidationFailed, ptr + "/volley", "invalid_volley", "volley parameters");
             }
             if ((r.traits & kTraitRanged) == 0) {

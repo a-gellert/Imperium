@@ -1,0 +1,8 @@
+{
+  "type": "school",
+  "id": "base:carthaginian",
+  "name_key": "school.carthaginian",
+  "description_key": "school.carthaginian.desc",
+  "roster": "base:carthaginian_roster",
+  "mercenary_levy": true
+}

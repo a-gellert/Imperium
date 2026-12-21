@@ -1,0 +1,5 @@
+{
+  "type": "roster",
+  "id": "base:gallic_roster",
+  "unit_ids": ["base:militia", "base:spearmen", "base:swordsmen", "base:heavy_infantry", "base:slingers", "base:archers", "base:light_cavalry", "base:shock_cavalry"]
+}

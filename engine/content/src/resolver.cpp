@@ -17,7 +17,34 @@ Error rerr(const std::string& key, const std::string& field, const std::string& 
     return foundation::make_error(ErrorCode::ValidationFailed, field, key, detail);
 }
 
-bool json_equals(const Json& a, const Json& b) { return a.dump() == b.dump(); }
+// Object members sorted by key at every level: {"a":1,"b":2} and {"b":2,"a":1} are one value.
+Json canonicalize(const Json& v) {
+    if (v.is_object()) {
+        Json::Object members;
+        for (const auto& kv : v.members()) members.emplace_back(kv.first, canonicalize(kv.second));
+        std::sort(members.begin(), members.end(),
+                  [](const auto& a, const auto& b) { return a.first < b.first; });
+        return Json(std::move(members));
+    }
+    if (v.is_array()) {
+        Json::Array items;
+        for (const Json& item : v.items()) items.push_back(canonicalize(item));
+        return Json(std::move(items));
+    }
+    return v;
+}
+
+std::string canonical_dump(const Json& v) { return canonicalize(v).dump(); }
+
+bool json_equals(const Json& a, const Json& b) { return canonical_dump(a) == canonical_dump(b); }
+
+// "/a" and "/a/b": a set of one replaces the value the other writes.
+bool paths_overlap(const std::string& a, const std::string& b) {
+    if (a == b) return true;
+    const std::string& shorter = a.size() < b.size() ? a : b;
+    const std::string& longer = a.size() < b.size() ? b : a;
+    return longer.compare(0, shorter.size(), shorter) == 0 && longer[shorter.size()] == '/';
+}
 
 // Deep merge: nested objects merge by field; arrays and scalars from `child` replace the parent value.
 Json merge_definitions(const Json& parent, const Json& child) {
@@ -40,8 +67,20 @@ std::vector<std::string> split_pointer(const std::string& path) {
     std::size_t start = 1;
     while (start <= path.size()) {
         const std::size_t slash = path.find('/', start);
-        const std::string seg = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
-        if (seg.empty()) return {};  // invalid pointer
+        const std::string raw = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+        if (raw.empty()) return {};  // invalid pointer
+        // RFC 6901 escapes: ~1 is "/", ~0 is "~"; any other "~" is invalid.
+        std::string seg;
+        for (std::size_t i = 0; i < raw.size(); ++i) {
+            if (raw[i] != '~') {
+                seg += raw[i];
+            } else if (i + 1 < raw.size() && (raw[i + 1] == '0' || raw[i + 1] == '1')) {
+                seg += raw[i + 1] == '0' ? '~' : '/';
+                ++i;
+            } else {
+                return {};
+            }
+        }
         parts.push_back(seg);
         if (slash == std::string::npos) break;
         start = slash + 1;
@@ -87,7 +126,19 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
         for (const PackageFile& f : it->second) {
             const Json& doc = f.json;
             if (!doc.is_object()) continue;
-            if (doc["type"].is_string() && doc["id"].is_string()) {
+            const bool looks_like_def = doc.contains("type") || doc.contains("id");
+            const bool looks_like_patch = doc.contains("target") || doc.contains("op");
+            if (looks_like_def && !(doc["type"].is_string() && doc["id"].is_string())) {
+                return rerr("invalid_definition", f.path, "type and id must both be strings");
+            }
+            if (looks_like_def && doc.contains("extends") && !doc["extends"].is_string()) {
+                return rerr("invalid_definition", f.path, "extends must be a string");
+            }
+            if (!looks_like_def && looks_like_patch &&
+                !(doc["target"].is_string() && doc["op"].is_string() && doc["path"].is_string())) {
+                return rerr("invalid_patch", f.path, "target, op and path must all be strings");
+            }
+            if (looks_like_def) {
                 RawDef d;
                 d.type = doc["type"].as_string();
                 d.id = doc["id"].as_string();
@@ -106,9 +157,14 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
                     if (other.type == d.type && other.id == d.id) {
                         return rerr("duplicate_definition", f.path, d.type + " " + d.id + " already in " + other.package_key);
                     }
+                    // Patches name their target by id alone, so an id belongs to one definition.
+                    if (other.id == d.id) {
+                        return rerr("duplicate_definition", f.path,
+                                    d.id + " is already a " + other.type + " in " + other.package_key);
+                    }
                 }
                 raw_defs.push_back(std::move(d));
-            } else if (doc["target"].is_string() && doc["op"].is_string() && doc["path"].is_string()) {
+            } else if (looks_like_patch) {
                 RawPatch p;
                 p.target = doc["target"].as_string();
                 p.op = doc["op"].as_string();
@@ -129,12 +185,6 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
     // ---- 2. extends expansion (before any patch; a later parent change never affects a child) ----
     std::map<std::pair<std::string, std::string>, Json> expanded;
     std::map<std::pair<std::string, std::string>, int> state;  // 0 = new, 1 = visiting, 2 = done
-    auto find_raw = [&](const std::string& type, const std::string& id) -> const RawDef* {
-        for (const RawDef& d : raw_defs) {
-            if (d.type == type && d.id == id) return &d;
-        }
-        return nullptr;
-    };
     struct Expander {
         const std::vector<RawDef>& defs;
         std::map<std::pair<std::string, std::string>, Json>& out;
@@ -228,17 +278,21 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
             container = const_cast<Json*>(next);
         }
         const std::string& field = parts.back();
-        const std::string canonical = p.value.dump();
+        const std::string canonical = canonical_dump(p.value);
 
         if (p.op == "set") {
             if (parts.size() == 1 && (field == "id" || field == "type")) {
                 return rerr("forbidden_patch_field", p.file, p.path);
             }
             const auto key = std::make_pair(p.target, p.path);
-            auto rec = set_records.find(key);
-            if (rec != set_records.end() && rec->second.value != canonical && rec->second.author != p.package_key) {
-                return rerr("patch_conflict", p.file,
-                            p.target + p.path + ": " + rec->second.author + " and " + p.package_key + " set different values");
+            for (const auto& rec : set_records) {
+                if (rec.first.first != p.target || rec.second.author == p.package_key) continue;
+                const bool same_path = rec.first.second == p.path;
+                if (same_path ? rec.second.value != canonical : paths_overlap(rec.first.second, p.path)) {
+                    return rerr("patch_conflict", p.file,
+                                p.target + p.path + ": " + rec.second.author + " (" + rec.first.second + ") and " +
+                                    p.package_key + " set overlapping values");
+                }
             }
             if (!container->is_object()) return rerr("invalid_patch_path", p.file, p.path);
             container->set(field, p.value);
@@ -252,9 +306,11 @@ foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>&
                 for (std::size_t i = 0; i < arr->size(); ++i) {
                     if (json_equals((*arr)[i], p.value)) { exists = true; break; }
                 }
-                if (!exists) arr->push_back(p.value);
-                const auto key = std::make_tuple(p.target, p.path, canonical);
-                if (added_records.find(key) == added_records.end()) added_records[key] = AddedRecord{p.package_key};
+                // Only a real insertion has an author: re-adding an existing value changes nothing.
+                if (!exists) {
+                    arr->push_back(p.value);
+                    added_records[std::make_tuple(p.target, p.path, canonical)] = AddedRecord{p.package_key};
+                }
             } else {  // remove_value
                 std::size_t found = arr->size();
                 for (std::size_t i = 0; i < arr->size(); ++i) {
