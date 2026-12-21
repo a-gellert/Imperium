@@ -516,6 +516,10 @@ Campaign& Campaign::operator=(Campaign&&) noexcept = default;
 Campaign::~Campaign() = default;
 
 CampaignView Campaign::view() const { return impl_->build_view(); }
+Result<Campaign> Campaign::clone() const {
+    auto copy = std::make_unique<Impl>(*impl_);
+    return Result<Campaign>(Campaign(std::move(copy)));
+}
 std::uint32_t Campaign::season() const { return impl_->season; }
 SeasonStage Campaign::stage() const { return impl_->stage; }
 bool Campaign::finished() const { return impl_->finished; }

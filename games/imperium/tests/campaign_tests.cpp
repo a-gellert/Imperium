@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "campaign/campaign.hpp"
+#include "foundation/stable_hash.hpp"
 #include "foundation/test.hpp"
 #include "scenario/events_runtime.hpp"
 #include "scenario/game_content.hpp"
@@ -841,12 +842,14 @@ SIM_TEST(campaign_s4_reinforcement_wins_and_lifts_the_siege) {
 namespace {
 // Minimal three-country fixture (q1 owned by rome, q2 by alpha, q3 by beta; chain q1-q2-q3).
 std::string three_country_fixture(const std::string& relations, const std::string& alliances,
-                                  const std::string& wars, const std::string& armies) {
+                                  const std::string& wars, const std::string& armies, int player_gold = 100) {
     return std::string(
         R"({"format":"imperium_campaign/1","name":"three","unit_types":{)"
         R"("base:spearmen":{"men":100,"attack_milli":8000,"defense_milli":10000,"start_morale_milli":60000,"speed_mm_per_tick":65,"traits":["spearmen"],"tactics_role":"spearmen","cost_gold_milli":32000,"upkeep_gold_milli":2000,"grain_milli":1000}})"
         R"(,"countries":[)"
-        R"({"key":"rome","name_key":"country.rome","school":"base:roman","culture":"latin","capital":"q1","player":true,"gold":100,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000},)"
+        R"({"key":"rome","name_key":"country.rome","school":"base:roman","culture":"latin","capital":"q1","player":true,"gold":)" +
+        std::to_string(player_gold) +
+        R"(,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000},)"
         R"({"key":"alpha","name_key":"country.alpha","school":"base:greek","culture":"a","capital":"q2","player":false,"gold":100,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000},)"
         R"({"key":"beta","name_key":"country.beta","school":"base:samnite","culture":"b","capital":"q3","player":false,"gold":100,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000}],)"
         R"("provinces":[)"
@@ -1266,6 +1269,528 @@ SIM_TEST(stage5_ai_ai_battles_resolve_inside_session) {
     SIM_CHECK(v.phase == SessionPhase::Planning);
     SIM_CHECK(!ever_deployment);
     SIM_CHECK_EQ(v.season, 2U);
+}
+
+namespace {
+
+// Six-country glory fixture: rome owns rome_cap; etruria, samnium and lucania each own a
+// capital plus two provinces; tarentum and senones each own their capital. Nine Roman armies
+// (4 spearmen regiments each) start in the three target countries' provinces so season 1
+// captures them all; the three capitals can then be ceded in season 2 Planning (war score 45
+// >= capital cost 40). Tarentum has a 4-regiment army in its capital, adjacent to etruria_cap.
+std::string six_country_glory_fixture() {
+    auto province = [](const char* key, const char* culture, const char* owner, const std::string& neighbors) {
+        return std::string(R"({"key":")") + key + R"(","name_key":"province.)" + key + R"(","terrain":"plains","culture":")" +
+               culture + R"(","owner":")" + owner + R"(","controller":")" + owner + R"(","neighbors":[)" + neighbors +
+               R"(],"population":5000,"loyalty":75,"autonomy":0,"buildings":[],"goods":"","fortress":false})";
+    };
+    auto country = [](const char* key, const char* school, const char* culture, const char* capital, bool player) {
+        return std::string(R"({"key":")") + key + R"(","name_key":"country.)" + key + R"(","school":")" + school +
+               R"(","culture":")" + culture + R"(","capital":")" + capital + R"(","player":)" +
+               (player ? "true" : "false") + R"(,"gold":)" + (player ? "100000" : "100") +
+               R"(,"grain":1000,"recruits":0,"influence":0,"tax_rate_bp":10000})";
+    };
+    auto army = [](const char* key, const char* country_key, const char* province_key, int first_reg) {
+        std::string out = std::string(R"({"key":")") + key + R"(","name_key":"army.x","country":")" + country_key +
+                          R"(","province":")" + province_key + R"(","supplied":true,"baggage_grain":100,"regiments":[)";
+        for (int i = 0; i < 4; ++i) {
+            if (i > 0) out += ",";
+            out += R"({"id":)" + std::to_string(first_reg + i) + R"(,"unit":"base:spearmen","men":100})";
+        }
+        out += "]}";
+        return out;
+    };
+    const std::string star = R"("rome_cap")";
+    std::string out =
+        R"({"format":"imperium_campaign/1","name":"six_glory","unit_types":{)"
+        R"("base:spearmen":{"men":100,"attack_milli":8000,"defense_milli":10000,"start_morale_milli":60000,"speed_mm_per_tick":65,"traits":["spearmen"],"tactics_role":"spearmen","cost_gold_milli":32000,"upkeep_gold_milli":2000,"grain_milli":1000}})"
+        R"(,"countries":[)";
+    out += country("rome", "base:roman", "latin", "rome_cap", true) + ",";
+    out += country("etruria", "base:greek", "etruscan", "etruria_cap", false) + ",";
+    out += country("samnium", "base:samnite", "samnite", "samnium_cap", false) + ",";
+    out += country("lucania", "base:samnite", "lucanian", "lucania_cap", false) + ",";
+    out += country("tarentum", "base:greek", "greek", "tarentum_cap", false) + ",";
+    out += country("senones", "base:gallic", "gallic", "senones_cap", false);
+    out += R"(],"provinces":[)";
+    out += province("rome_cap", "latin", "rome",
+                    R"("etruria_cap","etruria_a","etruria_b","samnium_cap","samnium_a","samnium_b","lucania_cap","lucania_a","lucania_b","senones_cap")") + ",";
+    out += province("etruria_cap", "etruscan", "etruria", R"("rome_cap","tarentum_cap")") + ",";
+    out += province("etruria_a", "etruscan", "etruria", star) + ",";
+    out += province("etruria_b", "etruscan", "etruria", star) + ",";
+    out += province("samnium_cap", "samnite", "samnium", star) + ",";
+    out += province("samnium_a", "samnite", "samnium", star) + ",";
+    out += province("samnium_b", "samnite", "samnium", star) + ",";
+    out += province("lucania_cap", "lucanian", "lucania", star) + ",";
+    out += province("lucania_a", "lucanian", "lucania", star) + ",";
+    out += province("lucania_b", "lucanian", "lucania", star) + ",";
+    out += province("tarentum_cap", "greek", "tarentum", R"("etruria_cap")") + ",";
+    out += province("senones_cap", "gallic", "senones", star);
+    out += R"(],"armies":[)";
+    out += army("legio_1", "rome", "etruria_cap", 1) + ",";
+    out += army("legio_2", "rome", "etruria_a", 5) + ",";
+    out += army("legio_3", "rome", "etruria_b", 9) + ",";
+    out += army("legio_4", "rome", "samnium_cap", 13) + ",";
+    out += army("legio_5", "rome", "samnium_a", 17) + ",";
+    out += army("legio_6", "rome", "samnium_b", 21) + ",";
+    out += army("legio_7", "rome", "lucania_cap", 25) + ",";
+    out += army("legio_8", "rome", "lucania_a", 29) + ",";
+    out += army("legio_9", "rome", "lucania_b", 33) + ",";
+    out += army("tarentum_host", "tarentum", "tarentum_cap", 37);
+    out += R"(],"wars":[)"
+           R"({"a":"rome","b":"etruria","active":true,"started_season":1},)"
+           R"({"a":"rome","b":"samnium","active":true,"started_season":1},)"
+           R"({"a":"rome","b":"lucania","active":true,"started_season":1}])"
+           R"(,"victory":{"mode":"glory","player_country":"rome","seasons":9,"original_capital":"rome_cap",)"
+           R"("fortresses":[],"fortresses_needed":0,"require_original_capital":false}})";
+    return out;
+}
+
+// Converts a version-3 campaign state with zero streaks into the version-2 layout (no
+// per-country early_victory_streak field) and recomputes the trailing FNV-1a checksum.
+std::vector<std::uint8_t> downgrade_state_v3_to_v2(const std::vector<std::uint8_t>& v3) {
+    auto rd32 = [&](std::size_t off) {
+        std::uint32_t v = 0;
+        for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(v3[off + static_cast<std::size_t>(i)]) << (8 * i);
+        return v;
+    };
+    std::size_t pos = 0;
+    pos += 4;  // version
+    pos += 16; // season, seasons_total, player_country, winner_country
+    pos += 1;  // finished
+    const std::uint32_t reason_len = rd32(pos);
+    pos += 4 + reason_len;
+    pos += 1; // stage
+    const std::uint32_t country_count = rd32(pos);
+    pos += 4;
+    std::vector<std::uint8_t> out(v3.begin(), v3.begin() + static_cast<std::ptrdiff_t>(pos));
+    out[0] = 2;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    std::size_t cpos = pos;
+    for (std::uint32_t i = 0; i < country_count; ++i) {
+        // v3 country record: 3 bools + 7 i32 + 1 bool + early_victory_streak i32 = 36 bytes.
+        out.insert(out.end(), v3.begin() + static_cast<std::ptrdiff_t>(cpos),
+                   v3.begin() + static_cast<std::ptrdiff_t>(cpos + 32));
+        cpos += 36;
+    }
+    out.insert(out.end(), v3.begin() + static_cast<std::ptrdiff_t>(cpos),
+               v3.end() - static_cast<std::ptrdiff_t>(8));
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
+
+}  // namespace
+
+SIM_TEST(stage5_glory_early_victory_after_eight_seasons) {
+    const std::string text = six_country_glory_fixture();
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.season, 2U);
+    SIM_CHECK_EQ(v.provinces[1].controller, 1U);  // etruria_cap
+    SIM_CHECK_EQ(v.provinces[4].controller, 1U);  // samnium_cap
+    SIM_CHECK_EQ(v.provinces[7].controller, 1U);  // lucania_cap
+    // Season 1 war score is 25 (capital) + 10 + 10 = 45; AI limit 45 + 2 exhaustion >= 40.
+    SIM_CHECK(c.propose_peace(2, true, 2).ok());
+    SIM_CHECK(c.propose_peace(3, true, 5).ok());
+    SIM_CHECK(c.propose_peace(4, true, 8).ok());
+    v = c.view();
+    SIM_CHECK_EQ(v.provinces[1].owner, 1U);
+    SIM_CHECK_EQ(v.provinces[4].owner, 1U);
+    SIM_CHECK_EQ(v.provinces[7].owner, 1U);
+    // Seasons 2..9: 4 of 6 regional capitals held by Rome; 8th consecutive season is 9 and
+    // also the final season, where early victory takes priority over the glory finish.
+    for (int s = 2; s <= 9; ++s) {
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        v = c.view();
+        if (s < 9) SIM_CHECK(!v.finished);
+    }
+    SIM_CHECK(v.finished);
+    SIM_CHECK_EQ(v.winner_country, 1U);
+    SIM_CHECK_EQ(v.end_reason, std::string("early_victory"));
+    SIM_CHECK_EQ(v.season, 9U);
+}
+
+SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
+    const std::string text = six_country_glory_fixture();
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK(c.propose_peace(2, true, 2).ok());
+    SIM_CHECK(c.propose_peace(3, true, 5).ok());
+    SIM_CHECK(c.propose_peace(4, true, 8).ok());
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));  // end season 2: streak 1
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));  // end season 3: streak 2
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.season, 4U);
+    SIM_CHECK(!v.finished);
+    // Season 4: war with tarentum; its army takes etruria_cap while legio_1 moves out to rome_cap.
+    SIM_CHECK(c.declare_war(5).ok());
+    SIM_CHECK(c.set_order(1, {1}, true, 0).ok());
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    v = c.view();
+    SIM_CHECK_EQ(v.season, 5U);
+    SIM_CHECK_EQ(v.provinces[1].owner, 1U);
+    SIM_CHECK_EQ(v.provinces[1].controller, 5U);
+    SIM_CHECK(!v.finished);
+    // Streak reset: no early victory at season 9; normal final-season glory finish applies.
+    for (int s = 5; s <= 9; ++s) {
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        v = c.view();
+        if (s < 9) SIM_CHECK(!v.finished);
+    }
+    SIM_CHECK(v.finished);
+    SIM_CHECK_EQ(v.end_reason, std::string("glory"));
+}
+
+SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
+    const std::string text = six_country_glory_fixture();
+    // Version 2 states decode with zero streaks; the checksum matches because no streak was earned.
+    {
+        auto fresh = Campaign::create(text, 42);
+        SIM_CHECK(fresh.ok());
+        if (!fresh.ok()) return;
+        const std::vector<std::uint8_t> state_v3 = fresh.value().encode_state();
+        SIM_CHECK(!state_v3.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v3[0]), 3U);
+        const std::vector<std::uint8_t> state_v2 = downgrade_state_v3_to_v2(state_v3);
+        auto decoded_v2 = Campaign::decode_state(text, 42, {}, state_v2);
+        SIM_CHECK(decoded_v2.ok());
+        if (decoded_v2.ok()) {
+            SIM_CHECK_EQ(decoded_v2.value().view().checksum, fresh.value().view().checksum);
+            SIM_CHECK_EQ(decoded_v2.value().view().season, 1U);
+        }
+        std::vector<std::uint8_t> bad_version = state_v3;
+        bad_version[0] = 4;
+        SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
+    }
+    // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK(c.propose_peace(2, true, 2).ok());
+    SIM_CHECK(c.propose_peace(3, true, 5).ok());
+    SIM_CHECK(c.propose_peace(4, true, 8).ok());
+    for (int s = 2; s <= 4; ++s) {
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+    }
+    const CampaignView before = c.view();
+    SIM_CHECK_EQ(before.season, 5U);
+    SIM_CHECK(before.stage == SeasonStage::Planning);
+    SIM_CHECK(!before.finished);
+    const std::vector<std::uint8_t> state = c.encode_state();
+    auto decoded = Campaign::decode_state(text, 42, {}, state);
+    SIM_CHECK(decoded.ok());
+    if (!decoded.ok()) return;
+    Campaign& restored = decoded.value();
+    SIM_CHECK_EQ(restored.view().checksum, before.checksum);
+    SIM_CHECK_EQ(restored.view().season, before.season);
+    for (int s = 5; s <= 9; ++s) {
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        SIM_CHECK(restored.commit_orders().ok());
+        SIM_CHECK(finish_season(restored));
+    }
+    SIM_CHECK(c.finished() && restored.finished());
+    SIM_CHECK_EQ(c.view().end_reason, std::string("early_victory"));
+    SIM_CHECK_EQ(restored.view().end_reason, std::string("early_victory"));
+    SIM_CHECK_EQ(restored.view().winner_country, 1U);
+    SIM_CHECK_EQ(restored.view().checksum, c.view().checksum);
+}
+
+SIM_TEST(stage5_campaign_preview_validates_drafts_without_mutation) {
+    static const std::vector<EventDef> kNoEvents;
+    const std::string armies = "[" + army_one(1, "rome_army", "rome", "q1", 1) + "," +
+                               army_one(2, "alpha_army", "alpha", "q2", 2) + "," +
+                               army_one(3, "beta_army", "beta", "q3", 3) + "]";
+    const std::string text = three_country_fixture(R"([{"a":"rome","b":"alpha","value":10}])", R"([])", R"([])", armies);
+    const std::string text_war = three_country_fixture(R"([{"a":"rome","b":"alpha","value":10}])", R"([])",
+                                                       R"([{"a":"rome","b":"alpha","active":true,"started_season":1}])",
+                                                       armies);
+    const std::string text_zero_gold = three_country_fixture(R"([{"a":"rome","b":"alpha","value":10}])", R"([])",
+                                                             R"([{"a":"rome","b":"alpha","active":true,"started_season":1}])",
+                                                             armies, 0);
+    auto make_session = [&](const std::string& scenario_text, const std::string& id) {
+        StartSpec spec;
+        spec.session_id = id;
+        spec.scenario = "three";
+        spec.scenario_json = scenario_text;
+        spec.seed = 42;
+        return Session::create_campaign(spec, kNoEvents);
+    };
+    auto env_for = [](const View& v, std::uint32_t rev, const std::string& rid, const std::string& kind,
+                      std::map<std::string, std::string> payload = {}) {
+        CommandEnvelope e;
+        e.session_id = v.session_id;
+        e.expected_revision = rev;
+        e.request_id = rid;
+        e.kind = kind;
+        e.payload = std::move(payload);
+        return e;
+    };
+    auto submit_on = [&](Session& s, const std::string& rid, const std::string& kind,
+                         std::map<std::string, std::string> payload = {}) {
+        const View cur = s.query().value();
+        return s.submit(env_for(cur, cur.revision, rid, kind, std::move(payload)));
+    };
+
+    // 1. Valid chain preview: order_build + commit_orders -> Resolving, revision +2, session untouched.
+    {
+        auto created = make_session(text, "pv-chain");
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        auto& session = created.value();
+        const View before = session->query().value();
+        const auto snapshot_before = session->snapshot();
+        SIM_CHECK(snapshot_before.ok());
+        auto chain = session->preview({
+            env_for(before, 0, "p1", "order_build", {{"province", "1"}, {"building", "farm"}}),
+            env_for(before, 1, "p2", "commit_orders"),
+        });
+        SIM_CHECK(chain.ok());
+        SIM_CHECK(chain.value().ok);
+        SIM_CHECK(chain.value().phase == SessionPhase::Resolving);
+        SIM_CHECK_EQ(chain.value().revision, 2U);
+        const View unchanged = session->query().value();
+        SIM_CHECK(unchanged.phase == SessionPhase::Planning);
+        SIM_CHECK_EQ(unchanged.revision, before.revision);
+        SIM_CHECK_EQ(unchanged.checksum, before.checksum);
+        const auto snapshot_after = session->snapshot();
+        SIM_CHECK(snapshot_after.ok());
+        SIM_CHECK(snapshot_after.value() == snapshot_before.value());
+        // Submitting the same commands produces the forecast phase/revision and the ordered works.
+        auto r1 = session->submit(env_for(before, 0, "r1", "order_build", {{"province", "1"}, {"building", "farm"}}));
+        SIM_CHECK(r1.ok());
+        SIM_CHECK(r1.value().phase == SessionPhase::Planning);
+        SIM_CHECK_EQ(r1.value().revision, 1U);
+        auto r2 = session->submit(env_for(before, 1, "r2", "commit_orders"));
+        SIM_CHECK(r2.ok());
+        SIM_CHECK(r2.value().phase == chain.value().phase);
+        SIM_CHECK_EQ(r2.value().revision, chain.value().revision);
+        const View after = session->query().value();
+        SIM_CHECK(after.phase == SessionPhase::Resolving);
+        SIM_CHECK_EQ(after.revision, 2U);
+        SIM_CHECK_EQ(after.campaign.provinces[0].build_queued, std::string("farm"));
+        SIM_CHECK_EQ(after.campaign.countries[0].gold_milli, before.campaign.countries[0].gold_milli - 24000);
+    }
+
+    // 2. Batch of valid + invalid drafts: error is reported and the session is unchanged.
+    {
+        auto created = make_session(text, "pv-batch");
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        auto& session = created.value();
+        const View before = session->query().value();
+        auto batch = session->preview({
+            env_for(before, 0, "b1", "order_build", {{"province", "1"}, {"building", "farm"}}),
+            env_for(before, 1, "b2", "set_claim", {{"province", "3"}}),
+        });
+        SIM_CHECK(batch.ok());
+        SIM_CHECK(!batch.value().ok);
+        SIM_CHECK(batch.value().error.code == ErrorCode::InvalidArgument);
+        SIM_CHECK_EQ(batch.value().error.field, std::string("province"));
+        SIM_CHECK_EQ(batch.value().error.key, std::string("not_adjacent"));
+        SIM_CHECK_EQ(batch.value().error.detail, std::string("q3"));
+        const View after = session->query().value();
+        SIM_CHECK(after.phase == before.phase);
+        SIM_CHECK_EQ(after.revision, before.revision);
+        SIM_CHECK_EQ(after.checksum, before.checksum);
+    }
+
+    // 3. Preview errors match submit errors exactly (code/field/key/detail) on identical sessions.
+    {
+        auto created_a = make_session(text_zero_gold, "pv-errors");
+        auto created_b = make_session(text_zero_gold, "pv-errors");
+        SIM_CHECK(created_a.ok() && created_b.ok());
+        if (!created_a.ok() || !created_b.ok()) return;
+        auto& a = created_a.value();
+        auto& b = created_b.value();
+        struct BadDraft {
+            const char* kind;
+            std::map<std::string, std::string> payload;
+        };
+        const std::vector<BadDraft> bad = {
+            {"order_build", {{"province", "1"}, {"building", "nonsense"}}},
+            {"order_build", {{"province", "1"}, {"building", "farm"}}},
+            {"order_build", {{"province", "1"}}},
+            {"set_claim", {{"province", "3"}}},
+            {"choose_event", {{"choice", "abc"}}},
+            {"choose_event", {{"choice", "0"}}},
+            {"declare_war", {{"enemy", "2"}}},
+            {"propose_trade", {{"enemy", "2"}, {"gold", "99"}}},
+            {"teleport", {}},
+        };
+        int n = 0;
+        for (const BadDraft& d : bad) {
+            const std::string rid = "bad" + std::to_string(n++);
+            const View va = a->query().value();
+            const View vb = b->query().value();
+            SIM_CHECK_EQ(va.revision, vb.revision);
+            SIM_CHECK_EQ(va.checksum, vb.checksum);
+            auto p = a->preview({env_for(va, va.revision, rid, d.kind, d.payload)});
+            auto r = b->submit(env_for(vb, vb.revision, rid, d.kind, d.payload));
+            SIM_CHECK(p.ok());
+            SIM_CHECK(!r.ok());
+            if (p.ok() && !r.ok()) {
+                SIM_CHECK(!p.value().ok);
+                SIM_CHECK(p.value().error.code == r.error().code);
+                SIM_CHECK_EQ(p.value().error.field, r.error().field);
+                SIM_CHECK_EQ(p.value().error.key, r.error().key);
+                SIM_CHECK_EQ(p.value().error.detail, r.error().detail);
+            }
+            const View va2 = a->query().value();
+            const View vb2 = b->query().value();
+            SIM_CHECK_EQ(va2.revision, va.revision);
+            SIM_CHECK_EQ(va2.checksum, va.checksum);
+            SIM_CHECK_EQ(vb2.revision, vb.revision);
+            SIM_CHECK_EQ(vb2.checksum, vb.checksum);
+        }
+    }
+
+    // 4. Truce validation, commit_orders phase transition, and battle-backed phases.
+    {
+        auto created_a = make_session(text_war, "pv-flow");
+        auto created_b = make_session(text_war, "pv-flow");
+        SIM_CHECK(created_a.ok() && created_b.ok());
+        if (!created_a.ok() || !created_b.ok()) return;
+        auto& a = created_a.value();
+        auto& b = created_b.value();
+        // White peace is accepted (equal strength, zero score): truce [1, 9).
+        SIM_CHECK(submit_on(*a, "peace-a", "propose_peace").ok());
+        SIM_CHECK(submit_on(*b, "peace-b", "propose_peace").ok());
+        {
+            const View va = a->query().value();
+            const View vb = b->query().value();
+            auto p = a->preview({env_for(va, va.revision, "truce-p", "declare_war", {{"enemy", "2"}})});
+            auto r = b->submit(env_for(vb, vb.revision, "truce-r", "declare_war", {{"enemy", "2"}}));
+            SIM_CHECK(p.ok() && !r.ok());
+            if (p.ok() && !r.ok()) {
+                SIM_CHECK(!p.value().ok);
+                SIM_CHECK(p.value().error.code == r.error().code);
+                SIM_CHECK_EQ(p.value().error.key, std::string("truce_active"));
+                SIM_CHECK_EQ(p.value().error.field, r.error().field);
+                SIM_CHECK_EQ(p.value().error.key, r.error().key);
+                SIM_CHECK_EQ(p.value().error.detail, r.error().detail);
+            }
+            SIM_CHECK_EQ(a->query().value().revision, 1U);
+            SIM_CHECK_EQ(b->query().value().revision, 1U);
+            SIM_CHECK_EQ(a->query().value().checksum, va.checksum);
+        }
+        // Preview commit_orders at Planning -> Resolving, revision 2, session unchanged.
+        {
+            const View va = a->query().value();
+            auto p = a->preview({env_for(va, 1, "commit-p", "commit_orders")});
+            SIM_CHECK(p.ok() && p.value().ok);
+            SIM_CHECK(p.value().phase == SessionPhase::Resolving);
+            SIM_CHECK_EQ(p.value().revision, 2U);
+            const View after = a->query().value();
+            SIM_CHECK(after.phase == SessionPhase::Planning);
+            SIM_CHECK_EQ(after.revision, 1U);
+            SIM_CHECK_EQ(after.checksum, va.checksum);
+            // Advance both to Resolving for real; states and checksums stay identical.
+            SIM_CHECK(submit_on(*a, "commit-a", "commit_orders").ok());
+            SIM_CHECK(submit_on(*b, "commit-b", "commit_orders").ok());
+            SIM_CHECK(a->query().value().phase == SessionPhase::Resolving);
+            SIM_CHECK_EQ(a->query().value().revision, 2U);
+            SIM_CHECK_EQ(a->query().value().checksum, b->query().value().checksum);
+        }
+        // Wrong phase validation for commit_orders/auto_battle at Resolving matches submit.
+        {
+            const View va = a->query().value();
+            const View vb = b->query().value();
+            auto p = a->preview({env_for(va, 2, "wrong-p", "commit_orders")});
+            auto r = b->submit(env_for(vb, 2, "wrong-r", "commit_orders"));
+            SIM_CHECK(p.ok() && !r.ok());
+            if (p.ok() && !r.ok()) {
+                SIM_CHECK(!p.value().ok);
+                SIM_CHECK(p.value().error.code == r.error().code);
+                SIM_CHECK(p.value().error.code == ErrorCode::WrongPhase);
+                SIM_CHECK_EQ(p.value().error.field, r.error().field);
+                SIM_CHECK_EQ(p.value().error.key, r.error().key);
+                SIM_CHECK_EQ(p.value().error.detail, r.error().detail);
+                SIM_CHECK_EQ(p.value().error.key, std::string("wrong_phase"));
+            }
+            auto p2 = a->preview({env_for(va, 2, "wrong-p2", "auto_battle")});
+            auto r2 = b->submit(env_for(vb, 2, "wrong-r2", "auto_battle"));
+            SIM_CHECK(p2.ok() && !r2.ok());
+            if (p2.ok() && !r2.ok()) {
+                SIM_CHECK(!p2.value().ok);
+                SIM_CHECK(p2.value().error.code == r2.error().code);
+                SIM_CHECK_EQ(p2.value().error.field, r2.error().field);
+                SIM_CHECK_EQ(p2.value().error.key, r2.error().key);
+                SIM_CHECK_EQ(p2.value().error.detail, r2.error().detail);
+            }
+            SIM_CHECK_EQ(a->query().value().revision, 2U);
+            SIM_CHECK_EQ(a->query().value().checksum, va.checksum);
+        }
+        // 5. Battle-backed phases: preview validates the phase only (no battle is modelled).
+        auto created_ba = make_session(text_war, "pv-battle");
+        auto created_bb = make_session(text_war, "pv-battle");
+        SIM_CHECK(created_ba.ok() && created_bb.ok());
+        if (!created_ba.ok() || !created_bb.ok()) return;
+        auto& battle_a = created_ba.value();
+        auto& battle_b = created_bb.value();
+        auto commit_a = submit_on(*battle_a, "bcommit-a", "commit_orders");
+        auto commit_b = submit_on(*battle_b, "bcommit-b", "commit_orders");
+        SIM_CHECK(commit_a.ok() && commit_b.ok());
+        SIM_CHECK_EQ(commit_a.value().revision, 1U);
+        SIM_CHECK(battle_a->advance(2).ok());
+        SIM_CHECK(battle_b->advance(2).ok());
+        const View dep_a = battle_a->query().value();
+        const View dep_b = battle_b->query().value();
+        SIM_CHECK(dep_a.phase == SessionPhase::Deployment);
+        SIM_CHECK(dep_b.phase == SessionPhase::Deployment);
+        SIM_CHECK_EQ(dep_a.revision, 2U);
+        SIM_CHECK_EQ(dep_a.checksum, dep_b.checksum);
+        auto p_auto = battle_a->preview({env_for(dep_a, 2, "auto-p", "auto_battle")});
+        SIM_CHECK(p_auto.ok() && p_auto.value().ok);
+        SIM_CHECK(p_auto.value().phase == SessionPhase::Fighting);
+        SIM_CHECK_EQ(p_auto.value().revision, 3U);
+        const View dep_still = battle_a->query().value();
+        SIM_CHECK(dep_still.phase == SessionPhase::Deployment);
+        SIM_CHECK_EQ(dep_still.revision, 2U);
+        SIM_CHECK_EQ(dep_still.checksum, dep_a.checksum);
+        auto r_auto = battle_b->submit(env_for(dep_b, 2, "auto-r", "auto_battle"));
+        SIM_CHECK(r_auto.ok());
+        SIM_CHECK(r_auto.value().phase == p_auto.value().phase);
+        SIM_CHECK_EQ(r_auto.value().revision, p_auto.value().revision);
+        // Submit auto_battle on A, finish the battle, then preview accept_report in Report.
+        SIM_CHECK(battle_a->submit(env_for(dep_a, 2, "auto-a", "auto_battle")).ok());
+        SIM_CHECK(battle_a->advance(100000).ok());
+        const View rep_a = battle_a->query().value();
+        SIM_CHECK(rep_a.phase == SessionPhase::Report);
+        SIM_CHECK(rep_a.battle_finished);
+        auto p_report = battle_a->preview({env_for(rep_a, rep_a.revision, "report-p", "accept_report")});
+        SIM_CHECK(p_report.ok() && p_report.value().ok);
+        SIM_CHECK(p_report.value().phase == SessionPhase::Finished);
+        SIM_CHECK_EQ(p_report.value().revision, rep_a.revision + 1);
+        const View rep_still = battle_a->query().value();
+        SIM_CHECK(rep_still.phase == SessionPhase::Report);
+        SIM_CHECK_EQ(rep_still.revision, rep_a.revision);
+        SIM_CHECK_EQ(rep_still.checksum, rep_a.checksum);
+        auto r_report = battle_a->submit(env_for(rep_a, rep_a.revision, "report-r", "accept_report"));
+        SIM_CHECK(r_report.ok());
+    }
 }
 
 SIM_TEST_MAIN("sim_campaign")

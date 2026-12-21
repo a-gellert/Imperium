@@ -552,6 +552,9 @@ void Campaign::Impl::run_summary() {
                                        }),
                         alliances.end());
     }
+    // Early victory (glory mode, GDD §02): every non-eliminated country counts the regional
+    // capitals (each country's original capital province) it both owns and controls. Holding at
+    // least ceil(2/3 * country_count) for 8 consecutive seasons wins immediately.
     auto capitals_held = [&](std::uint32_t country_id) {
         int32_t n = 0;
         for (const CampaignCountryState& cap_owner : countries) {
@@ -560,6 +563,17 @@ void Campaign::Impl::run_summary() {
         }
         return n;
     };
+    if (victory.mode == "glory") {
+        const int32_t capitals_total = static_cast<int32_t>(countries.size());
+        const int32_t capitals_needed = (2 * capitals_total + 2) / 3;  // ceil(2/3 * N)
+        for (CampaignCountryState& c : countries) {
+            if (c.eliminated || capitals_held(c.id) < capitals_needed) {
+                c.early_victory_streak = 0;
+            } else {
+                c.early_victory_streak += 1;
+            }
+        }
+    }
     auto leader_by_glory = [&]() -> std::uint32_t {
         std::uint32_t best = 0;
         for (const CampaignCountryState& c : countries) {
@@ -595,9 +609,29 @@ void Campaign::Impl::run_summary() {
             std::uint32_t leader = leader_by_glory();
             if (leader == 0) leader = enemy_id;
             finish(leader, "elimination");
-        } else if (season >= seasons_total) {
-            const std::uint32_t leader = leader_by_glory();
-            finish(leader != 0 ? leader : player_country, "glory");
+        } else {
+            std::uint32_t early = 0;
+            for (const CampaignCountryState& c : countries) {
+                if (c.eliminated || c.early_victory_streak < 8) continue;
+                if (early == 0) {
+                    early = c.id;
+                    continue;
+                }
+                const CampaignCountryState& b = country(early);
+                if (capitals_held(c.id) != capitals_held(b.id)) {
+                    if (capitals_held(c.id) > capitals_held(b.id)) early = c.id;
+                } else if (ledger.balance(c.gold_account) != ledger.balance(b.gold_account)) {
+                    if (ledger.balance(c.gold_account) > ledger.balance(b.gold_account)) early = c.id;
+                } else if (c.id < b.id) {
+                    early = c.id;
+                }
+            }
+            if (early != 0) {
+                finish(early, "early_victory");
+            } else if (season >= seasons_total) {
+                const std::uint32_t leader = leader_by_glory();
+                finish(leader != 0 ? leader : player_country, "glory");
+            }
         }
     } else if (player.eliminated) {
         finish(enemy_id, "elimination");

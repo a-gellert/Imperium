@@ -54,6 +54,7 @@ struct CampaignCountryState {
     bool next_crisis = false;
     bool eliminated = false;
     std::int32_t negative_streak = 0;
+    std::int32_t early_victory_streak = 0;  // glory mode: consecutive seasons holding threshold capitals
     std::int32_t war_exhaustion = 0;
     std::int32_t pending_military_deaths = 0;
     bool capital_lost_this_season = false;

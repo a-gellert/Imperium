@@ -1067,7 +1067,8 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
     u32(static_cast<std::uint32_t>(applied_encounters.size()));
     for (std::uint64_t id : applied_encounters) u64(id);
     bool extended = ai_develop || wars.size() != 1 || !base_relations.empty() || !relation_effects.empty() ||
-                    !alliances.empty() || !trades.empty() || !claims.empty() || !last_embassy.empty();
+                    !alliances.empty() || !trades.empty() || !claims.empty() || !last_embassy.empty() ||
+                    victory.mode == "glory";
     if (!extended) {
         for (const CampaignProvinceState& p : provinces) {
             if (!p.build_type.empty() || !p.recruit_unit.empty() || p.build_left != 0 || p.recruit_left != 0) extended = true;
@@ -1107,6 +1108,7 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
         u32(static_cast<std::uint32_t>(last_embassy.size()));
         for (const auto& kv : last_embassy) { u32(kv.first.first); u32(kv.first.second); u32(kv.second); }
         u32(next_army_id); u32(next_regiment_id); boolean(ai_develop);
+        for (const CampaignCountryState& c : countries) i32(c.early_victory_streak);
     }
     return h.value();
 }

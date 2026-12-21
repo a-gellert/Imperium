@@ -57,7 +57,7 @@ foreach(pair ${pairs})
 endforeach()
 
 # Scenarios bundled with the client.
-foreach(scenario two_fords italy)
+foreach(scenario two_fords italy italy_slice)
     execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol
         "${REPO}/content/scenarios/${scenario}/${scenario}.json" "${REPO}/clients/defold/data/${scenario}.json"
         RESULT_VARIABLE diff)

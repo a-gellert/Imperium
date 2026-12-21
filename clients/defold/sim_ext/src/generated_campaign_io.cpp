@@ -1,7 +1,7 @@
-// Campaign snapshot section: binary state (version 2, multi-country/slice) with a trailing
-// FNV-1a checksum. Static scenario data is rebuilt from the scenario JSON on restore; all
-// mutable state (including dynamic armies/regiments/accounts, wars, relations, trade, claims
-// and production queues) is encoded here.
+// Campaign snapshot section: binary state (version 3; decodes version 2 for older snapshots)
+// with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario JSON on
+// restore; all mutable state (including dynamic armies/regiments/accounts, wars, relations,
+// trade, claims, production queues and early-victory streaks) is encoded here.
 
 #include <algorithm>
 #include <cstdint>
@@ -21,7 +21,8 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 2;
+constexpr std::uint32_t kStateVersion = 3;
+constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
     std::vector<std::uint8_t> out;
@@ -132,6 +133,7 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         w.i32(c.negative_streak);
         w.i32(c.pending_military_deaths);
         w.b(c.capital_lost_this_season);
+        w.i32(c.early_victory_streak);
     }
 
     w.u32(static_cast<std::uint32_t>(provinces.size()));
@@ -311,7 +313,9 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     if (bytes.size() < 12) return io_error("truncated_state");
     Reader r(bytes);
     const std::uint32_t version = r.u32();
-    if (!r.ok || version != kStateVersion) return io_error("unsupported_state_version", std::to_string(version));
+    if (!r.ok || version < kMinStateVersion || version > kStateVersion) {
+        return io_error("unsupported_state_version", std::to_string(version));
+    }
     s.season = r.u32();
     s.seasons_total = r.u32();
     s.player_country = r.u32();
@@ -340,8 +344,9 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         c.negative_streak = r.i32();
         c.pending_military_deaths = r.i32();
         c.capital_lost_this_season = r.b();
-        if (c.recruits < 0 || c.influence < 0 || c.negative_streak < 0 || c.pending_military_deaths < 0 ||
-            c.glory < 0 || c.war_exhaustion < 0 || c.war_exhaustion > 100) {
+        c.early_victory_streak = version >= 3 ? r.i32() : 0;
+        if (c.recruits < 0 || c.influence < 0 || c.negative_streak < 0 || c.early_victory_streak < 0 ||
+            c.pending_military_deaths < 0 || c.glory < 0 || c.war_exhaustion < 0 || c.war_exhaustion > 100) {
             return io_error("invalid_country_state", c.key);
         }
     }

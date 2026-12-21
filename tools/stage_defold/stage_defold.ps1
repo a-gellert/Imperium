@@ -69,5 +69,6 @@ $data = Join-Path $repo "clients\defold\data"
 New-Item -ItemType Directory -Force -Path $data | Out-Null
 Copy-Item (Join-Path $repo "content\scenarios\two_fords\two_fords.json") (Join-Path $data "two_fords.json") -Force
 Copy-Item (Join-Path $repo "content\scenarios\italy\italy.json") (Join-Path $data "italy.json") -Force
+Copy-Item (Join-Path $repo "content\scenarios\italy_slice\italy_slice.json") (Join-Path $data "italy_slice.json") -Force
 
 Write-Host ("staged {0} sources, headers in {1}" -f $sources.Count, $inc)

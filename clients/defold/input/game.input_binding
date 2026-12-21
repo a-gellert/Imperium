@@ -34,3 +34,51 @@ key_trigger {
   input: KEY_E
   action: "run_season"
 }
+key_trigger {
+  input: KEY_S
+  action: "slice_campaign"
+}
+key_trigger {
+  input: KEY_I
+  action: "italy_campaign"
+}
+key_trigger {
+  input: KEY_F
+  action: "finish_campaign"
+}
+key_trigger {
+  input: KEY_B
+  action: "build_order"
+}
+key_trigger {
+  input: KEY_N
+  action: "recruit_order"
+}
+key_trigger {
+  input: KEY_X
+  action: "cancel_build_order"
+}
+key_trigger {
+  input: KEY_Y
+  action: "cancel_recruit_order"
+}
+key_trigger {
+  input: KEY_M
+  action: "embassy"
+}
+key_trigger {
+  input: KEY_T
+  action: "trade"
+}
+key_trigger {
+  input: KEY_A
+  action: "alliance"
+}
+key_trigger {
+  input: KEY_W
+  action: "war"
+}
+key_trigger {
+  input: KEY_K
+  action: "claim"
+}

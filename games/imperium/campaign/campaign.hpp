@@ -222,6 +222,8 @@ public:
     Campaign& operator=(const Campaign&) = delete;
 
     CampaignView view() const;
+    // Deep copy of the campaign state (used by Session::preview to validate drafts without side effects).
+    foundation::Result<Campaign> clone() const;
     std::uint32_t season() const;
     SeasonStage stage() const;
     bool finished() const;
