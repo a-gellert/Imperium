@@ -1,7 +1,9 @@
 #include "session/session.hpp"
 
+#include <algorithm>
 #include <set>
 
+#include "content/json.hpp"
 #include "foundation/stable_hash.hpp"
 #include "persistence/container.hpp"
 #include "scenario/battle_fixture.hpp"
@@ -43,6 +45,59 @@ Error make_err(ErrorCode code, const std::string& field, const std::string& key,
     return foundation::make_error(code, field, key, detail);
 }
 
+bool is_campaign_scenario(const std::string& json_text) {
+    auto parsed = content::Json::parse(json_text);
+    if (!parsed.ok()) return false;
+    const content::Json& j = parsed.value();
+    return j.is_object() && j["format"].is_string() && j["format"].as_string() == "imperium_campaign/1";
+}
+
+bool parse_u32_text(const std::string& s, std::uint32_t& out) {
+    if (s.empty() || s.size() > 10) return false;
+    std::uint64_t v = 0;
+    for (char c : s) {
+        if (c < '0' || c > '9') return false;
+        v = v * 10 + static_cast<std::uint64_t>(c - '0');
+        if (v > 0xFFFFFFFFULL) return false;
+    }
+    out = static_cast<std::uint32_t>(v);
+    return true;
+}
+
+bool parse_i32_text(const std::string& s, std::int32_t& out) {
+    if (s.empty() || s.size() > 11) return false;
+    std::size_t i = 0;
+    bool neg = false;
+    if (s[0] == '-') { neg = true; i = 1; }
+    if (i >= s.size()) return false;
+    std::int64_t v = 0;
+    for (; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c < '0' || c > '9') return false;
+        v = v * 10 + (c - '0');
+        if (v > 2147483648LL) return false;
+    }
+    out = static_cast<std::int32_t>(neg ? -v : v);
+    return true;
+}
+
+// Comma-separated positive province ids ("5,6"); empty text is an empty path.
+bool parse_id_list(const std::string& s, std::vector<std::uint32_t>& out) {
+    out.clear();
+    if (s.empty()) return true;
+    std::size_t start = 0;
+    while (start <= s.size()) {
+        const std::size_t comma = s.find(',', start);
+        const std::string part = s.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        std::uint32_t id = 0;
+        if (!parse_u32_text(part, id) || id == 0) return false;
+        out.push_back(id);
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return true;
+}
+
 }  // namespace
 
 struct StoredReceipt {
@@ -62,6 +117,22 @@ struct Session::Impl {
     std::int32_t season = 1;
     std::unique_ptr<tactics::Battle> battle;
     std::map<std::string, StoredReceipt> receipts;
+    // Stage 4 campaign mode (campaign != nullptr). `battle` then holds the active field battle
+    // built from the front pending encounter; the campaign state itself lives in `campaign`.
+    bool campaign_mode = false;
+    std::unique_ptr<Campaign> campaign;
+    std::int32_t campaign_battle_max_ticks = 0;
+
+    foundation::Status start_campaign_battle() {
+        auto built = campaign->build_battle();
+        if (!built.ok()) return foundation::Status::err(built.error());
+        CampaignBattle cb = std::move(built.value());
+        auto created = tactics::Battle::create(cb.spec, cb.plan_a, cb.plan_b);
+        if (!created.ok()) return foundation::Status::err(created.error());
+        campaign_battle_max_ticks = cb.spec.max_ticks;
+        battle = std::make_unique<tactics::Battle>(std::move(created.value()));
+        return foundation::Status::success();
+    }
 
     View view() const {
         View v;
@@ -75,6 +146,27 @@ struct Session::Impl {
         v.variant_descriptions = loaded.descriptions;
         v.seed = seed;
         v.battle_max_ticks = loaded.spec.max_ticks;
+        if (campaign) {
+            v.is_campaign = true;
+            v.campaign = campaign->view();
+            v.season = v.campaign.season;
+            v.variant = "standard";
+            v.variants = {"standard"};
+            v.variant_descriptions.clear();
+            v.checksum = v.campaign.checksum;
+            v.battle_max_ticks = campaign_battle_max_ticks;
+            if (battle) {
+                v.battle_tick = battle->tick();
+                v.battle_finished = battle->finished();
+                v.battle_max_ticks = battle->spec().max_ticks;
+                if (battle->finished()) {
+                    const tactics::BattleResult& r = battle->result();
+                    v.winner = r.winner;
+                    v.end_reason = tactics::to_string(r.reason);
+                }
+            }
+            return v;
+        }
         if (battle) {
             v.battle_tick = battle->tick();
             v.battle_finished = battle->finished();
@@ -92,7 +184,8 @@ struct Session::Impl {
         Progress p;
         p.phase = phase;
         p.revision = revision;
-        p.battle_max_ticks = loaded.spec.max_ticks;
+        p.battle_max_ticks = campaign_mode ? (battle ? battle->spec().max_ticks : campaign_battle_max_ticks)
+                                           : loaded.spec.max_ticks;
         if (battle) {
             p.battle_tick = battle->tick();
             p.battle_finished = battle->finished();
@@ -104,6 +197,10 @@ struct Session::Impl {
 Result<std::unique_ptr<Session>> Session::create(const StartSpec& spec) {
     if (spec.scenario_json.empty()) {
         return make_err(ErrorCode::InvalidArgument, "scenario_json", "missing_scenario_data", spec.scenario);
+    }
+    if (is_campaign_scenario(spec.scenario_json)) {
+        static const std::vector<EventDef> kNoEvents;
+        return create_campaign(spec, kNoEvents);
     }
     auto loaded = load_battle_fixture(spec.scenario_json, spec.seed);
     if (!loaded.ok()) return loaded.error();
@@ -132,11 +229,73 @@ Result<std::unique_ptr<Session>> Session::create(const StartSpec& spec) {
     return Result<std::unique_ptr<Session>>(std::unique_ptr<Session>(new Session(std::move(impl))));
 }
 
+Result<std::unique_ptr<Session>> Session::create_campaign(const StartSpec& spec, const std::vector<EventDef>& events) {
+    if (spec.scenario_json.empty()) {
+        return make_err(ErrorCode::InvalidArgument, "scenario_json", "missing_scenario_data", spec.scenario);
+    }
+    if (!is_campaign_scenario(spec.scenario_json)) {
+        return make_err(ErrorCode::InvalidArgument, "scenario_json", "not_a_campaign_scenario", spec.scenario);
+    }
+    auto created = Campaign::create(spec.scenario_json, spec.seed, events);
+    if (!created.ok()) return created.error();
+    auto impl = std::make_unique<Impl>();
+    impl->session_id = spec.session_id.empty() ? std::string("s1") : spec.session_id;
+    impl->scenario = spec.scenario;
+    impl->scenario_json = spec.scenario_json;
+    impl->seed = spec.seed;
+    impl->campaign_mode = true;
+    impl->campaign = std::make_unique<Campaign>(std::move(created.value()));
+    impl->phase = SessionPhase::Planning;
+    impl->revision = 0;
+    impl->season = 1;
+    impl->campaign_battle_max_ticks = tactics::kMaxTicks;
+    return Result<std::unique_ptr<Session>>(std::unique_ptr<Session>(new Session(std::move(impl))));
+}
+
 Result<View> Session::query() const { return impl_->view(); }
 
 Result<Progress> Session::advance(std::uint32_t work_units) {
     Impl& s = *impl_;
     if (work_units == 0) return s.progress();
+    if (s.campaign_mode) {
+        if (s.phase == SessionPhase::Resolving) {
+            while (work_units > 0 && s.phase == SessionPhase::Resolving) {
+                Status st = s.campaign->advance_work();
+                if (!st.ok()) return st.error();
+                --work_units;
+                if (s.campaign->battle_ready()) {
+                    Status b = s.start_campaign_battle();
+                    if (!b.ok()) return b.error();
+                    s.phase = SessionPhase::Deployment;
+                    ++s.revision;
+                    break;
+                }
+                if (s.campaign->finished()) {
+                    s.phase = SessionPhase::Finished;
+                    ++s.revision;
+                    break;
+                }
+                if (s.campaign->stage() == SeasonStage::Planning) {
+                    s.phase = SessionPhase::Planning;
+                    ++s.revision;
+                    break;
+                }
+            }
+            return s.progress();
+        }
+        if (s.phase == SessionPhase::Fighting && s.battle) {
+            std::uint32_t budget = work_units;
+            while (budget > 0 && !s.battle->finished()) {
+                s.battle->step();
+                --budget;
+            }
+            if (s.battle->finished() && s.phase == SessionPhase::Fighting) {
+                s.phase = SessionPhase::Report;
+                ++s.revision;
+            }
+        }
+        return s.progress();
+    }
     if (s.phase == SessionPhase::Resolving) {
         // Encounter is ready: the battle was created at commit_orders.
         s.phase = SessionPhase::Deployment;
@@ -196,6 +355,100 @@ Result<Receipt> Session::submit(const CommandEnvelope& env) {
                         env.kind + " is not allowed in phase " + to_string(s.phase));
     };
 
+    if (s.campaign_mode) {
+        auto payload_of = [&](const std::string& key) -> const std::string* {
+            auto it = env.payload.find(key);
+            return it == env.payload.end() ? nullptr : &it->second;
+        };
+        if (env.kind == "set_order") {
+            if (s.phase != SessionPhase::Planning) return wrong_phase();
+            const std::string* p_army = payload_of("army");
+            std::uint32_t army_id = 0;
+            if (!p_army || !parse_u32_text(*p_army, army_id) || army_id == 0) {
+                return make_err(ErrorCode::InvalidArgument, "army", "invalid_army_id", p_army ? *p_army : "");
+            }
+            std::vector<std::uint32_t> path;
+            const std::string* p_path = payload_of("path");
+            if (p_path && !parse_id_list(*p_path, path)) {
+                return make_err(ErrorCode::InvalidArgument, "path", "invalid_path", *p_path);
+            }
+            bool siege = true;
+            const std::string* p_siege = payload_of("siege");
+            if (p_siege) {
+                if (*p_siege == "0") siege = false;
+                else if (*p_siege == "1") siege = true;
+                else return make_err(ErrorCode::InvalidArgument, "siege", "expected_bool", *p_siege);
+            }
+            std::int32_t priority = 0;
+            const std::string* p_prio = payload_of("priority");
+            if (p_prio) {
+                if (!parse_i32_text(*p_prio, priority)) {
+                    return make_err(ErrorCode::InvalidArgument, "priority", "invalid_integer", *p_prio);
+                }
+            }
+            Status st = s.campaign->set_order(army_id, path, siege, priority);
+            if (!st.ok()) return st.error();
+        } else if (env.kind == "choose_event") {
+            if (s.phase != SessionPhase::Planning) return wrong_phase();
+            const std::string* p_choice = payload_of("choice");
+            std::uint32_t choice = 0;
+            if (!p_choice || !parse_u32_text(*p_choice, choice)) {
+                return make_err(ErrorCode::InvalidArgument, "choice", "invalid_choice", p_choice ? *p_choice : "");
+            }
+            Status st = s.campaign->choose_event(choice);
+            if (!st.ok()) return st.error();
+        } else if (env.kind == "propose_peace") {
+            if (s.phase != SessionPhase::Planning) return wrong_phase();
+            const std::string* p_terms = payload_of("terms");
+            const std::string terms = p_terms ? *p_terms : "white";
+            if (terms != "white" && terms != "cede") {
+                return make_err(ErrorCode::InvalidArgument, "terms", "unknown_terms", terms);
+            }
+            std::uint32_t province_id = 0;
+            const std::string* p_prov = payload_of("province");
+            if (terms == "cede") {
+                if (!p_prov || !parse_u32_text(*p_prov, province_id) || province_id == 0) {
+                    return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", p_prov ? *p_prov : "");
+                }
+            }
+            Status st = s.campaign->propose_peace(terms == "cede", province_id);
+            if (!st.ok()) return st.error();
+        } else if (env.kind == "commit_orders") {
+            if (s.phase != SessionPhase::Planning) return wrong_phase();
+            Status st = s.campaign->commit_orders();
+            if (!st.ok()) return st.error();
+            s.phase = SessionPhase::Resolving;
+        } else if (env.kind == "commit_plan" || env.kind == "auto_battle") {
+            if (s.phase != SessionPhase::Deployment || !s.battle) return wrong_phase();
+            s.phase = SessionPhase::Fighting;
+        } else if (env.kind == "accept_report") {
+            if (s.phase != SessionPhase::Report || !s.battle || !s.battle->finished()) return wrong_phase();
+            Status st = s.campaign->accept_battle(s.battle->result());
+            if (!st.ok()) return st.error();
+            s.battle.reset();
+            if (s.campaign->finished()) {
+                s.phase = SessionPhase::Finished;
+            } else if (s.campaign->battle_ready()) {
+                Status b = s.start_campaign_battle();
+                if (!b.ok()) return b.error();
+                s.phase = SessionPhase::Deployment;
+            } else {
+                s.phase = SessionPhase::Resolving;
+            }
+        } else {
+            return make_err(ErrorCode::InvalidArgument, "kind", "unknown_command", env.kind);
+        }
+        ++s.revision;
+        Receipt receipt;
+        receipt.request_id = env.request_id;
+        receipt.kind = env.kind;
+        receipt.revision = s.revision;
+        receipt.phase = s.phase;
+        receipt.duplicate = false;
+        s.receipts[env.request_id] = StoredReceipt{fingerprint, receipt};
+        return receipt;
+    }
+
     if (env.kind == "set_plan") {
         if (s.phase != SessionPhase::Planning) return wrong_phase();
         auto pv = env.payload.find("variant");
@@ -242,6 +495,44 @@ Result<Forecast> Session::preview(const std::vector<CommandEnvelope>& drafts) co
     f.phase = s.phase;
     f.revision = s.revision;
     f.variant = s.variant;
+    if (s.campaign_mode) {
+        f.variant = "standard";
+        for (const CommandEnvelope& env : drafts) {
+            auto fail = [&](Error e) {
+                f.ok = false;
+                f.error = std::move(e);
+                return Result<Forecast>(f);
+            };
+            if (!env.session_id.empty() && env.session_id != s.session_id) {
+                return fail(make_err(ErrorCode::StaleRevision, "session_id", "unknown_session", env.session_id));
+            }
+            if (env.request_id.empty()) return fail(make_err(ErrorCode::InvalidArgument, "request_id", "missing_request_id", ""));
+            if (env.expected_revision != f.revision) {
+                return fail(make_err(ErrorCode::StaleRevision, "expected_revision", "stale_revision",
+                                     "expected " + std::to_string(env.expected_revision) + ", current " + std::to_string(f.revision)));
+            }
+            auto wrong_phase = [&]() {
+                return fail(make_err(ErrorCode::WrongPhase, "kind", "wrong_phase",
+                                     env.kind + " is not allowed in phase " + to_string(f.phase)));
+            };
+            if (env.kind == "set_order" || env.kind == "choose_event" || env.kind == "propose_peace") {
+                if (f.phase != SessionPhase::Planning) return wrong_phase();
+            } else if (env.kind == "commit_orders") {
+                if (f.phase != SessionPhase::Planning) return wrong_phase();
+                f.phase = SessionPhase::Resolving;
+            } else if (env.kind == "commit_plan" || env.kind == "auto_battle") {
+                if (f.phase != SessionPhase::Deployment) return wrong_phase();
+                f.phase = SessionPhase::Fighting;
+            } else if (env.kind == "accept_report") {
+                if (f.phase != SessionPhase::Report) return wrong_phase();
+                f.phase = SessionPhase::Finished;
+            } else {
+                return fail(make_err(ErrorCode::InvalidArgument, "kind", "unknown_command", env.kind));
+            }
+            ++f.revision;
+        }
+        return Result<Forecast>(f);
+    }
     for (const CommandEnvelope& env : drafts) {
         auto fail = [&](Error e) {
             f.ok = false;
@@ -293,6 +584,7 @@ namespace {
 constexpr std::uint32_t kMetaSection = 1;
 constexpr std::uint32_t kScenarioSection = 2;
 constexpr std::uint32_t kReceiptsSection = 3;
+constexpr std::uint32_t kCampaignSection = 4;
 
 void put_u8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
 void put_u32(std::vector<std::uint8_t>& out, std::uint32_t v) {
@@ -345,17 +637,20 @@ Result<std::vector<std::uint8_t>> Session::snapshot() const {
     persistence::SaveWriter writer;
 
     std::vector<std::uint8_t> meta;
-    put_u32(meta, 1);  // snapshot format version
+    put_u32(meta, s.campaign_mode ? 2 : 1);  // snapshot format version (1 battle, 2 campaign)
     put_u64(meta, s.seed);
-    put_u32(meta, s.season);
+    put_u32(meta, s.campaign_mode ? s.campaign->season() : s.season);
     put_u8(meta, static_cast<std::uint8_t>(s.phase));
     put_u32(meta, s.revision);
     put_u32(meta, s.battle ? static_cast<std::uint32_t>(s.battle->tick()) : 0u);
-    put_str(meta, s.variant);
+    put_str(meta, s.campaign_mode ? std::string() : s.variant);
     put_str(meta, s.scenario);
     writer.add_section(kMetaSection, 1, std::move(meta));
 
     writer.add_section(kScenarioSection, 1, std::vector<std::uint8_t>(s.scenario_json.begin(), s.scenario_json.end()));
+    if (s.campaign_mode) {
+        writer.add_section(kCampaignSection, 1, s.campaign->encode_state());
+    }
 
     std::vector<std::uint8_t> receipts;
     put_u32(receipts, static_cast<std::uint32_t>(s.receipts.size()));
@@ -450,6 +745,117 @@ Result<std::unique_ptr<Session>> Session::restore(const std::vector<std::uint8_t
     }
     if (!rc.done()) return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "trailing bytes");
     return created;
+}
+
+Result<std::unique_ptr<Session>> Session::restore_campaign(const std::vector<std::uint8_t>& image,
+                                                           const std::string& new_session_id,
+                                                           const std::vector<EventDef>& events) {
+    auto opened = persistence::SaveReader::open(image);
+    if (!opened.ok()) return opened.error();
+    const persistence::SaveReader& reader = opened.value();
+    const auto* meta_sec = reader.find(kMetaSection);
+    const auto* scenario_sec = reader.find(kScenarioSection);
+    const auto* receipts_sec = reader.find(kReceiptsSection);
+    const auto* campaign_sec = reader.find(kCampaignSection);
+    if (!meta_sec || !scenario_sec || !receipts_sec || !campaign_sec) {
+        return make_err(ErrorCode::InvalidArgument, "snapshot", "missing_section", "meta/scenario/receipts/campaign required");
+    }
+    Cursor mc{meta_sec->data, meta_sec->data + meta_sec->size};
+    std::uint32_t format = 0;
+    std::uint64_t seed = 0;
+    std::uint32_t season = 1, revision = 0, battle_tick = 0;
+    std::uint8_t phase_raw = 0;
+    std::string variant, scenario;
+    if (!mc.u32(format) || format != 2 || !mc.u64(seed) || !mc.u32(season) || !mc.u8(phase_raw) ||
+        !mc.u32(revision) || !mc.u32(battle_tick) || !mc.str(variant) || !mc.str(scenario) || !mc.done() ||
+        phase_raw > static_cast<std::uint8_t>(SessionPhase::Finished)) {
+        return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_meta", "corrupted campaign meta section");
+    }
+    const std::string scenario_json(reinterpret_cast<const char*>(scenario_sec->data), scenario_sec->size);
+    std::vector<std::uint8_t> state(campaign_sec->data, campaign_sec->data + campaign_sec->size);
+    auto decoded = Campaign::decode_state(scenario_json, seed, events, state);
+    if (!decoded.ok()) return decoded.error();
+    auto impl = std::make_unique<Impl>();
+    impl->campaign_mode = true;
+    impl->session_id = new_session_id;
+    impl->scenario = scenario;
+    impl->scenario_json = scenario_json;
+    impl->seed = seed;
+    impl->campaign = std::make_unique<Campaign>(std::move(decoded.value()));
+    impl->phase = static_cast<SessionPhase>(phase_raw);
+    impl->revision = revision;
+    impl->season = static_cast<std::int32_t>(season);
+    impl->campaign_battle_max_ticks = tactics::kMaxTicks;
+
+    const CampaignView cv = impl->campaign->view();
+    if (cv.season != season) {
+        return make_err(ErrorCode::InvariantFailed, "snapshot", "season_mismatch",
+                        "meta " + std::to_string(season) + ", campaign " + std::to_string(cv.season));
+    }
+    const SessionPhase phase = impl->phase;
+    if (phase == SessionPhase::Deployment || phase == SessionPhase::Fighting || phase == SessionPhase::Report) {
+        if (!impl->campaign->battle_ready()) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "missing_pending_battle", to_string(phase));
+        }
+        Status b = impl->start_campaign_battle();
+        if (!b.ok()) return b.error();
+        while (static_cast<std::uint32_t>(impl->battle->tick()) < battle_tick && !impl->battle->finished()) {
+            impl->battle->step();
+        }
+        if (static_cast<std::uint32_t>(impl->battle->tick()) != battle_tick) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_tick_mismatch",
+                            "restored battle reached tick " + std::to_string(impl->battle->tick()) + ", expected " +
+                                std::to_string(battle_tick));
+        }
+        if (phase == SessionPhase::Deployment && battle_tick != 0) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_started_early", "deployment");
+        }
+        if (phase == SessionPhase::Fighting && impl->battle->finished()) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_already_finished", "fighting");
+        }
+        if (phase == SessionPhase::Report && !impl->battle->finished()) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_not_finished", "report");
+        }
+    } else {
+        if (battle_tick != 0) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_started_early", to_string(phase));
+        }
+        if (phase == SessionPhase::Planning && (cv.stage != SeasonStage::Planning || cv.finished)) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "invalid_phase_state", "planning");
+        }
+        if (phase == SessionPhase::Resolving && (cv.stage == SeasonStage::Planning || cv.finished)) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "invalid_phase_state", "resolving");
+        }
+        if (phase == SessionPhase::Finished && !cv.finished) {
+            return make_err(ErrorCode::InvariantFailed, "snapshot", "invalid_phase_state", "finished");
+        }
+    }
+
+    Cursor rc{receipts_sec->data, receipts_sec->data + receipts_sec->size};
+    std::uint32_t count = 0;
+    if (!rc.u32(count) || count > 100000) {
+        return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "receipts section");
+    }
+    for (std::uint32_t i = 0; i < count; ++i) {
+        std::string id, fingerprint, kind;
+        std::uint32_t rec_revision = 0;
+        std::uint8_t rec_phase = 0;
+        if (!rc.str(id) || !rc.str(fingerprint) || !rc.str(kind) || !rc.u32(rec_revision) || !rc.u8(rec_phase)) {
+            return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "truncated receipt");
+        }
+        if (rec_phase > static_cast<std::uint8_t>(SessionPhase::Finished) || rec_revision > revision) {
+            return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "receipt " + id);
+        }
+        Receipt r;
+        r.request_id = id;
+        r.kind = kind;
+        r.revision = rec_revision;
+        r.phase = static_cast<SessionPhase>(rec_phase);
+        r.duplicate = false;
+        impl->receipts[id] = StoredReceipt{fingerprint, r};
+    }
+    if (!rc.done()) return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_receipts", "trailing bytes");
+    return Result<std::unique_ptr<Session>>(std::unique_ptr<Session>(new Session(std::move(impl))));
 }
 
 const std::string& Session::session_id() const { return impl_->session_id; }

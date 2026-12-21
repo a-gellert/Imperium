@@ -1,0 +1,435 @@
+// Campaign scenario loader (small campaign, stage 4): parses the self-contained scenario JSON
+// (countries, provinces, armies, unit types, victory rules), opens Ledger accounts and starts
+// season 1 in Planning (P0/P1).
+
+#include <algorithm>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "campaign/campaign_internal.hpp"
+#include "content/json.hpp"
+#include "foundation/result.hpp"
+
+namespace sim::imperium {
+
+using content::Json;
+using foundation::Error;
+using foundation::ErrorCode;
+using foundation::Result;
+
+namespace {
+
+Error err(const std::string& field, const std::string& key, const std::string& detail = {}) {
+    return foundation::make_error(ErrorCode::ValidationFailed, field, key, detail);
+}
+
+bool read_int(const Json& obj, const char* name, std::int64_t lo, std::int64_t hi, std::int64_t& out) {
+    const Json* v = obj.find(name);
+    if (v == nullptr || !v->is_int()) return false;
+    out = v->as_int();
+    return out >= lo && out <= hi;
+}
+
+bool parse_traits(const Json& arr, std::uint32_t& out, std::string& bad) {
+    out = 0;
+    if (arr.is_null()) return true;
+    if (!arr.is_array()) { bad = "traits must be an array"; return false; }
+    for (std::size_t i = 0; i < arr.size(); ++i) {
+        if (!arr[i].is_string()) { bad = "trait must be a string"; return false; }
+        const std::string t = arr[i].as_string();
+        if (t == "spearmen") out |= tactics::kTraitSpearmen;
+        else if (t == "cavalry") out |= tactics::kTraitCavalry;
+        else if (t == "ranged") out |= tactics::kTraitRanged;
+        else if (t == "roman_reserve_morale") out |= tactics::kTraitRomanReserveMorale;
+        else if (t == "samnite_hill_speed") out |= tactics::kTraitSamniteHillSpeed;
+        else if (t == "shock_cavalry") { /* reserved: not modelled by TacticsCore v1 */ }
+        else { bad = t; return false; }
+    }
+    return true;
+}
+
+bool valid_terrain(const std::string& t) {
+    return t == "plains" || t == "forest" || t == "hills" || t == "mountains";
+}
+
+bool valid_building(const std::string& b) {
+    return b == "farm" || b == "market" || b == "barracks" || b == "walls" || b == "temple";
+}
+
+}  // namespace
+
+Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_t seed,
+                                  const std::vector<EventDef>& events) {
+    auto parsed = Json::parse(scenario_json);
+    if (!parsed.ok()) return parsed.error();
+    const Json& j = parsed.value();
+    if (!j.is_object() || j["format"].as_string() != "imperium_campaign/1") {
+        return err("/format", "unsupported_format", "expected imperium_campaign/1");
+    }
+
+    auto impl = std::make_unique<Impl>();
+    impl->seed = seed;
+    impl->events = events;
+    std::sort(impl->events.begin(), impl->events.end(), [](const EventDef& a, const EventDef& b) { return a.key < b.key; });
+
+    // --- unit types (inline battle statistics; mirrors content/base definitions) ---
+    const Json& ut = j["unit_types"];
+    if (!ut.is_object() || ut.members().empty()) return err("/unit_types", "expected_object", "unit_types");
+    for (const auto& kv : ut.members()) {
+        const std::string& key = kv.first;
+        const Json& u = kv.second;
+        const std::string ptr = "/unit_types/" + key;
+        if (!u.is_object()) return err(ptr, "expected_object", "");
+        CampaignUnitType t;
+        t.key = key;
+        std::int64_t v = 0;
+        if (!read_int(u, "men", 1, 10000, v)) return err(ptr + "/men", "out_of_range", "1..10000");
+        t.men = static_cast<std::int32_t>(v);
+        if (!read_int(u, "attack_milli", 1, 1000000, v)) return err(ptr + "/attack_milli", "out_of_range", "1..1000000");
+        t.attack_milli = v;
+        if (!read_int(u, "defense_milli", 1, 1000000, v)) return err(ptr + "/defense_milli", "out_of_range", "1..1000000");
+        t.defense_milli = v;
+        if (!read_int(u, "start_morale_milli", 1, 100000, v)) return err(ptr + "/start_morale_milli", "out_of_range", "1..100000");
+        t.start_morale_milli = v;
+        if (!read_int(u, "speed_mm_per_tick", 1, 100000, v)) return err(ptr + "/speed_mm_per_tick", "out_of_range", "1..100000");
+        t.speed_mm_per_tick = static_cast<std::int32_t>(v);
+        if (!read_int(u, "cost_gold_milli", 0, 100000000, v)) return err(ptr + "/cost_gold_milli", "out_of_range", "");
+        t.cost_gold_milli = v;
+        if (!read_int(u, "upkeep_gold_milli", 1, 100000000, v)) return err(ptr + "/upkeep_gold_milli", "out_of_range", "");
+        t.upkeep_gold_milli = v;
+        if (!read_int(u, "grain_milli", 1, 100000000, v)) return err(ptr + "/grain_milli", "out_of_range", "");
+        t.grain_milli = v;
+        if (!u["tactics_role"].is_string()) return err(ptr + "/tactics_role", "expected_string", "");
+        t.tactics_role = u["tactics_role"].as_string();
+        static const char* const kRoles[] = {"", "spearmen", "swordsmen", "slingers", "light_cavalry"};
+        bool role_ok = false;
+        for (const char* r : kRoles) role_ok = role_ok || t.tactics_role == r;
+        if (!role_ok) return err(ptr + "/tactics_role", "unknown_tactics_role", t.tactics_role);
+        std::string bad;
+        if (!parse_traits(u["traits"], t.traits, bad)) return err(ptr + "/traits", "unknown_trait", bad);
+        if (u.contains("volley") && u["volley"].is_object()) {
+            const Json& vj = u["volley"];
+            std::int64_t range = 0, power = 0, volleys = 0, interval = 0;
+            if (!read_int(vj, "range_mm", 1, 100000000, range) || !read_int(vj, "power_milli", 1, 1000000, power) ||
+                !read_int(vj, "volleys", 1, 1000, volleys) || !read_int(vj, "interval_ticks", 1, 10000, interval)) {
+                return err(ptr + "/volley", "invalid_volley", "");
+            }
+            t.volley.enabled = true;
+            t.volley.range_mm = range;
+            t.volley.power_milli = power;
+            t.volley.volleys = static_cast<std::int32_t>(volleys);
+            t.volley.interval_ticks = static_cast<std::int32_t>(interval);
+        }
+        impl->unit_types.push_back(std::move(t));
+    }
+    std::sort(impl->unit_types.begin(), impl->unit_types.end(),
+              [](const CampaignUnitType& a, const CampaignUnitType& b) { return a.key < b.key; });
+
+    // --- countries (exactly two for the small campaign) ---
+    const Json& countries = j["countries"];
+    if (!countries.is_array() || countries.size() != 2) return err("/countries", "expected_two_countries", "");
+    std::map<std::string, std::uint32_t> country_by_key;
+    for (std::size_t i = 0; i < countries.size(); ++i) {
+        const Json& cj = countries[i];
+        const std::string ptr = "/countries/" + std::to_string(i);
+        if (!cj.is_object()) return err(ptr, "expected_object", "");
+        CampaignCountryState c;
+        c.id = static_cast<std::uint32_t>(i + 1);
+        if (!cj["key"].is_string() || !cj["name_key"].is_string() || !cj["school"].is_string() || !cj["culture"].is_string()) {
+            return err(ptr, "missing_field", "key/name_key/school/culture");
+        }
+        c.key = cj["key"].as_string();
+        c.name_key = cj["name_key"].as_string();
+        c.school = cj["school"].as_string();
+        c.culture = cj["culture"].as_string();
+        if (c.key.empty() || country_by_key.count(c.key)) return err(ptr + "/key", "duplicate_or_empty_key", c.key);
+        c.is_player = cj["player"].as_bool(false);
+        c.sword_reserve_morale = cj["sword_reserve_morale"].as_bool(false);
+        c.hill_infantry_speed = cj["hill_infantry_speed"].as_bool(false);
+        std::int64_t v = 0;
+        if (cj.contains("tax_rate_bp")) {
+            if (!read_int(cj, "tax_rate_bp", 1000, 20000, v)) return err(ptr + "/tax_rate_bp", "out_of_range", "");
+            c.tax_rate_bp = static_cast<std::int32_t>(v);
+        }
+        if (!read_int(cj, "recruits", 0, 1000000, v)) return err(ptr + "/recruits", "out_of_range", "");
+        c.recruits = static_cast<std::int32_t>(v);
+        if (!read_int(cj, "influence", 0, 1000000, v)) return err(ptr + "/influence", "out_of_range", "");
+        c.influence = static_cast<std::int32_t>(v);
+        c.next_crisis = cj["crisis"].as_bool(false);  // optional starting crisis (tests/scenarios)
+        if (!read_int(cj, "gold", 0, 100000000, v)) return err(ptr + "/gold", "out_of_range", "");
+        c.scenario_gold_milli = v * strategy::kMoneyUnit;
+        if (!read_int(cj, "grain", 0, 100000000, v)) return err(ptr + "/grain", "out_of_range", "");
+        c.scenario_grain_milli = v * strategy::kMoneyUnit;
+        country_by_key[c.key] = c.id;
+        impl->countries.push_back(std::move(c));
+    }
+
+    // --- provinces (exactly eight) ---
+    const Json& provinces = j["provinces"];
+    if (!provinces.is_array() || provinces.size() != 8) return err("/provinces", "expected_eight_provinces", "");
+    std::map<std::string, std::uint32_t> province_by_key;
+    for (std::size_t i = 0; i < provinces.size(); ++i) {
+        const Json& pj = provinces[i];
+        const std::string ptr = "/provinces/" + std::to_string(i);
+        if (!pj.is_object()) return err(ptr, "expected_object", "");
+        CampaignProvinceState p;
+        p.id = static_cast<std::uint32_t>(i + 1);
+        if (!pj["key"].is_string() || !pj["name_key"].is_string() || !pj["terrain"].is_string() ||
+            !pj["culture"].is_string() || !pj["owner"].is_string() || !pj["controller"].is_string() ||
+            !pj["goods"].is_string()) {
+            return err(ptr, "missing_field", "key/name_key/terrain/culture/owner/controller/goods");
+        }
+        p.key = pj["key"].as_string();
+        p.name_key = pj["name_key"].as_string();
+        p.terrain = pj["terrain"].as_string();
+        p.culture = pj["culture"].as_string();
+        p.goods = pj["goods"].as_string();
+        if (p.key.empty() || province_by_key.count(p.key)) return err(ptr + "/key", "duplicate_or_empty_key", p.key);
+        if (!valid_terrain(p.terrain)) return err(ptr + "/terrain", "unknown_terrain", p.terrain);
+        auto owner_it = country_by_key.find(pj["owner"].as_string());
+        auto ctrl_it = country_by_key.find(pj["controller"].as_string());
+        if (owner_it == country_by_key.end()) return err(ptr + "/owner", "unknown_country", pj["owner"].as_string());
+        if (ctrl_it == country_by_key.end()) return err(ptr + "/controller", "unknown_country", pj["controller"].as_string());
+        p.owner = owner_it->second;
+        p.controller = ctrl_it->second;
+        p.fortress = pj["fortress"].as_bool(false);
+        std::int64_t v = 0;
+        if (!read_int(pj, "population", 0, 100000000, v)) return err(ptr + "/population", "out_of_range", "");
+        p.population = static_cast<std::int32_t>(v);
+        if (!read_int(pj, "loyalty", 0, 100, v)) return err(ptr + "/loyalty", "out_of_range", "0..100");
+        p.loyalty = static_cast<std::int32_t>(v);
+        if (!read_int(pj, "autonomy", 0, 100, v)) return err(ptr + "/autonomy", "out_of_range", "0..100");
+        p.autonomy = static_cast<std::int32_t>(v);
+        const Json& buildings = pj["buildings"];
+        if (!buildings.is_null() && !buildings.is_array()) return err(ptr + "/buildings", "expected_array", "");
+        for (std::size_t b = 0; b < buildings.size(); ++b) {
+            const std::string name = buildings[b].as_string();
+            if (!valid_building(name)) return err(ptr + "/buildings/" + std::to_string(b), "unknown_building", name);
+            if (std::find(p.buildings.begin(), p.buildings.end(), name) != p.buildings.end()) {
+                return err(ptr + "/buildings", "duplicate_building", name);
+            }
+            p.buildings.push_back(name);
+        }
+        std::sort(p.buildings.begin(), p.buildings.end());
+        p.has_walls = std::find(p.buildings.begin(), p.buildings.end(), "walls") != p.buildings.end();
+        p.max_resilience = p.has_walls ? 4 : 2;
+        p.resilience = p.max_resilience;
+        province_by_key[p.key] = p.id;
+        impl->provinces.push_back(std::move(p));
+    }
+    // Neighbors (second pass: keys resolve to ids) and symmetry.
+    for (std::size_t i = 0; i < provinces.size(); ++i) {
+        const Json& nb = provinces[i]["neighbors"];
+        if (!nb.is_array() || nb.size() == 0) return err("/provinces/" + std::to_string(i) + "/neighbors", "expected_non_empty_array", "");
+        auto& p = impl->provinces[i];
+        for (std::size_t k = 0; k < nb.size(); ++k) {
+            auto it = province_by_key.find(nb[k].as_string());
+            if (it == province_by_key.end()) return err("/provinces/" + std::to_string(i) + "/neighbors/" + std::to_string(k), "unknown_province", nb[k].as_string());
+            if (it->second == p.id) return err("/provinces/" + std::to_string(i) + "/neighbors", "self_neighbor", p.key);
+            if (std::find(p.neighbors.begin(), p.neighbors.end(), it->second) != p.neighbors.end()) {
+                return err("/provinces/" + std::to_string(i) + "/neighbors", "duplicate_neighbor", nb[k].as_string());
+            }
+            p.neighbors.push_back(it->second);
+        }
+        std::sort(p.neighbors.begin(), p.neighbors.end());
+    }
+    for (const auto& p : impl->provinces) {
+        for (std::uint32_t n : p.neighbors) {
+            const auto& q = impl->provinces[n - 1];
+            if (std::find(q.neighbors.begin(), q.neighbors.end(), p.id) == q.neighbors.end()) {
+                return err("/provinces/" + p.key + "/neighbors", "asymmetric_neighbors", q.key);
+            }
+        }
+    }
+    // Connected graph check.
+    {
+        std::set<std::uint32_t> seen;
+        std::vector<std::uint32_t> queue{1};
+        seen.insert(1);
+        for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+            for (std::uint32_t n : impl->provinces[queue[qi] - 1].neighbors) {
+                if (seen.insert(n).second) queue.push_back(n);
+            }
+        }
+        if (seen.size() != impl->provinces.size()) return err("/provinces", "disconnected_map", "");
+    }
+    // River edges (optional, +1 movement cost).
+    if (j.contains("river_edges")) {
+        const Json& re = j["river_edges"];
+        if (!re.is_array()) return err("/river_edges", "expected_array", "");
+        for (std::size_t i = 0; i < re.size(); ++i) {
+            const Json& e = re[i];
+            if (!e.is_array() || e.size() != 2 || !e[0].is_string() || !e[1].is_string()) {
+                return err("/river_edges/" + std::to_string(i), "expected_pair", "");
+            }
+            auto a = province_by_key.find(e[0].as_string());
+            auto b = province_by_key.find(e[1].as_string());
+            if (a == province_by_key.end() || b == province_by_key.end() || a->second == b->second) {
+                return err("/river_edges/" + std::to_string(i), "unknown_province", "");
+            }
+            const auto& pa = impl->provinces[a->second - 1];
+            if (std::find(pa.neighbors.begin(), pa.neighbors.end(), b->second) == pa.neighbors.end()) {
+                return err("/river_edges/" + std::to_string(i), "river_edge_not_adjacent", pa.key + "-" + e[1].as_string());
+            }
+            impl->river_edges.insert({std::min(a->second, b->second), std::max(a->second, b->second)});
+        }
+    }
+
+    // --- countries: capitals (province keys) ---
+    for (std::size_t i = 0; i < countries.size(); ++i) {
+        auto& c = impl->countries[i];
+        const Json& cap = countries[i]["capital"];
+        if (!cap.is_string()) return err("/countries/" + std::to_string(i) + "/capital", "missing_field", "capital");
+        auto it = province_by_key.find(cap.as_string());
+        if (it == province_by_key.end()) return err("/countries/" + std::to_string(i) + "/capital", "unknown_province", cap.as_string());
+        c.original_capital = it->second;
+        if (impl->provinces[c.original_capital - 1].owner != c.id) {
+            return err("/countries/" + std::to_string(i) + "/capital", "capital_not_owned", cap.as_string());
+        }
+    }
+    {
+        int players = 0;
+        for (const auto& c : impl->countries) players += c.is_player ? 1 : 0;
+        if (players != 1) return err("/countries", "expected_one_player", std::to_string(players));
+        for (const auto& c : impl->countries) if (c.is_player) impl->player_country = c.id;
+    }
+
+    // --- armies and regiments ---
+    const Json& armies = j["armies"];
+    if (!armies.is_array() || armies.empty()) return err("/armies", "expected_non_empty_array", "");
+    std::set<std::uint32_t> regiment_ids;
+    std::vector<std::int32_t> country_regiments(impl->countries.size(), 0);
+    for (std::size_t i = 0; i < armies.size(); ++i) {
+        const Json& aj = armies[i];
+        const std::string ptr = "/armies/" + std::to_string(i);
+        if (!aj.is_object()) return err(ptr, "expected_object", "");
+        CampaignArmyState a;
+        a.id = static_cast<std::uint32_t>(i + 1);
+        if (!aj["key"].is_string() || !aj["name_key"].is_string() || !aj["country"].is_string() || !aj["province"].is_string()) {
+            return err(ptr, "missing_field", "key/name_key/country/province");
+        }
+        a.key = aj["key"].as_string();
+        a.name_key = aj["name_key"].as_string();
+        auto ci = country_by_key.find(aj["country"].as_string());
+        auto pi = province_by_key.find(aj["province"].as_string());
+        if (ci == country_by_key.end()) return err(ptr + "/country", "unknown_country", aj["country"].as_string());
+        if (pi == province_by_key.end()) return err(ptr + "/province", "unknown_province", aj["province"].as_string());
+        a.country = ci->second;
+        a.province = pi->second;
+        a.supplied = aj["supplied"].as_bool(true);
+        a.next_supplied = a.supplied;
+        std::int64_t v = 0;
+        if (!read_int(aj, "baggage_grain", 0, 1000000, v)) return err(ptr + "/baggage_grain", "out_of_range", "");
+        a.baggage_milli = v * strategy::kMoneyUnit;
+        const Json& regs = aj["regiments"];
+        if (!regs.is_array() || regs.empty()) return err(ptr + "/regiments", "expected_non_empty_array", "");
+        for (std::size_t r = 0; r < regs.size(); ++r) {
+            const Json& rj = regs[r];
+            const std::string rptr = ptr + "/regiments/" + std::to_string(r);
+            if (!rj.is_object() || !rj["unit"].is_string()) return err(rptr, "expected_object", "unit");
+            CampaignRegimentState reg;
+            reg.army = a.id;
+            std::int64_t rid = 0;
+            if (!read_int(rj, "id", 1, 4294967295LL, rid)) return err(rptr + "/id", "out_of_range", "");
+            reg.id = static_cast<std::uint32_t>(rid);
+            if (!regiment_ids.insert(reg.id).second) return err(rptr + "/id", "duplicate_regiment_id", std::to_string(reg.id));
+            reg.unit_key = rj["unit"].as_string();
+            const CampaignUnitType* utdef = impl->unit(reg.unit_key);
+            if (!utdef) return err(rptr + "/unit", "unknown_unit", reg.unit_key);
+            std::int64_t men = utdef->men;
+            if (!read_int(rj, "men", 1, utdef->men, men)) return err(rptr + "/men", "out_of_range", "1..max");
+            reg.men = static_cast<std::int32_t>(men);
+            std::int64_t exp = 0;
+            if (rj.contains("experience") && !read_int(rj, "experience", 0, 100, exp)) {
+                return err(rptr + "/experience", "out_of_range", "0..100");
+            }
+            reg.experience = static_cast<std::int32_t>(exp);
+            impl->regiments.push_back(std::move(reg));
+            country_regiments[a.country - 1] += 1;
+        }
+        impl->armies.push_back(std::move(a));
+    }
+    std::sort(impl->regiments.begin(), impl->regiments.end(),
+              [](const CampaignRegimentState& a, const CampaignRegimentState& b) { return a.id < b.id; });
+    for (std::uint32_t count : country_regiments) {
+        if (count > static_cast<std::uint32_t>(tactics::kMaxRegimentsPerSide)) {
+            return err("/armies", "too_many_regiments_for_field", std::to_string(count));
+        }
+    }
+
+    // --- war ---
+    const Json& war = j["war"];
+    if (!war.is_object() || !war["a"].is_string() || !war["b"].is_string()) return err("/war", "expected_object", "a/b");
+    auto wa = country_by_key.find(war["a"].as_string());
+    auto wb = country_by_key.find(war["b"].as_string());
+    if (wa == country_by_key.end() || wb == country_by_key.end() || wa->second == wb->second) {
+        return err("/war", "invalid_belligerents", "");
+    }
+    impl->war.active = war["active"].as_bool(true);
+    std::int64_t started = 1;
+    if (!read_int(war, "started_season", 1, 100000, started)) return err("/war/started_season", "out_of_range", "");
+    impl->war.started_season = static_cast<std::uint32_t>(started);
+
+    // --- victory rules ---
+    const Json& vic = j["victory"];
+    if (!vic.is_object()) return err("/victory", "expected_object", "");
+    auto vp = country_by_key.find(vic["player_country"].as_string());
+    if (vp == country_by_key.end() || vp->second != impl->player_country) {
+        return err("/victory/player_country", "wrong_player_country", vic["player_country"].as_string());
+    }
+    std::int64_t seasons = 0;
+    if (!read_int(vic, "seasons", 1, 1000, seasons)) return err("/victory/seasons", "out_of_range", "1..1000");
+    impl->victory.seasons = static_cast<std::uint32_t>(seasons);
+    impl->seasons_total = impl->victory.seasons;
+    impl->victory.player_country = impl->player_country;
+    impl->victory.require_original_capital = vic["require_original_capital"].as_bool(true);
+    impl->victory.original_capital = impl->country(impl->player_country).original_capital;
+    const Json& fortresses = vic["fortresses"];
+    if (!fortresses.is_array()) return err("/victory/fortresses", "expected_array", "");
+    for (std::size_t i = 0; i < fortresses.size(); ++i) {
+        auto it = province_by_key.find(fortresses[i].as_string());
+        if (it == province_by_key.end()) return err("/victory/fortresses/" + std::to_string(i), "unknown_province", fortresses[i].as_string());
+        impl->victory.fortresses.push_back(it->second);
+    }
+    std::int64_t needed = 0;
+    if (!read_int(vic, "fortresses_needed", 0, static_cast<std::int64_t>(impl->victory.fortresses.size()), needed)) {
+        return err("/victory/fortresses_needed", "out_of_range", "");
+    }
+    impl->victory.fortresses_needed = static_cast<std::uint32_t>(needed);
+    {
+        std::int64_t start_season = 1;
+        if (j.contains("start_season") && !read_int(j, "start_season", 1, 1000, start_season)) {
+            return err("/start_season", "out_of_range", "1..1000");
+        }
+        if (start_season > static_cast<std::int64_t>(impl->seasons_total)) {
+            return err("/start_season", "after_campaign_end", std::to_string(start_season));
+        }
+        impl->season = static_cast<std::uint32_t>(start_season);
+    }
+
+    // --- graph and Ledger accounts ---
+    impl->graph.resize(static_cast<std::uint32_t>(impl->provinces.size()));
+    for (const auto& p : impl->provinces) {
+        for (std::uint32_t n : p.neighbors) impl->graph.add_edge(p.id - 1, n - 1, 1);
+    }
+    impl->graph.finalize();
+    impl->setup_accounts_and_initial_posts();
+    impl->open_season();
+    impl->world_sync();
+    return Result<Campaign>(Campaign(std::move(impl)));
+}
+
+Campaign::Campaign(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
+Campaign::Campaign(Campaign&&) noexcept = default;
+Campaign& Campaign::operator=(Campaign&&) noexcept = default;
+Campaign::~Campaign() = default;
+
+CampaignView Campaign::view() const { return impl_->build_view(); }
+std::uint32_t Campaign::season() const { return impl_->season; }
+SeasonStage Campaign::stage() const { return impl_->stage; }
+bool Campaign::finished() const { return impl_->finished; }
+bool Campaign::battle_ready() const { return !impl_->pending_encounters.empty(); }
+std::uint64_t Campaign::checksum() const { return impl_->compute_checksum(); }
+
+}  // namespace sim::imperium

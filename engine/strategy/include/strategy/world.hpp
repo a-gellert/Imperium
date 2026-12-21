@@ -31,7 +31,14 @@ struct Army {
     bool alive = true;
 };
 
-enum class EncounterResult : std::uint8_t { AttackerWins = 0, DefenderWins = 1, Draw = 2 };
+enum class EncounterResult : std::uint8_t {
+    AttackerWins = 0,
+    DefenderWins = 1,
+    Draw = 2,
+    // The encounter is frozen and returned to the caller; the outcome is applied later
+    // through apply_encounter_outcome() (the game plays a tactical battle in between).
+    Pending = 3,
+};
 
 struct EncounterRequest {
     std::uint64_t encounter_id = 0;
@@ -100,5 +107,10 @@ struct MovementStepReport {
 //  5) the encounter policy outcome is applied: control transfer, movement, losses.
 MovementStepReport resolve_movement_step(World& world, const std::vector<MovementClaim>& claims,
                                          IEncounterPolicy& policy);
+
+// Applies the outcome of an encounter returned from resolve_movement_step with
+// EncounterResult::Pending: control transfer, entering armies and elimination of the losing lead.
+// The area and participating armies stay frozen until the next begin_season().
+MovementStepReport apply_encounter_outcome(World& world, const EncounterRequest& request, EncounterOutcome outcome);
 
 }  // namespace sim::strategy

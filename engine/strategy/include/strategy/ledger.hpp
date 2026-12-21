@@ -44,12 +44,17 @@ public:
     AccountId system_account(Currency currency);
 
     // Transfers `amount_milli` (> 0) from `from` to `to`. Non-system accounts may not go negative
-    // (INSUFFICIENT_RESOURCE). System accounts may go negative (minting/burning).
+    // (INSUFFICIENT_RESOURCE) unless `allow_overdraft` is set — mandatory expenses (taxes,
+    // upkeep, civil rations) may leave the treasury in debt (GDD §05; architecture §6).
+    // System accounts may go negative (minting/burning).
     foundation::Status post(Currency currency, AccountId from, AccountId to, Money amount_milli,
-                            const std::string& reason_id, std::uint32_t season);
+                            const std::string& reason_id, std::uint32_t season, bool allow_overdraft = false);
 
     Money balance(AccountId id) const;
     bool balanced(Currency* bad_currency = nullptr) const;
+    // Snapshot restore (after the container checksum and section checks): replaces the balances
+    // with a previously encoded vector of the same length. Fails unless the vector is balanced.
+    bool restore_balances(const std::vector<Money>& balances);
     const std::vector<Posting>& postings() const { return postings_; }
     const Account& account(AccountId id) const { return accounts_[id]; }
     std::size_t account_count() const { return accounts_.size(); }

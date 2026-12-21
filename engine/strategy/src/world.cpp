@@ -94,6 +94,50 @@ void freeze_encounter(World& w, const EncounterRequest& req) {
     for (std::uint64_t id : req.defender_allies) w.frozen_armies.insert(id);
 }
 
+void apply_outcome(World& world, const EncounterRequest& req, const EncounterOutcome& outcome,
+                   MovementStepReport& report, std::vector<std::uint64_t>& moved_now) {
+    Area& area = world.areas[req.area];
+    auto enter = [&](std::uint64_t id) {
+        Army* a = world.find_army(id);
+        if (!a || !a->alive) return;
+        a->area = req.area;
+        moved_now.push_back(id);
+    };
+    switch (outcome.result) {
+        case EncounterResult::AttackerWins: {
+            area.controller = req.attacker_country;
+            enter(req.attacker_lead);
+            for (std::uint64_t id : req.attacker_allies) enter(id);
+            // The defender lead is destroyed/captured; unengaged defender allies stay put.
+            destroy_army(world, req.defender_lead, report);
+            break;
+        }
+        case EncounterResult::DefenderWins: {
+            if (!req.defender_was_present) {
+                area.controller = req.defender_country;
+                enter(req.defender_lead);
+                for (std::uint64_t id : req.defender_allies) enter(id);
+            }
+            // With a present defender the controller is unchanged and the defender stays in place.
+            destroy_army(world, req.attacker_lead, report);
+            break;
+        }
+        case EncounterResult::Draw:
+        case EncounterResult::Pending: {
+            // Nobody moves, no control change, leaders survive at their origins.
+            break;
+        }
+    }
+}
+
+void finish_report(MovementStepReport& report) {
+    std::sort(report.moved.begin(), report.moved.end());
+    std::sort(report.cancelled.begin(), report.cancelled.end());
+    report.cancelled.erase(std::unique(report.cancelled.begin(), report.cancelled.end()), report.cancelled.end());
+    std::sort(report.destroyed.begin(), report.destroyed.end());
+    report.destroyed.erase(std::unique(report.destroyed.begin(), report.destroyed.end()), report.destroyed.end());
+}
+
 }  // namespace
 
 MovementStepReport resolve_movement_step(World& world, const std::vector<MovementClaim>& claims,
@@ -298,38 +342,11 @@ MovementStepReport resolve_movement_step(World& world, const std::vector<Movemen
         freeze_encounter(world, pe.req);
         report.encounters.push_back(pe.req);
         const EncounterOutcome outcome = policy.resolve(pe.req);
-        const EncounterRequest& req = pe.req;
-        Area& area = world.areas[req.area];
-        auto enter = [&](std::uint64_t id) {
-            Army* a = world.find_army(id);
-            if (!a || !a->alive) return;
-            a->area = req.area;
-            moved_now.push_back(id);
-        };
-        switch (outcome.result) {
-            case EncounterResult::AttackerWins: {
-                area.controller = req.attacker_country;
-                enter(req.attacker_lead);
-                for (std::uint64_t id : req.attacker_allies) enter(id);
-                // The defender lead is destroyed/captured; unengaged defender allies stay put.
-                destroy_army(world, req.defender_lead, report);
-                break;
-            }
-            case EncounterResult::DefenderWins: {
-                if (!req.defender_was_present) {
-                    area.controller = req.defender_country;
-                    enter(req.defender_lead);
-                    for (std::uint64_t id : req.defender_allies) enter(id);
-                }
-                // With a present defender the controller is unchanged and the defender stays in place.
-                destroy_army(world, req.attacker_lead, report);
-                break;
-            }
-            case EncounterResult::Draw: {
-                // Nobody moves, no control change, leaders survive at their origins.
-                break;
-            }
+        if (outcome.result == EncounterResult::Pending) {
+            report.notes.push_back("encounter pending " + std::to_string(pe.req.encounter_id));
+            continue;
         }
+        apply_outcome(world, pe.req, outcome, report, moved_now);
     }
 
     // --- 4. Plain moves ---
@@ -339,10 +356,21 @@ MovementStepReport resolve_movement_step(World& world, const std::vector<Movemen
         if (std::find(report.moved.begin(), report.moved.end(), id) == report.moved.end()) report.moved.push_back(id);
         (void)a;
     }
-    std::sort(report.moved.begin(), report.moved.end());
-    std::sort(report.cancelled.begin(), report.cancelled.end());
-    report.cancelled.erase(std::unique(report.cancelled.begin(), report.cancelled.end()), report.cancelled.end());
-    std::sort(report.destroyed.begin(), report.destroyed.end());
+    finish_report(report);
+    return report;
+}
+
+MovementStepReport apply_encounter_outcome(World& world, const EncounterRequest& request, EncounterOutcome outcome) {
+    MovementStepReport report;
+    if (outcome.result == EncounterResult::Pending) return report;
+    std::vector<std::uint64_t> moved_now;
+    apply_outcome(world, request, outcome, report, moved_now);
+    for (std::uint64_t id : moved_now) {
+        const Army* a = world.find_army(id);
+        if (!a || !a->alive) continue;
+        report.moved.push_back(id);
+    }
+    finish_report(report);
     return report;
 }
 

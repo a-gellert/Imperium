@@ -33,7 +33,7 @@ AccountId Ledger::system_account(Currency currency) {
 }
 
 Status Ledger::post(Currency currency, AccountId from, AccountId to, Money amount_milli,
-                    const std::string& reason_id, std::uint32_t season) {
+                    const std::string& reason_id, std::uint32_t season, bool allow_overdraft) {
     if (amount_milli <= 0) {
         return Status::err(foundation::make_error(ErrorCode::InvalidArgument, "amount", "non_positive_posting", ""));
     }
@@ -48,7 +48,7 @@ Status Ledger::post(Currency currency, AccountId from, AccountId to, Money amoun
     if (a.currency != currency || b.currency != currency) {
         return Status::err(foundation::make_error(ErrorCode::InvalidArgument, "currency", "currency_mismatch", ""));
     }
-    if (!a.is_system && balances_[from] < amount_milli) {
+    if (!a.is_system && !allow_overdraft && balances_[from] < amount_milli) {
         return Status::err(foundation::make_error(ErrorCode::InsufficientResource, "from", "insufficient_funds",
                                                   a.key + " has " + std::to_string(balances_[from])));
     }
@@ -74,6 +74,20 @@ bool Ledger::balanced(Currency* bad_currency) const {
             return false;
         }
     }
+    return true;
+}
+
+bool Ledger::restore_balances(const std::vector<Money>& balances) {
+    if (balances.size() != accounts_.size()) return false;
+    for (Currency c : {Currency::Gold, Currency::Grain}) {
+        Money sum = 0;
+        for (std::size_t i = 0; i < accounts_.size(); ++i) {
+            if (accounts_[i].currency == c) sum += balances[i];
+        }
+        if (sum != 0) return false;
+    }
+    balances_ = balances;
+    postings_.clear();
     return true;
 }
 

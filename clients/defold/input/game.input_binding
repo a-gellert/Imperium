@@ -26,3 +26,11 @@ key_trigger {
   input: KEY_R
   action: "restart"
 }
+key_trigger {
+  input: KEY_C
+  action: "campaign"
+}
+key_trigger {
+  input: KEY_E
+  action: "run_season"
+}

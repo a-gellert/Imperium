@@ -226,4 +226,63 @@ SIM_TEST(plain_friendly_entry_moves_without_encounter) {
     SIM_CHECK_EQ(w.areas[1].owner, 1U);  // owner never changes from movement alone
 }
 
+SIM_TEST(deferred_encounter_pending_and_applied_later) {
+    World w = make_chain3();
+    w.armies.push_back(make_army(10, 0, 0, 5, 0));  // A attacker
+    w.armies.push_back(make_army(20, 1, 1, 1, 0));  // B stationary defender
+    struct PendingPolicy : IEncounterPolicy {
+        EncounterOutcome resolve(const EncounterRequest&) override {
+            return EncounterOutcome{EncounterResult::Pending};
+        }
+    } policy;
+    const MovementStepReport rep = resolve_movement_step(w, {{10, 1}}, policy);
+    SIM_CHECK_EQ(rep.encounters.size(), 1U);
+    const EncounterRequest req = rep.encounters[0];
+    SIM_CHECK_EQ(req.area, 1U);
+    SIM_CHECK(req.defender_was_present);
+    SIM_CHECK_EQ(req.attacker_lead, 10ULL);
+    SIM_CHECK_EQ(req.defender_lead, 20ULL);
+    // Frozen and not yet applied: nobody moved or lost.
+    SIM_CHECK_EQ(w.areas[1].controller, 1U);
+    SIM_CHECK(w.find_army(10)->alive && w.find_army(20)->alive);
+    SIM_CHECK_EQ(w.find_army(10)->area, 0U);
+    SIM_CHECK(w.frozen_areas.count(1) == 1 && w.frozen_armies.count(10) == 1 && w.frozen_armies.count(20) == 1);
+    SIM_CHECK(rep.moved.empty() && rep.destroyed.empty());
+    // Later the game returns the outcome of the played battle.
+    const MovementStepReport applied = apply_encounter_outcome(w, req, EncounterOutcome{EncounterResult::AttackerWins});
+    SIM_CHECK_EQ(w.areas[1].controller, 0U);
+    SIM_CHECK_EQ(w.find_army(10)->area, 1U);
+    SIM_CHECK(w.find_army(10)->alive && !w.find_army(20)->alive);
+    SIM_CHECK_EQ(applied.moved.size(), 1U);
+    SIM_CHECK_EQ(applied.destroyed.size(), 1U);
+    // A pending outcome is not an application.
+    World w2 = make_chain3();
+    w2.armies.push_back(make_army(10, 0, 0, 5, 0));
+    w2.armies.push_back(make_army(20, 1, 1, 1, 0));
+    const MovementStepReport noop = resolve_movement_step(w2, {{10, 1}}, policy);
+    SIM_CHECK(apply_encounter_outcome(w2, noop.encounters[0], EncounterOutcome{EncounterResult::Pending}).moved.empty());
+    SIM_CHECK_EQ(w2.areas[1].controller, 1U);
+    SIM_CHECK(w2.find_army(10)->alive && w2.find_army(20)->alive);
+}
+
+SIM_TEST(ledger_mandatory_expense_can_overdraft) {
+    Ledger l;
+    const AccountId treasury = l.open_account("country:a:gold", Currency::Gold);
+    const AccountId sys = l.system_account(Currency::Gold);
+    SIM_CHECK(l.post(Currency::Gold, sys, treasury, 1000, "start", 1).ok());
+    // Voluntary spending beyond the balance is still refused.
+    SIM_CHECK(!l.post(Currency::Gold, treasury, sys, 2000, "voluntary", 1).ok());
+    SIM_CHECK_EQ(l.balance(treasury), 1000);
+    // A mandatory expense may leave the treasury in debt; double entry stays balanced.
+    SIM_CHECK(l.post(Currency::Gold, treasury, sys, 2500, "upkeep", 1, true).ok());
+    SIM_CHECK_EQ(l.balance(treasury), -1500);
+    SIM_CHECK_EQ(l.balance(sys), 1500);
+    SIM_CHECK(l.balanced());
+    // Snapshot restore validates the full balance vector (accounts: treasury, system).
+    SIM_CHECK(l.restore_balances({-1500, 1500}));
+    SIM_CHECK_EQ(l.balance(treasury), -1500);
+    SIM_CHECK(!l.restore_balances({-1500, 1400}));
+    SIM_CHECK(!l.restore_balances({-1500}));
+}
+
 SIM_TEST_MAIN("sim_strategy")

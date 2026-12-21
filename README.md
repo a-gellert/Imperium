@@ -5,7 +5,7 @@
 (копии исходных документов). Текущее состояние работ и принятые упрощения —
 [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
-## Что уже работает (этап 1–2 по §15 архитектуры)
+## Что уже работает (этапы 1–4 по §15 архитектуры)
 
 - **Ядро C++17** без внешних зависимостей: `sim_foundation`, `sim_math`, `sim_graph`,
   `sim_content`, `sim_persistence`, `sim_modifiers`, `sim_strategy`, `sim_tactics`.
@@ -32,17 +32,35 @@
   данные: переводы и визуальные поля его не меняют), `mods.lock`, архив `package_store/<content_id>/`, открытие
   кампании по lock-файлу без подмены пакетов, явный выбор автора конфликта профилем, переводы с резервным `en`.
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
-  (самостоятельный клиент стратегии), `packc` (проверка пакетов).
-- **Контракт `Session` (срез)** `games/imperium/session` — фазы Planning → Resolving → Deployment →
-  Fighting → Report → Finished, ревизии, идемпотентность `request_id`, `preview`-расстановка с тика 0.
+  (самостоятельный клиент стратегии), `packc` (проверка пакетов), `simulator`
+  (сезон/партии кампании: `--scenario italy --seed N --runs N --seasons N [--json] [--content dir]`).
+- **Малая кампания (этап 4)** — `games/imperium/campaign/`, сценарий `content/scenarios/italy/italy.json`:
+  8 провинций, 2 страны (Рим и Самний), 4 армии, 3 крепости, 16 сезонов. Фазы сезона P0–P9:
+  приказы/события/мир, эффекты событий на казну и столицу, марш через StrategyCore с отложенными
+  столкновениями, осады и стойкость, налоги/рынок/фермы/администрация/содержание (пример бюджета §05
+  совпадает: +10 золота за лето), гражданское потребление, пайки, сеть снабжения (3 ребра), обозы,
+  голод (−5% и «голод» на T+1), распределение военных потерь по населению, рост/рекруты (пример §05:
+  19 959 жителей, 19 рекрутов, остатки 0.7/0.959), пополнение до 10% штата, лояльность, усталость от
+  войны, кризис казны, слава и условия победы, белый мир и уступка занятой провинции с перемирием 8 сезонов.
+  Столкновения P3 играются через `Session` (Deployment → Fighting → Report → `accept_report`), потери,
+  опыт и отход применяются ровно один раз; голод/кризис дают −15 стартовой морали. Снимок кампании
+  восстанавливается в любой фазе (догон активного боя). События пакетов (`campanian_guard:veterans`)
+  применяются к настоящей казне и лояльности столицы кампании (CLI/тесты).
+- **Контракт `Session` (срез + кампания)** `games/imperium/session` — фазы Planning → Resolving →
+  Deployment → Fighting → Report → Finished, ревизии, идемпотентность `request_id`, `preview`-расстановка
+  с тика 0; для кампании — команды `set_order`, `choose_event`, `propose_peace`, `commit_orders`,
+  `auto_battle`/`commit_plan`, `accept_report`, пошаговый `advance(1)` по фазам P2–P9 и восстановление
+  состояния `snapshot`/`restore_campaign`.
 - **Нативное расширение `sim_ext`** (`clients/defold/sim_ext`) — Lua-модуль `sim` (`open`, `query`,
   `preview`, `submit`, `advance`, `write_frame`, `save`, `restore`, `close`); исходники ядра заносятся
   `tools/stage_defold/stage_defold.ps1`, тест `defold_stage_in_sync` падает, если копии отстали от ядра.
   Собирается облачным Build Server Defold в составе wasm-бандла.
-- **Клиент Defold** `clients/defold/` — рабочий вьюер «Двух бродов»: поле, реки и броды, прямоугольники
-  строёв с поворотом, подписи (токен, численность, мораль), выбор плана A/B, Commit / Start / Skip /
-  Speed ×1 ×2 ×4 / Accept / New battle, клавиши 1/2/Enter/Space/R. Проверен headless-смоуком (0 ошибок
-  Lua/JS, контрольные суммы совпадают с `battle_lab`); скриншоты — `docs/screenshots/`.
+- **Клиент Defold** `clients/defold/` — вьюер «Двух бродов» и экран кампании: поле/карта 8 провинций,
+  прямоугольники строёв, подписи, кнопки Commit / Start / Skip / Speed ×1 ×2 ×4 / Accept / New battle и
+  сценарный сезон кампании (`C` — переключение режимов, `E`/Enter — сезон, `R` — новая кампания, клик по
+  провинции — карточка). Headless-смоук Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS, контрольные
+  суммы боя совпадают с `battle_lab`, а сезон кампании (`0x293141e04e9225cb`) совпадает с `simulator`.
+  Скриншоты — `docs/screenshots/`.
 
 ## Сборка и тесты
 
@@ -82,6 +100,12 @@ out\dev\strategy_lab.exe --case swap --outcome attacker_wins   # defender_wins |
 out\dev\packc.exe validate --packages content
 out\dev\packc.exe resolve --packages tests\fixtures\packages --profile tests\profiles\guard.json
 out\dev\packc.exe lock content\base content\examples\campanian_guard   # проверка, content_id, отпечаток, mods.lock
+
+# кампания «Италия»: сезон 1 (checksum 0x293141e04e9225cb), полная кампания 16 сезонов, серия seed'ов
+out\dev\simulator.exe --scenario italy --seed 42 --seasons 1
+out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
+out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
+out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 ```
 
 Пример мода: `content/examples/campanian_guard/` (отряд-наследник `base:spearmen`, патч римского ростера
@@ -95,10 +119,18 @@ powershell -ExecutionPolicy Bypass -File tools\stage_defold\stage_defold.ps1
 # 2) собрать wasm-бандл (нативное расширение компилируется Build Server Defold)
 powershell -ExecutionPolicy Bypass -File clients\defold\build_web.ps1
 #    бандл: out\defold-web\Imperium\index.html
-# 3) headless-смоук полного сценария боя (нужны node + Edge/Chrome)
+# 3) headless-смоук полного сценария боя и сезона кампании (нужны node + Edge/Chrome)
 powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
-#    скриншоты: out\smoke\*.png
+#    скриншоты: out\smoke\*.png; сверяет checksum сезона кампании из клиента с out\dev\simulator.exe
 ```
+
+### Клиент Defold: кампания
+
+- `C` — переключить боевой вьюер «Два брода» и экран кампании «Италия» (ресурс `/data/italy.json`).
+- `E` / `Enter` — выполнить сценарный сезон (армия 1 идёт на Беневент → столкновение → авто-бой →
+  отчёт → сезон 2); `R` — новая кампания; клик по провинции — подробности в панели.
+- Смоук печатает `SMOKE:CAMPAIGN_CHECKSUM=0x...`; `run_smoke.ps1` сравнивает его с выводом
+  `out\dev\simulator.exe --scenario italy --seed 42 --seasons 1` (ожидается `0x293141e04e9225cb`).
 
 ## Структура
 
@@ -112,14 +144,15 @@ engine/
   modifiers/    Реестр модификаторов и вычислитель (§9.1): add → pct → mul, группы, сроки
   strategy/     StrategyCore: Ledger, мир, заявки движения, встречи, политики
   tactics/      TacticsCore: BattleSpec/BattlePlan/Battle/BattleResult, кадры
-games/imperium/ codecs (чтение пакетов с диска, каталог), battle_rules, scenario (бой, события,
-                загрузка содержимого игры), session, тесты
+games/imperium/ codecs (чтение пакетов с диска, каталог, локали), battle_rules, scenario (бой, события,
+                загрузка содержимого игры), campaign (малая кампания: загрузчик, P0–P9, бой, снимок), session, тесты
 content/base/   manifest.json, definitions/{units,schools,rosters}/*.json (данные §10 GDD), locales/{en,ru}.json
-content/scenarios/two_fords/  сценарий «Два брода» для сессии и клиента
+content/scenarios/two_fords/  сценарный фикстур «Два брода»
+content/scenarios/italy/      малая кампания «Италия» (8 провинций, 2 страны, 16 сезонов)
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
-tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (заглушка),
+tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (кампания: сезон/партии),
                 stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1)
 clients/defold/ Клиент Defold: main/ (вьюер боя), input/, lua/ (gateway, store, presenters),
                 sim_ext/ (нативное расширение), data/ (сценарий как custom resource)

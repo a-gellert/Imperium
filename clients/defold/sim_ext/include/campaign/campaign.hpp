@@ -1,0 +1,218 @@
+#pragma once
+// Small campaign (stage 4 of architecture §15): eight provinces, two countries, one field clash,
+// siege and peace treaty; season loop P0-P9 (GDD §03). The campaign owns the world state:
+// countries and their Ledger accounts, provinces (owner/controller/siege resilience/population),
+// armies with regiments, supply and baggage, war score, peace and truce, event cooldowns.
+//
+// Battle encounters are deferred: P3 asks StrategyCore for movement and receives frozen encounter
+// requests (EncounterResult::Pending). The session builds the tactical battle from the armies
+// involved, plays it with TacticsCore, and returns the result through accept_battle(); losses,
+// experience, retreat and war score are applied exactly once per encounter.
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "foundation/result.hpp"
+#include "scenario/events_runtime.hpp"
+#include "tactics/battle.hpp"
+
+namespace sim::imperium {
+
+enum class SeasonStage : std::uint8_t {
+    Planning = 1,   // P1: draft choices, orders and peace offers
+    Diplomacy = 2,  // P2: chosen event effects
+    March = 3,      // P3: movement steps and encounters
+    Siege = 4,      // P4: sieges and resilience
+    Budget = 5,     // P5: taxes, production, administration, upkeep
+    Supply = 6,     // P6: rations, baggage, population, growth, recruits
+    Recovery = 7,   // P7: replenishment
+    Politics = 8,   // P8: loyalty, war exhaustion, crisis
+    Summary = 9,    // P9: glory, victory, publish or finish
+};
+
+const char* to_string(SeasonStage stage);
+
+struct CampaignCountryView {
+    std::uint32_t id = 0;
+    std::string key;
+    std::string name_key;
+    std::string school;
+    std::string culture;
+    std::uint32_t original_capital = 0;  // province id
+    std::uint32_t capital = 0;           // effective capital (reassigned when occupied)
+    bool is_player = false;
+    bool crisis = false;
+    bool eliminated = false;
+    std::int64_t gold_milli = 0;
+    std::int64_t grain_milli = 0;
+    std::int32_t recruits = 0;
+    std::int32_t influence = 0;
+    std::int32_t glory = 0;
+    std::int32_t tax_rate_bp = 10000;
+    std::int32_t war_exhaustion = 0;
+    std::int32_t negative_streak = 0;
+};
+
+struct CampaignProvinceView {
+    std::uint32_t id = 0;
+    std::string key;
+    std::string name_key;
+    std::string terrain;
+    std::string culture;
+    std::string goods;
+    std::uint32_t owner = 0;
+    std::uint32_t controller = 0;
+    bool fortress = false;
+    bool occupied = false;
+    bool has_walls = false;
+    bool famine = false;
+    bool besieged = false;
+    std::int32_t population = 0;
+    std::int32_t loyalty = 0;
+    std::int32_t autonomy = 0;
+    std::int32_t resilience = 0;
+    std::int32_t max_resilience = 0;
+    std::int32_t growth_remainder_milli = 0;
+    std::int32_t recruit_remainder_milli = 0;
+    std::vector<std::string> buildings;
+    std::vector<std::uint32_t> neighbors;
+};
+
+// Pure P6 population rules (GDD §05), shared by the campaign and its acceptance tests:
+// growth +0.3% with a loyal city, -1% under famine; recruits +0.1% of loyal population.
+// Both keep fractional remainders in thousandths of a person.
+struct GrowthStep {
+    std::int32_t population = 0;
+    std::int32_t remainder_milli = 0;
+};
+GrowthStep apply_growth(std::int32_t population, bool famine, std::int32_t remainder_milli);
+struct RecruitStep {
+    std::int32_t gained = 0;
+    std::int32_t remainder_milli = 0;
+};
+RecruitStep apply_recruit_base(std::int32_t population, std::int32_t remainder_milli);
+
+struct CampaignRegimentView {
+    std::uint32_t id = 0;
+    std::string unit_key;
+    std::int32_t men = 0;
+    std::int32_t max_men = 0;
+    std::int32_t experience = 0;
+};
+
+struct CampaignArmyView {
+    std::uint32_t id = 0;
+    std::uint32_t country = 0;
+    std::uint32_t province = 0;
+    std::string key;
+    std::string name_key;
+    bool alive = true;
+    bool supplied = true;
+    bool retreated = false;
+    bool fought = false;
+    bool has_order = false;
+    bool siege = true;
+    std::int32_t priority = 0;
+    std::vector<std::uint32_t> path;
+    std::uint32_t path_index = 0;
+    std::int32_t move_points_left = 4;
+    std::int64_t baggage_grain_milli = 0;
+    std::vector<CampaignRegimentView> regiments;
+};
+
+struct CampaignWarView {
+    bool active = true;
+    std::uint32_t started_season = 1;
+    std::uint32_t ended_season = 0;
+    std::uint32_t truce_until = 0;
+    std::int32_t score = 0;          // player perspective, -100..+100
+    std::int32_t battle_balance = 0; // net field-battle points, capped at +-20
+};
+
+struct CampaignEventView {
+    bool pending = false;
+    std::string event_key;
+    std::string title_key;
+    std::int32_t chosen_choice = -1;
+    std::vector<std::string> choice_keys;
+    std::vector<bool> choice_available;
+};
+
+struct CampaignView {
+    bool finished = false;
+    std::uint32_t winner_country = 0;
+    std::string end_reason;
+    std::uint32_t season = 1;
+    std::uint32_t seasons_total = 16;
+    std::string season_name;  // spring, summer, autumn, winter
+    SeasonStage stage = SeasonStage::Planning;
+    std::uint32_t player_country = 1;
+    CampaignEventView event;
+    std::vector<CampaignCountryView> countries;  // sorted by id
+    std::vector<CampaignProvinceView> provinces; // sorted by id
+    std::vector<CampaignArmyView> armies;        // sorted by id (includes dead armies)
+    CampaignWarView war;
+    std::uint64_t checksum = 0;
+    std::vector<std::string> log;  // recent journal entries, oldest first
+};
+
+// What the session needs to start the tactical battle for the front pending encounter.
+struct CampaignBattle {
+    sim::tactics::BattleSpec spec;
+    sim::tactics::BattlePlan plan_a;
+    sim::tactics::BattlePlan plan_b;
+    std::vector<std::string> variants{"standard"};
+    std::map<std::string, std::string> descriptions{{"standard", "Campaign field battle"}};
+};
+
+class Campaign {
+public:
+    static foundation::Result<Campaign> create(const std::string& scenario_json, std::uint64_t seed,
+                                               const std::vector<EventDef>& events = {});
+
+    Campaign(Campaign&&) noexcept;
+    Campaign& operator=(Campaign&&) noexcept;
+    ~Campaign();
+    Campaign(const Campaign&) = delete;
+    Campaign& operator=(const Campaign&) = delete;
+
+    CampaignView view() const;
+    std::uint32_t season() const;
+    SeasonStage stage() const;
+    bool finished() const;
+    bool battle_ready() const;
+    std::uint64_t checksum() const;
+
+    // --- Planning (P1) commands ---
+    foundation::Status set_order(std::uint32_t army_id, const std::vector<std::uint32_t>& path, bool siege,
+                                 std::int32_t priority);
+    foundation::Status choose_event(std::size_t choice);
+    // Freezes orders, generates the AI orders and opens P2 (stage becomes Diplomacy).
+    foundation::Status commit_orders();
+    // Resolves a peace offer with the AI immediately; a refusal changes nothing.
+    foundation::Status propose_peace(bool cede, std::uint32_t province_id);
+
+    // --- Resolving: one elementary step (a stage or one movement step) ---
+    foundation::Status advance_work();
+
+    // --- Campaign battle ---
+    foundation::Result<CampaignBattle> build_battle() const;
+    foundation::Status accept_battle(const sim::tactics::BattleResult& result);
+
+    // --- Persistence (binary state section, versioned) ---
+    std::vector<std::uint8_t> encode_state() const;
+    static foundation::Result<Campaign> decode_state(const std::string& scenario_json, std::uint64_t seed,
+                                                     const std::vector<EventDef>& events,
+                                                     const std::vector<std::uint8_t>& state);
+
+    struct Impl;  // opaque campaign state (defined in campaign_internal.hpp)
+
+private:
+    explicit Campaign(std::unique_ptr<Impl> impl);
+    std::unique_ptr<Impl> impl_;
+};
+
+}  // namespace sim::imperium

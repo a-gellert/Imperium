@@ -226,7 +226,8 @@ srv.listen(PORT, '127.0.0.1', async () => {
       if (/ERROR:SCRIPT|ERROR:GAMEOBJECT|ERROR:GUI|ERROR:ENGINE|stack traceback|attempt to (index|call|perform|compare|concatenate)/.test(line)) {
         errors++;
         console.log('[lua-err]', line.trim());
-      } else if (process.env.SMOKE_VERBOSE) console.log('[console]', line.trim());
+      } else if (/SMOKE:/.test(line)) console.log('[smoke]', line.trim());
+      else if (process.env.SMOKE_VERBOSE) console.log('[console]', line.trim());
     } else if (d.method === 'Runtime.exceptionThrown') {
       errors++;
       const ex = d.params.exceptionDetails;

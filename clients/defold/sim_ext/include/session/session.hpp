@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "campaign/campaign.hpp"
 #include "foundation/result.hpp"
 #include "tactics/battle.hpp"
 
@@ -36,7 +37,7 @@ const char* to_string(SessionPhase phase);
 struct StartSpec {
     std::string session_id;     // optional; generated when empty
     std::string scenario = "two_fords";
-    std::string scenario_json;  // scenario bytes (prototype: Two Fords fixture format)
+    std::string scenario_json;  // scenario bytes: a battle fixture or an imperium_campaign/1 scenario
     std::string variant;        // initial plan variant; empty = first declared variant
     std::uint64_t seed = 42;
 };
@@ -57,6 +58,9 @@ struct View {
     std::string end_reason;
     std::uint64_t checksum = 0;
     std::uint64_t seed = 0;
+    // Stage 4: campaign mode. False for the standalone battle fixture ("Two Fords").
+    bool is_campaign = false;
+    CampaignView campaign;
 };
 
 struct Progress {
@@ -96,9 +100,17 @@ struct Forecast {
 class Session {
 public:
     static foundation::Result<std::unique_ptr<Session>> create(const StartSpec& spec);
+    // Opens a campaign scenario (imperium_campaign/1) with the events compiled from the
+    // enabled packages. create() detects the campaign format too and uses an empty event list.
+    static foundation::Result<std::unique_ptr<Session>> create_campaign(const StartSpec& spec,
+                                                                       const std::vector<EventDef>& events);
     // Rebuilds a session from a snapshot container. The restored session gets a new id.
     static foundation::Result<std::unique_ptr<Session>> restore(const std::vector<std::uint8_t>& image,
                                                                  const std::string& new_session_id = "restored");
+    // Rebuilds a campaign session from a campaign snapshot (with the same game events).
+    static foundation::Result<std::unique_ptr<Session>> restore_campaign(const std::vector<std::uint8_t>& image,
+                                                                          const std::string& new_session_id,
+                                                                          const std::vector<EventDef>& events);
 
     foundation::Result<View> query() const;
     foundation::Result<Receipt> submit(const CommandEnvelope& envelope);

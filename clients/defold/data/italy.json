@@ -1,0 +1,161 @@
+{
+  "format": "imperium_campaign/1",
+  "name": "italy",
+  "title_key": "scenario.italy.title",
+  "unit_types": {
+    "base:militia": {
+      "men": 100, "attack_milli": 6000, "defense_milli": 5000, "start_morale_milli": 45000,
+      "speed_mm_per_tick": 70, "traits": [], "tactics_role": "",
+      "cost_gold_milli": 18000, "upkeep_gold_milli": 1000, "grain_milli": 1000
+    },
+    "base:spearmen": {
+      "men": 100, "attack_milli": 8000, "defense_milli": 10000, "start_morale_milli": 60000,
+      "speed_mm_per_tick": 65, "traits": ["spearmen"], "tactics_role": "spearmen",
+      "cost_gold_milli": 32000, "upkeep_gold_milli": 2000, "grain_milli": 1000
+    },
+    "base:swordsmen": {
+      "men": 100, "attack_milli": 11000, "defense_milli": 9000, "start_morale_milli": 65000,
+      "speed_mm_per_tick": 75, "traits": [], "tactics_role": "swordsmen",
+      "cost_gold_milli": 40000, "upkeep_gold_milli": 3000, "grain_milli": 1000
+    },
+    "base:heavy_infantry": {
+      "men": 100, "attack_milli": 13000, "defense_milli": 14000, "start_morale_milli": 75000,
+      "speed_mm_per_tick": 55, "traits": [], "tactics_role": "",
+      "cost_gold_milli": 60000, "upkeep_gold_milli": 5000, "grain_milli": 2000
+    },
+    "base:slingers": {
+      "men": 80, "attack_milli": 5000, "defense_milli": 4000, "start_morale_milli": 45000,
+      "speed_mm_per_tick": 85, "traits": ["ranged"], "tactics_role": "slingers",
+      "volley": {"range_mm": 70000, "power_milli": 7000, "volleys": 10, "interval_ticks": 100},
+      "cost_gold_milli": 24000, "upkeep_gold_milli": 2000, "grain_milli": 1000
+    },
+    "base:archers": {
+      "men": 80, "attack_milli": 6000, "defense_milli": 5000, "start_morale_milli": 50000,
+      "speed_mm_per_tick": 80, "traits": ["ranged"], "tactics_role": "",
+      "volley": {"range_mm": 100000, "power_milli": 8000, "volleys": 12, "interval_ticks": 100},
+      "cost_gold_milli": 36000, "upkeep_gold_milli": 3000, "grain_milli": 1000
+    },
+    "base:light_cavalry": {
+      "men": 60, "attack_milli": 9000, "defense_milli": 6000, "start_morale_milli": 60000,
+      "speed_mm_per_tick": 160, "traits": ["cavalry"], "tactics_role": "light_cavalry",
+      "cost_gold_milli": 48000, "upkeep_gold_milli": 4000, "grain_milli": 2000
+    },
+    "base:shock_cavalry": {
+      "men": 60, "attack_milli": 14000, "defense_milli": 9000, "start_morale_milli": 70000,
+      "speed_mm_per_tick": 135, "traits": ["cavalry", "shock_cavalry"], "tactics_role": "",
+      "cost_gold_milli": 70000, "upkeep_gold_milli": 6000, "grain_milli": 2000
+    }
+  },
+  "countries": [
+    {
+      "key": "rome", "name_key": "country.rome", "school": "base:roman", "culture": "latin",
+      "capital": "roma", "player": true,
+      "gold": 100, "grain": 40, "recruits": 20, "influence": 10, "tax_rate_bp": 10000,
+      "sword_reserve_morale": true, "hill_infantry_speed": false
+    },
+    {
+      "key": "samnium", "name_key": "country.samnium", "school": "base:samnite", "culture": "samnite",
+      "capital": "bovianum", "player": false,
+      "gold": 80, "grain": 30, "recruits": 10, "influence": 5, "tax_rate_bp": 10000,
+      "sword_reserve_morale": false, "hill_infantry_speed": true
+    }
+  ],
+  "provinces": [
+    {
+      "key": "roma", "name_key": "province.roma", "terrain": "plains", "culture": "latin",
+      "owner": "rome", "controller": "rome", "neighbors": ["ostia", "tibur"],
+      "population": 40000, "loyalty": 85, "autonomy": 10, "buildings": ["market", "temple"],
+      "goods": "", "fortress": false
+    },
+    {
+      "key": "ostia", "name_key": "province.ostia", "terrain": "plains", "culture": "latin",
+      "owner": "rome", "controller": "rome", "neighbors": ["roma"],
+      "population": 20000, "loyalty": 80, "autonomy": 15, "buildings": ["farm", "market"],
+      "goods": "", "fortress": false
+    },
+    {
+      "key": "tibur", "name_key": "province.tibur", "terrain": "hills", "culture": "latin",
+      "owner": "rome", "controller": "rome", "neighbors": ["roma", "capua"],
+      "population": 20000, "loyalty": 75, "autonomy": 20, "buildings": ["farm", "walls"],
+      "goods": "iron", "fortress": true
+    },
+    {
+      "key": "capua", "name_key": "province.capua", "terrain": "plains", "culture": "latin",
+      "owner": "rome", "controller": "rome", "neighbors": ["tibur", "beneventum"],
+      "population": 30000, "loyalty": 70, "autonomy": 20, "buildings": ["farm", "market"],
+      "goods": "grain", "fortress": true
+    },
+    {
+      "key": "beneventum", "name_key": "province.beneventum", "terrain": "plains", "culture": "samnite",
+      "owner": "samnium", "controller": "samnium", "neighbors": ["capua", "bovianum", "luceria"],
+      "population": 25000, "loyalty": 70, "autonomy": 20, "buildings": ["farm", "walls"],
+      "goods": "", "fortress": true
+    },
+    {
+      "key": "bovianum", "name_key": "province.bovianum", "terrain": "hills", "culture": "samnite",
+      "owner": "samnium", "controller": "samnium", "neighbors": ["beneventum", "aesernia"],
+      "population": 30000, "loyalty": 80, "autonomy": 10, "buildings": ["market", "temple", "barracks"],
+      "goods": "", "fortress": false
+    },
+    {
+      "key": "luceria", "name_key": "province.luceria", "terrain": "plains", "culture": "samnite",
+      "owner": "samnium", "controller": "samnium", "neighbors": ["beneventum", "aesernia"],
+      "population": 20000, "loyalty": 70, "autonomy": 25, "buildings": ["farm"],
+      "goods": "grain", "fortress": false
+    },
+    {
+      "key": "aesernia", "name_key": "province.aesernia", "terrain": "mountains", "culture": "samnite",
+      "owner": "samnium", "controller": "samnium", "neighbors": ["bovianum", "luceria"],
+      "population": 15000, "loyalty": 65, "autonomy": 30, "buildings": ["farm"],
+      "goods": "iron", "fortress": false
+    }
+  ],
+  "river_edges": [["tibur", "capua"]],
+  "armies": [
+    {
+      "key": "legio_i", "name_key": "army.rome.legio_i", "country": "rome", "province": "capua",
+      "supplied": true, "baggage_grain": 8,
+      "regiments": [
+        {"id": 1, "unit": "base:spearmen", "men": 100, "experience": 0},
+        {"id": 2, "unit": "base:spearmen", "men": 100, "experience": 0},
+        {"id": 3, "unit": "base:swordsmen", "men": 100, "experience": 0},
+        {"id": 4, "unit": "base:slingers", "men": 80, "experience": 0}
+      ]
+    },
+    {
+      "key": "legio_ii", "name_key": "army.rome.legio_ii", "country": "rome", "province": "roma",
+      "supplied": true, "baggage_grain": 4,
+      "regiments": [
+        {"id": 5, "unit": "base:swordsmen", "men": 100, "experience": 0},
+        {"id": 6, "unit": "base:slingers", "men": 80, "experience": 0}
+      ]
+    },
+    {
+      "key": "samnite_host", "name_key": "army.samnium.samnite_host", "country": "samnium", "province": "beneventum",
+      "supplied": true, "baggage_grain": 8,
+      "regiments": [
+        {"id": 11, "unit": "base:spearmen", "men": 100, "experience": 0},
+        {"id": 12, "unit": "base:spearmen", "men": 100, "experience": 0},
+        {"id": 13, "unit": "base:swordsmen", "men": 100, "experience": 0},
+        {"id": 14, "unit": "base:slingers", "men": 80, "experience": 0}
+      ]
+    },
+    {
+      "key": "samnite_guard", "name_key": "army.samnium.samnite_guard", "country": "samnium", "province": "bovianum",
+      "supplied": true, "baggage_grain": 4,
+      "regiments": [
+        {"id": 15, "unit": "base:swordsmen", "men": 100, "experience": 0},
+        {"id": 16, "unit": "base:slingers", "men": 80, "experience": 0}
+      ]
+    }
+  ],
+  "war": {"a": "rome", "b": "samnium", "active": true, "started_season": 1},
+  "victory": {
+    "player_country": "rome",
+    "seasons": 16,
+    "original_capital": "roma",
+    "fortresses": ["tibur", "capua", "beneventum"],
+    "fortresses_needed": 2,
+    "require_original_capital": true
+  }
+}

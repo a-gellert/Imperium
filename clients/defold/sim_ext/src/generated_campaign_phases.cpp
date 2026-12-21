@@ -1,0 +1,540 @@
+// Campaign season phases P4-P9 (GDD §03): sieges, budget, supply and population, recovery,
+// internal politics, summary and publication.
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "campaign/campaign_internal.hpp"
+
+namespace sim::imperium {
+
+namespace {
+using i64 = std::int64_t;
+}
+
+GrowthStep apply_growth(std::int32_t population, bool famine, std::int32_t remainder_milli) {
+    GrowthStep out;
+    out.population = population;
+    out.remainder_milli = remainder_milli;
+    if (famine) {
+        const i64 total = static_cast<i64>(population) * 10 + remainder_milli;
+        i64 loss = total / 1000;
+        out.remainder_milli = static_cast<std::int32_t>(total % 1000);
+        if (loss > population) loss = population;
+        out.population -= static_cast<std::int32_t>(loss);
+    } else {
+        const i64 total = static_cast<i64>(population) * 3 + remainder_milli;
+        const i64 add = total / 1000;
+        out.remainder_milli = static_cast<std::int32_t>(total % 1000);
+        out.population += static_cast<std::int32_t>(add);
+    }
+    return out;
+}
+
+RecruitStep apply_recruit_base(std::int32_t population, std::int32_t remainder_milli) {
+    RecruitStep out;
+    const i64 total = static_cast<i64>(population) + remainder_milli;
+    out.gained = static_cast<std::int32_t>(total / 1000);
+    out.remainder_milli = static_cast<std::int32_t>(total % 1000);
+    return out;
+}
+
+// --- P4: sieges ---
+
+void Campaign::Impl::run_siege() {
+    for (CampaignProvinceState& p : provinces) {
+        p.besieged = false;
+        const std::uint32_t ctrl = p.controller;
+        if (ctrl == 0 || ctrl > countries.size()) continue;
+        std::uint32_t besieger = 0;
+        bool enemy_present = false;
+        bool defender_present = false;
+        for (const CampaignArmyState& a : armies) {
+            if (!army_alive_check(a) || a.province != p.id) continue;
+            if (a.country == ctrl) {
+                defender_present = true;
+            } else if (at_war(a.country, ctrl)) {
+                enemy_present = true;
+                besieger = a.country;
+            }
+        }
+        if (!enemy_present) {
+            if (p.resilience < p.max_resilience) p.resilience += 1;
+            continue;
+        }
+        p.besieged = true;  // a hostile army in the province blocks the city's supply
+        if (defender_present) continue;  // field defence prevents the siege until the battle is fought
+        int qualifying = 0;
+        for (const CampaignArmyState& a : armies) {
+            if (a.country != besieger || a.province != p.id || !army_alive_check(a)) continue;
+            if (a.retreated_this_season || !a.siege || !a.supplied) continue;
+            for (const CampaignRegimentState& r : regiments) {
+                if (r.army != a.id || r.men <= 0) continue;
+                const CampaignUnitType* u = unit(r.unit_key);
+                if (!u) continue;
+                if (static_cast<i64>(r.men) * 2 >= u->men) ++qualifying;
+            }
+        }
+        if (qualifying >= 4) p.resilience -= 2;
+        else if (qualifying >= 2) p.resilience -= 1;
+        else p.resilience += 1;
+        if (p.resilience > p.max_resilience) p.resilience = p.max_resilience;
+        if (p.resilience < 0) p.resilience = 0;
+        if (p.resilience == 0) {
+            const std::uint32_t old_ctrl = p.controller;
+            p.controller = besieger;
+            p.resilience = p.max_resilience;
+            p.besieged = false;
+            add_log("capture:" + p.key + ":" + country(besieger).key);
+            if (p.owner != besieger) {
+                const bool capital = p.id == country(p.owner).original_capital;
+                const std::int32_t pts = capital ? 25 : 10;
+                if (besieger == player_country) war.score = std::min(100, war.score + pts);
+                else if (old_ctrl == player_country || p.owner == player_country) war.score = std::max(-100, war.score - pts);
+                if (p.id == country(p.owner).original_capital) country(p.owner).capital_lost_this_season = true;
+            }
+        }
+    }
+}
+
+// --- P5: budget ---
+
+void Campaign::Impl::run_budget() {
+    const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
+    const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated) continue;
+        int32_t own_controlled = 0;
+        for (CampaignProvinceState& p : provinces) {
+            if (p.owner != c.id || p.controller != c.id) continue;
+            ++own_controlled;
+            // Tax base in milli-gold: min(P, 20 000) + max(P - 20 000, 0) / 4.
+            const i64 base_milli = std::min<i64>(p.population, 20000) + std::max<i64>(p.population - 20000, 0) / 4;
+            const i64 num = base_milli * c.tax_rate_bp * (100 - p.autonomy) * p.loyalty;
+            const i64 total = num + p.tax_remainder;
+            const i64 tax = total / 100000000LL;
+            p.tax_remainder = total % 100000000LL;
+            if (tax > 0) {
+                (void)ledger.post(strategy::Currency::Gold, sys_gold, c.gold_account, tax, "tax:" + p.key, season);
+            }
+            if (has_building(p, "market")) {
+                (void)ledger.post(strategy::Currency::Gold, sys_gold, c.gold_account, 3000, "market:" + p.key, season);
+            }
+            i64 farms = 0;
+            for (const std::string& b : p.buildings) farms += b == "farm" ? 1 : 0;
+            i64 produced = 2000 + 4000 * farms + (p.goods == "grain" ? 3000 : 0);
+            if (is_autumn()) produced += 2000 * farms;
+            (void)ledger.post(strategy::Currency::Grain, sys_grain, c.grain_account, produced, "harvest:" + p.key, season);
+        }
+        // Mandatory expenses may leave the treasury in debt (GDD §05).
+        const i64 admin = (static_cast<i64>(own_controlled) + 2 * std::max(0, own_controlled - 8)) * 1000;
+        if (admin > 0) {
+            (void)ledger.post(strategy::Currency::Gold, c.gold_account, sys_gold, admin, "administration", season, true);
+        }
+        i64 building_count = 0;
+        for (const CampaignProvinceState& p : provinces) {
+            if (p.owner == c.id && p.controller == c.id) building_count += static_cast<i64>(p.buildings.size());
+        }
+        if (building_count > 0) {
+            (void)ledger.post(strategy::Currency::Gold, c.gold_account, sys_gold, building_count * 1000, "buildings", season, true);
+        }
+        // Army upkeep: first L = 4 + 2*C regiments at normal rate sorted by upkeep desc, id asc; rest double.
+        std::vector<std::pair<i64, std::uint32_t>> upkeeps;
+        for (const CampaignRegimentState& r : regiments) {
+            if (r.men <= 0) continue;
+            const CampaignArmyState* a = army(r.army);
+            if (!a || a->country != c.id) continue;
+            const CampaignUnitType* u = unit(r.unit_key);
+            if (!u) continue;
+            upkeeps.emplace_back(u->upkeep_gold_milli, r.id);
+        }
+        std::sort(upkeeps.begin(), upkeeps.end(), [](const auto& x, const auto& y) {
+            if (x.first != y.first) return x.first > y.first;
+            return x.second < y.second;
+        });
+        const i64 limit = 4 + 2 * static_cast<i64>(own_controlled);
+        i64 upkeep = 0;
+        for (std::size_t i = 0; i < upkeeps.size(); ++i) {
+            upkeep += upkeeps[i].first * (static_cast<i64>(i) < limit ? 1 : 2);
+        }
+        if (c.crisis) upkeep /= 2;  // crisis halves upkeep after the surcharge (architecture §6)
+        if (upkeep > 0) {
+            (void)ledger.post(strategy::Currency::Gold, c.gold_account, sys_gold, upkeep, "upkeep", season, true);
+        }
+        // Influence: +2 per season and +1 for an effective capital (cap 50).
+        const std::uint32_t cap = effective_capital(c.id);
+        const bool cap_ok = cap != 0 && province(cap).owner == c.id && province(cap).controller == c.id;
+        c.influence = std::min<std::int32_t>(50, c.influence + 2 + (cap_ok ? 1 : 0));
+    }
+}
+
+// --- P6: supply and population ---
+
+bool Campaign::Impl::in_supply_network(const CampaignArmyState& a) const {
+    const std::uint32_t cid = a.country;
+    std::vector<int> depth(provinces.size() + 1, -1);
+    std::vector<std::uint32_t> queue;
+    queue.push_back(a.province);
+    depth[a.province] = 0;
+    for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+        const std::uint32_t cur = queue[qi];
+        const CampaignProvinceState& p = province(cur);
+        if (p.owner == cid && p.controller == cid && !p.besieged) return true;
+        if (depth[cur] >= 3) continue;
+        for (std::uint32_t nb : p.neighbors) {
+            if (depth[nb] != -1) continue;
+            const CampaignProvinceState& np = province(nb);
+            if (np.owner != cid && np.controller != cid) continue;  // only friendly or own-occupied land
+            depth[nb] = depth[cur] + 1;
+            queue.push_back(nb);
+        }
+    }
+    return false;
+}
+
+void Campaign::Impl::distribute_deaths(CampaignCountryState& c, std::int32_t deaths_in) {
+    if (deaths_in <= 0) return;
+    std::vector<std::uint32_t> ids;
+    i64 total_pop = 0;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner != c.id) continue;
+        ids.push_back(p.id);
+        total_pop += p.population;
+    }
+    if (ids.empty() || total_pop <= 0) {
+        add_log("deaths_unallocated:" + c.key + ":" + std::to_string(deaths_in));
+        return;
+    }
+    const i64 deaths = std::min<i64>(deaths_in, total_pop);
+    struct Remainder {
+        std::uint32_t id;
+        i64 rem;
+    };
+    std::vector<Remainder> rems;
+    i64 given = 0;
+    for (std::uint32_t id : ids) {
+        CampaignProvinceState& p = province(id);
+        const i64 num = deaths * p.population;
+        const i64 base = num / total_pop;
+        p.population -= static_cast<std::int32_t>(base);
+        given += base;
+        rems.push_back(Remainder{id, num % total_pop});
+    }
+    std::sort(rems.begin(), rems.end(), [](const Remainder& x, const Remainder& y) {
+        if (x.rem != y.rem) return x.rem > y.rem;
+        return x.id < y.id;
+    });
+    i64 left = deaths - given;
+    for (const Remainder& r : rems) {
+        if (left <= 0) break;
+        CampaignProvinceState& p = province(r.id);
+        if (p.population <= 0) continue;
+        p.population -= 1;
+        --left;
+    }
+    add_log("military_losses:" + c.key + ":" + std::to_string(deaths));
+}
+
+void Campaign::Impl::run_supply() {
+    const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
+
+    // 1. Civilian consumption of own controlled cities (province id order).
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated) continue;
+        for (CampaignProvinceState& p : provinces) {
+            if (p.owner != c.id || p.controller != c.id) continue;
+            const i64 need = p.population / 5;  // population / 5000 grain, milli-grain
+            if (need <= 0) {
+                p.famine = false;
+                continue;
+            }
+            const i64 bal = ledger.balance(c.grain_account);
+            if (bal >= need) {
+                (void)ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, need, "ration_city:" + p.key, season);
+                p.famine = false;
+            } else {
+                if (bal > 0) {
+                    (void)ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, bal, "ration_city:" + p.key, season);
+                }
+                p.famine = true;
+            }
+        }
+    }
+
+    // 2. Army feeding order: higher priority first, then smaller army id.
+    std::vector<CampaignArmyState*> order;
+    for (CampaignArmyState& a : armies) {
+        if (army_alive_check(a)) order.push_back(&a);
+    }
+    std::sort(order.begin(), order.end(), [](const CampaignArmyState* x, const CampaignArmyState* y) {
+        if (x->priority != y->priority) return x->priority > y->priority;
+        return x->id < y->id;
+    });
+    std::vector<bool> connected(armies.size(), false);
+    for (const CampaignArmyState* a : order) connected[a->id - 1] = in_supply_network(*a);
+
+    for (CampaignArmyState* a : order) {
+        CampaignCountryState& c = country(a->country);
+        bool full = true;
+        const bool net = connected[a->id - 1];
+        for (CampaignRegimentState& r : regiments) {
+            if (r.army != a->id || r.men <= 0) continue;
+            const CampaignUnitType* u = unit(r.unit_key);
+            if (!u) continue;
+            i64 need = u->grain_milli;
+            if (is_winter()) need = need * 5 / 4;
+            const i64 treasury = net ? std::max<i64>(0, ledger.balance(c.grain_account)) : 0;
+            const i64 baggage = std::max<i64>(0, ledger.balance(a->baggage_account));
+            if (treasury + baggage >= need) {
+                const i64 from_t = std::min(treasury, need);
+                const i64 from_b = need - from_t;
+                if (from_t > 0) {
+                    (void)ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, from_t, "ration:" + std::to_string(a->id), season);
+                }
+                if (from_b > 0) {
+                    (void)ledger.post(strategy::Currency::Grain, a->baggage_account, sys_grain, from_b, "ration_baggage:" + std::to_string(a->id), season);
+                }
+            } else {
+                if (treasury > 0) {
+                    (void)ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, treasury, "ration:" + std::to_string(a->id), season);
+                }
+                if (baggage > 0) {
+                    (void)ledger.post(strategy::Currency::Grain, a->baggage_account, sys_grain, baggage, "ration_baggage:" + std::to_string(a->id), season);
+                }
+                // Partial ration: 5% hunger attrition with an accumulated fraction.
+                const i64 total = static_cast<i64>(r.men) * 50 + r.hunger_remainder_milli;
+                std::int32_t deaths = static_cast<std::int32_t>(total / 1000);
+                r.hunger_remainder_milli = static_cast<std::int32_t>(total % 1000);
+                if (deaths > r.men) deaths = r.men;
+                r.men -= deaths;
+                c.pending_military_deaths += deaths;
+                full = false;
+                if (deaths > 0) add_log("hunger:" + std::to_string(a->id) + ":" + std::to_string(r.id) + ":-" + std::to_string(deaths));
+            }
+        }
+        a->next_supplied = full;
+        a->baggage_milli = ledger.balance(a->baggage_account);
+    }
+
+    // 3. Refill baggage trains of connected armies from the remaining treasury grain.
+    for (CampaignArmyState* a : order) {
+        if (!army_alive_check(*a)) continue;
+        if (!connected[a->id - 1]) continue;
+        CampaignCountryState& c = country(a->country);
+        i64 capacity = 0;
+        for (const CampaignRegimentState& r : regiments) {
+            if (r.army != a->id || r.men <= 0) continue;
+            const CampaignUnitType* u = unit(r.unit_key);
+            if (u) capacity += 2 * u->grain_milli;
+        }
+        const i64 current = ledger.balance(a->baggage_account);
+        if (current < capacity) {
+            const i64 avail = std::max<i64>(0, ledger.balance(c.grain_account));
+            const i64 fill = std::min(capacity - current, avail);
+            if (fill > 0) {
+                (void)ledger.post(strategy::Currency::Grain, c.grain_account, a->baggage_account, fill, "baggage:" + std::to_string(a->id), season);
+            }
+        }
+        a->baggage_milli = ledger.balance(a->baggage_account);
+    }
+
+    // 4. Military deaths reduce the population of all owned provinces (including occupied ones) once.
+    for (CampaignCountryState& c : countries) {
+        const std::int32_t deaths = c.pending_military_deaths;
+        c.pending_military_deaths = 0;
+        if (deaths > 0) distribute_deaths(c, deaths);
+    }
+
+    // 5. Growth / famine, then the recruit base and its 5% cap.
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated) continue;
+        for (CampaignProvinceState& p : provinces) {
+            if (p.owner != c.id) continue;
+            if (p.controller != p.owner) continue;  // occupied cities neither eat nor grow
+            if (p.famine || p.loyalty >= 50) {
+                const GrowthStep g = apply_growth(p.population, p.famine, p.growth_remainder_milli);
+                p.population = g.population;
+                p.growth_remainder_milli = g.remainder_milli;
+            }
+        }
+        i64 eligible_pop = 0;
+        for (CampaignProvinceState& p : provinces) {
+            if (p.owner != c.id || p.controller != c.id || p.loyalty < 50) continue;
+            eligible_pop += p.population;
+            const RecruitStep r = apply_recruit_base(p.population, p.recruit_remainder_milli);
+            p.recruit_remainder_milli = r.remainder_milli;
+            c.recruits += r.gained;
+        }
+        const std::int32_t cap = static_cast<std::int32_t>(eligible_pop * 5 / 100);
+        if (c.recruits > cap) {
+            c.recruits = cap;
+            for (CampaignProvinceState& p : provinces) {
+                if (p.owner == c.id && p.controller == c.id && p.loyalty >= 50) p.recruit_remainder_milli = 0;
+            }
+        }
+    }
+}
+
+// --- P7: replenishment ---
+
+void Campaign::Impl::run_recovery() {
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated || c.crisis) continue;
+        const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
+        for (const CampaignArmyState& a : armies) {
+            if (a.country != c.id || !army_alive_check(a)) continue;
+            if (a.retreated_this_season || a.fought_this_season || !a.next_supplied) continue;
+            const CampaignProvinceState& p = province(a.province);
+            if (p.owner != c.id || p.controller != c.id || p.besieged) continue;
+            for (CampaignRegimentState& r : regiments) {
+                if (r.army != a.id || r.men <= 0) continue;
+                const CampaignUnitType* u = unit(r.unit_key);
+                if (!u) continue;
+                const std::int32_t desired = std::min(u->men - r.men, u->men * 10 / 100);
+                if (desired <= 0) continue;
+                std::int32_t add = std::min(desired, c.recruits);
+                if (add <= 0) continue;
+                auto cost_for = [&](std::int32_t men) -> i64 {
+                    i64 cost = u->cost_gold_milli * men / u->men;
+                    if (is_spring()) cost = cost * 9 / 10;  // spring recruitment discount 10%
+                    return cost;
+                };
+                const i64 gold = ledger.balance(c.gold_account);
+                while (add > 0 && cost_for(add) > gold) --add;
+                if (add <= 0) continue;
+                const i64 cost = cost_for(add);
+                if (cost > 0) {
+                    (void)ledger.post(strategy::Currency::Gold, c.gold_account, sys_gold, cost, "replenish:" + std::to_string(r.id), season);
+                }
+                c.recruits -= add;
+                const std::int32_t old_men = r.men;
+                const std::int32_t old_exp = r.experience;
+                r.experience = static_cast<std::int32_t>(static_cast<i64>(old_exp) * old_men / (old_men + add));
+                r.men += add;
+                add_log("replenish:" + std::to_string(r.id) + ":+" + std::to_string(add));
+            }
+        }
+    }
+}
+
+// --- P8: loyalty, war exhaustion, crisis ---
+
+void Campaign::Impl::run_politics() {
+    for (const CampaignCountryState& c : countries) {
+        if (c.eliminated) continue;
+        for (CampaignProvinceState& p : provinces) {
+            if (p.owner != c.id || p.controller != c.id) continue;
+            std::int32_t delta = 1;  // normal management policy (+1 loyalty)
+            if (has_building(p, "temple")) delta += 2;
+            int garrison = 0;
+            for (const CampaignArmyState& a : armies) {
+                if (a.country != c.id || a.province != p.id || !army_alive_check(a)) continue;
+                for (const CampaignRegimentState& r : regiments) {
+                    if (r.army == a.id && r.men > 0) ++garrison;
+                }
+            }
+            if (garrison >= 2) delta += 2;
+            if (p.conquered_season != 0 && season < p.conquered_season + 4) delta -= 3;
+            if (p.culture != c.culture) delta -= 2;
+            if (p.famine) delta -= 5;
+            if (c.war_exhaustion >= 5) delta -= 2;
+            if (c.tax_rate_bp <= 7500) delta += 2;
+            else if (c.tax_rate_bp >= 12500) delta -= 2;
+            p.loyalty = std::max<std::int32_t>(0, std::min<std::int32_t>(100, p.loyalty + delta));
+        }
+    }
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated) {
+            c.capital_lost_this_season = false;
+            continue;
+        }
+        if (war.active) {
+            const std::uint32_t war_seasons = season >= war.started_season ? season - war.started_season + 1 : 1;
+            if (war_seasons % 2 == 0) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
+            if (c.capital_lost_this_season) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
+        } else if (c.war_exhaustion > 0) {
+            c.war_exhaustion -= 1;
+        }
+        c.capital_lost_this_season = false;
+        const i64 gold = ledger.balance(c.gold_account);
+        if (gold < 0) {
+            c.negative_streak += 1;
+            c.next_crisis = c.crisis || c.negative_streak >= 2;
+        } else {
+            c.negative_streak = 0;
+            c.next_crisis = false;
+        }
+    }
+}
+
+// --- P9: summary, victory check, publication ---
+
+void Campaign::Impl::run_summary() {
+    if (season % 4 == 0) {
+        for (CampaignCountryState& c : countries) {
+            if (c.eliminated) continue;
+            std::int32_t pts = 0;
+            for (const CampaignCountryState& cap_owner : countries) {
+                const CampaignProvinceState& p = province(cap_owner.original_capital);
+                if (p.owner == c.id && p.controller == c.id) pts += 2;
+            }
+            int32_t own_controlled = 0;
+            i64 loyalty_sum = 0;
+            for (const CampaignProvinceState& p : provinces) {
+                if (p.owner == c.id && p.controller == c.id) {
+                    ++own_controlled;
+                    loyalty_sum += p.loyalty;
+                }
+            }
+            if (own_controlled >= 3 && loyalty_sum >= static_cast<i64>(own_controlled) * 70) pts += 2;
+            c.glory += pts;
+        }
+    }
+    for (CampaignCountryState& c : countries) {
+        bool any_owned = false;
+        for (const CampaignProvinceState& p : provinces) any_owned = any_owned || p.owner == c.id;
+        c.eliminated = !any_owned;
+    }
+    const CampaignCountryState& player = country(player_country);
+    const std::uint32_t enemy_id = other_country(player_country);
+    const CampaignCountryState& enemy = country(enemy_id);
+    auto finish = [&](std::uint32_t winner, const std::string& reason) {
+        finished = true;
+        winner_country = winner;
+        end_reason = reason;
+        add_log("finished:" + reason + ":" + country(winner).key);
+    };
+    if (player.eliminated) {
+        finish(enemy_id, "elimination");
+    } else if (enemy.eliminated) {
+        finish(player_country, "elimination");
+    } else if (victory.require_original_capital && province(victory.original_capital).owner != player_country) {
+        finish(enemy_id, "capital_lost");
+    } else if (season >= seasons_total) {
+        bool ok = true;
+        if (victory.require_original_capital) {
+            const CampaignProvinceState& cap = province(victory.original_capital);
+            ok = ok && cap.owner == player_country && cap.controller == player_country;
+        }
+        int fort = 0;
+        for (std::uint32_t pid : victory.fortresses) {
+            const CampaignProvinceState& fp = province(pid);
+            if (fp.owner == player_country && fp.controller == player_country) ++fort;
+        }
+        ok = ok && fort >= static_cast<int>(victory.fortresses_needed);
+        finish(ok ? player_country : enemy_id, ok ? "objective" : "objective_failed");
+    }
+    if (finished) {
+        stage = SeasonStage::Summary;
+        return;
+    }
+    season += 1;
+    add_log("season:" + std::to_string(season));
+    open_season();
+    stage = SeasonStage::Planning;
+}
+
+}  // namespace sim::imperium

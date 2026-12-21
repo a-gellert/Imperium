@@ -29,6 +29,23 @@ local COLORS = {
 	btn_disabled = { 0.72, 0.69, 0.62, 1.0 },
 	btn_ink = { 0.14, 0.12, 0.10, 1.0 },
 	cream = { 0.97, 0.94, 0.86, 1.0 },
+	camp_rome = { 0.20, 0.40, 0.68, 0.92 },
+	camp_samnium = { 0.70, 0.25, 0.18, 0.92 },
+	camp_occupied = { 0.80, 0.52, 0.20, 0.95 },
+	camp_selected = { 0.86, 0.72, 0.34, 0.98 },
+	camp_border = { 0.24, 0.20, 0.16, 1.0 },
+}
+
+-- Campaign map layout (province id -> box centre in logical GUI pixels, 1280x720).
+local CAMP_POS = {
+	[1] = { x = 155, y = 495 },
+	[2] = { x = 130, y = 415 },
+	[3] = { x = 315, y = 455 },
+	[4] = { x = 340, y = 335 },
+	[5] = { x = 470, y = 230 },
+	[6] = { x = 540, y = 370 },
+	[7] = { x = 680, y = 270 },
+	[8] = { x = 700, y = 430 },
 }
 
 local FORMATION_EXTENT = {
@@ -83,12 +100,17 @@ function init(self)
 	self.message = ""
 	self.alive = { 0, 0 }
 	self.frame_tick = 0
+	self.mode = "battle"
+	self.sel_prov = 1
+	self.camp_order_issued = false
 
-	-- Static map furniture: board, river line, two fords.
+	-- Static map furniture: board always; river line and two fords only in the battle mode.
 	new_box(MAP_X0 + MAP_W / 2, MAP_Y0 + MAP_H / 2, MAP_W, MAP_H, COLORS.board)
-	new_box(MAP_X0 + MAP_W / 2, MAP_Y0 + 120000 * PX_PER_MM, MAP_W, 5, COLORS.river)
+	self.battle_decor = {}
+	self.battle_decor[#self.battle_decor + 1] = new_box(MAP_X0 + MAP_W / 2, MAP_Y0 + 120000 * PX_PER_MM, MAP_W, 5, COLORS.river)
 	local function ford(x_m)
-		new_box(MAP_X0 + x_m * 1000 * PX_PER_MM, MAP_Y0 + 120000 * PX_PER_MM, 50 * 1000 * PX_PER_MM, 12, COLORS.ford)
+		self.battle_decor[#self.battle_decor + 1] =
+			new_box(MAP_X0 + x_m * 1000 * PX_PER_MM, MAP_Y0 + 120000 * PX_PER_MM, 50 * 1000 * PX_PER_MM, 12, COLORS.ford)
 	end
 	ford(105)
 	ford(270)
@@ -101,9 +123,6 @@ function init(self)
 	ui.title = new_label(50, 650, 760, 20, COLORS.accent)
 	ui.subtitle = new_label(50, 628, 760, 20, COLORS.muted)
 	ui.help = new_label(50, 34, 760, 20, COLORS.muted)
-	gui.set_text(ui.title, "IMPERIUM - Two Fords - live C++ TacticsCore via sim_ext")
-	gui.set_text(ui.subtitle, "Blue: Rome (A). Red: Enemy (B). Label: token  men  morale%.")
-	gui.set_text(ui.help, "Keys: 1 / 2 - plan A / B   Enter - primary action   Space - skip view   R - restart")
 
 	ui.phase = new_label(828, 644, 440, 20, COLORS.ink)
 	ui.tick = new_label(828, 622, 440, 20, COLORS.ink)
@@ -128,10 +147,82 @@ function init(self)
 	end
 	ui.message = new_label(828, 208, 440, 40, COLORS.accent)
 
+	self.battle_nodes = {
+		ui.phase, ui.tick, ui.plan, ui.stats, ui.hint, ui.message,
+		ui.btn_a_box, ui.btn_a_label, ui.btn_b_box, ui.btn_b_label,
+		ui.btn_primary_box, ui.btn_primary_label, ui.btn_skip_box, ui.btn_skip_label,
+		ui.btn_speed_box, ui.btn_speed_label,
+		ui.result[1], ui.result[2], ui.result[3], ui.result[4],
+	}
+
+	-- Campaign screen nodes (stage 4): eight province boxes, army markers inside the labels,
+	-- country/war/event lines and the scripted-season buttons.
+	self.camp_nodes = {}
+	local function add_camp(node)
+		self.camp_nodes[#self.camp_nodes + 1] = node
+		return node
+	end
+	self.camp_prov_box = {}
+	self.camp_prov_label = {}
+	for i = 1, 8 do
+		local pos = CAMP_POS[i]
+		local box = add_camp(new_box(pos.x, pos.y, 148, 64, COLORS.camp_rome))
+		local label = add_camp(new_label(pos.x - 72, pos.y, 144, 60, COLORS.cream))
+		gui.set_text(label, "")
+		self.camp_prov_box[i] = box
+		self.camp_prov_label[i] = label
+	end
+	local cu = {}
+	cu.heading = add_camp(new_label(830, 632, 430, 20, COLORS.accent))
+	cu.rome = add_camp(new_label(830, 608, 430, 18, COLORS.ink))
+	cu.samnium = add_camp(new_label(830, 588, 430, 18, COLORS.ink))
+	cu.war = add_camp(new_label(830, 568, 430, 18, COLORS.ink))
+	cu.event = add_camp(new_label(830, 548, 430, 18, COLORS.muted))
+	cu.info = add_camp(new_label(830, 452, 430, 86, COLORS.ink))
+	cu.msg = add_camp(new_label(830, 380, 430, 50, COLORS.accent))
+	local function make_camp_button(key, x, y, w, h)
+		cu[key .. "_box"] = add_camp(new_box(x, y, w, h, COLORS.btn))
+		cu[key .. "_label"] = add_camp(new_label(x, y, w, h, COLORS.btn_ink, gui.PIVOT_CENTER))
+		gui.set_text(cu[key .. "_label"], "")
+	end
+	make_camp_button("run", 1040, 316, 420, 36)
+	make_camp_button("restart", 1040, 274, 420, 28)
+	make_camp_button("battle", 1040, 236, 420, 28)
+	self.camp_ui = cu
+
 	start_session(self)
 end
 
+function set_nodes_enabled(nodes, on)
+	for _, n in ipairs(nodes) do gui.set_enabled(n, on) end
+end
+
+function apply_mode(self)
+	local camp = self.mode == "campaign"
+	set_nodes_enabled(self.battle_nodes, not camp)
+	set_nodes_enabled(self.battle_decor, not camp)
+	set_nodes_enabled(self.camp_nodes, camp)
+	if camp then
+		for _, u in pairs(self.units) do
+			gui.set_enabled(u.box, false)
+			gui.set_enabled(u.label, false)
+		end
+	end
+	local ui = self.ui
+	if camp then
+		gui.set_text(ui.title, "IMPERIUM - Italy - small campaign (8 provinces, 2 countries)")
+		gui.set_text(ui.subtitle, "Blue: Rome. Red: Samnium. Orange: occupied. Click a province for details.")
+		gui.set_text(ui.help, "Keys: E / Enter - run scripted season   R - new campaign   C - Two Fords battle")
+	else
+		gui.set_text(ui.title, "IMPERIUM - Two Fords - live C++ TacticsCore via sim_ext")
+		gui.set_text(ui.subtitle, "Blue: Rome (A). Red: Enemy (B). Label: token  men  morale%.")
+		gui.set_text(ui.help, "Keys: 1 / 2 - plan A / B   Enter - primary action   Space - skip view   R - restart   C - campaign")
+	end
+end
+
 function start_session(self)
+	self.mode = "battle"
+	apply_mode(self)
 	local g = self.gateway
 	g:close()
 	self.store:reset()
@@ -169,6 +260,245 @@ function start_session(self)
 	self.view = view
 	refresh_panel(self)
 	refresh_frame(self)
+end
+
+-- Stage 4 small campaign screen (italy.json, 8 provinces, 2 countries).
+function start_campaign(self)
+	self.mode = "campaign"
+	apply_mode(self)
+	local g = self.gateway
+	g:close()
+	self.store:reset()
+	self.view = nil
+	self.message = ""
+	self.camp_order_issued = false
+	if not g:is_available() then
+		self.message = "Native sim_ext is not linked in this build (fallback screen). Rebuild with the extension."
+		refresh_campaign_ui(self)
+		return
+	end
+	local data, load_err = sys.load_resource("/data/italy.json")
+	if not data then
+		self.message = "Scenario resource /data/italy.json is missing: " .. tostring(load_err)
+		refresh_campaign_ui(self)
+		return
+	end
+	local view, open_err = g:open("italy", {
+		scenario_json = data,
+		seed = 42,
+		session_id = "s1",
+	})
+	if not view then
+		self.message = "sim.open failed: " .. tostring(open_err)
+		refresh_campaign_ui(self)
+		return
+	end
+	self.store:apply(view.revision, view, "italy")
+	self.view = view
+	self.sel_prov = 1
+	refresh_campaign_ui(self)
+end
+
+function sync_campaign_view(self)
+	local view, err = self.gateway:query()
+	if not view then
+		self.message = tostring(err)
+		return nil
+	end
+	self.store:apply(view.revision, view, "italy")
+	self.view = view
+	return view
+end
+
+function refresh_campaign_ui(self)
+	local cu = self.camp_ui
+	local view = self.view
+	local cv = view and view.campaign
+	if not view or not cv then
+		gui.set_text(cu.heading, "Campaign: no session")
+		gui.set_text(cu.rome, "")
+		gui.set_text(cu.samnium, "")
+		gui.set_text(cu.war, "")
+		gui.set_text(cu.event, "")
+		gui.set_text(cu.info, "")
+		gui.set_text(cu.msg, self.message or "")
+		for i = 1, 8 do
+			gui.set_text(self.camp_prov_label[i], "")
+			gui.set_enabled(self.camp_prov_box[i], false)
+			gui.set_enabled(self.camp_prov_label[i], false)
+		end
+		set_button(cu.run_box, cu.run_label, "Run scripted season [E]", "disabled", true)
+		set_button(cu.restart_box, cu.restart_label, "New campaign [R]", "normal", false)
+		set_button(cu.battle_box, cu.battle_label, "Two Fords battle [C]", "normal", false)
+		return
+	end
+	gui.set_text(cu.heading, string.format("Season %d / %d  -  %s  -  %s", cv.season, cv.seasons_total, cv.season_name, cv.stage))
+	local function ctext(c)
+		if not c then return "" end
+		return string.format("%s: gold %.1f grain %.1f recr %d inf %d%s%s", c.key,
+			c.gold_milli / 1000, c.grain_milli / 1000, c.recruits, c.influence,
+			c.crisis and " CRISIS" or "", c.eliminated and " OUT" or "")
+	end
+	gui.set_text(cu.rome, ctext(cv.countries[1]))
+	gui.set_text(cu.samnium, ctext(cv.countries[2]))
+	local war = cv.war or {}
+	gui.set_text(cu.war, string.format("War: %s  score %d  truce until %d",
+		war.active and "active" or "peace", war.score or 0, war.truce_until or 0))
+	if cv.event and cv.event.pending then
+		gui.set_text(cu.event, "Event: " .. tostring(cv.event.title_key) .. "  (pending)")
+	else
+		gui.set_text(cu.event, "Event: none")
+	end
+	local function country_tag(id)
+		if id == 1 then return "R" elseif id == 2 then return "S" end
+		return "?"
+	end
+	for i = 1, 8 do
+		local p = cv.provinces[i]
+		if p then
+			local tag = country_tag(p.owner)
+			if p.owner ~= p.controller then tag = tag .. ">" .. country_tag(p.controller) end
+			local armies = {}
+			for _, a in ipairs(cv.armies) do
+				if a.province == p.id then
+					local men = 0
+					for _, r in ipairs(a.regiments) do men = men + r.men end
+					armies[#armies + 1] = string.format("#%d:%d%s", a.id, men, a.supplied and "" or "!")
+				end
+			end
+			local army_line = #armies > 0 and table.concat(armies, " ") or "-"
+			gui.set_text(self.camp_prov_label[i], string.format("%s [%s]\npop %d loy %d\n%s",
+				string.upper(p.key), tag, p.population, p.loyalty, army_line))
+			local color = p.owner == 1 and COLORS.camp_rome or COLORS.camp_samnium
+			if p.occupied then color = COLORS.camp_occupied end
+			if self.sel_prov == p.id then color = COLORS.camp_selected end
+			gui.set_color(self.camp_prov_box[i], col(color))
+			gui.set_enabled(self.camp_prov_box[i], true)
+			gui.set_enabled(self.camp_prov_label[i], true)
+		else
+			gui.set_enabled(self.camp_prov_box[i], false)
+			gui.set_enabled(self.camp_prov_label[i], false)
+		end
+	end
+	local sel = self.sel_prov or 1
+	local sp = cv.provinces[sel]
+	if sp then
+		local function cname(id)
+			local c = cv.countries[id]
+			return c and c.key or ("country " .. tostring(id))
+		end
+		local buildings = #(sp.buildings or {}) > 0 and table.concat(sp.buildings, ",") or "-"
+		local armies = {}
+		for _, a in ipairs(cv.armies) do
+			if a.province == sp.id then
+				local men = 0
+				for _, r in ipairs(a.regiments) do men = men + r.men end
+				armies[#armies + 1] = string.format("#%d men %d %s", a.id, men, a.supplied and "supplied" or "hungry")
+			end
+		end
+		local army_txt = #armies > 0 and table.concat(armies, "; ") or "none"
+		gui.set_text(cu.info, string.format(
+			"%s: owner %s controller %s%s\npop %d  loy %d  aut %d  resilience %d/%d\nbuildings: %s\narmies: %s",
+			sp.key, cname(sp.owner), cname(sp.controller), sp.fortress and " [fortress]" or "",
+			sp.population, sp.loyalty, sp.autonomy, sp.resilience, sp.max_resilience, buildings, army_txt))
+	else
+		gui.set_text(cu.info, "")
+	end
+	gui.set_text(cu.msg, self.message or "")
+	local finished = cv.finished
+	set_button(cu.run_box, cu.run_label, finished and "Campaign finished [E]" or "Run scripted season [E]",
+		finished and "disabled" or "primary", true)
+	set_button(cu.restart_box, cu.restart_label, "New campaign [R]", "normal", false)
+	set_button(cu.battle_box, cu.battle_label, "Two Fords battle [C]", "normal", false)
+end
+
+function run_campaign_script(self)
+	if self.mode ~= "campaign" or not self.view then
+		if self.mode == "campaign" then start_campaign(self) end
+		return
+	end
+	local v = self.view
+	if not v.is_campaign then return end
+	if v.phase == "finished" or v.campaign.finished then
+		self.message = string.format("Campaign finished: winner %s, reason %s",
+			tostring(v.campaign.winner_country), tostring(v.campaign.end_reason))
+		refresh_campaign_ui(self)
+		return
+	end
+	local function submit(kind, payload)
+		local receipt, err = self.gateway:submit(kind, payload or {})
+		if not receipt then
+			self.message = kind .. " failed: " .. tostring(err)
+			return nil
+		end
+		return sync_campaign_view(self)
+	end
+	v = sync_campaign_view(self)
+	if not v then
+		refresh_campaign_ui(self)
+		return
+	end
+	if v.campaign.event.pending then
+		local choice = 0
+		local avail = v.campaign.event.choice_available or {}
+		for i = 1, #avail do
+			if avail[i] then
+				choice = i - 1
+				break
+			end
+		end
+		if not submit("choose_event", { choice = tostring(choice) }) then
+			refresh_campaign_ui(self)
+			return
+		end
+		v = self.view
+	end
+	if v.season == 1 and not self.camp_order_issued then
+		if not submit("set_order", { army = "1", path = "5", siege = "1", priority = "0" }) then
+			refresh_campaign_ui(self)
+			return
+		end
+		self.camp_order_issued = true
+	end
+	if not submit("commit_orders", {}) then
+		refresh_campaign_ui(self)
+		return
+	end
+	local guard = 0
+	while guard < 500 do
+		guard = guard + 1
+		v = self.view
+		if not v or v.phase == "planning" or v.phase == "finished" then break end
+		if v.phase == "resolving" then
+			local p, err = self.gateway:advance(1)
+			if not p then
+				self.message = "advance failed: " .. tostring(err)
+				refresh_campaign_ui(self)
+				return
+			end
+			v = sync_campaign_view(self)
+		elseif v.phase == "deployment" then
+			if not submit("auto_battle", {}) then refresh_campaign_ui(self) return end
+		elseif v.phase == "fighting" then
+			local p, err = self.gateway:advance(100000)
+			if not p then
+				self.message = "advance failed: " .. tostring(err)
+				refresh_campaign_ui(self)
+				return
+			end
+			v = sync_campaign_view(self)
+		elseif v.phase == "report" then
+			if not submit("accept_report", {}) then refresh_campaign_ui(self) return end
+		else
+			break
+		end
+	end
+	v = self.view
+	self.message = string.format("Scripted season done: season %d %s\nchecksum %s",
+		v.campaign.season, v.phase, tostring(v.campaign.checksum))
+	print(string.format("SMOKE:CAMPAIGN_CHECKSUM=%s", tostring(v.campaign.checksum)))
+	print(string.format("SMOKE:CAMPAIGN_SEASON=%d PHASE=%s", v.campaign.season, tostring(v.phase)))
+	refresh_campaign_ui(self)
 end
 
 function refresh_view(self)
@@ -372,6 +702,7 @@ function cycle_speed(self)
 end
 
 function update(self, dt)
+	if self.mode == "campaign" then return end
 	local view = self.view
 	if not view then return end
 	if view.phase == "resolving" then
@@ -414,10 +745,26 @@ local ACTION = {
 	primary = hash("primary"),
 	skip = hash("skip"),
 	restart = hash("restart"),
+	campaign = hash("campaign"),
+	run_season = hash("run_season"),
 }
 
 function on_input(self, action_id, action)
 	if action_id == ACTION.touch and action.pressed then
+		if self.mode == "campaign" then
+			local cu = self.camp_ui
+			if gui.pick_node(cu.run_box, action.x, action.y) then run_campaign_script(self) return true end
+			if gui.pick_node(cu.restart_box, action.x, action.y) then start_campaign(self) return true end
+			if gui.pick_node(cu.battle_box, action.x, action.y) then start_session(self) return true end
+			for i = 1, 8 do
+				if self.camp_prov_box[i] and gui.pick_node(self.camp_prov_box[i], action.x, action.y) then
+					self.sel_prov = i
+					refresh_campaign_ui(self)
+					return true
+				end
+			end
+			return false
+		end
 		if gui.pick_node(self.ui.btn_a_box, action.x, action.y) then set_plan(self, "west_advance") return true end
 		if gui.pick_node(self.ui.btn_b_box, action.x, action.y) then set_plan(self, "east_reserve") return true end
 		if gui.pick_node(self.ui.btn_primary_box, action.x, action.y) then primary(self) return true end
@@ -426,6 +773,15 @@ function on_input(self, action_id, action)
 		return false
 	end
 	if action.pressed then
+		if action_id == ACTION.campaign then
+			if self.mode == "campaign" then start_session(self) else start_campaign(self) end
+			return true
+		end
+		if self.mode == "campaign" then
+			if action_id == ACTION.run_season or action_id == ACTION.primary then run_campaign_script(self) return true end
+			if action_id == ACTION.restart then start_campaign(self) return true end
+			return false
+		end
 		if action_id == ACTION.plan_a then set_plan(self, "west_advance") return true end
 		if action_id == ACTION.plan_b then set_plan(self, "east_reserve") return true end
 		if action_id == ACTION.primary then primary(self) return true end

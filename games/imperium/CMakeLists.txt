@@ -6,8 +6,14 @@ add_library(imperium_game STATIC
     codecs/locales.cpp
     battle_rules/adapter.cpp
     scenario/battle_fixture.cpp
+    scenario/events_runtime.cpp
     scenario/events.cpp
     scenario/game_content.cpp
+    campaign/campaign_load.cpp
+    campaign/campaign_rules.cpp
+    campaign/campaign_phases.cpp
+    campaign/campaign_battle.cpp
+    campaign/campaign_io.cpp
     session/session.cpp
 )
 target_include_directories(imperium_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -18,3 +24,6 @@ add_library(sim::imperium ALIAS imperium_game)
 
 sim_add_test(imperium_tests tests/imperium_tests.cpp)
 target_link_libraries(imperium_tests PRIVATE imperium_game)
+
+sim_add_test(campaign_tests tests/campaign_tests.cpp)
+target_link_libraries(campaign_tests PRIVATE imperium_game)

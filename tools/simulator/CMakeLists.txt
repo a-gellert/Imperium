@@ -1,3 +1,5 @@
 add_executable(simulator main.cpp)
 sim_default_options(simulator)
 target_link_libraries(simulator PRIVATE imperium_game)
+add_test(NAME simulator_italy_first_season COMMAND simulator --scenario italy --seed 42 --seasons 1)
+add_test(NAME simulator_italy_full_campaign COMMAND simulator --scenario italy --seed 42 --seasons 16 --json)

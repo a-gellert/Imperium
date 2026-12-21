@@ -1,7 +1,17 @@
 sim_ext.cpp
+generated_foundation_rng.cpp
 generated_math_geometry.cpp
+generated_graph.cpp
+generated_strategy_ledger.cpp
+generated_strategy_world.cpp
 generated_content_json.cpp
 generated_persistence_container.cpp
 generated_tactics_battle.cpp
 generated_scenario_battle_fixture.cpp
+generated_scenario_events_runtime.cpp
+generated_campaign_load.cpp
+generated_campaign_rules.cpp
+generated_campaign_phases.cpp
+generated_campaign_battle.cpp
+generated_campaign_io.cpp
 generated_session.cpp

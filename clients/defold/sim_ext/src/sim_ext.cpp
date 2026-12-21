@@ -123,6 +123,209 @@ void push_string_field(lua_State* L, const char* key, const std::string& value) 
     lua_setfield(L, -2, key);
 }
 
+void push_hex64(lua_State* L, const char* key, std::uint64_t value) {
+    char hex[32];
+    std::snprintf(hex, sizeof(hex), "0x%016llx", static_cast<unsigned long long>(value));
+    lua_pushstring(L, hex);
+    lua_setfield(L, -2, key);
+}
+
+void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
+    lua_newtable(L);
+    lua_pushboolean(L, cv.finished ? 1 : 0);
+    lua_setfield(L, -2, "finished");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.winner_country));
+    lua_setfield(L, -2, "winner_country");
+    push_string_field(L, "end_reason", cv.end_reason);
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.season));
+    lua_setfield(L, -2, "season");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.seasons_total));
+    lua_setfield(L, -2, "seasons_total");
+    push_string_field(L, "season_name", cv.season_name);
+    push_string_field(L, "stage", sim::imperium::to_string(cv.stage));
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.player_country));
+    lua_setfield(L, -2, "player_country");
+    push_hex64(L, "checksum", cv.checksum);
+
+    lua_newtable(L);  // event
+    lua_pushboolean(L, cv.event.pending ? 1 : 0);
+    lua_setfield(L, -2, "pending");
+    push_string_field(L, "event_key", cv.event.event_key);
+    push_string_field(L, "title_key", cv.event.title_key);
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.event.chosen_choice));
+    lua_setfield(L, -2, "chosen_choice");
+    lua_newtable(L);
+    for (std::size_t i = 0; i < cv.event.choice_keys.size(); ++i) {
+        lua_pushstring(L, cv.event.choice_keys[i].c_str());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "choice_keys");
+    lua_newtable(L);
+    for (std::size_t i = 0; i < cv.event.choice_available.size(); ++i) {
+        lua_pushboolean(L, cv.event.choice_available[i] ? 1 : 0);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "choice_available");
+    lua_setfield(L, -2, "event");
+
+    lua_newtable(L);  // countries
+    for (std::size_t i = 0; i < cv.countries.size(); ++i) {
+        const sim::imperium::CampaignCountryView& c = cv.countries[i];
+        lua_newtable(L);
+        lua_pushinteger(L, static_cast<lua_Integer>(c.id));
+        lua_setfield(L, -2, "id");
+        push_string_field(L, "key", c.key);
+        push_string_field(L, "name_key", c.name_key);
+        push_string_field(L, "school", c.school);
+        push_string_field(L, "culture", c.culture);
+        lua_pushinteger(L, static_cast<lua_Integer>(c.original_capital));
+        lua_setfield(L, -2, "original_capital");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.capital));
+        lua_setfield(L, -2, "capital");
+        lua_pushboolean(L, c.is_player ? 1 : 0);
+        lua_setfield(L, -2, "is_player");
+        lua_pushboolean(L, c.crisis ? 1 : 0);
+        lua_setfield(L, -2, "crisis");
+        lua_pushboolean(L, c.eliminated ? 1 : 0);
+        lua_setfield(L, -2, "eliminated");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.gold_milli));
+        lua_setfield(L, -2, "gold_milli");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.grain_milli));
+        lua_setfield(L, -2, "grain_milli");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.recruits));
+        lua_setfield(L, -2, "recruits");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.influence));
+        lua_setfield(L, -2, "influence");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.glory));
+        lua_setfield(L, -2, "glory");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.tax_rate_bp));
+        lua_setfield(L, -2, "tax_rate_bp");
+        lua_pushinteger(L, static_cast<lua_Integer>(c.war_exhaustion));
+        lua_setfield(L, -2, "war_exhaustion");
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "countries");
+
+    lua_newtable(L);  // provinces
+    for (std::size_t i = 0; i < cv.provinces.size(); ++i) {
+        const sim::imperium::CampaignProvinceView& p = cv.provinces[i];
+        lua_newtable(L);
+        lua_pushinteger(L, static_cast<lua_Integer>(p.id));
+        lua_setfield(L, -2, "id");
+        push_string_field(L, "key", p.key);
+        push_string_field(L, "name_key", p.name_key);
+        push_string_field(L, "terrain", p.terrain);
+        push_string_field(L, "culture", p.culture);
+        push_string_field(L, "goods", p.goods);
+        lua_pushinteger(L, static_cast<lua_Integer>(p.owner));
+        lua_setfield(L, -2, "owner");
+        lua_pushinteger(L, static_cast<lua_Integer>(p.controller));
+        lua_setfield(L, -2, "controller");
+        lua_pushboolean(L, p.fortress ? 1 : 0);
+        lua_setfield(L, -2, "fortress");
+        lua_pushboolean(L, p.occupied ? 1 : 0);
+        lua_setfield(L, -2, "occupied");
+        lua_pushboolean(L, p.has_walls ? 1 : 0);
+        lua_setfield(L, -2, "has_walls");
+        lua_pushboolean(L, p.famine ? 1 : 0);
+        lua_setfield(L, -2, "famine");
+        lua_pushboolean(L, p.besieged ? 1 : 0);
+        lua_setfield(L, -2, "besieged");
+        lua_pushinteger(L, static_cast<lua_Integer>(p.population));
+        lua_setfield(L, -2, "population");
+        lua_pushinteger(L, static_cast<lua_Integer>(p.loyalty));
+        lua_setfield(L, -2, "loyalty");
+        lua_pushinteger(L, static_cast<lua_Integer>(p.autonomy));
+        lua_setfield(L, -2, "autonomy");
+        lua_pushinteger(L, static_cast<lua_Integer>(p.resilience));
+        lua_setfield(L, -2, "resilience");
+        lua_pushinteger(L, static_cast<lua_Integer>(p.max_resilience));
+        lua_setfield(L, -2, "max_resilience");
+        lua_newtable(L);
+        for (std::size_t b = 0; b < p.buildings.size(); ++b) {
+            lua_pushstring(L, p.buildings[b].c_str());
+            lua_rawseti(L, -2, static_cast<int>(b + 1));
+        }
+        lua_setfield(L, -2, "buildings");
+        lua_newtable(L);
+        for (std::size_t n = 0; n < p.neighbors.size(); ++n) {
+            lua_pushinteger(L, static_cast<lua_Integer>(p.neighbors[n]));
+            lua_rawseti(L, -2, static_cast<int>(n + 1));
+        }
+        lua_setfield(L, -2, "neighbors");
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "provinces");
+
+    lua_newtable(L);  // armies
+    for (std::size_t i = 0; i < cv.armies.size(); ++i) {
+        const sim::imperium::CampaignArmyView& a = cv.armies[i];
+        lua_newtable(L);
+        lua_pushinteger(L, static_cast<lua_Integer>(a.id));
+        lua_setfield(L, -2, "id");
+        lua_pushinteger(L, static_cast<lua_Integer>(a.country));
+        lua_setfield(L, -2, "country");
+        lua_pushinteger(L, static_cast<lua_Integer>(a.province));
+        lua_setfield(L, -2, "province");
+        push_string_field(L, "key", a.key);
+        push_string_field(L, "name_key", a.name_key);
+        lua_pushboolean(L, a.alive ? 1 : 0);
+        lua_setfield(L, -2, "alive");
+        lua_pushboolean(L, a.supplied ? 1 : 0);
+        lua_setfield(L, -2, "supplied");
+        lua_pushboolean(L, a.retreated ? 1 : 0);
+        lua_setfield(L, -2, "retreated");
+        lua_pushboolean(L, a.fought ? 1 : 0);
+        lua_setfield(L, -2, "fought");
+        lua_pushboolean(L, a.siege ? 1 : 0);
+        lua_setfield(L, -2, "siege");
+        lua_pushinteger(L, static_cast<lua_Integer>(a.priority));
+        lua_setfield(L, -2, "priority");
+        lua_pushinteger(L, static_cast<lua_Integer>(a.baggage_grain_milli));
+        lua_setfield(L, -2, "baggage_grain_milli");
+        lua_newtable(L);
+        for (std::size_t r = 0; r < a.regiments.size(); ++r) {
+            const sim::imperium::CampaignRegimentView& rr = a.regiments[r];
+            lua_newtable(L);
+            lua_pushinteger(L, static_cast<lua_Integer>(rr.id));
+            lua_setfield(L, -2, "id");
+            push_string_field(L, "unit_key", rr.unit_key);
+            lua_pushinteger(L, static_cast<lua_Integer>(rr.men));
+            lua_setfield(L, -2, "men");
+            lua_pushinteger(L, static_cast<lua_Integer>(rr.max_men));
+            lua_setfield(L, -2, "max_men");
+            lua_pushinteger(L, static_cast<lua_Integer>(rr.experience));
+            lua_setfield(L, -2, "experience");
+            lua_rawseti(L, -2, static_cast<int>(r + 1));
+        }
+        lua_setfield(L, -2, "regiments");
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "armies");
+
+    lua_newtable(L);  // war
+    lua_pushboolean(L, cv.war.active ? 1 : 0);
+    lua_setfield(L, -2, "active");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.war.started_season));
+    lua_setfield(L, -2, "started_season");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.war.ended_season));
+    lua_setfield(L, -2, "ended_season");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.war.truce_until));
+    lua_setfield(L, -2, "truce_until");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.war.score));
+    lua_setfield(L, -2, "score");
+    lua_pushinteger(L, static_cast<lua_Integer>(cv.war.battle_balance));
+    lua_setfield(L, -2, "battle_balance");
+    lua_setfield(L, -2, "war");
+
+    lua_newtable(L);
+    for (std::size_t i = 0; i < cv.log.size(); ++i) {
+        lua_pushstring(L, cv.log[i].c_str());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "log");
+}
+
 void push_view(lua_State* L, const sim::imperium::View& v) {
     lua_newtable(L);
     push_string_field(L, "session_id", v.session_id);
@@ -160,6 +363,12 @@ void push_view(lua_State* L, const sim::imperium::View& v) {
     char seed[32];
     std::snprintf(seed, sizeof(seed), "%llu", static_cast<unsigned long long>(v.seed));
     push_string_field(L, "seed", seed);
+    lua_pushboolean(L, v.is_campaign ? 1 : 0);
+    lua_setfield(L, -2, "is_campaign");
+    if (v.is_campaign) {
+        push_campaign_view(L, v.campaign);
+        lua_setfield(L, -2, "campaign");
+    }
 }
 
 void push_progress(lua_State* L, const sim::imperium::Progress& p) {
@@ -349,10 +558,19 @@ int l_restore(lua_State* L) {
         lua_pop(L, 1);
     }
     auto restored = sim::imperium::Session::restore(bytes, new_id);
-    if (!restored.ok()) return push_foundation_error(L, restored.error());
+    std::unique_ptr<sim::imperium::Session> session;
+    if (restored.ok()) {
+        session = std::move(restored.value());
+    } else {
+        // Campaign snapshots are handled by restore_campaign (the client carries no mod events).
+        static const std::vector<sim::imperium::EventDef> kNoEvents;
+        auto campaign = sim::imperium::Session::restore_campaign(bytes, new_id, kNoEvents);
+        if (!campaign.ok()) return push_foundation_error(L, campaign.error());
+        session = std::move(campaign.value());
+    }
     const int handle = g_registry.next_handle++;
-    auto view = restored.value()->query();
-    g_registry.sessions[handle] = std::move(restored.value());
+    auto view = session->query();
+    g_registry.sessions[handle] = std::move(session);
     lua_pushinteger(L, static_cast<lua_Integer>(handle));
     if (view.ok()) push_view(L, view.value());
     else lua_pushnil(L);
