@@ -1,6 +1,7 @@
 -- gateway.lua — the only consumer of the native `sim` module (architecture §8).
--- Installs session_id, keeps the expected revision, drops stale answers and
--- reports whether the native core is present in this build.
+-- Keeps session_id / expected_revision, builds command envelopes and converts
+-- native `nil, error` returns into readable messages. Chrome (UI) never talks to
+-- the native module directly.
 
 local M = {}
 
@@ -12,81 +13,110 @@ do
 	end
 end
 
-local state = {
-	session_id = nil,
-	handle = nil,
-	revision = 0,
-	available = sim ~= nil,
-	last_error = nil,
-}
+local Gateway = {}
+Gateway.__index = Gateway
 
-function M.is_available()
-	return state.available
+function M.new()
+	return setmetatable({
+		sim = sim,
+		available = sim ~= nil,
+		handle = nil,
+		session_id = "s1",
+		revision = 0,
+		request_seq = 0,
+		last_error = nil,
+	}, Gateway)
 end
 
-function M.state()
-	return state
+function Gateway:is_available()
+	return self.available
 end
 
-local function wrap(name, ...)
-	if not sim or type(sim[name]) ~= "function" then
-		return false, "sim." .. name .. " is not available"
+function Gateway:error_text(err)
+	if type(err) == "table" then
+		return string.format("%s: %s (%s) %s", tostring(err.code), tostring(err.key), tostring(err.field), tostring(err.detail))
 	end
-	local ok, a, b = pcall(sim[name], ...)
-	if not ok then
-		state.last_error = tostring(a)
-		return false, state.last_error
-	end
-	return true, a, b
+	return tostring(err)
 end
 
--- Simulates the documented open contract. The real native extension will accept
--- profile, scenario and options tables (architecture §8).
-function M.open(profile, scenario, options)
-	if state.handle ~= nil then
-		return true, state.handle
+-- Opens the native session. options = { scenario_json, variant, seed, session_id }.
+function Gateway:open(scenario, options)
+	if not self.available then
+		return nil, "native sim_ext module is not linked in this build"
 	end
-	if not state.available then
-		return false, "native sim_ext module is not linked in this build"
+	local handle, view_or_err = self.sim.open("default", scenario, options or {})
+	if handle == nil then
+		self.last_error = self:error_text(view_or_err)
+		return nil, self.last_error
 	end
-	local ok, res, err = wrap("open", profile, scenario, options)
-	if not ok then return false, res end
-	state.handle = res
-	return true, res, err
+	self.handle = handle
+	self.session_id = view_or_err.session_id or "s1"
+	self.revision = view_or_err.revision or 0
+	return view_or_err
 end
 
--- Sends a command envelope carrying the current session_id and expected_revision.
--- Responses with a revision older than the last accepted one are dropped.
-function M.submit(kind, payload)
-	if not state.available or state.handle == nil then
-		return false, "no active session"
+function Gateway:query()
+	if self.handle == nil then return nil, "no active session" end
+	local view, err = self.sim.query(self.handle, {})
+	if view == nil then
+		self.last_error = self:error_text(err)
+		return nil, self.last_error
 	end
+	self.revision = view.revision
+	return view
+end
+
+-- Sends one command envelope. A repeated identical request would return the
+-- stored receipt; each UI action gets a fresh request id.
+function Gateway:submit(kind, payload)
+	if self.handle == nil then return nil, "no active session" end
+	self.request_seq = self.request_seq + 1
 	local envelope = {
-		api = 1,
-		session_id = state.session_id,
-		expected_revision = state.revision,
-		request_id = tostring(kind) .. "-" .. tostring(state.revision),
+		session_id = self.session_id,
+		expected_revision = self.revision,
+		request_id = string.format("%s-r%d", self.session_id, self.request_seq),
 		kind = kind,
 		payload = payload or {},
 	}
-	local ok, res = wrap("submit", state.handle, envelope)
-	if not ok then return false, res end
-	if type(res) == "table" and type(res.revision) == "number" then
-		if res.revision < state.revision then
-			return false, "STALE_REVISION"
-		end
-		state.revision = res.revision
+	local receipt, err = self.sim.submit(self.handle, envelope)
+	if receipt == nil then
+		self.last_error = self:error_text(err)
+		return nil, self.last_error
 	end
-	return true, res
+	self.revision = receipt.revision
+	return receipt
 end
 
-function M.close()
-	if state.handle ~= nil and state.available then
-		wrap("close", state.handle)
+function Gateway:advance(units)
+	if self.handle == nil then return nil, "no active session" end
+	local progress, err = self.sim.advance(self.handle, units)
+	if progress == nil then
+		self.last_error = self:error_text(err)
+		return nil, self.last_error
 	end
-	state.handle = nil
-	state.session_id = nil
-	state.revision = 0
+	return progress
 end
 
+-- Flat presentation frame: { tick, finished, count, then 10 values per item:
+-- token, x_mm, y_mm, heading_mdeg, formation, side, status, men, morale_milli, flags }.
+function Gateway:frame()
+	if self.handle == nil then return nil, "no active session" end
+	local flat, err = self.sim.write_frame(self.handle)
+	if flat == nil then
+		self.last_error = self:error_text(err)
+		return nil, self.last_error
+	end
+	return flat
+end
+
+function Gateway:close()
+	if self.handle ~= nil and self.available then
+		self.sim.close(self.handle)
+	end
+	self.handle = nil
+	self.revision = 0
+	self.request_seq = 0
+end
+
+M.Gateway = Gateway
 return M

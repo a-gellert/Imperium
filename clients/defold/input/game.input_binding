@@ -6,3 +6,23 @@ key_trigger {
   input: KEY_ESC
   action: "back"
 }
+key_trigger {
+  input: KEY_1
+  action: "plan_a"
+}
+key_trigger {
+  input: KEY_2
+  action: "plan_b"
+}
+key_trigger {
+  input: KEY_ENTER
+  action: "primary"
+}
+key_trigger {
+  input: KEY_SPACE
+  action: "skip"
+}
+key_trigger {
+  input: KEY_R
+  action: "restart"
+}

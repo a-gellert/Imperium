@@ -25,9 +25,15 @@
   `content/base/`), адаптер `battle_rules` (армия → `BattleSpec`, `BattleResult` → потери).
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
   (самостоятельный клиент стратегии), `packc` (проверка пакетов).
-- **Клиент Defold** `clients/defold/` — каркас проекта (тонкий GUI-экран статуса, `lua/gateway.lua`,
-  `lua/store.lua`, `lua/presenters/status.lua`). Сборка веб-бандла проверена Bob 1.14
-  (3,6 МБ). Нативное расширение `sim_ext` и контракт `Session` ещё не подключены (см. статус).
+- **Контракт `Session` (срез)** `games/imperium/session` — фазы Planning → Resolving → Deployment →
+  Fighting → Report → Finished, ревизии, идемпотентность `request_id`, `preview`-расстановка с тика 0.
+- **Нативное расширение `sim_ext`** (`clients/defold/sim_ext`) — Lua-модуль `sim` (`open`, `query`,
+  `submit`, `advance`, `write_frame`, `close`); исходники ядра заносятся `tools/stage_defold/stage_defold.ps1`.
+  Собирается облачным Build Server Defold в составе wasm-бандла.
+- **Клиент Defold** `clients/defold/` — рабочий вьюер «Двух бродов»: поле, реки и броды, прямоугольники
+  строёв с поворотом, подписи (токен, численность, мораль), выбор плана A/B, Commit / Start / Skip /
+  Speed ×1 ×2 ×4 / Accept / New battle, клавиши 1/2/Enter/Space/R. Проверен headless-смоуком (0 ошибок
+  Lua/JS, контрольные суммы совпадают с `battle_lab`); скриншоты — `docs/screenshots/`.
 
 ## Сборка и тесты
 
@@ -67,8 +73,14 @@ out\dev\packc.exe validate --packages content
 ### Клиент Defold
 
 ```powershell
+# 1) перенести исходники ядра в расширение и данные сценария в клиент
+powershell -ExecutionPolicy Bypass -File tools\stage_defold\stage_defold.ps1
+# 2) собрать wasm-бандл (нативное расширение компилируется Build Server Defold)
 powershell -ExecutionPolicy Bypass -File clients\defold\build_web.ps1
-# бандл: out\defold-web\Imperium\index.html (открыть через локальный HTTP-сервер)
+#    бандл: out\defold-web\Imperium\index.html
+# 3) headless-смоук полного сценария боя (нужны node + Edge/Chrome)
+powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
+#    скриншоты: out\smoke\*.png
 ```
 
 ## Структура
@@ -83,10 +95,13 @@ engine/
   modifiers/    Реестр модификаторов и вычислитель (§9.1): add → pct → mul, группы, сроки
   strategy/     StrategyCore: Ledger, мир, заявки движения, встречи, политики
   tactics/      TacticsCore: BattleSpec/BattlePlan/Battle/BattleResult, кадры
-games/imperium/ Каталог базового набора (codecs), адаптер battle_rules, тесты
+games/imperium/ Каталог (codecs), адаптер battle_rules, сценарий боя, Session, тесты
 content/base/   manifest.json, units.json, schools.json (данные §10 GDD)
-tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (заглушка)
-clients/defold/ Каркас клиента Defold и Lua-слой (gateway, store, presenters)
+content/scenarios/two_fords/  сценарий «Два брода» для сессии и клиента
+tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (заглушка),
+                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1)
+clients/defold/ Клиент Defold: main/ (вьюер боя), input/, lua/ (gateway, store, presenters),
+                sim_ext/ (нативное расширение), data/ (сценарий как custom resource)
 tests/          Агрегатор sim_tests (цель зависит от всех зарегистрированных тестов)
-docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md
+docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, screenshots/
 ```

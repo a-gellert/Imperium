@@ -1,0 +1,277 @@
+#pragma once
+// TacticsCore public contract (architecture §7): autonomous real-time battle.
+// The engine is game-agnostic: regiments carry opaque external tokens, no
+// economy, camera or catalog state is visible here.
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "foundation/result.hpp"
+#include "math/geometry.hpp"
+
+namespace sim::tactics {
+
+using foundation::ErrorCode;
+using foundation::Result;
+using foundation::Status;
+
+constexpr std::int32_t kTickMs = 50;
+constexpr std::int32_t kTicksPerSecond = 20;
+constexpr std::int32_t kMaxTicks = 4800;  // 240 s
+constexpr std::int32_t kMaxRegimentsPerSide = 12;
+constexpr std::uint32_t kTacticsRulesVersion = 1;
+
+constexpr std::int64_t kContactRangeMm = 10000;   // contact radius 10 m
+constexpr std::int64_t kHoldPursuitLimitMm = 15000;
+constexpr std::int64_t kScreenDistanceMm = 15000; // 15 m behind the covered regiment
+constexpr std::int64_t kAllyRoutRadiusMm = 30000; // 30 m
+
+enum class Side : std::uint8_t { A = 0, B = 1 };
+
+enum class Formation : std::uint8_t { Line = 0, Column = 1, Phalanx = 2 };
+
+struct FormationExtent {
+    std::int64_t half_w = 20000;
+    std::int64_t half_d = 4000;
+};
+
+// Line 40x8 m, column 16x20 m, phalanx 36x10 m (GDD §11).
+FormationExtent formation_extent(Formation f);
+
+// Trait flags used by the prototype rules. They describe behaviour, not unit names.
+enum TraitFlags : std::uint32_t {
+    kTraitSpearmen = 1u << 0,
+    kTraitCavalry = 1u << 1,
+    kTraitRanged = 1u << 2,
+    // Roman swordsmen: +8 morale once on the first reserve activation.
+    kTraitRomanReserveMorale = 1u << 3,
+    // Samnite infantry keeps its speed on hills (no hills in the reference field).
+    kTraitSamniteHillSpeed = 1u << 4,
+};
+
+struct Ford {
+    std::int64_t x_min_mm = 0;
+    std::int64_t x_max_mm = 0;
+};
+
+struct RiverBarrier {
+    std::int64_t y_mm = 0;
+    std::int64_t half_thickness_mm = 500;
+    std::vector<Ford> fords;
+
+    // A rectangle blocks the river unless it crosses inside a single ford.
+    bool allows(const math::Rect& r) const;
+};
+
+struct FieldSpec {
+    std::int64_t width_mm = 360000;
+    std::int64_t height_mm = 240000;
+    std::int64_t deployment_depth_mm = 60000;
+    std::vector<RiverBarrier> rivers;
+};
+
+struct VolleySpec {
+    bool enabled = false;
+    std::int64_t range_mm = 0;
+    std::int64_t power_milli = 0;  // shot power, thousandths (7 -> 7000)
+    std::int32_t volleys = 0;
+    std::int32_t interval_ticks = 100;  // 5 s
+};
+
+struct RegimentSpec {
+    std::uint64_t token = 0;  // opaque external token
+    Side side = Side::A;
+    std::int32_t men = 0;
+    std::int64_t attack_milli = 0;
+    std::int64_t defense_milli = 0;
+    // Morale before battle modifiers, thousandths. Clamped to 25..100 once at init.
+    std::int64_t start_morale_milli = 0;
+    std::int64_t speed_mm_per_tick = 0;
+    std::uint32_t traits = 0;
+    VolleySpec volley;
+};
+
+enum class OrderType : std::uint8_t { Hold = 0, Advance = 1, Flank = 2, Screen = 3, Reserve = 4 };
+
+struct ReserveSpec {
+    // Trigger line: a breakthrough is recorded when an enemy centre properly
+    // crosses this segment towards the reserve owner's rear.
+    bool has_line = false;
+    math::Vec2 line_a{0, 0};
+    math::Vec2 line_b{0, 0};
+    // Optional timer counted from the moment the delay expires. Without a
+    // timer the reserve waits for a breakthrough or a direct attack.
+    bool has_timer = false;
+    std::int32_t timer_ticks = 0;
+    // Direction of the counter-advance when activated by the timer.
+    std::int32_t sector_heading_mdeg = 90000;
+};
+
+struct OrderSpec {
+    OrderType type = OrderType::Hold;
+    std::int32_t delay_ticks = 0;  // 0, 10, 20 or 30 seconds
+    std::vector<math::Vec2> waypoints;
+    std::uint64_t focus_token = 0;   // optional target after the waypoints
+    std::uint64_t screen_token = 0;  // covered regiment for Screen
+    ReserveSpec reserve;
+};
+
+struct RegimentPlan {
+    std::uint64_t token = 0;
+    math::Vec2 pos;
+    std::int32_t heading_mdeg = 0;
+    Formation formation = Formation::Line;
+    OrderSpec order;
+};
+
+struct BattlePlan {
+    Side side = Side::A;
+    std::vector<RegimentPlan> regiments;
+};
+
+struct BattleSpec {
+    FieldSpec field;
+    std::vector<RegimentSpec> regiments;
+    std::int32_t max_ticks = kMaxTicks;
+    std::int32_t defender_side = -1;  // -1 meeting engagement, 0 = A defends, 1 = B defends
+    std::uint64_t seed = 0;
+    std::uint32_t rules_version = kTacticsRulesVersion;
+};
+
+enum class UnitOutcome : std::uint8_t {
+    Active = 0,     // still combat-capable at the end
+    Routed = 1,     // routing on the field when the battle ended
+    Escaped = 2,    // routed and left the field (alive)
+    Destroyed = 3,  // zero men remaining
+};
+
+struct MoraleChange {
+    std::int32_t tick = 0;
+    std::int32_t delta_milli = 0;
+    std::string reason;
+    std::string source;
+};
+
+struct RegimentOutcome {
+    std::uint64_t token = 0;
+    Side side = Side::A;
+    std::int32_t initial_men = 0;
+    std::int32_t dead = 0;
+    std::int32_t remaining = 0;
+    UnitOutcome status = UnitOutcome::Active;
+    std::int64_t morale_milli = 0;
+    std::int64_t fatigue_milli = 0;
+    std::int32_t first_rout_tick = 0;
+    std::int32_t first_flank_tick = 0;
+    std::int32_t first_rear_tick = 0;
+    std::int32_t reserve_activation_tick = 0;
+    std::int32_t volleys_fired = 0;
+    std::vector<MoraleChange> morale_log;
+};
+
+enum class BattleEndReason : std::uint8_t {
+    None = 0,
+    Elimination = 1,       // one side has no combat-capable regiments left
+    MutualRout = 2,        // both sides lost all combat-capable regiments
+    TimeoutDefender = 3,   // time expired, defender wins
+    TimeoutMeeting = 4,    // time expired in a meeting engagement
+};
+
+struct BattleEvent {
+    std::int32_t tick = 0;
+    std::uint64_t token = 0;
+    std::string kind;    // breakthrough, reserve_activated, rout, destroyed, escaped
+    std::string detail;
+    std::int64_t value = 0;
+};
+
+struct BattleResult {
+    std::int32_t winner = -1;  // -1 none/draw, 0 = A, 1 = B
+    BattleEndReason reason = BattleEndReason::None;
+    std::int32_t ticks = 0;
+    std::vector<RegimentOutcome> outcomes;
+    std::vector<BattleEvent> events;
+    std::uint64_t checksum = 0;
+};
+
+// Single presentation frame (adapter converts it to its own buffer layout).
+struct FrameItem {
+    std::uint64_t token = 0;
+    std::int32_t x_mm = 0;
+    std::int32_t y_mm = 0;
+    std::int32_t heading_mdeg = 0;
+    Formation formation = Formation::Line;
+    Side side = Side::A;
+    UnitOutcome status = UnitOutcome::Active;
+    std::int32_t men = 0;
+    std::int32_t morale_milli = 0;
+    std::uint32_t flags = 0;  // bit 0: in contact, bit 1: moved this tick
+};
+
+struct Frame {
+    std::int32_t tick = 0;
+    bool finished = false;
+    std::vector<FrameItem> items;
+};
+
+class Battle {
+public:
+    // Validates the spec and both plans, builds initial state.
+    static Result<Battle> create(const BattleSpec& spec, const BattlePlan& plan_a, const BattlePlan& plan_b);
+
+    Battle(Battle&&) noexcept;
+    Battle& operator=(Battle&&) noexcept;
+    ~Battle();
+
+    Battle(const Battle&) = delete;
+    Battle& operator=(const Battle&) = delete;
+
+    const BattleSpec& spec() const;
+    std::int32_t tick() const;
+    bool finished() const;
+
+    // Advances by one tick unless finished. Step order follows architecture §7.
+    void step();
+    // Advances until finished (bounded by max_ticks).
+    void run();
+
+    // Final (or current-so-far) result; checksum is final once finished.
+    const BattleResult& result() const;
+
+    // Fills `out` with the current presentation frame.
+    void write_frame(Frame& out) const;
+
+    struct UnitView {
+        std::uint64_t token = 0;
+        Side side = Side::A;
+        std::int32_t x_mm = 0;
+        std::int32_t y_mm = 0;
+        std::int32_t heading_mdeg = 0;
+        std::int32_t men = 0;
+        std::int64_t morale_milli = 0;
+        std::int64_t fatigue_milli = 0;
+        UnitOutcome status = UnitOutcome::Active;
+        bool in_contact = false;
+        bool reserve_activated = false;
+        std::int32_t waypoint_index = 0;
+        std::int64_t target_token = 0;
+        std::int32_t volleys_left = 0;
+    };
+
+    std::size_t unit_count() const;
+    const UnitView unit_view(std::size_t index) const;
+
+private:
+    struct Impl;
+    explicit Battle(std::unique_ptr<Impl> impl);
+    std::unique_ptr<Impl> impl_;
+};
+
+const char* to_string(UnitOutcome outcome);
+const char* to_string(BattleEndReason reason);
+const char* to_string(OrderType type);
+const char* to_string(Formation formation);
+
+}  // namespace sim::tactics

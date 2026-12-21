@@ -1,56 +1,436 @@
--- hud.gui_script — thin status screen of the client scaffold.
--- Session ownership and screen changes belong to main/, rendering to gui/.
+-- hud.gui_script вЂ” "Two Fords" battle viewer for the Imperium session slice.
+-- Thin presentation layer: all rules and costs live in the C++ core (sim_ext);
+-- this script only sends commands through gateway.lua and draws the frame.
 
-local gateway = require("lua.gateway")
-local store = require("lua.store")
-local status_presenter = require("lua.presenters.status")
+local gateway_mod = require("lua.gateway")
+local store_mod = require("lua.store")
+local text = require("lua.presenters.battle_text")
 
-local nodes = {}
+local MAP_X0, MAP_Y0 = 50, 70
+local PX_PER_MM = 0.00205
+local MAP_W, MAP_H = 360000 * PX_PER_MM, 240000 * PX_PER_MM
 
 local COLORS = {
-	bg = { 0.93, 0.89, 0.80, 1.0 },     -- warm paper
-	ink = { 0.16, 0.13, 0.10, 1.0 },    -- ink
-	accent = { 0.55, 0.16, 0.11, 1.0 }, -- seal red
+	board = { 0.90, 0.86, 0.76, 1.0 },
+	panel = { 0.84, 0.79, 0.68, 1.0 },
+	ink = { 0.16, 0.13, 0.10, 1.0 },
+	muted = { 0.36, 0.32, 0.28, 1.0 },
+	accent = { 0.62, 0.16, 0.10, 1.0 },
+	river = { 0.40, 0.56, 0.72, 0.95 },
+	ford = { 0.84, 0.76, 0.56, 1.0 },
+	side_a = { 0.16, 0.34, 0.58, 0.92 },
+	side_b = { 0.64, 0.20, 0.14, 0.92 },
+	contact_a = { 0.22, 0.52, 0.82, 0.98 },
+	contact_b = { 0.86, 0.42, 0.16, 0.98 },
+	routed = { 0.48, 0.46, 0.43, 0.55 },
+	btn = { 0.80, 0.75, 0.64, 1.0 },
+	btn_active = { 0.96, 0.82, 0.50, 1.0 },
+	btn_primary = { 0.58, 0.17, 0.11, 1.0 },
+	btn_disabled = { 0.72, 0.69, 0.62, 1.0 },
+	btn_ink = { 0.14, 0.12, 0.10, 1.0 },
+	cream = { 0.97, 0.94, 0.86, 1.0 },
 }
 
-local function make_label(key, x, y, width, height, color)
-	local n = gui.new_text_node(vmath.vector3(x, y, 0), "", "main")
-	gui.set_size(n, vmath.vector3(width, height, 0))
-	gui.set_color(n, color)
-	gui.set_pivot(n, gui.PIVOT_WEST)
-	gui.set_text(0, n, "Нажмите, чтобы обновить")
-	nodes[key] = n
+local FORMATION_EXTENT = {
+	[0] = { hw = 20000, hd = 4000 },   -- line 40x8 m
+	[1] = { hw = 8000, hd = 10000 },   -- column 16x20 m
+	[2] = { hw = 18000, hd = 5000 },   -- phalanx 36x10 m
+}
+
+local function v3(x, y) return vmath.vector3(x, y, 0) end
+local function col(c) return vmath.vector4(c[1], c[2], c[3], c[4]) end
+local function mm_to_px(x_mm, y_mm)
+	return MAP_X0 + x_mm * PX_PER_MM, MAP_Y0 + y_mm * PX_PER_MM
+end
+
+local function new_box(x, y, w, h, color)
+	local n = gui.new_box_node(v3(x, y), v3(w, h))
+	gui.set_color(n, col(color))
 	return n
 end
 
+local function new_label(x, y, w, h, color, pivot)
+	local n = gui.new_text_node(v3(x, y), "")
+	gui.set_color(n, col(color))
+	gui.set_size(n, v3(w, h))
+	gui.set_pivot(n, pivot or gui.PIVOT_W)
+	return n
+end
+
+local function set_button(box, label, caption, style, active)
+	local box_color, ink_color = COLORS.btn_disabled, COLORS.muted
+	if style == "primary" then
+		box_color, ink_color = COLORS.btn_primary, COLORS.cream
+	elseif style == "active" then
+		box_color, ink_color = COLORS.btn_active, COLORS.btn_ink
+	elseif style == "normal" then
+		box_color, ink_color = COLORS.btn, COLORS.btn_ink
+	end
+	gui.set_color(box, col(box_color))
+	gui.set_color(label, col(ink_color))
+	gui.set_text(label, caption)
+end
+
 function init(self)
-	self.store = store.new()
-	-- Set by main/ when the real session is wired to sim_ext; the scaffold has none yet.
-	self.gateway = gateway
+	self.gateway = gateway_mod.new()
+	self.store = store_mod.new()
+	self.view = nil
+	self.units = {}
+	self.unit_order = {}
+	self.skipping = false
+	self.speed = 1
+	self.acc = 0
+	self.message = ""
+	self.alive = { 0, 0 }
+	self.frame_tick = 0
 
-	make_label("title", 80, 640, 1120, 60, COLORS.accent)
-	make_label("subtitle", 80, 596, 1120, 40, COLORS.ink)
-	make_label("body", 80, 520, 1120, 360, COLORS.ink)
-	make_label("footer", 80, 60, 1120, 40, COLORS.ink)
+	-- Static map furniture: board, river line, two fords.
+	new_box(MAP_X0 + MAP_W / 2, MAP_Y0 + MAP_H / 2, MAP_W, MAP_H, COLORS.board)
+	new_box(MAP_X0 + MAP_W / 2, MAP_Y0 + 120000 * PX_PER_MM, MAP_W, 5, COLORS.river)
+	local function ford(x_m)
+		new_box(MAP_X0 + x_m * 1000 * PX_PER_MM, MAP_Y0 + 120000 * PX_PER_MM, 50 * 1000 * PX_PER_MM, 12, COLORS.ford)
+	end
+	ford(105)
+	ford(270)
 
-	gui.set_text(nodes.title, "IMPERIUM")
-	gui.set_text(nodes.subtitle, "Каркас клиента Defold 0.2 — тонкий слой над ядром C++")
-	gui.set_text(nodes.footer, "ЛКМ — обновить статус.  Правила игры в Lua не дублируются.")
+	-- Right panel background.
+	new_box(1040, 415, 440, 480, COLORS.panel)
 
-	self:refresh()
+	self.ui = {}
+	local ui = self.ui
+	ui.title = new_label(50, 650, 760, 20, COLORS.accent)
+	ui.subtitle = new_label(50, 628, 760, 20, COLORS.muted)
+	ui.help = new_label(50, 34, 760, 20, COLORS.muted)
+	gui.set_text(ui.title, "IMPERIUM - Two Fords - live C++ TacticsCore via sim_ext")
+	gui.set_text(ui.subtitle, "Blue: Rome (A). Red: Enemy (B). Label: token  men  morale%.")
+	gui.set_text(ui.help, "Keys: 1 / 2 - plan A / B   Enter - primary action   Space - skip view   R - restart")
+
+	ui.phase = new_label(828, 644, 440, 20, COLORS.ink)
+	ui.tick = new_label(828, 622, 440, 20, COLORS.ink)
+	ui.plan = new_label(828, 600, 440, 20, COLORS.ink)
+	ui.stats = new_label(828, 385, 440, 20, COLORS.ink)
+	ui.hint = new_label(828, 362, 440, 20, COLORS.muted)
+
+	local function make_button(key, x, y, w, h)
+		ui[key .. "_box"] = new_box(x, y, w, h, COLORS.btn)
+		ui[key .. "_label"] = new_label(x, y, w, h, COLORS.btn_ink, gui.PIVOT_CENTER)
+		gui.set_text(ui[key .. "_label"], "")
+	end
+	make_button("btn_a", 1048, 566, 416, 28)
+	make_button("btn_b", 1048, 534, 416, 28)
+	make_button("btn_primary", 1048, 491, 416, 36)
+	make_button("btn_skip", 1048, 450, 416, 28)
+	make_button("btn_speed", 1048, 418, 416, 28)
+
+	ui.result = {}
+	for i = 1, 4 do
+		ui.result[i] = new_label(828, 330 - (i - 1) * 22, 440, 20, COLORS.ink)
+	end
+	ui.message = new_label(828, 208, 440, 40, COLORS.accent)
+
+	start_session(self)
 end
 
-function refresh(self)
-	local lines = status_presenter.lines(self.gateway)
-	local text = table.concat(lines, "\n")
-	gui.set_text(nodes.body, text)
+function start_session(self)
+	local g = self.gateway
+	g:close()
+	self.store:reset()
+	self.view = nil
+	self.skipping = false
+	self.speed = 1
+	self.acc = 0
+	self.message = ""
+	self.frame_tick = 0
+	self.alive = { 0, 0 }
+
+	if not g:is_available() then
+		self.message = "Native sim_ext is not linked in this build (fallback screen). Rebuild with the extension."
+		refresh_panel(self)
+		return
+	end
+	local data, load_err = sys.load_resource("/data/two_fords.json")
+	if not data then
+		self.message = "Scenario resource /data/two_fords.json is missing: " .. tostring(load_err)
+		refresh_panel(self)
+		return
+	end
+	local view, open_err = g:open("two_fords", {
+		scenario_json = data,
+		variant = "east_reserve",
+		seed = 42,
+		session_id = "s7",
+	})
+	if not view then
+		self.message = "sim.open failed: " .. tostring(open_err)
+		refresh_panel(self)
+		return
+	end
+	self.store:apply(view.revision, view, "two_fords")
+	self.view = view
+	refresh_panel(self)
+	refresh_frame(self)
 end
+
+function refresh_view(self)
+	local view, err = self.gateway:query()
+	if not view then
+		self.message = tostring(err)
+		refresh_panel(self)
+		return
+	end
+	self.store:apply(view.revision, view, "two_fords")
+	self.view = view
+	refresh_panel(self)
+end
+
+function refresh_panel(self)
+	local ui = self.ui
+	local view = self.view
+	if not view then
+		gui.set_text(ui.phase, "Session: closed")
+		gui.set_text(ui.tick, "")
+		gui.set_text(ui.plan, "")
+		gui.set_text(ui.stats, "")
+		gui.set_text(ui.hint, "")
+		for i = 1, 4 do gui.set_text(ui.result[i], "") end
+		gui.set_text(ui.message, self.message or "")
+		set_button(ui.btn_a_box, ui.btn_a_label, text.plan_title("west_advance"), "disabled", false)
+		set_button(ui.btn_b_box, ui.btn_b_label, text.plan_title("east_reserve"), "disabled", false)
+		set_button(ui.btn_primary_box, ui.btn_primary_label, "Retry open", "primary", false)
+		set_button(ui.btn_skip_box, ui.btn_skip_label, "Skip view: off", "disabled", false)
+		set_button(ui.btn_speed_box, ui.btn_speed_label, "Speed: x1", "disabled", false)
+		return
+	end
+
+	gui.set_text(ui.phase, string.format("Phase: %s  rev %d  %s", text.phase(view.phase), view.revision, tostring(view.session_id)))
+	gui.set_text(ui.plan, "Plan: " .. tostring(view.variant) .. " (" .. text.plan_side(view.variant) .. ")")
+	gui.set_text(ui.hint, text.phase_hint(view))
+	gui.set_text(ui.message, self.message or "")
+
+	local planning = view.phase == "planning"
+	local active_a = view.variant == "west_advance"
+	local active_b = view.variant == "east_reserve"
+	local style_a = "disabled"
+	if planning then style_a = active_a and "active" or "normal" end
+	local style_b = "disabled"
+	if planning then style_b = active_b and "active" or "normal" end
+	set_button(ui.btn_a_box, ui.btn_a_label, text.plan_title("west_advance"), style_a, active_a)
+	set_button(ui.btn_b_box, ui.btn_b_label, text.plan_title("east_reserve"), style_b, active_b)
+
+	local primary_style = view.phase == "resolving" and "disabled" or "primary"
+	set_button(ui.btn_primary_box, ui.btn_primary_label, text.primary_label(view, self.skipping), primary_style, true)
+	set_button(ui.btn_skip_box, ui.btn_skip_label, "Skip view: " .. (self.skipping and "ON" or "off"),
+		view.phase == "fighting" and "normal" or "disabled", false)
+	set_button(ui.btn_speed_box, ui.btn_speed_label, "Speed: x" .. tostring(self.speed),
+		view.phase == "fighting" and "normal" or "disabled", false)
+
+	local winning = view.phase == "report" or view.phase == "finished"
+	if winning then
+		gui.set_text(ui.result[1], "Winner: " .. text.winner(view.winner))
+		gui.set_text(ui.result[2], "Reason: " .. tostring(view.end_reason) .. ", tick " .. tostring(view.battle_tick))
+		gui.set_text(ui.result[3], "Checksum: " .. tostring(view.checksum))
+		gui.set_text(ui.result[4], "Plan: " .. tostring(view.variant))
+	else
+		for i = 1, 4 do gui.set_text(ui.result[i], "") end
+		if planning then
+			gui.set_text(ui.result[1], "Plan A: regiment 4 marches to the west ford.")
+			gui.set_text(ui.result[2], "Plan B: regiment 4 waits on reserve line y=120 m.")
+			gui.set_text(ui.result[3], "Enemy moves are identical in both variants.")
+			gui.set_text(ui.result[4], "Other buttons: Skip view, Speed x1/x2/x4.")
+		end
+	end
+	refresh_tick_labels(self)
+end
+
+function refresh_tick_labels(self)
+	local ui = self.ui
+	local view = self.view
+	if not view or not ui then return end
+	local tick = self.frame_tick or view.battle_tick or 0
+	gui.set_text(ui.tick, string.format("Tick %d / %d   (%.1f s of 240 s)", tick, view.battle_max_ticks or 0, tick * 0.05))
+	if view.phase == "fighting" or view.phase == "report" or view.phase == "finished" then
+		gui.set_text(ui.stats, string.format("Combat-ready troops: Rome %d / Enemy %d", self.alive[0] or 0, self.alive[1] or 0))
+	elseif view.phase == "planning" then
+		gui.set_text(ui.stats, "Initial deployment preview (tick 0)")
+	else
+		gui.set_text(ui.stats, "")
+	end
+end
+
+function refresh_frame(self)
+	local flat = self.gateway:frame()
+	if not flat then return end
+	local tick, finished, count = flat[1], flat[2], flat[3]
+	self.frame_tick = tick
+	local seen = {}
+	local alive_a, alive_b = 0, 0
+	local idx = 4
+	for _ = 1, count do
+		local token = flat[idx]
+		local x, y, heading = flat[idx + 1], flat[idx + 2], flat[idx + 3]
+		local formation, side, status = flat[idx + 4], flat[idx + 5], flat[idx + 6]
+		local men, morale, flags = flat[idx + 7], flat[idx + 8], flat[idx + 9]
+		idx = idx + 10
+		seen[token] = true
+
+		local u = self.units[token]
+		if not u then
+			local box = new_box(0, 0, 10, 10, COLORS.side_a)
+			local label = new_label(0, 0, 96, 16, COLORS.cream, gui.PIVOT_CENTER)
+			u = { box = box, label = label }
+			self.units[token] = u
+			self.unit_order[#self.unit_order + 1] = token
+		end
+		local ext = FORMATION_EXTENT[formation] or FORMATION_EXTENT[0]
+		local px, py = mm_to_px(x, y)
+		local in_contact = (flags % 2) == 1
+		local base = side == 0 and COLORS.side_a or COLORS.side_b
+		if in_contact then base = side == 0 and COLORS.contact_a or COLORS.contact_b end
+		if status == 1 then base = COLORS.routed end
+
+		gui.set_enabled(u.box, true)
+		gui.set_enabled(u.label, true)
+		gui.set_position(u.box, v3(px, py))
+		gui.set_size(u.box, v3(ext.hw * 2 * PX_PER_MM, ext.hd * 2 * PX_PER_MM))
+		gui.set_rotation(u.box, v3(0, 0, math.rad(heading / 1000 - 90)))
+		gui.set_color(u.box, col(base))
+		gui.set_position(u.label, v3(px, py))
+		local morale_pct = math.max(0, math.floor((morale + 500) / 1000))
+		gui.set_text(u.label, string.format("%d %d %d", token, men, morale_pct))
+		if status == 0 then
+			if side == 0 then alive_a = alive_a + men else alive_b = alive_b + men end
+		end
+	end
+	for token, u in pairs(self.units) do
+		if not seen[token] then
+			gui.set_enabled(u.box, false)
+			gui.set_enabled(u.label, false)
+		end
+	end
+	self.alive[0] = alive_a
+	self.alive[1] = alive_b
+	self.frame_finished = (finished == 1)
+	refresh_tick_labels(self)
+end
+
+function set_plan(self, variant)
+	local view = self.view
+	if not view or view.phase ~= "planning" then return end
+	if view.variant == variant then return end
+	local receipt, err = self.gateway:submit("set_plan", { variant = variant })
+	if not receipt then
+		self.message = tostring(err)
+		refresh_panel(self)
+		return
+	end
+	self.message = ""
+	refresh_view(self)
+end
+
+function primary(self)
+	local view = self.view
+	local g = self.gateway
+	if not view then
+		start_session(self)
+		return
+	end
+	if view.phase == "planning" then
+		local receipt, err = g:submit("commit_orders", {})
+		if not receipt then self.message = tostring(err) else self.message = "" end
+		refresh_view(self)
+	elseif view.phase == "deployment" then
+		local receipt, err = g:submit("commit_plan", {})
+		if not receipt then self.message = tostring(err) else self.message = "" end
+		refresh_view(self)
+	elseif view.phase == "fighting" then
+		self.skipping = true
+		refresh_panel(self)
+	elseif view.phase == "report" then
+		local receipt, err = g:submit("accept_report", {})
+		if not receipt then self.message = tostring(err) else self.message = "" end
+		refresh_view(self)
+	elseif view.phase == "finished" then
+		start_session(self)
+	end
+end
+
+function toggle_skip(self)
+	local view = self.view
+	if not view or view.phase ~= "fighting" then return end
+	self.skipping = not self.skipping
+	refresh_panel(self)
+end
+
+function cycle_speed(self)
+	local order = { 1, 2, 4 }
+	local next_speed = 1
+	for i = 1, #order do
+		if order[i] == self.speed then next_speed = order[(i % #order) + 1] end
+	end
+	self.speed = next_speed
+	refresh_panel(self)
+end
+
+function update(self, dt)
+	local view = self.view
+	if not view then return end
+	if view.phase == "resolving" then
+		local progress = self.gateway:advance(1)
+		if progress then refresh_view(self) else self.message = self.gateway.last_error or "advance failed" end
+		return
+	end
+	if view.phase == "fighting" then
+		local steps = 0
+		if self.skipping then
+			steps = 160
+		else
+			self.acc = self.acc + dt * 20 * self.speed
+			steps = math.floor(self.acc)
+			self.acc = self.acc - steps
+			if steps > 24 then steps = 24 end
+		end
+		if steps > 0 then
+			local progress, err = self.gateway:advance(steps)
+			if not progress then
+				self.message = tostring(err)
+				refresh_panel(self)
+				return
+			end
+			if progress.phase ~= "fighting" then
+				self.skipping = false
+				refresh_view(self)
+			else
+				self.view.battle_tick = progress.battle_tick
+			end
+		end
+		refresh_frame(self)
+	end
+end
+
+local ACTION = {
+	touch = hash("touch"),
+	plan_a = hash("plan_a"),
+	plan_b = hash("plan_b"),
+	primary = hash("primary"),
+	skip = hash("skip"),
+	restart = hash("restart"),
+}
 
 function on_input(self, action_id, action)
-	if action_id == "touch" and action.pressed then
-		gateway.close()
-		self.store:reset()
-		self:refresh()
+	if action_id == ACTION.touch and action.pressed then
+		if gui.pick_node(self.ui.btn_a_box, action.x, action.y) then set_plan(self, "west_advance") return true end
+		if gui.pick_node(self.ui.btn_b_box, action.x, action.y) then set_plan(self, "east_reserve") return true end
+		if gui.pick_node(self.ui.btn_primary_box, action.x, action.y) then primary(self) return true end
+		if gui.pick_node(self.ui.btn_skip_box, action.x, action.y) then toggle_skip(self) return true end
+		if gui.pick_node(self.ui.btn_speed_box, action.x, action.y) then cycle_speed(self) return true end
+		return false
+	end
+	if action.pressed then
+		if action_id == ACTION.plan_a then set_plan(self, "west_advance") return true end
+		if action_id == ACTION.plan_b then set_plan(self, "east_reserve") return true end
+		if action_id == ACTION.primary then primary(self) return true end
+		if action_id == ACTION.skip then toggle_skip(self) return true end
+		if action_id == ACTION.restart then start_session(self) return true end
 	end
 	return false
 end

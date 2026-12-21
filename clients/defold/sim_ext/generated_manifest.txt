@@ -1,0 +1,6 @@
+sim_ext.cpp
+generated_math_geometry.cpp
+generated_content_json.cpp
+generated_tactics_battle.cpp
+generated_scenario_battle_fixture.cpp
+generated_session.cpp

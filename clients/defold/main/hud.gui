@@ -4,4 +4,3 @@ fonts {
   font: "/builtins/fonts/default.font"
 }
 material: "/builtins/materials/gui.material"
-adjust_reference: ADJUST_REFERENCE_DISABLED

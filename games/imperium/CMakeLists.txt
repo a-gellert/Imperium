@@ -2,6 +2,8 @@
 add_library(imperium_game STATIC
     codecs/catalog.cpp
     battle_rules/adapter.cpp
+    scenario/battle_fixture.cpp
+    session/session.cpp
 )
 target_include_directories(imperium_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(imperium_game PUBLIC sim_foundation sim_content sim_strategy sim_tactics)
