@@ -82,3 +82,7 @@ key_trigger {
   input: KEY_K
   action: "claim"
 }
+key_trigger {
+  input: KEY_L
+  action: "language"
+}

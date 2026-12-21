@@ -71,7 +71,7 @@ if (-not (Check-Parity $log2 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy -
 # 3) Stage 5 slice (30 provinces, 6 countries) on the same bridge:
 #    S opens the slice, E plays scripted season 1; then click Ostia, order a building (B)
 #    and cancel it (X); S restarts a clean slice and F runs the whole 16-season campaign.
-$steps3 = "wait:6;key:S;wait:1.5;shot:10_slice;key:E;wait:6;shot:11_slice_season2;click:353,264;wait:0.6;key:B;wait:1;shot:12_slice_build_order;key:X;wait:1;shot:13_slice_cancel;key:S;wait:1.5;key:F;wait:30;shot:14_slice_finished"
+$steps3 = "wait:6;key:S;wait:1.5;shot:10_slice;key:L;wait:0.8;shot:10_slice_ru;key:E;wait:6;shot:11_slice_season2;click:353,264;wait:0.6;key:B;wait:1;shot:12_slice_build_order;key:X;wait:1;shot:13_slice_cancel;key:S;wait:1.5;key:F;wait:30;shot:14_slice_finished"
 $log3 = Run-Steps $steps3
 if (-not (Check-Errors $log3 "SLICE")) { $failed = $true }
 if (-not (Check-Parity $log3 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }

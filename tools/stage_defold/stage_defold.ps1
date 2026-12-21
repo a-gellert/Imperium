@@ -70,5 +70,9 @@ New-Item -ItemType Directory -Force -Path $data | Out-Null
 Copy-Item (Join-Path $repo "content\scenarios\two_fords\two_fords.json") (Join-Path $data "two_fords.json") -Force
 Copy-Item (Join-Path $repo "content\scenarios\italy\italy.json") (Join-Path $data "italy.json") -Force
 Copy-Item (Join-Path $repo "content\scenarios\italy_slice\italy_slice.json") (Join-Path $data "italy_slice.json") -Force
+$locales = Join-Path $data "locales"
+New-Item -ItemType Directory -Force -Path $locales | Out-Null
+Copy-Item (Join-Path $repo "content\base\locales\en.json") (Join-Path $locales "en.json") -Force
+Copy-Item (Join-Path $repo "content\base\locales\ru.json") (Join-Path $locales "ru.json") -Force
 
 Write-Host ("staged {0} sources, headers in {1}" -f $sources.Count, $inc)

@@ -181,6 +181,29 @@ struct CampaignPendingEvent {
     std::int32_t chosen = -1;
 };
 
+// One P1 Planning draft. Charging and effects are deferred to P2 (GDD §03): the draft is
+// validated against the projected state when submitted and replayed in submission order.
+struct CampaignPendingOrder {
+    enum class Kind : std::uint8_t {
+        OrderBuild = 1,
+        OrderRecruit = 2,
+        CancelBuild = 3,
+        CancelRecruit = 4,
+        SetClaim = 5,
+        DeclareWar = 6,
+        Embassy = 7,
+        ProposeTrade = 8,
+        ProposeAlliance = 9,
+        ProposePeace = 10,
+    };
+    Kind kind = Kind::OrderBuild;
+    std::uint32_t province = 0;
+    std::uint32_t enemy = 0;
+    std::string text;        // building key or unit key
+    std::int32_t number = 0; // gold per season (trade)
+    bool cede = false;       // peace terms
+};
+
 struct Campaign::Impl {
     std::uint64_t seed = 0;
     std::uint32_t season = 1;
@@ -211,6 +234,7 @@ struct Campaign::Impl {
     std::vector<EventDef> events;  // sorted by key (copy of the enabled packages' events)
     EventState event_state;
     CampaignPendingEvent pending_event;
+    std::vector<CampaignPendingOrder> pending_orders;  // P1 drafts, applied in P2 in submission order
 
     strategy::Ledger ledger;
     strategy::World world;
@@ -279,6 +303,25 @@ struct Campaign::Impl {
     std::vector<std::uint32_t> enemies_of(std::uint32_t country_id) const;
 
     foundation::Status apply_pending_event();
+    // --- Planning draft staging, P2 replay and checksum/view helpers (campaign_stage5.cpp) ---
+    foundation::Status stage_pending_order(const CampaignPendingOrder& draft);
+    foundation::Status execute_pending_order(const CampaignPendingOrder& draft);
+    void replay_pending_drafts();
+    void apply_pending_orders();
+    std::string pending_order_label(const CampaignPendingOrder& draft) const;
+    std::vector<std::string> pending_order_labels() const;
+    // Immediate command workers (no Planning stage check): used by validation copies and P2 replay.
+    foundation::Status exec_order_build(std::uint32_t province_id, const std::string& building);
+    foundation::Status exec_cancel_build(std::uint32_t province_id);
+    foundation::Status exec_order_recruit(std::uint32_t province_id, const std::string& unit_key);
+    foundation::Status exec_cancel_recruit(std::uint32_t province_id);
+    foundation::Status exec_set_claim(std::uint32_t province_id);
+    foundation::Status exec_declare_war(std::uint32_t enemy_id);
+    foundation::Status exec_embassy(std::uint32_t enemy_id);
+    foundation::Status exec_propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season);
+    foundation::Status exec_propose_alliance(std::uint32_t enemy_id);
+    foundation::Status exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id);
+
     foundation::Status step_march();
     void run_siege();
     void run_budget();

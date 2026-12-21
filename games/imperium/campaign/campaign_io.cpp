@@ -1,7 +1,8 @@
-// Campaign snapshot section: binary state (version 3; decodes version 2 for older snapshots)
-// with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario JSON on
-// restore; all mutable state (including dynamic armies/regiments/accounts, wars, relations,
-// trade, claims, production queues and early-victory streaks) is encoded here.
+// Campaign snapshot section: binary state (version 4; decodes versions 2 and 3 for older
+// snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
+// JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
+// relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
+// is encoded here.
 
 #include <algorithm>
 #include <cstdint>
@@ -21,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 3;
+constexpr std::uint32_t kStateVersion = 4;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -287,6 +288,17 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
     for (std::uint64_t id : applied_encounters) w.u64(id);
     w.u32(static_cast<std::uint32_t>(log.size()));
     for (const std::string& l : log) w.str(l);
+
+    // Version 4: pending P1 drafts in submission order (applied at P2).
+    w.u32(static_cast<std::uint32_t>(pending_orders.size()));
+    for (const CampaignPendingOrder& d : pending_orders) {
+        w.u8(static_cast<std::uint8_t>(d.kind));
+        w.u32(d.province);
+        w.u32(d.enemy);
+        w.str(d.text);
+        w.i32(d.number);
+        w.b(d.cede);
+    }
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -670,6 +682,59 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     if (log_count > 1000) return io_error("invalid_log");
     s.log.clear();
     for (std::uint32_t i = 0; i < log_count; ++i) s.log.push_back(r.str());
+    if (version >= 4) {
+        const std::uint32_t draft_count = r.u32();
+        if (!r.ok || draft_count > 256) return io_error("invalid_pending_orders");
+        s.pending_orders.clear();
+        s.pending_orders.reserve(draft_count);
+        static const char* const kBuildings[] = {"farm", "market", "barracks", "walls", "temple"};
+        for (std::uint32_t i = 0; i < draft_count; ++i) {
+            CampaignPendingOrder d;
+            const std::uint8_t kind_raw = r.u8();
+            d.province = r.u32();
+            d.enemy = r.u32();
+            d.text = r.str();
+            d.number = r.i32();
+            d.cede = r.b();
+            if (!r.ok || kind_raw < 1 || kind_raw > 10) return io_error("invalid_pending_orders");
+            d.kind = static_cast<CampaignPendingOrder::Kind>(kind_raw);
+            const bool province_ok = d.province >= 1 && d.province <= s.provinces.size();
+            const bool enemy_ok = d.enemy >= 1 && d.enemy <= s.countries.size() && d.enemy != s.player_country;
+            bool valid = false;
+            switch (d.kind) {
+                case CampaignPendingOrder::Kind::OrderBuild: {
+                    bool known = false;
+                    for (const char* k : kBuildings) known = known || d.text == k;
+                    valid = province_ok && known && d.enemy == 0 && d.number == 0 && !d.cede;
+                    break;
+                }
+                case CampaignPendingOrder::Kind::OrderRecruit:
+                    valid = province_ok && s.unit(d.text) != nullptr && d.enemy == 0 && d.number == 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::CancelBuild:
+                case CampaignPendingOrder::Kind::CancelRecruit:
+                case CampaignPendingOrder::Kind::SetClaim:
+                    valid = province_ok && d.enemy == 0 && d.text.empty() && d.number == 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::DeclareWar:
+                case CampaignPendingOrder::Kind::Embassy:
+                case CampaignPendingOrder::Kind::ProposeAlliance:
+                    valid = enemy_ok && d.province == 0 && d.text.empty() && d.number == 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::ProposeTrade:
+                    valid = enemy_ok && d.province == 0 && d.text.empty() && d.number >= 2 && d.number <= 8 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::ProposePeace:
+                    valid = enemy_ok && d.text.empty() && d.number == 0 &&
+                            ((d.cede && province_ok) || (!d.cede && d.province == 0));
+                    break;
+            }
+            if (!valid) return io_error("invalid_pending_orders");
+            s.pending_orders.push_back(std::move(d));
+        }
+    } else {
+        s.pending_orders.clear();
+    }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");
     foundation::Fnv1a64 h;

@@ -40,15 +40,20 @@
   призыв), претензии, объявление войны, очереди строительства (5 зданий, слоты 3/4, стены +2
   стойкости) и найма (казармы/лошади, весенняя скидка, новые армии `levy_N`), ИИ-развитие,
   слава с тай-брейком и **ранняя победа**: 4 из 6 региональных столиц 8 сезонов подряд
-  (`early_victory`, приоритет над финальной славой). Снимок состояния v3 (читает v2).
-  `Session::preview` в кампании проверяет черновики на копии состояния без мутации (ошибки
-  совпадают с `submit`). CLI: `--validate`, `--save/--load` между сезонами (8+8 = 16 подряд).
-  Контрольные суммы seed 42: сезон 1 `0x52d0549cdf6b7759`, 16 сезонов `0x6005ab7ba00306da`;
-  эталоны «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold
-  показывает срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия,
-  очереди, действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R`, клик по провинции/стране); смоук Edge
-  сверяет контрольные суммы клиента и CLI для обоих сценариев. Упрощения и отличия от GDD —
-  в [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+  (`early_victory`, приоритет над финальной славой). **P1-черновики и P2:** команды планирования
+  и дипломатии проверяются на копии состояния с прежними черновиками и применяются (списание,
+  очереди, договоры, войны, мир) в P2; `view()` показывает проекцию черновиков, отмена постройки/
+  найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
+  также в P2. Снимок состояния v4 (читает v2/v3, хранит черновики). `Session::preview` в кампании
+  проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
+  `--save/--load` между сезонами (8+8 = 16 подряд). Контрольные суммы seed 42: сезон 1
+  `0x2121030d12f0f569`, сезон 9 `0x7c07f966ecf02b6a`, 16 сезонов `0xb514be4581e0f97a`; эталоны
+  «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
+  срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
+  действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
+  пакетных локалей EN/RU (`L`), шрифт с кириллицей `/fonts/ui.font`; смоук Edge сверяет
+  контрольные суммы клиента и CLI для обоих сценариев (включая RU-режим). Упрощения и отличия от
+  GDD — в [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
   (самостоятельный клиент стратегии), `packc` (проверка пакетов), `simulator`
   (сезон/партии кампании: `--scenario italy|italy_slice --seed N --runs N --seasons N [--json]
@@ -71,30 +76,25 @@
   мутаций); для кампании — команды `set_order`, `choose_event`, `propose_peace`, `commit_orders`,
   `order_build`, `order_recruit`, `cancel_build`, `cancel_recruit`, `set_claim`, `declare_war`,
   `embassy`, `propose_trade`, `propose_alliance`, `auto_battle`/`commit_plan`, `accept_report`,
-  пошаговый `advance(1)` по фазам P2–P9 и восстановление состояния `snapshot`/`restore_campaign`.
+  пошаговый `advance(1)` по фазам P2–P9 и восстановление состояния `snapshot`/`restore_campaign`
+  (campaign-секция v4, чтение v2/v3).
 - **Нативное расширение `sim_ext`** (`clients/defold/sim_ext`) — Lua-модуль `sim` (`open`, `query`,
   `preview`, `submit`, `advance`, `write_frame`, `save`, `restore`, `close`); исходники ядра (17 TU)
   заносятся `tools/stage_defold/stage_defold.ps1`, тест `defold_stage_in_sync` падает, если копии
-  ядра или `data/italy_slice.json` отстали. В `View.campaign` отдаются страны, провинции с
-  очередями и армиями, `wars`, `relations`, `alliances`, `trades`, `claims`. Собирается облачным
-  Build Server Defold в составе wasm-бандла.
-  `preview`, `submit`, `advance`, `write_frame`, `save`, `restore`, `close`); исходники ядра заносятся
-  `tools/stage_defold/stage_defold.ps1`, тест `defold_stage_in_sync` падает, если копии отстали от ядра.
-  Собирается облачным Build Server Defold в составе wasm-бандла.
+  ядра, `data/italy_slice.json` или `data/locales/{en,ru}.json` отстали. В `View.campaign` отдаются
+  страны, провинции с очередями и армиями, `wars`, `relations`, `alliances`, `trades`, `claims`,
+  `pending_orders`. Собирается облачным Build Server Defold в составе wasm-бандла.
 - **Клиент Defold** `clients/defold/` — вьюер «Двух бродов» и общий экран кампании: поле/карта
   до 30 провинций (сетка выводится из числа провинций), прямоугольники строёв, подписи, кнопки
   боя и панель кампании (страны, войны, дипломатия, событие, карточка провинции с очередями и
   гарнизонами, действия `E` сезон, `F` доигрыш, `B` стройка, `N` найм, `X/Y` отмена, `M/T/A/W/K`
-  дипломатия, `I/S` Италия/срез, `C` бой, `R` сброс, клик по провинции/стране). Headless-смоук
-  Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS; контрольные суммы боя совпадают с
-  `battle_lab`, «Италии» сезон 1 (`0x293141e04e9225cb`) и среза — сезон 1
-  (`0x52d0549cdf6b7759`) и все 16 сезонов (`0x6005ab7ba00306da`) — совпадают с `simulator`.
+  дипломатия, `I/S` Италия/срез, `L` язык EN/RU, `C` бой, `R` сброс, клик по провинции/стране).
+  Тексты кампании загружаются из `/data/locales/{en,ru}.json` (`lua/l10n.lua`, fallback en/ключ),
+  кириллица рисуется шрифтом `/fonts/ui.font` (Source Sans Pro Regular, OFL, `fonts/OFL.txt`).
+  Headless-смоук Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS (включая RU-режим);
+  контрольные суммы боя совпадают с `battle_lab`, «Италии» сезон 1 (`0x293141e04e9225cb`) и среза —
+  сезон 1 (`0x2121030d12f0f569`) и все 16 сезонов (`0xb514be4581e0f97a`) — совпадают с `simulator`.
   Скриншоты — `docs/screenshots/` и `out/smoke/`.
-  прямоугольники строёв, подписи, кнопки Commit / Start / Skip / Speed ×1 ×2 ×4 / Accept / New battle и
-  сценарный сезон кампании (`C` — переключение режимов, `E`/Enter — сезон, `R` — новая кампания, клик по
-  провинции — карточка). Headless-смоук Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS, контрольные
-  суммы боя совпадают с `battle_lab`, а сезон кампании (`0x293141e04e9225cb`) совпадает с `simulator`.
-  Скриншоты — `docs/screenshots/`.
 
 ## Сборка и тесты
 
@@ -141,7 +141,7 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, 16 сезонов (checksum 0x6005ab7ba00306da), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, 16 сезонов (checksum 0xb514be4581e0f97a), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
@@ -166,19 +166,24 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
 
 ### Клиент Defold: кампания
 
-- `C` — бой ↔ кампания; `I` — «Италия» (`/data/italy.json`), `S` — срез (`/data/italy_slice.json`).
+- `C` — бой ↔ кампания; `I` — «Италия» (`/data/italy.json`), `S` — срез (`/data/italy_slice.json`);
+  `L` — переключить язык подписей кампании EN ↔ RU (локали из `content/base/locales`, шрифт
+  `fonts/ui.font` с кириллицей).
 - `E` / `Enter` — выполнить сценарный сезон (армия 1 идёт на Беневент → столкновение → авто-бой →
   отчёт → следующий сезон); `F` — доиграть кампанию до конца; `R` — сбросить текущий сценарий.
 - Клик по провинции выбирает её (в карточке — владелец/контролёр, стойкость, население, лояльность,
   автономия, товар, здания, очереди стройки/найма, армии, претензии); клик по строке страны или
   чужой провинции делает страну целью дипломатии.
 - `B` — заказать в выбранной своей провинции следующую доступную постройку, `N` — следующий
-  доступный отряд (перебор по кругу с показом ошибки), `X`/`Y` — отменить постройку/найм.
+  доступный отряд (перебор по кругу с показом ошибки), `X`/`Y` — отменить постройку/найм (заказ
+  текущего Planning снимается бесплатно, очередь прошлого сезона — черновиком с возвратом в P2).
 - `M` — посольство, `T` — торговое соглашение (3 золота/сезон), `A` — союз, `W` — объявить войну,
-  `K` — претензия на выбранную провинцию.
+  `K` — претензия на выбранную провинцию. Черновики Planning видны в `view()` сразу, применяются
+  в P2; `preview` проверяет их на копии состояния.
 - Смоук печатает `SMOKE:CAMPAIGN_CHECKSUM=...` (сезон 1) и `SMOKE:CAMPAIGN_FINAL_CHECKSUM=...`
   (доигрыш); `run_smoke.ps1` сравнивает их с `simulator --scenario italy|italy_slice --seed 42
-  --seasons 1|16` (италия: `0x293141e04e9225cb`; срез: `0x52d0549cdf6b7759` и `0x6005ab7ba00306da`).
+  --seasons 1|16` (италия: `0x293141e04e9225cb`; срез: `0x2121030d12f0f569` и `0xb514be4581e0f97a`).
+
 
 ## Структура
 
@@ -204,7 +209,9 @@ tests/          фикстуры пакетов (tests/fixtures/packages), пр�
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (кампания: сезон/партии),
                 stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1)
-clients/defold/ Клиент Defold: main/ (вьюер боя и экран кампании 8/30 провинций), input/, lua/ (gateway, store, presenters),
+clients/defold/ Клиент Defold: main/ (вьюер боя и экран кампании 8/30 провинций), fonts/ (Source Sans Pro + OFL), input/,
+                lua/ (gateway, store, l10n, presenters), sim_ext/ (нативное расширение),
+                data/ (сценарии two_fords, italy, italy_slice и locales/{en,ru}.json как custom resource)
                 sim_ext/ (нативное расширение), data/ (сценарии two_fords, italy, italy_slice как custom resource)
                 sim_ext/ (нативное расширение), data/ (сценарий как custom resource)
 docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, screenshots/

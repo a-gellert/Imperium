@@ -3,6 +3,7 @@
 // season 1 in Planning (P0/P1).
 
 #include <algorithm>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -515,7 +516,20 @@ Campaign::Campaign(Campaign&&) noexcept = default;
 Campaign& Campaign::operator=(Campaign&&) noexcept = default;
 Campaign::~Campaign() = default;
 
-CampaignView Campaign::view() const { return impl_->build_view(); }
+CampaignView Campaign::view() const {
+    // The real state holds only the queued P1 drafts; project them as if applied at P2 so the
+    // UI and tests see the resulting queues, treasury, relations, claims and wars. The checksum
+    // stays that of the real state (including its pending draft list).
+    if (impl_->pending_orders.empty()) return impl_->build_view();
+    std::unique_ptr<Impl> copy(new Impl(*impl_));
+    copy->replay_pending_drafts();
+    copy->pending_orders.clear();
+    CampaignView v = copy->build_view();
+    v.pending_orders = impl_->pending_order_labels();
+    v.log = impl_->log;  // journal only records effects once they are applied at P2
+    v.checksum = impl_->compute_checksum();
+    return v;
+}
 Result<Campaign> Campaign::clone() const {
     auto copy = std::make_unique<Impl>(*impl_);
     return Result<Campaign>(Campaign(std::move(copy)));

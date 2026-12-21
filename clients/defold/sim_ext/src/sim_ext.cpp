@@ -436,6 +436,13 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     }
     lua_setfield(L, -2, "claims");
 
+    lua_newtable(L);  // pending_orders (P1 drafts in submission order)
+    for (std::size_t i = 0; i < cv.pending_orders.size(); ++i) {
+        lua_pushstring(L, cv.pending_orders[i].c_str());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "pending_orders");
+
     lua_newtable(L);
     for (std::size_t i = 0; i < cv.log.size(); ++i) {
         lua_pushstring(L, cv.log[i].c_str());

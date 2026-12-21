@@ -197,6 +197,9 @@ struct CampaignView {
     std::vector<CampaignAllianceView> alliances;
     std::vector<CampaignTradeView> trades;
     std::vector<CampaignClaimView> claims;
+    // Planning drafts queued for P2, in submission order (e.g. "order_build:capua:market").
+    // The rest of the view is projected as if the drafts had been applied.
+    std::vector<std::string> pending_orders;
     std::uint64_t checksum = 0;
     std::vector<std::string> log;  // recent journal entries, oldest first
 };
@@ -239,9 +242,10 @@ public:
     foundation::Status set_order(std::uint32_t army_id, const std::vector<std::uint32_t>& path, bool siege,
                                  std::int32_t priority);
     foundation::Status choose_event(std::size_t choice);
-    // Freezes orders, generates the AI orders and opens P2 (stage becomes Diplomacy).
+    // Freezes orders, generates the AI movement orders and opens P2 (stage becomes Diplomacy).
     foundation::Status commit_orders();
-    // Resolves a peace offer with the AI immediately; a refusal changes nothing.
+    // Queues a peace offer with the AI; its effects (and refusal check) apply at P2. A refusal
+    // at P2 is logged as a cancelled draft; validation errors are reported immediately.
     foundation::Status propose_peace(bool cede, std::uint32_t province_id);
     // Targets a specific opponent (multi-country scenario); without it the primary enemy is used.
     foundation::Status propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id);

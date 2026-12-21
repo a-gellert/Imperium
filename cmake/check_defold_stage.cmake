@@ -66,6 +66,16 @@ foreach(scenario two_fords italy italy_slice)
     endif()
 endforeach()
 
+# Base package locale texts bundled for the client HUD.
+foreach(lang en ru)
+    execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol
+        "${REPO}/content/base/locales/${lang}.json" "${REPO}/clients/defold/data/locales/${lang}.json"
+        RESULT_VARIABLE diff)
+    if(NOT diff EQUAL 0)
+        list(APPEND stale "clients/defold/data/locales/${lang}.json")
+    endif()
+endforeach()
+
 # Stale generated sources (present in sim_ext/src but no longer in the generated manifest).
 file(GLOB generated RELATIVE "${ext}/src" "${ext}/src/generated_*.cpp")
 set(expected "")

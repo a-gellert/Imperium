@@ -372,10 +372,20 @@ Status Campaign::Impl::apply_pending_event() {
 Status Campaign::set_order(std::uint32_t army_id, const std::vector<std::uint32_t>& path, bool siege,
                            std::int32_t priority) {
     Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) return Status::err(make_err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    CampaignArmyState* a = s.army(army_id);
-    if (!a || !s.army_alive_check(*a)) return Status::err(make_err(ErrorCode::InvalidReference, "army", "unknown_or_dead_army", std::to_string(army_id)));
-    if (a->country != s.player_country) return Status::err(make_err(ErrorCode::InvalidReference, "army", "not_player_army", std::to_string(army_id)));
+    // Orders are validated together with pending Planning drafts (GDD §03): validate on a copy
+    // with the drafts applied, then write the movement order itself onto the real army.
+    std::unique_ptr<Impl> projected;
+    const Impl* state = &s;
+    if (!s.pending_orders.empty()) {
+        projected = std::make_unique<Impl>(s);
+        projected->replay_pending_drafts();
+        state = projected.get();
+    }
+    const Impl& c = *state;
+    if (c.stage != SeasonStage::Planning || c.finished) return Status::err(make_err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(c.stage)));
+    const CampaignArmyState* a = c.army(army_id);
+    if (!a || !c.army_alive_check(*a)) return Status::err(make_err(ErrorCode::InvalidReference, "army", "unknown_or_dead_army", std::to_string(army_id)));
+    if (a->country != c.player_country) return Status::err(make_err(ErrorCode::InvalidReference, "army", "not_player_army", std::to_string(army_id)));
     if (priority < -100 || priority > 100) return Status::err(make_err(ErrorCode::InvalidArgument, "priority", "out_of_range", "-100..100"));
     std::uint32_t cur = a->province;
     std::set<std::uint32_t> seen;
@@ -384,17 +394,17 @@ Status Campaign::set_order(std::uint32_t army_id, const std::vector<std::uint32_
     int first_hostile = -1;
     for (std::size_t i = 0; i < path.size(); ++i) {
         const std::uint32_t next = path[i];
-        if (next == 0 || next > s.provinces.size()) return Status::err(make_err(ErrorCode::InvalidReference, "path", "unknown_province", std::to_string(next)));
-        const CampaignProvinceState& p = s.province(next);
-        if (std::find(s.province(cur).neighbors.begin(), s.province(cur).neighbors.end(), next) == s.province(cur).neighbors.end()) {
+        if (next == 0 || next > c.provinces.size()) return Status::err(make_err(ErrorCode::InvalidReference, "path", "unknown_province", std::to_string(next)));
+        const CampaignProvinceState& p = c.province(next);
+        if (std::find(c.province(cur).neighbors.begin(), c.province(cur).neighbors.end(), next) == c.province(cur).neighbors.end()) {
             return Status::err(make_err(ErrorCode::InvalidArgument, "path", "not_adjacent", std::to_string(cur) + "->" + std::to_string(next)));
         }
         if (!seen.insert(next).second) return Status::err(make_err(ErrorCode::InvalidArgument, "path", "path_cycle", p.key));
-        if (p.terrain == "mountains" && s.is_winter()) {
+        if (p.terrain == "mountains" && c.is_winter()) {
             return Status::err(make_err(ErrorCode::InvalidArgument, "path", "mountain_pass_closed", p.key));
         }
-        total_cost += s.move_cost(cur, next);
-        if (first_hostile < 0 && s.hostile_land(*a, next)) first_hostile = static_cast<int>(i);
+        total_cost += c.move_cost(cur, next);
+        if (first_hostile < 0 && c.hostile_land(*a, next)) first_hostile = static_cast<int>(i);
         cur = next;
     }
     if (first_hostile >= 0 && first_hostile != static_cast<int>(path.size()) - 1) {
@@ -405,12 +415,14 @@ Status Campaign::set_order(std::uint32_t army_id, const std::vector<std::uint32_
         return Status::err(make_err(ErrorCode::InvalidArgument, "path", "insufficient_movement_points",
                                     std::to_string(total_cost) + " > 4"));
     }
-    a->has_order = true;
-    a->path = path;
-    a->siege = siege;
-    a->priority = priority;
-    a->path_index = 0;
-    a->order_done = path.empty();
+    CampaignArmyState* real = s.army(army_id);
+    if (!real) return Status::err(make_err(ErrorCode::InvalidReference, "army", "unknown_or_dead_army", std::to_string(army_id)));
+    real->has_order = true;
+    real->path = path;
+    real->siege = siege;
+    real->priority = priority;
+    real->path_index = 0;
+    real->order_done = path.empty();
     return Status::success();
 }
 
@@ -483,7 +495,6 @@ void Campaign::Impl::plan_ai_orders() {
             if (hostile_land(a, next)) break;  // entering hostile land ends the march
         }
     }
-    if (ai_develop) plan_ai_development();
 }
 
 Status Campaign::commit_orders() {
@@ -513,24 +524,42 @@ Status Campaign::commit_orders() {
 
 Status Campaign::propose_peace(bool cede, std::uint32_t province_id) {
     Impl& s = *impl_;
+    // Resolve the target against the projected state (real state + pending drafts), preserving
+    // the original order in which target errors precede the stage check.
+    std::unique_ptr<Impl> projected(new Impl(s));
+    projected->replay_pending_drafts();
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::ProposePeace;
+    draft.cede = cede;
     if (cede) {
-        if (province_id == 0 || province_id > s.provinces.size()) {
+        if (province_id == 0 || province_id > projected->provinces.size()) {
             return Status::err(make_err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
         }
-        const std::uint32_t owner = s.province(province_id).owner;
-        if (owner == s.player_country || owner == 0 || owner > s.countries.size()) {
-            return Status::err(make_err(ErrorCode::InvalidArgument, "province", "province_not_occupied", s.province(province_id).key));
+        const std::uint32_t owner = projected->province(province_id).owner;
+        if (owner == projected->player_country || owner == 0 || owner > projected->countries.size()) {
+            return Status::err(make_err(ErrorCode::InvalidArgument, "province", "province_not_occupied", projected->province(province_id).key));
         }
-        return propose_peace(owner, true, province_id);
+        draft.enemy = owner;
+        draft.province = province_id;
+    } else {
+        const std::vector<std::uint32_t> enemies = projected->enemies_of(projected->player_country);
+        if (enemies.empty()) return Status::err(make_err(ErrorCode::InvalidArgument, "war", "no_active_war", ""));
+        draft.enemy = enemies.front();
     }
-    const std::vector<std::uint32_t> enemies = s.enemies_of(s.player_country);
-    if (enemies.empty()) return Status::err(make_err(ErrorCode::InvalidArgument, "war", "no_active_war", ""));
-    return propose_peace(enemies.front(), false, 0);
+    return s.stage_pending_order(draft);
 }
 
 Status Campaign::propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) return Status::err(make_err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::ProposePeace;
+    draft.enemy = enemy_id;
+    draft.cede = cede;
+    draft.province = cede ? province_id : 0;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id) {
+    Impl& s = *this;
     if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
         return Status::err(make_err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
     }
@@ -704,8 +733,12 @@ Status Campaign::advance_work() {
         case SeasonStage::Planning:
             return Status::err(make_err(ErrorCode::WrongPhase, "phase", "not_committed", "orders are not committed"));
         case SeasonStage::Diplomacy: {
+            // P2 (GDD §03): chosen event effects, then the player's queued diplomacy/orders,
+            // then AI development, before movement opens in March.
             Status st = s.apply_pending_event();
             if (!st.ok()) return st;
+            s.apply_pending_orders();
+            if (s.ai_develop) s.plan_ai_development();
             s.stage = SeasonStage::March;
             return Status::success();
         }
@@ -951,6 +984,7 @@ CampaignView Campaign::Impl::build_view() const {
         v.claims.push_back(cv);
     }
     v.log = log;
+    v.pending_orders = pending_order_labels();
     v.checksum = compute_checksum();
     return v;
 }
@@ -1068,7 +1102,7 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
     for (std::uint64_t id : applied_encounters) u64(id);
     bool extended = ai_develop || wars.size() != 1 || !base_relations.empty() || !relation_effects.empty() ||
                     !alliances.empty() || !trades.empty() || !claims.empty() || !last_embassy.empty() ||
-                    victory.mode == "glory";
+                    victory.mode == "glory" || !pending_orders.empty();
     if (!extended) {
         for (const CampaignProvinceState& p : provinces) {
             if (!p.build_type.empty() || !p.recruit_unit.empty() || p.build_left != 0 || p.recruit_left != 0) extended = true;
@@ -1109,6 +1143,15 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
         for (const auto& kv : last_embassy) { u32(kv.first.first); u32(kv.first.second); u32(kv.second); }
         u32(next_army_id); u32(next_regiment_id); boolean(ai_develop);
         for (const CampaignCountryState& c : countries) i32(c.early_victory_streak);
+        u32(static_cast<std::uint32_t>(pending_orders.size()));
+        for (const CampaignPendingOrder& d : pending_orders) {
+            u32(static_cast<std::uint32_t>(d.kind));
+            u32(d.province);
+            u32(d.enemy);
+            str(d.text);
+            i32(d.number);
+            boolean(d.cede);
+        }
     }
     return h.value();
 }

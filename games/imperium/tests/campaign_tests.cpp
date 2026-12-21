@@ -105,6 +105,27 @@ std::string resource_line(int pop, int loyalty, int autonomy, const std::string&
            "\",\"fortress\":false";
 }
 
+std::int32_t view_relation(const CampaignView& v, std::uint32_t a, std::uint32_t b) {
+    for (const CampaignRelationView& r : v.relations) {
+        if ((r.a == a && r.b == b) || (r.a == b && r.b == a)) return r.value;
+    }
+    return 0;
+}
+
+bool view_allied(const CampaignView& v, std::uint32_t a, std::uint32_t b) {
+    for (const CampaignAllianceView& al : v.alliances) {
+        if ((al.a == a && al.b == b) || (al.a == b && al.b == a)) return true;
+    }
+    return false;
+}
+
+bool log_contains(const CampaignView& v, const std::string& entry) {
+    for (const std::string& line : v.log) {
+        if (line == entry) return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 SIM_TEST(campaign_scenario_loads_italy) {
@@ -952,10 +973,15 @@ SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
     SIM_CHECK(c.order_build(1, "market").ok());
     SIM_CHECK_EQ(gold(), g0 - 30000);
     SIM_CHECK_EQ(c.order_build(1, "temple").error().key, std::string("build_slot_busy"));
-    // Cancel returns half the gold.
+    // Cancelling a build drafted in this same Planning phase withdraws the draft for free:
+    // nothing was charged and no cancel draft is left behind.
     SIM_CHECK(c.cancel_build(1).ok());
-    SIM_CHECK_EQ(gold(), g0 - 30000 + 15000);
-    SIM_CHECK(!c.cancel_build(1).ok());  // no order
+    SIM_CHECK_EQ(gold(), g0);
+    SIM_CHECK(c.view().pending_orders.empty());
+    SIM_CHECK(c.view().provinces[0].build_queued.empty());
+    auto no_order = c.cancel_build(1);
+    SIM_CHECK(!no_order.ok());
+    SIM_CHECK_EQ(no_order.error().key, std::string("no_build_order"));
     // Walls: 3 seasons, then +2 current and max resilience.
     const std::int64_t g1 = gold();
     SIM_CHECK(c.order_build(1, "walls").ok());
@@ -1038,7 +1064,7 @@ SIM_TEST(stage5_recruitment_trade_horses_and_dynamic_army_snapshot) {
         SIM_CHECK_EQ(cc.order_recruit(1, "base:light_cavalry").error().key, std::string("resource_required"));
         // Trade with the horse-owning neighbour; import is unavailable before the first P5 payment.
         SIM_CHECK(cc.propose_trade(2, 2).ok());
-        SIM_CHECK_EQ(cc.relation_value(1, 2), 10);
+        SIM_CHECK_EQ(view_relation(cc.view(), 1, 2), 10);
         SIM_CHECK_EQ(cc.order_recruit(1, "base:light_cavalry").error().key, std::string("resource_required"));
         SIM_CHECK(cc.commit_orders().ok());
         SIM_CHECK(finish_season(cc));
@@ -1118,7 +1144,7 @@ SIM_TEST(stage5_trade_missed_payments_and_war_violation) {
     SIM_CHECK(cc.declare_war(2).ok());
     const CampaignView v = cc.view();
     SIM_CHECK(!v.trades[0].active);
-    SIM_CHECK_EQ(cc.relation_value(1, 2), -30);  // +10 trade gone, -30 violation
+    SIM_CHECK_EQ(view_relation(v, 1, 2), -30);  // +10 trade gone, -30 violation
     SIM_CHECK_EQ(v.provinces[0].loyalty, loyalty_before_war - 5);  // no claim: own city loses 5
     bool found_war = false;
     for (const CampaignWarView& w : v.wars) {
@@ -1191,13 +1217,13 @@ SIM_TEST(stage5_embassy_relation_trade_alliance_and_defensive_call) {
     SIM_CHECK(cs.ok());
     Campaign& s = cs.value();
     SIM_CHECK(s.embassy(2).ok());
-    SIM_CHECK_EQ(s.relation_value(1, 2), 25);
+    SIM_CHECK_EQ(view_relation(s.view(), 1, 2), 25);
     SIM_CHECK_EQ(s.view().countries[0].influence, 6);
     SIM_CHECK_EQ(s.embassy(2).error().key, std::string("embassy_cooldown"));
     SIM_CHECK(s.propose_trade(2, 3).ok());
-    SIM_CHECK_EQ(s.relation_value(1, 2), 35);
+    SIM_CHECK_EQ(view_relation(s.view(), 1, 2), 35);
     SIM_CHECK(s.propose_alliance(2).ok());
-    SIM_CHECK(s.allied(1, 2));
+    SIM_CHECK(view_allied(s.view(), 1, 2));
     SIM_CHECK_EQ(s.view().countries[0].influence, 0);
     // No traders or allies can be proposed twice / during war.
     SIM_CHECK_EQ(s.propose_trade(2, 4).error().key, std::string("trade_exists"));
@@ -1345,9 +1371,33 @@ std::string six_country_glory_fixture() {
     return out;
 }
 
-// Converts a version-3 campaign state with zero streaks into the version-2 layout (no
-// per-country early_victory_streak field) and recomputes the trailing FNV-1a checksum.
-std::vector<std::uint8_t> downgrade_state_v3_to_v2(const std::vector<std::uint8_t>& v3) {
+// Converts a version-4 campaign state with no pending drafts into the version-3 layout
+// (drops the trailing pending-draft block) and recomputes the trailing FNV-1a checksum.
+std::vector<std::uint8_t> downgrade_state_v4_to_v3(const std::vector<std::uint8_t>& v4) {
+    if (v4.size() < 12) return {};
+    const std::size_t pc = v4.size() - 12;
+    const std::uint32_t pending_count = static_cast<std::uint32_t>(v4[pc]) |
+                                        (static_cast<std::uint32_t>(v4[pc + 1]) << 8) |
+                                        (static_cast<std::uint32_t>(v4[pc + 2]) << 16) |
+                                        (static_cast<std::uint32_t>(v4[pc + 3]) << 24);
+    if (pending_count != 0) return {};
+    std::vector<std::uint8_t> out(v4.begin(), v4.end() - 12);
+    out[0] = 3;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
+
+// Converts a version-4 campaign state with zero streaks and no pending drafts into the
+// version-2 layout (no per-country early_victory_streak field) with a fresh checksum.
+std::vector<std::uint8_t> downgrade_state_v4_to_v2(const std::vector<std::uint8_t>& v4) {
+    const std::vector<std::uint8_t> v3 = downgrade_state_v4_to_v3(v4);
+    if (v3.empty()) return {};
     auto rd32 = [&](std::size_t off) {
         std::uint32_t v = 0;
         for (int i = 0; i < 4; ++i) v |= static_cast<std::uint32_t>(v3[off + static_cast<std::size_t>(i)]) << (8 * i);
@@ -1433,13 +1483,15 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
     SIM_CHECK(c.propose_peace(4, true, 8).ok());
     SIM_CHECK(c.commit_orders().ok());
     SIM_CHECK(finish_season(c));  // end season 2: streak 1
+    // Declare war on Tarentum in season 3 Planning: the declaration takes effect at P2, so
+    // Tarentum's army plans its march in season 4, when the war is already active.
+    SIM_CHECK(c.declare_war(5).ok());
     SIM_CHECK(c.commit_orders().ok());
     SIM_CHECK(finish_season(c));  // end season 3: streak 2
     CampaignView v = c.view();
     SIM_CHECK_EQ(v.season, 4U);
     SIM_CHECK(!v.finished);
-    // Season 4: war with tarentum; its army takes etruria_cap while legio_1 moves out to rome_cap.
-    SIM_CHECK(c.declare_war(5).ok());
+    // Season 4: Tarentum is at war; its army takes etruria_cap while legio_1 moves out to rome_cap.
     SIM_CHECK(c.set_order(1, {1}, true, 0).ok());
     SIM_CHECK(c.commit_orders().ok());
     SIM_CHECK(finish_season(c));
@@ -1461,23 +1513,33 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 2 states decode with zero streaks; the checksum matches because no streak was earned.
+    // Version 4 is current; version 3 and version 2 states decode with empty drafts/zero streaks
+    // and the same checksum because neither pending drafts nor streaks were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v3 = fresh.value().encode_state();
-        SIM_CHECK(!state_v3.empty());
-        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v3[0]), 3U);
-        const std::vector<std::uint8_t> state_v2 = downgrade_state_v3_to_v2(state_v3);
+        const std::vector<std::uint8_t> state_v4 = fresh.value().encode_state();
+        SIM_CHECK(!state_v4.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v4[0]), 4U);
+        const std::vector<std::uint8_t> state_v3 = downgrade_state_v4_to_v3(state_v4);
+        auto decoded_v3 = Campaign::decode_state(text, 42, {}, state_v3);
+        SIM_CHECK(decoded_v3.ok());
+        if (decoded_v3.ok()) {
+            SIM_CHECK_EQ(decoded_v3.value().view().checksum, fresh.value().view().checksum);
+            SIM_CHECK_EQ(decoded_v3.value().view().season, 1U);
+            SIM_CHECK(decoded_v3.value().view().pending_orders.empty());
+        }
+        const std::vector<std::uint8_t> state_v2 = downgrade_state_v4_to_v2(state_v4);
         auto decoded_v2 = Campaign::decode_state(text, 42, {}, state_v2);
         SIM_CHECK(decoded_v2.ok());
         if (decoded_v2.ok()) {
             SIM_CHECK_EQ(decoded_v2.value().view().checksum, fresh.value().view().checksum);
             SIM_CHECK_EQ(decoded_v2.value().view().season, 1U);
+            SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
-        std::vector<std::uint8_t> bad_version = state_v3;
-        bad_version[0] = 4;
+        std::vector<std::uint8_t> bad_version = state_v4;
+        bad_version[0] = 5;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -1790,6 +1852,566 @@ SIM_TEST(stage5_campaign_preview_validates_drafts_without_mutation) {
         SIM_CHECK_EQ(rep_still.checksum, rep_a.checksum);
         auto r_report = battle_a->submit(env_for(rep_a, rep_a.revision, "report-r", "accept_report"));
         SIM_CHECK(r_report.ok());
+    }
+}
+
+SIM_TEST(stage5_planning_drafts_are_projected_and_free_to_cancel) {
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(5000, 75, 0, "\"farm\"");
+    const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "]";
+    const std::string extra = R"("gold":500,"grain":1000,"recruits":300,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    const CampaignView v0 = c.view();
+    const std::int64_t gold0 = v0.countries[0].gold_milli;
+    const std::int64_t grain0 = v0.countries[0].grain_milli;
+    const std::int32_t recruits0 = v0.countries[0].recruits;
+    const std::uint64_t checksum0 = v0.checksum;
+
+    // A construction ordered in Planning is a projected draft: the view shows the queue and the
+    // charge, the draft list shows the order, and cancelling it withdraws it for free.
+    SIM_CHECK(c.order_build(1, "market").ok());
+    CampaignView v = c.view();
+    SIM_CHECK(v.pending_orders.size() == 1U);
+    SIM_CHECK_EQ(v.pending_orders[0], std::string("order_build:p1:market"));
+    SIM_CHECK_EQ(v.countries[0].gold_milli, gold0 - 30000);
+    SIM_CHECK_EQ(v.provinces[0].build_queued, std::string("market"));
+    SIM_CHECK_EQ(v.provinces[0].build_left, 2);
+    SIM_CHECK_EQ(c.checksum(), v.checksum);
+    SIM_CHECK(v.checksum != checksum0);
+    SIM_CHECK(c.cancel_build(1).ok());
+    v = c.view();
+    SIM_CHECK(v.pending_orders.empty());
+    SIM_CHECK_EQ(v.countries[0].gold_milli, gold0);
+    SIM_CHECK(v.provinces[0].build_queued.empty());
+    SIM_CHECK_EQ(v.provinces[0].build_left, 0);
+    SIM_CHECK_EQ(v.checksum, checksum0);  // the real state was never charged
+    SIM_CHECK(!log_contains(v, "build_order:p1:market"));
+
+    // The same free draft cancellation applies to recruitment (gold, grain and recruits).
+    SIM_CHECK(c.order_recruit(1, "base:slingers").ok());
+    v = c.view();
+    SIM_CHECK(v.pending_orders.size() == 1U);
+    SIM_CHECK_EQ(v.pending_orders[0], std::string("order_recruit:p1:base:slingers"));
+    SIM_CHECK_EQ(v.countries[0].gold_milli, gold0 - 21600);  // spring discount 10% of 24000
+    SIM_CHECK_EQ(v.countries[0].grain_milli, grain0 - 1000);
+    SIM_CHECK_EQ(v.countries[0].recruits, recruits0 - 80);
+    SIM_CHECK_EQ(v.provinces[0].recruit_queued, std::string("base:slingers"));
+    SIM_CHECK_EQ(v.provinces[0].recruit_left, 1);
+    SIM_CHECK(c.cancel_recruit(1).ok());
+    v = c.view();
+    SIM_CHECK(v.pending_orders.empty());
+    SIM_CHECK_EQ(v.countries[0].gold_milli, gold0);
+    SIM_CHECK_EQ(v.countries[0].grain_milli, grain0);
+    SIM_CHECK_EQ(v.countries[0].recruits, recruits0);
+    SIM_CHECK(v.provinces[0].recruit_queued.empty());
+    SIM_CHECK_EQ(v.checksum, checksum0);
+
+    // P2 with no drafts leaves the treasury untouched and builds/recruits nothing.
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(c.advance_work().ok());  // P2 -> March
+    SIM_CHECK(c.stage() == SeasonStage::March);
+    v = c.view();
+    SIM_CHECK(v.pending_orders.empty());
+    SIM_CHECK_EQ(v.countries[0].gold_milli, gold0);
+    SIM_CHECK_EQ(v.countries[0].grain_milli, grain0);
+    SIM_CHECK_EQ(v.countries[0].recruits, recruits0);
+    SIM_CHECK(v.provinces[0].build_queued.empty() && v.provinces[0].recruit_queued.empty());
+    SIM_CHECK(finish_season(c));
+    v = c.view();
+    SIM_CHECK_EQ(v.season, 2U);
+    SIM_CHECK(v.provinces[0].build_queued.empty());
+    SIM_CHECK(v.provinces[0].buildings.size() == 1U && v.provinces[0].buildings[0] == "farm");
+    SIM_CHECK_EQ(v.armies[0].regiments.size(), 1U);
+    SIM_CHECK_EQ(v.armies[0].regiments[0].unit_key, std::string("base:spearmen"));
+}
+
+SIM_TEST(stage5_planning_drafts_apply_at_p2_and_survive_snapshot) {
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(5000, 75, 0, "\"farm\",\"barracks\"");
+    const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "]";
+    const std::string extra = R"("gold":500,"grain":1000,"recruits":300,"influence":20)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    const CampaignView v0 = c.view();
+    const std::int64_t gold0 = v0.countries[0].gold_milli;
+    const std::int64_t grain0 = v0.countries[0].grain_milli;
+    const std::int64_t expected_gold = gold0 - 30000 - 28800;  // market + spring spearmen
+
+    SIM_CHECK(c.order_build(1, "market").ok());
+    SIM_CHECK(c.order_recruit(1, "base:spearmen").ok());
+    SIM_CHECK(c.embassy(2).ok());
+    SIM_CHECK(c.declare_war(2).ok());
+    const std::vector<std::string> expected_labels = {
+        "order_build:p1:market", "order_recruit:p1:base:spearmen", "embassy:samnium", "declare_war:samnium"};
+    CampaignView v = c.view();
+    SIM_CHECK(v.pending_orders == expected_labels);
+    SIM_CHECK_EQ(v.countries[0].gold_milli, expected_gold);
+    SIM_CHECK_EQ(v.countries[0].grain_milli, grain0 - 1000);
+    SIM_CHECK_EQ(v.countries[0].recruits, 200);
+    SIM_CHECK_EQ(v.countries[0].influence, 16);
+    SIM_CHECK_EQ(v.provinces[0].build_queued, std::string("market"));
+    SIM_CHECK_EQ(v.provinces[0].build_left, 2);
+    SIM_CHECK_EQ(v.provinces[0].recruit_queued, std::string("base:spearmen"));
+    SIM_CHECK_EQ(v.provinces[0].recruit_left, 1);
+    SIM_CHECK_EQ(v.provinces[0].loyalty, 70);  // declare_war without a claim: -5 loyalty
+    SIM_CHECK_EQ(view_relation(v, 1, 2), 15);
+    bool projected_war = false;
+    for (const CampaignWarView& w : v.wars) {
+        if (w.a == 1 && w.b == 2 && w.active) projected_war = true;
+    }
+    SIM_CHECK(projected_war);
+    SIM_CHECK_EQ(c.relation_value(1, 2), 0);  // real state carries no effects yet
+
+    // Pending drafts survive a state snapshot round-trip with the same checksum.
+    const std::vector<std::uint8_t> state = c.encode_state();
+    auto decoded = Campaign::decode_state(text, 42, {}, state);
+    SIM_CHECK(decoded.ok());
+    if (!decoded.ok()) return;
+    Campaign& restored = decoded.value();
+    CampaignView dv = restored.view();
+    SIM_CHECK_EQ(dv.checksum, v.checksum);
+    SIM_CHECK(dv.pending_orders == expected_labels);
+    SIM_CHECK_EQ(dv.countries[0].gold_milli, expected_gold);
+    SIM_CHECK_EQ(restored.relation_value(1, 2), 0);
+
+    // commit_orders freezes orders and opens P2; the drafts still wait for advance_work().
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(restored.commit_orders().ok());
+    SIM_CHECK(c.stage() == SeasonStage::Diplomacy);
+    CampaignView dip = c.view();
+    SIM_CHECK(dip.pending_orders == expected_labels);
+    SIM_CHECK_EQ(dip.countries[0].gold_milli, expected_gold);
+    SIM_CHECK_EQ(c.relation_value(1, 2), 0);
+
+    // One advance_work applies P2: event (none), drafts, AI development, stage March.
+    SIM_CHECK(c.advance_work().ok());
+    SIM_CHECK(restored.advance_work().ok());
+    SIM_CHECK(c.stage() == SeasonStage::March);
+    CampaignView av = c.view();
+    SIM_CHECK(av.pending_orders.empty());
+    SIM_CHECK_EQ(av.countries[0].gold_milli, expected_gold);
+    SIM_CHECK_EQ(av.countries[0].grain_milli, grain0 - 1000);
+    SIM_CHECK_EQ(av.countries[0].recruits, 200);
+    SIM_CHECK_EQ(av.countries[0].influence, 16);
+    SIM_CHECK_EQ(av.provinces[0].build_queued, std::string("market"));
+    SIM_CHECK_EQ(av.provinces[0].build_left, 2);
+    SIM_CHECK_EQ(av.provinces[0].recruit_queued, std::string("base:spearmen"));
+    SIM_CHECK_EQ(av.provinces[0].recruit_left, 1);
+    SIM_CHECK_EQ(av.provinces[0].loyalty, 70);
+    SIM_CHECK_EQ(view_relation(av, 1, 2), 15);
+    SIM_CHECK_EQ(c.relation_value(1, 2), 15);  // now applied to the real state
+    bool active_war = false;
+    for (const CampaignWarView& w : av.wars) {
+        if (w.a == 1 && w.b == 2 && w.active) active_war = true;
+    }
+    SIM_CHECK(active_war);
+    SIM_CHECK(log_contains(av, "build_order:p1:market"));
+    SIM_CHECK(log_contains(av, "recruit_order:p1:base:spearmen"));
+    SIM_CHECK(log_contains(av, "embassy:samnium"));
+    SIM_CHECK(log_contains(av, "war_declared:rome:samnium"));
+    SIM_CHECK_EQ(restored.view().checksum, av.checksum);
+    SIM_CHECK(restored.view().pending_orders.empty());
+
+    // Finishing the season and the following seasons stays identical for direct and restored runs.
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK(finish_season(restored));
+    SIM_CHECK_EQ(c.view().checksum, restored.view().checksum);
+    for (int s = 2; s <= 4; ++s) {
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(restored.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        SIM_CHECK(finish_season(restored));
+        SIM_CHECK_EQ(c.view().checksum, restored.view().checksum);
+    }
+}
+
+SIM_TEST(stage5_cancel_earlier_season_queue_refunds_at_p2) {
+    // Part 1: construction started in season 1; cancelling it in season 2 is a draft that
+    // refunds half the gold at P2 only.
+    {
+        std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+        res[0] = resource_line(5000, 75, 0, "\"farm\"");
+        const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "]";
+        const std::string extra = R"("gold":500,"grain":1000,"recruits":300,"influence":0)";
+        const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+        const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+        auto created = Campaign::create(text, 42);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign& c = created.value();
+        SIM_CHECK(c.order_build(1, "market").ok());
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        CampaignView before = c.view();
+        SIM_CHECK_EQ(before.season, 2U);
+        SIM_CHECK_EQ(before.provinces[0].build_queued, std::string("market"));
+        SIM_CHECK_EQ(before.provinces[0].build_left, 1);
+        SIM_CHECK(before.pending_orders.empty());
+        const std::int64_t gold_before = before.countries[0].gold_milli;
+
+        SIM_CHECK(c.cancel_build(1).ok());
+        CampaignView pv = c.view();
+        SIM_CHECK(pv.pending_orders.size() == 1U);
+        SIM_CHECK_EQ(pv.pending_orders[0], std::string("cancel_build:p1"));
+        SIM_CHECK_EQ(pv.countries[0].gold_milli, gold_before + 15000);  // half of 30000
+        SIM_CHECK(pv.provinces[0].build_queued.empty());
+        SIM_CHECK_EQ(pv.provinces[0].build_left, 0);
+        SIM_CHECK(pv.checksum != before.checksum);
+        auto none = c.cancel_build(2);
+        SIM_CHECK(!none.ok());
+        SIM_CHECK_EQ(none.error().key, std::string("no_build_order"));
+        auto not_owned = c.cancel_build(3);
+        SIM_CHECK(!not_owned.ok());
+        SIM_CHECK_EQ(not_owned.error().key, std::string("not_own_controlled"));
+
+        // Snapshot with the cancel draft pending, then apply P2 on direct and restored runs.
+        const std::vector<std::uint8_t> state = c.encode_state();
+        auto decoded = Campaign::decode_state(text, 42, {}, state);
+        SIM_CHECK(decoded.ok());
+        if (!decoded.ok()) return;
+        SIM_CHECK_EQ(decoded.value().view().checksum, pv.checksum);
+        SIM_CHECK(decoded.value().view().pending_orders == pv.pending_orders);
+        SIM_CHECK_EQ(decoded.value().view().countries[0].gold_milli, gold_before + 15000);
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(decoded.value().commit_orders().ok());
+        SIM_CHECK(c.advance_work().ok());
+        SIM_CHECK(decoded.value().advance_work().ok());
+        SIM_CHECK(c.stage() == SeasonStage::March);
+        CampaignView av = c.view();
+        SIM_CHECK(av.pending_orders.empty());
+        SIM_CHECK_EQ(av.countries[0].gold_milli, gold_before + 15000);
+        SIM_CHECK(av.provinces[0].build_queued.empty());
+        SIM_CHECK(log_contains(av, "build_cancel:p1:market"));
+        SIM_CHECK_EQ(decoded.value().view().checksum, av.checksum);
+        SIM_CHECK(finish_season(c));
+        SIM_CHECK(finish_season(decoded.value()));
+        SIM_CHECK_EQ(c.view().checksum, decoded.value().view().checksum);
+        bool has_market = false;
+        const CampaignView final_v = c.view();
+        for (const std::string& b : final_v.provinces[0].buildings) has_market = has_market || b == "market";
+        SIM_CHECK(!has_market);
+    }
+    // Part 2: recruitment started in season 1 is paused while p1 is besieged, so the queue is
+    // still running in season 2; cancelling it drafts CancelRecruit and refunds at P2.
+    {
+        std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+        res[0] = resource_line(5000, 75, 0, "");
+        const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "," +
+                                   army_one(2, "host", "samnium", "p1", 11) + "]";
+        const std::string extra = R"("gold":500,"grain":1000,"recruits":300,"influence":0)";
+        const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+        const std::string text = make_chain_fixture(2, res, armies, extra, victory, true);
+        auto created = Campaign::create(text, 42);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign& c = created.value();
+        SIM_CHECK(c.order_recruit(1, "base:slingers").ok());
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        CampaignView before = c.view();
+        SIM_CHECK_EQ(before.season, 2U);
+        SIM_CHECK_EQ(before.provinces[0].recruit_queued, std::string("base:slingers"));
+        SIM_CHECK_EQ(before.provinces[0].recruit_left, 1);
+        SIM_CHECK(before.pending_orders.empty());
+        const std::int64_t gold_before = before.countries[0].gold_milli;
+        const std::int64_t grain_before = before.countries[0].grain_milli;
+        const std::int32_t recruits_before = before.countries[0].recruits;
+
+        SIM_CHECK(c.cancel_recruit(1).ok());
+        CampaignView pv = c.view();
+        SIM_CHECK(pv.pending_orders.size() == 1U);
+        SIM_CHECK_EQ(pv.pending_orders[0], std::string("cancel_recruit:p1"));
+        SIM_CHECK_EQ(pv.countries[0].gold_milli, gold_before + 21600);  // exact paid spring cost
+        SIM_CHECK_EQ(pv.countries[0].grain_milli, grain_before + 1000);
+        SIM_CHECK_EQ(pv.countries[0].recruits, recruits_before + 80);
+        SIM_CHECK(pv.provinces[0].recruit_queued.empty());
+        auto none = c.cancel_recruit(2);
+        SIM_CHECK(!none.ok());
+        SIM_CHECK_EQ(none.error().key, std::string("no_recruit_order"));
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(c.advance_work().ok());
+        CampaignView av = c.view();
+        SIM_CHECK(av.pending_orders.empty());
+        SIM_CHECK_EQ(av.countries[0].gold_milli, gold_before + 21600);
+        SIM_CHECK_EQ(av.countries[0].grain_milli, grain_before + 1000);
+        SIM_CHECK_EQ(av.countries[0].recruits, recruits_before + 80);
+        SIM_CHECK(av.provinces[0].recruit_queued.empty());
+        SIM_CHECK(log_contains(av, "recruit_cancel:p1:base:slingers"));
+        SIM_CHECK(finish_season(c));
+        bool saw_slingers = false;
+        for (const CampaignArmyView& a : c.view().armies) {
+            for (const CampaignRegimentView& r : a.regiments) saw_slingers = saw_slingers || r.unit_key == "base:slingers";
+        }
+        SIM_CHECK(!saw_slingers);
+    }
+}
+
+SIM_TEST(stage5_p2_draft_skipped_logs_draft_cancelled) {
+    auto game = load_game_content({IMPERIUM_CONTENT_DIR "/base", IMPERIUM_CONTENT_DIR "/examples/campanian_guard"});
+    SIM_CHECK(game.ok());
+    if (!game.ok()) return;
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(10000, 98, 0, "");
+    res[1] = resource_line(1000, 50, 0, "");
+    const std::string armies =
+        R"([{"key":"legio","name_key":"a","country":"rome","province":"p1","supplied":true,"baggage_grain":2,"regiments":[)"
+        R"({"id":1,"unit":"campanian_guard:guard","men":100}]}])";
+    const std::string extra = R"("gold":60,"grain":100,"recruits":0,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    auto created = Campaign::create(text, 42, game.value().events.events());
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    CampaignView v = c.view();
+    SIM_CHECK(v.event.pending);
+    SIM_CHECK_EQ(v.event.event_key, std::string("campanian_guard:veterans"));
+    SIM_CHECK(c.choose_event(0).ok());  // P2 spends 15 gold (15000 milli)
+    // Both drafts are affordable at Planning (60 gold: farm 24, then market 30).
+    SIM_CHECK(c.order_build(1, "farm").ok());
+    SIM_CHECK(c.order_build(2, "market").ok());
+    v = c.view();
+    SIM_CHECK(v.pending_orders.size() == 2U);
+    SIM_CHECK_EQ(v.countries[0].gold_milli, 6000);
+    SIM_CHECK_EQ(v.provinces[0].build_queued, std::string("farm"));
+    SIM_CHECK_EQ(v.provinces[1].build_queued, std::string("market"));
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(c.advance_work().ok());  // P2: event -15 gold, farm 24 gold ok, market 30 gold fails
+    v = c.view();
+    SIM_CHECK(v.stage == SeasonStage::March);
+    SIM_CHECK(v.pending_orders.empty());
+    SIM_CHECK_EQ(v.countries[0].gold_milli, 21000);
+    SIM_CHECK_EQ(v.countries[0].gold_milli, 60000 - 15000 - 24000);
+    SIM_CHECK_EQ(v.provinces[0].build_queued, std::string("farm"));
+    SIM_CHECK_EQ(v.provinces[0].build_left, 2);
+    SIM_CHECK(v.provinces[1].build_queued.empty());
+    SIM_CHECK_EQ(v.provinces[1].build_left, 0);
+    SIM_CHECK(log_contains(v, "event:campanian_guard:veterans:choice=0"));
+    SIM_CHECK(log_contains(v, "build_order:p1:farm"));
+    SIM_CHECK(log_contains(v, "draft_cancelled:order_build:p2:market"));
+    SIM_CHECK(!log_contains(v, "build_order:p2:market"));
+    SIM_CHECK(v.provinces[1].buildings.empty());
+    SIM_CHECK(finish_season(c));  // the failed draft does not fail the season
+    SIM_CHECK_EQ(c.view().season, 2U);
+}
+
+SIM_TEST(stage5_pending_order_codec_strict_validation) {
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(5000, 75, 0, "\"farm\"");
+    const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "]";
+    const std::string extra = R"("gold":500,"grain":1000,"recruits":300,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    SIM_CHECK(created.value().order_build(1, "market").ok());
+    const std::vector<std::uint8_t> state = created.value().encode_state();
+    auto refresh = [](std::vector<std::uint8_t>& bytes) {
+        sim::foundation::Fnv1a64 h;
+        h.update(bytes.data(), bytes.size() - 8);
+        const std::uint64_t v = h.value();
+        for (int i = 0; i < 8; ++i) bytes[bytes.size() - 8 + static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(v >> (8 * i));
+    };
+    auto decodes = [&](const std::vector<std::uint8_t>& bytes) {
+        return Campaign::decode_state(text, 42, {}, bytes).ok();
+    };
+    SIM_CHECK(decodes(state));
+    // One pending OrderBuild:p1:market record trails the log: count(4) + kind(1) + province(4)
+    // + enemy(4) + str(4+6) + number(4) + cede(1) = 28 bytes before the 8-byte state checksum.
+    const std::size_t kind_off = state.size() - 32;
+    const std::size_t province_off = state.size() - 31;
+    const std::size_t text_off = state.size() - 19;
+    const std::size_t count_off = state.size() - 36;
+    std::vector<std::uint8_t> bad_kind = state;
+    bad_kind[kind_off] = 99;
+    refresh(bad_kind);
+    SIM_CHECK(!decodes(bad_kind));
+    std::vector<std::uint8_t> bad_province = state;
+    bad_province[province_off] = 0xE7;
+    bad_province[province_off + 1] = 0x03;
+    bad_province[province_off + 2] = 0x00;
+    bad_province[province_off + 3] = 0x00;  // province 999
+    refresh(bad_province);
+    SIM_CHECK(!decodes(bad_province));
+    std::vector<std::uint8_t> bad_building = state;
+    for (std::size_t i = 0; i < 6; ++i) bad_building[text_off + i] = 'x';
+    refresh(bad_building);
+    SIM_CHECK(!decodes(bad_building));
+    std::vector<std::uint8_t> bad_count = state;
+    bad_count[count_off] = 0x01;
+    bad_count[count_off + 1] = 0x01;  // 257 pending drafts
+    bad_count[count_off + 2] = 0x00;
+    bad_count[count_off + 3] = 0x00;
+    refresh(bad_count);
+    SIM_CHECK(!decodes(bad_count));
+}
+
+SIM_TEST(stage5_preview_draft_cancel_chain_matches_submit) {
+    static const std::vector<EventDef> kNoEvents;
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(5000, 75, 0, "\"farm\",\"barracks\"");
+    const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "]";
+    const std::string extra = R"("gold":500,"grain":1000,"recruits":300,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    auto make_session = [&](const std::string& id) {
+        StartSpec spec;
+        spec.session_id = id;
+        spec.scenario = "chain";
+        spec.scenario_json = text;
+        spec.seed = 42;
+        return Session::create_campaign(spec, kNoEvents);
+    };
+    auto env_for = [](const View& v, std::uint32_t rev, const std::string& rid, const std::string& kind,
+                      std::map<std::string, std::string> payload = {}) {
+        CommandEnvelope e;
+        e.session_id = v.session_id;
+        e.expected_revision = rev;
+        e.request_id = rid;
+        e.kind = kind;
+        e.payload = std::move(payload);
+        return e;
+    };
+
+    // 1. Valid draft/cancel/commit chain preview: no session mutation, and submitting the same
+    // chain reaches the forecast phase/revision with the cancelled draft gone.
+    {
+        auto created = make_session("pv-cancel");
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        auto& session = created.value();
+        const View before = session->query().value();
+        auto snap_before = session->snapshot();
+        SIM_CHECK(snap_before.ok());
+        auto chain = session->preview({
+            env_for(before, 0, "c1", "order_build", {{"province", "1"}, {"building", "market"}}),
+            env_for(before, 1, "c2", "cancel_build", {{"province", "1"}}),
+            env_for(before, 2, "c3", "order_build", {{"province", "1"}, {"building", "temple"}}),
+            env_for(before, 3, "c4", "commit_orders"),
+        });
+        SIM_CHECK(chain.ok());
+        SIM_CHECK(chain.value().ok);
+        SIM_CHECK(chain.value().phase == SessionPhase::Resolving);
+        SIM_CHECK_EQ(chain.value().revision, 4U);
+        const View still = session->query().value();
+        SIM_CHECK(still.phase == SessionPhase::Planning);
+        SIM_CHECK_EQ(still.revision, 0U);
+        SIM_CHECK_EQ(still.checksum, before.checksum);
+        auto snap_after = session->snapshot();
+        SIM_CHECK(snap_after.ok());
+        SIM_CHECK(snap_after.value() == snap_before.value());
+
+        SIM_CHECK(session->submit(env_for(before, 0, "c1", "order_build", {{"province", "1"}, {"building", "market"}})).ok());
+        SIM_CHECK(session->submit(env_for(before, 1, "c2", "cancel_build", {{"province", "1"}})).ok());
+        SIM_CHECK(session->submit(env_for(before, 2, "c3", "order_build", {{"province", "1"}, {"building", "temple"}})).ok());
+        SIM_CHECK(session->submit(env_for(before, 3, "c4", "commit_orders")).ok());
+        View after = session->query().value();
+        SIM_CHECK(after.phase == chain.value().phase);
+        SIM_CHECK_EQ(after.revision, chain.value().revision);
+        SIM_CHECK(after.campaign.stage == SeasonStage::Diplomacy);
+        SIM_CHECK(after.campaign.pending_orders.size() == 1U);
+        SIM_CHECK_EQ(after.campaign.pending_orders[0], std::string("order_build:p1:temple"));
+        const std::int64_t gold0 = before.campaign.countries[0].gold_milli;
+        SIM_CHECK_EQ(after.campaign.countries[0].gold_milli, gold0 - 28000);
+        SIM_CHECK_EQ(after.campaign.provinces[0].build_queued, std::string("temple"));
+        SIM_CHECK(session->advance(1).ok());  // P2 applies the remaining draft
+        after = session->query().value();
+        SIM_CHECK(after.campaign.stage == SeasonStage::March);
+        SIM_CHECK(after.campaign.pending_orders.empty());
+        SIM_CHECK_EQ(after.campaign.countries[0].gold_milli, gold0 - 28000);
+        SIM_CHECK_EQ(after.campaign.provinces[0].build_queued, std::string("temple"));
+        SIM_CHECK(log_contains(after.campaign, "build_order:p1:temple"));
+        SIM_CHECK(!log_contains(after.campaign, "build_order:p1:market"));
+    }
+
+    // 2. Pending first draft blocks a conflicting second draft: preview error == submit error.
+    {
+        auto ca = make_session("pv-busy-a");
+        auto cb = make_session("pv-busy-b");
+        SIM_CHECK(ca.ok() && cb.ok());
+        if (!ca.ok() || !cb.ok()) return;
+        auto& sa = ca.value();
+        auto& sb = cb.value();
+        const View va = sa->query().value();
+        const View vb = sb->query().value();
+        auto p = sa->preview({
+            env_for(va, 0, "b1", "order_build", {{"province", "1"}, {"building", "market"}}),
+            env_for(va, 1, "b2", "order_build", {{"province", "1"}, {"building", "temple"}}),
+        });
+        SIM_CHECK(p.ok());
+        SIM_CHECK(!p.value().ok);
+        SIM_CHECK_EQ(p.value().error.key, std::string("build_slot_busy"));
+        SIM_CHECK_EQ(p.value().error.field, std::string("building"));
+        SIM_CHECK_EQ(p.value().error.detail, std::string("market"));
+        SIM_CHECK(sa->query().value().revision == 0U);
+        SIM_CHECK_EQ(sa->query().value().checksum, va.checksum);
+        SIM_CHECK(sb->submit(env_for(vb, 0, "b1", "order_build", {{"province", "1"}, {"building", "market"}})).ok());
+        const View vb1 = sb->query().value();
+        auto r = sb->submit(env_for(vb, 1, "b2", "order_build", {{"province", "1"}, {"building", "temple"}}));
+        SIM_CHECK(!r.ok());
+        if (p.ok() && !r.ok()) {
+            SIM_CHECK(p.value().error.code == r.error().code);
+            SIM_CHECK_EQ(p.value().error.field, r.error().field);
+            SIM_CHECK_EQ(p.value().error.key, r.error().key);
+            SIM_CHECK_EQ(p.value().error.detail, r.error().detail);
+        }
+        SIM_CHECK_EQ(sb->query().value().revision, 1U);
+        SIM_CHECK_EQ(sb->query().value().checksum, vb1.checksum);
+    }
+
+    // 3. Cancelling a drafted order then cancelling again: free withdrawal, then no_build_order
+    // in preview and submit alike without mutating the previewing session.
+    {
+        auto ca = make_session("pv-nocancel-a");
+        auto cb = make_session("pv-nocancel-b");
+        SIM_CHECK(ca.ok() && cb.ok());
+        if (!ca.ok() || !cb.ok()) return;
+        auto& sa = ca.value();
+        auto& sb = cb.value();
+        const View va = sa->query().value();
+        const View vb = sb->query().value();
+        auto snap_a = sa->snapshot();
+        SIM_CHECK(snap_a.ok());
+        auto p = sa->preview({
+            env_for(va, 0, "n1", "order_build", {{"province", "1"}, {"building", "market"}}),
+            env_for(va, 1, "n2", "cancel_build", {{"province", "1"}}),
+            env_for(va, 2, "n3", "cancel_build", {{"province", "1"}}),
+        });
+        SIM_CHECK(p.ok());
+        SIM_CHECK(!p.value().ok);
+        SIM_CHECK_EQ(p.value().error.key, std::string("no_build_order"));
+        SIM_CHECK_EQ(p.value().error.field, std::string("building"));
+        SIM_CHECK_EQ(p.value().error.detail, std::string("p1"));
+        SIM_CHECK(sa->query().value().revision == 0U);
+        SIM_CHECK_EQ(sa->query().value().checksum, va.checksum);
+        auto snap_a2 = sa->snapshot();
+        SIM_CHECK(snap_a2.ok());
+        SIM_CHECK(snap_a2.value() == snap_a.value());
+        SIM_CHECK(sb->submit(env_for(vb, 0, "n1", "order_build", {{"province", "1"}, {"building", "market"}})).ok());
+        SIM_CHECK(sb->submit(env_for(vb, 1, "n2", "cancel_build", {{"province", "1"}})).ok());
+        const View vb2 = sb->query().value();
+        auto r = sb->submit(env_for(vb, 2, "n3", "cancel_build", {{"province", "1"}}));
+        SIM_CHECK(!r.ok());
+        if (p.ok() && !r.ok()) {
+            SIM_CHECK(p.value().error.code == r.error().code);
+            SIM_CHECK_EQ(p.value().error.field, r.error().field);
+            SIM_CHECK_EQ(p.value().error.key, r.error().key);
+            SIM_CHECK_EQ(p.value().error.detail, r.error().detail);
+        }
+        SIM_CHECK_EQ(sb->query().value().revision, 2U);
+        SIM_CHECK_EQ(sb->query().value().checksum, vb2.checksum);
+        SIM_CHECK_EQ(sb->query().value().checksum, vb.checksum);
+        SIM_CHECK(sb->query().value().campaign.pending_orders.empty());
     }
 }
 

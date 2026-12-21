@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <utility>
@@ -195,13 +196,203 @@ void Campaign::Impl::apply_war_points(std::uint32_t a, std::uint32_t b, std::uin
     }
 }
 
-// --- public Stage 5 commands ---
+// --- Planning draft staging and P2 replay ---
+
+std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draft) const {
+    auto prov_key = [&](std::uint32_t id) -> std::string {
+        if (id >= 1 && id <= provinces.size()) return province(id).key;
+        return std::to_string(id);
+    };
+    auto country_key = [&](std::uint32_t id) -> std::string {
+        if (id >= 1 && id <= countries.size()) return country(id).key;
+        return std::to_string(id);
+    };
+    switch (draft.kind) {
+        case CampaignPendingOrder::Kind::OrderBuild:
+            return "order_build:" + prov_key(draft.province) + ":" + draft.text;
+        case CampaignPendingOrder::Kind::OrderRecruit:
+            return "order_recruit:" + prov_key(draft.province) + ":" + draft.text;
+        case CampaignPendingOrder::Kind::CancelBuild:
+            return "cancel_build:" + prov_key(draft.province);
+        case CampaignPendingOrder::Kind::CancelRecruit:
+            return "cancel_recruit:" + prov_key(draft.province);
+        case CampaignPendingOrder::Kind::SetClaim:
+            return "set_claim:" + prov_key(draft.province);
+        case CampaignPendingOrder::Kind::DeclareWar:
+            return "declare_war:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::Embassy:
+            return "embassy:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposeTrade:
+            return "propose_trade:" + country_key(draft.enemy) + ":" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::ProposeAlliance:
+            return "propose_alliance:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposePeace:
+            return "propose_peace:" + country_key(draft.enemy) +
+                   (draft.cede ? ":cede:" + prov_key(draft.province) : ":white");
+    }
+    return "unknown";
+}
+
+std::vector<std::string> Campaign::Impl::pending_order_labels() const {
+    std::vector<std::string> out;
+    out.reserve(pending_orders.size());
+    for (const CampaignPendingOrder& draft : pending_orders) out.push_back(pending_order_label(draft));
+    return out;
+}
+
+Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) {
+    switch (draft.kind) {
+        case CampaignPendingOrder::Kind::OrderBuild:
+            return exec_order_build(draft.province, draft.text);
+        case CampaignPendingOrder::Kind::OrderRecruit:
+            return exec_order_recruit(draft.province, draft.text);
+        case CampaignPendingOrder::Kind::CancelBuild:
+            return exec_cancel_build(draft.province);
+        case CampaignPendingOrder::Kind::CancelRecruit:
+            return exec_cancel_recruit(draft.province);
+        case CampaignPendingOrder::Kind::SetClaim:
+            return exec_set_claim(draft.province);
+        case CampaignPendingOrder::Kind::DeclareWar:
+            return exec_declare_war(draft.enemy);
+        case CampaignPendingOrder::Kind::Embassy:
+            return exec_embassy(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposeTrade:
+            return exec_propose_trade(draft.enemy, draft.number);
+        case CampaignPendingOrder::Kind::ProposeAlliance:
+            return exec_propose_alliance(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposePeace:
+            return exec_propose_peace(draft.enemy, draft.cede, draft.province);
+    }
+    return Status::err(s5err(ErrorCode::InvariantFailed, "draft", "unknown_draft_kind",
+                             std::to_string(static_cast<int>(draft.kind))));
+}
+
+void Campaign::Impl::replay_pending_drafts() {
+    for (const CampaignPendingOrder& draft : pending_orders) {
+        (void)execute_pending_order(draft);
+    }
+}
+
+void Campaign::Impl::apply_pending_orders() {
+    for (const CampaignPendingOrder& draft : pending_orders) {
+        Status st = execute_pending_order(draft);
+        if (!st.ok()) add_log("draft_cancelled:" + pending_order_label(draft));
+    }
+    pending_orders.clear();
+}
+
+Status Campaign::Impl::stage_pending_order(const CampaignPendingOrder& draft) {
+    if (stage != SeasonStage::Planning || finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(stage)));
+    }
+    // Validate on a deep copy with all earlier drafts already applied, then record the draft
+    // without touching the real campaign state (charging and effects happen at P2).
+    std::unique_ptr<Impl> scratch(new Impl(*this));
+    scratch->replay_pending_drafts();
+    Status st = scratch->execute_pending_order(draft);
+    if (!st.ok()) return st;
+    pending_orders.push_back(draft);
+    return Status::success();
+}
+
+// --- public Planning command wrappers (append a validated draft) ---
 
 Status Campaign::order_build(std::uint32_t province_id, const std::string& building) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::OrderBuild;
+    draft.province = province_id;
+    draft.text = building;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::cancel_build(std::uint32_t province_id) {
     Impl& s = *impl_;
     if (s.stage != SeasonStage::Planning || s.finished) {
         return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
     }
+    // A construction ordered in this same Planning phase is a free draft: withdraw it without
+    // charging or refunding anything (GDD §03 P1).
+    for (std::size_t i = s.pending_orders.size(); i > 0; --i) {
+        const CampaignPendingOrder& draft = s.pending_orders[i - 1];
+        if (draft.kind == CampaignPendingOrder::Kind::OrderBuild && draft.province == province_id) {
+            s.pending_orders.erase(s.pending_orders.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            return Status::success();
+        }
+    }
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::CancelBuild;
+    draft.province = province_id;
+    return s.stage_pending_order(draft);
+}
+
+Status Campaign::order_recruit(std::uint32_t province_id, const std::string& unit_key) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::OrderRecruit;
+    draft.province = province_id;
+    draft.text = unit_key;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::cancel_recruit(std::uint32_t province_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    // A recruitment ordered in this same Planning phase is a free draft: withdraw it without
+    // charging or refunding anything (GDD §03 P1).
+    for (std::size_t i = s.pending_orders.size(); i > 0; --i) {
+        const CampaignPendingOrder& draft = s.pending_orders[i - 1];
+        if (draft.kind == CampaignPendingOrder::Kind::OrderRecruit && draft.province == province_id) {
+            s.pending_orders.erase(s.pending_orders.begin() + static_cast<std::ptrdiff_t>(i - 1));
+            return Status::success();
+        }
+    }
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::CancelRecruit;
+    draft.province = province_id;
+    return s.stage_pending_order(draft);
+}
+
+Status Campaign::set_claim(std::uint32_t province_id) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::SetClaim;
+    draft.province = province_id;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::declare_war(std::uint32_t enemy_id) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::DeclareWar;
+    draft.enemy = enemy_id;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::embassy(std::uint32_t enemy_id) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Embassy;
+    draft.enemy = enemy_id;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::ProposeTrade;
+    draft.enemy = enemy_id;
+    draft.number = gold_per_season;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::propose_alliance(std::uint32_t enemy_id) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::ProposeAlliance;
+    draft.enemy = enemy_id;
+    return impl_->stage_pending_order(draft);
+}
+
+// --- Stage 5 immediate command workers (no Planning stage check) ---
+
+Status Campaign::Impl::exec_order_build(std::uint32_t province_id, const std::string& building) {
+    Impl& s = *this;
     if (province_id == 0 || province_id > s.provinces.size()) {
         return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
     }
@@ -234,11 +425,8 @@ Status Campaign::order_build(std::uint32_t province_id, const std::string& build
     return Status::success();
 }
 
-Status Campaign::cancel_build(std::uint32_t province_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_cancel_build(std::uint32_t province_id) {
+    Impl& s = *this;
     if (province_id == 0 || province_id > s.provinces.size()) {
         return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
     }
@@ -263,11 +451,8 @@ Status Campaign::cancel_build(std::uint32_t province_id) {
 
 // --- recruitment queue ---
 
-Status Campaign::order_recruit(std::uint32_t province_id, const std::string& unit_key) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_order_recruit(std::uint32_t province_id, const std::string& unit_key) {
+    Impl& s = *this;
     if (province_id == 0 || province_id > s.provinces.size()) {
         return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
     }
@@ -323,11 +508,8 @@ Status Campaign::order_recruit(std::uint32_t province_id, const std::string& uni
     return Status::success();
 }
 
-Status Campaign::cancel_recruit(std::uint32_t province_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_cancel_recruit(std::uint32_t province_id) {
+    Impl& s = *this;
     if (province_id == 0 || province_id > s.provinces.size()) {
         return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
     }
@@ -365,11 +547,8 @@ Status Campaign::cancel_recruit(std::uint32_t province_id) {
 
 // --- claims and war declaration ---
 
-Status Campaign::set_claim(std::uint32_t province_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_set_claim(std::uint32_t province_id) {
+    Impl& s = *this;
     if (province_id == 0 || province_id > s.provinces.size()) {
         return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
     }
@@ -426,11 +605,8 @@ void Campaign::Impl::call_allies_into_war(std::uint32_t defender, std::uint32_t 
     }
 }
 
-Status Campaign::declare_war(std::uint32_t enemy_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_declare_war(std::uint32_t enemy_id) {
+    Impl& s = *this;
     if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
         return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
     }
@@ -486,11 +662,8 @@ Status Campaign::declare_war(std::uint32_t enemy_id) {
 
 // --- diplomacy: embassy, trade, alliance ---
 
-Status Campaign::embassy(std::uint32_t enemy_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_embassy(std::uint32_t enemy_id) {
+    Impl& s = *this;
     if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
         return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
     }
@@ -513,11 +686,8 @@ Status Campaign::embassy(std::uint32_t enemy_id) {
     return Status::success();
 }
 
-Status Campaign::propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season) {
+    Impl& s = *this;
     if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
         return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
     }
@@ -563,11 +733,8 @@ Status Campaign::propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_sea
     return Status::success();
 }
 
-Status Campaign::propose_alliance(std::uint32_t enemy_id) {
-    Impl& s = *impl_;
-    if (s.stage != SeasonStage::Planning || s.finished) {
-        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
-    }
+Status Campaign::Impl::exec_propose_alliance(std::uint32_t enemy_id) {
+    Impl& s = *this;
     if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
         return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
     }

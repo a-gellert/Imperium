@@ -5,6 +5,54 @@
 local gateway_mod = require("lua.gateway")
 local store_mod = require("lua.store")
 local text = require("lua.presenters.battle_text")
+local l10n = require("lua.l10n")
+
+local function localized_reason(reason)
+	if not reason or reason == "" then return "" end
+	return l10n.text("ui.reason." .. tostring(reason), tostring(reason))
+end
+
+local function localized_season(name)
+	return l10n.text("ui.season." .. tostring(name), tostring(name))
+end
+
+local function localized_stage(stage)
+	return l10n.text("ui.stage." .. tostring(stage), tostring(stage))
+end
+
+local function localized_building(b)
+	if not b or b == "" then return l10n.text("ui.building.none", "-") end
+	return l10n.text("ui.building." .. tostring(b), tostring(b))
+end
+
+local function localized_unit(unit_key)
+	if not unit_key or unit_key == "" then return "" end
+	local suffix = string.match(unit_key, ":(.+)$") or unit_key
+	return l10n.text("unit." .. suffix, unit_key)
+end
+
+local function localized_goods(g)
+	if not g or g == "" then return l10n.text("ui.goods.none", "-") end
+	return l10n.text("ui.goods." .. tostring(g), tostring(g))
+end
+
+local function localized_terrain(t)
+	return l10n.text("ui.terrain." .. tostring(t), tostring(t))
+end
+
+local function localized_culture(c)
+	return l10n.text("ui.culture." .. tostring(c), tostring(c))
+end
+
+local function localized_country_name(c)
+	if not c then return "?" end
+	return l10n.text(c.name_key or ("country." .. tostring(c.key)), c.key or "?")
+end
+
+local function localized_province_name(p)
+	if not p then return "?" end
+	return l10n.text(p.name_key or ("province." .. tostring(p.key)), p.key or "?")
+end
 
 local MAP_X0, MAP_Y0 = 50, 70
 local PX_PER_MM = 0.00205
@@ -61,7 +109,7 @@ local RECRUIT_ORDER = {
 local function country_tag_by_id(cv, id)
 	for _, c in ipairs(cv.countries or {}) do
 		if c.id == id then
-			return string.upper(string.sub(c.key or "?", 1, 2))
+			return l10n.text("ui.tag." .. tostring(c.key), string.upper(string.sub(c.key or "?", 1, 2)))
 		end
 	end
 	return "?" .. tostring(id)
@@ -148,6 +196,7 @@ local function set_button(box, label, caption, style, active)
 end
 
 function init(self)
+	l10n.init("en")
 	self.gateway = gateway_mod.new()
 	self.store = store_mod.new()
 	self.view = nil
@@ -276,9 +325,11 @@ function apply_mode(self)
 	end
 	local ui = self.ui
 	if camp then
-		gui.set_text(ui.title, "IMPERIUM - campaign")
-		gui.set_text(ui.subtitle, "Click province; country (>) = diplomacy. Orange=occupied, gold=selected; B/R queue")
-		gui.set_text(ui.help, "E season F finish  B/N/X/Y queue  M/T/A/W/K diplomacy  R new  I Italy  S Slice  C battle")
+		local scenario = self.camp_scenario or "italy"
+		local scenario_title = l10n.text("scenario." .. scenario .. ".title", scenario)
+		gui.set_text(ui.title, l10n.format("ui.campaign.title", scenario_title, 0, 0))
+		gui.set_text(ui.subtitle, l10n.text("ui.campaign.subtitle"))
+		gui.set_text(ui.help, l10n.text("ui.campaign.help"))
 	else
 		gui.set_text(ui.title, "IMPERIUM - Two Fords - live C++ TacticsCore via sim_ext")
 		gui.set_text(ui.subtitle, "Blue: Rome (A). Red: Enemy (B). Label: token  men  morale%.")
@@ -343,14 +394,14 @@ function start_campaign(self, scenario)
 	self.camp_recruit_index = 0
 	self.sel_prov = 1
 	if not g:is_available() then
-		self.message = "Native sim_ext is not linked in this build (fallback screen). Rebuild with the extension."
+		self.message = l10n.text("ui.msg.no_native")
 		refresh_campaign_ui(self)
 		return
 	end
 	local path = "/data/" .. scenario .. ".json"
 	local data, load_err = sys.load_resource(path)
 	if not data then
-		self.message = "Scenario resource " .. path .. " is missing: " .. tostring(load_err)
+		self.message = l10n.format("ui.msg.scenario_missing", path, tostring(load_err))
 		refresh_campaign_ui(self)
 		return
 	end
@@ -360,7 +411,7 @@ function start_campaign(self, scenario)
 		session_id = "s1",
 	})
 	if not view then
-		self.message = "sim.open failed: " .. tostring(open_err)
+		self.message = l10n.format("ui.msg.open_failed", tostring(open_err))
 		refresh_campaign_ui(self)
 		return
 	end
@@ -402,7 +453,7 @@ function refresh_campaign_ui(self)
 		end
 	end
 	if not view or not cv then
-		gui.set_text(cu.heading, "Campaign: no session")
+		gui.set_text(cu.heading, l10n.text("ui.msg.no_session"))
 		for i = 1, MAX_COUNTRIES do gui.set_text(cu.countries[i], "") end
 		gui.set_text(cu.war, "")
 		gui.set_text(cu.diplo, "")
@@ -410,28 +461,29 @@ function refresh_campaign_ui(self)
 		gui.set_text(cu.info, "")
 		gui.set_text(cu.msg, self.message or "")
 		hide_provinces(1)
-		set_button(cu.run_box, cu.run_label, "Run scripted season [E]", "disabled", true)
-		set_button(cu.build_box, cu.build_label, "Build [B]", "disabled", false)
-		set_button(cu.recruit_box, cu.recruit_label, "Recruit [N]", "disabled", false)
-		set_button(cu.cancel_build_box, cu.cancel_build_label, "Cancel build [X]", "disabled", false)
-		set_button(cu.cancel_recruit_box, cu.cancel_recruit_label, "Cancel recruit [Y]", "disabled", false)
-		set_button(cu.italy_box, cu.italy_label, "Italy [I]", "normal", false)
-		set_button(cu.slice_box, cu.slice_label, "Slice [S]", "normal", false)
-		set_button(cu.battle_box, cu.battle_label, "Battle [C]", "normal", false)
+		set_button(cu.run_box, cu.run_label, l10n.text("ui.btn.run_season"), "disabled", true)
+		set_button(cu.build_box, cu.build_label, l10n.text("ui.btn.build"), "disabled", false)
+		set_button(cu.recruit_box, cu.recruit_label, l10n.text("ui.btn.recruit"), "disabled", false)
+		set_button(cu.cancel_build_box, cu.cancel_build_label, l10n.text("ui.btn.cancel_build"), "disabled", false)
+		set_button(cu.cancel_recruit_box, cu.cancel_recruit_label, l10n.text("ui.btn.cancel_recruit"), "disabled", false)
+		set_button(cu.italy_box, cu.italy_label, l10n.text("ui.btn.italy"), "normal", false)
+		set_button(cu.slice_box, cu.slice_label, l10n.text("ui.btn.slice"), "normal", false)
+		set_button(cu.battle_box, cu.battle_label, l10n.text("ui.btn.battle"), "normal", false)
 		return
 	end
 	local countries = cv.countries or {}
 	local provinces = cv.provinces or {}
 	local nprov = #provinces
-	gui.set_text(self.ui.title, string.format("IMPERIUM - %s - campaign (%d provinces, %d countries)",
-		tostring(view.scenario or self.camp_scenario), nprov, #countries))
+	local scenario = tostring(view.scenario or self.camp_scenario)
+	local scenario_title = l10n.text("scenario." .. scenario .. ".title", scenario)
+	gui.set_text(self.ui.title, l10n.format("ui.campaign.title", scenario_title, nprov, #countries))
 	local finished = cv.finished
 	local finish_note = ""
 	if finished then
-		finish_note = string.format("  FINISHED: %s (%s)", tostring(cv.end_reason), tostring(cv.winner_country))
+		finish_note = l10n.format("ui.campaign.finished_note", localized_reason(cv.end_reason), tostring(cv.winner_country))
 	end
-	gui.set_text(cu.heading, string.format("Season %d/%d %s - %s%s", cv.season, cv.seasons_total,
-		tostring(cv.season_name), tostring(cv.stage), finish_note))
+	gui.set_text(cu.heading, l10n.format("ui.campaign.heading", cv.season, cv.seasons_total,
+		localized_season(cv.season_name), localized_stage(cv.stage), finish_note))
 	local target_valid = false
 	for _, c in ipairs(countries) do
 		if c.id == self.sel_country then target_valid = true end
@@ -450,9 +502,9 @@ function refresh_campaign_ui(self)
 		if c then
 			local marker = (self.sel_country == c.id) and ">" or " "
 			gui.set_text(cu.countries[i], string.format("%s%s%s g%.1f f%.1f r%d i%d gl%d%s%s",
-				marker, c.key, c.is_player and "*" or "", c.gold_milli / 1000, c.grain_milli / 1000,
+				marker, localized_country_name(c), c.is_player and "*" or "", c.gold_milli / 1000, c.grain_milli / 1000,
 				c.recruits, c.influence, c.glory,
-				c.crisis and " CRISIS" or "", c.eliminated and " OUT" or ""))
+				c.crisis and l10n.text("ui.tag.crisis") or "", c.eliminated and l10n.text("ui.tag.out") or ""))
 		else
 			gui.set_text(cu.countries[i], "")
 		end
@@ -464,7 +516,7 @@ function refresh_campaign_ui(self)
 				country_tag_by_id(cv, w.b), w.score or 0)
 		end
 	end
-	if #war_items == 0 then war_items = { "no active wars" } end
+	if #war_items == 0 then war_items = { l10n.text("ui.campaign.no_wars") } end
 	local war_lines = wrap_items(war_items, "  ", 44)
 	if #war_lines > 2 then
 		war_lines = { war_lines[1], war_lines[2] .. " +" .. tostring(#war_lines - 2) }
@@ -475,7 +527,7 @@ function refresh_campaign_ui(self)
 	for _, p in ipairs(cv.alliances or {}) do
 		ally_parts[#ally_parts + 1] = country_tag_by_id(cv, p.a) .. "-" .. country_tag_by_id(cv, p.b)
 	end
-	if #ally_parts > 0 then dip[#dip + 1] = "Allies: " .. table.concat(ally_parts, ",") end
+	if #ally_parts > 0 then dip[#dip + 1] = l10n.format("ui.dip.allies", table.concat(ally_parts, ",")) end
 	local trade_parts = {}
 	for _, t in ipairs(cv.trades or {}) do
 		if t.active then
@@ -483,19 +535,21 @@ function refresh_campaign_ui(self)
 				country_tag_by_id(cv, t.seller), math.floor((t.gold_per_season_milli or 0) / 1000))
 		end
 	end
-	if #trade_parts > 0 then dip[#dip + 1] = "Trade: " .. table.concat(trade_parts, ",") end
+	if #trade_parts > 0 then dip[#dip + 1] = l10n.format("ui.dip.trade", table.concat(trade_parts, ",")) end
 	local claim_parts = {}
 	for _, cl in ipairs(cv.claims or {}) do
 		if cl.active_now then
 			claim_parts[#claim_parts + 1] = country_tag_by_id(cv, cl.country) .. ">" .. tostring(cl.province)
 		end
 	end
-	if #claim_parts > 0 then dip[#dip + 1] = "Claims: " .. table.concat(claim_parts, ",") end
-	gui.set_text(cu.diplo, #dip > 0 and table.concat(dip, "  ") or "No alliances, trade or claims")
+	if #claim_parts > 0 then dip[#dip + 1] = l10n.format("ui.dip.claims", table.concat(claim_parts, ",")) end
+	gui.set_text(cu.diplo, #dip > 0 and table.concat(dip, "  ") or l10n.text("ui.campaign.no_diplomacy"))
 	if cv.event and cv.event.pending then
-		gui.set_text(cu.event, "Event: " .. tostring(cv.event.title_key or cv.event.event_key) .. " (pending)")
+		local ev_name = l10n.text(cv.event.title_key or "", cv.event.event_key or "?")
+		if ev_name == "" then ev_name = tostring(cv.event.event_key or "?") end
+		gui.set_text(cu.event, l10n.format("ui.campaign.event_pending", ev_name))
 	else
-		gui.set_text(cu.event, "Event: none")
+		gui.set_text(cu.event, l10n.text("ui.campaign.event_none"))
 	end
 	if self.sel_prov < 1 or self.sel_prov > nprov then self.sel_prov = 1 end
 	local layout = province_layout(nprov)
@@ -526,7 +580,9 @@ function refresh_campaign_ui(self)
 		local line3 = tag
 		if armies > 0 then line3 = line3 .. " " .. tostring(armies) .. "a/" .. tostring(men) end
 		if marks ~= "" then line3 = line3 .. " " .. marks end
-		gui.set_text(label, string.format("%s\np%d l%d\n%s", string.upper(p.key), p.population or 0, p.loyalty or 0, line3))
+		local pname = l10n.truncate(localized_province_name(p), 11)
+		local stats = l10n.format("ui.prov.stats", p.population or 0, p.loyalty or 0)
+		gui.set_text(label, pname .. "\n" .. stats .. "\n" .. line3)
 		local color = CAMP_COUNTRY_COLORS[p.owner] or COLORS.camp_rome
 		local label_color = COLORS.cream
 		if p.occupied then
@@ -547,7 +603,7 @@ function refresh_campaign_ui(self)
 	if sp then
 		local function cname(id)
 			for _, c in ipairs(countries) do
-				if c.id == id then return c.key end
+				if c.id == id then return localized_country_name(c) end
 			end
 			return "country " .. tostring(id)
 		end
@@ -555,24 +611,29 @@ function refresh_campaign_ui(self)
 		for _, c in ipairs(countries) do
 			if c.capital == sp.id or c.original_capital == sp.id then is_cap = true end
 		end
-		local flags = is_cap and " *cap" or ""
-		if sp.fortress then flags = flags .. " [fort]" end
-		if sp.occupied then flags = flags .. " [occ]" end
-		if sp.besieged then flags = flags .. " [bes]" end
-		if sp.famine then flags = flags .. " [famine]" end
-		if sp.has_walls then flags = flags .. " [walls]" end
-		local buildings = (#(sp.buildings or {}) > 0) and table.concat(sp.buildings, ",") or "-"
+		local flags = is_cap and l10n.text("ui.flag.capital") or ""
+		if sp.fortress then flags = flags .. l10n.text("ui.flag.fort") end
+		if sp.occupied then flags = flags .. l10n.text("ui.flag.occ") end
+		if sp.besieged then flags = flags .. l10n.text("ui.flag.bes") end
+		if sp.famine then flags = flags .. l10n.text("ui.flag.famine") end
+		if sp.has_walls then flags = flags .. l10n.text("ui.flag.walls") end
+		local building_parts = {}
+		for _, b in ipairs(sp.buildings or {}) do building_parts[#building_parts + 1] = localized_building(b) end
+		local buildings = #building_parts > 0 and table.concat(building_parts, ",") or l10n.text("ui.building.none", "-")
 		local build_line = (sp.build_queued and sp.build_queued ~= "")
-			and string.format("%s (%d)", sp.build_queued, sp.build_left or 0) or "-"
+			and string.format("%s (%d)", localized_building(sp.build_queued), sp.build_left or 0)
+			or l10n.text("ui.building.none", "-")
 		local recruit_line = (sp.recruit_queued and sp.recruit_queued ~= "")
-			and string.format("%s (%d)", sp.recruit_queued, sp.recruit_left or 0) or "-"
+			and string.format("%s (%d)", localized_unit(sp.recruit_queued), sp.recruit_left or 0)
+			or l10n.text("ui.building.none", "-")
 		local armies = {}
 		for _, a in ipairs(cv.armies or {}) do
 			if a.province == sp.id and a.alive then
 				local men = 0
 				for _, r in ipairs(a.regiments or {}) do men = men + (r.men or 0) end
 				armies[#armies + 1] = string.format("#%d %d %s%s", a.id, men,
-					a.supplied and "sup" or "HUNGRY", a.siege and " siege" or "")
+					a.supplied and l10n.text("ui.army.supplied") or l10n.text("ui.army.hungry"),
+					a.siege and l10n.text("ui.army.siege") or "")
 			end
 		end
 		local claims_here = {}
@@ -581,29 +642,30 @@ function refresh_campaign_ui(self)
 				claims_here[#claims_here + 1] = country_tag_by_id(cv, cl.country) .. (cl.active_now and "*" or "")
 			end
 		end
-		gui.set_text(cu.info, string.format(
-			"#%d %s (%s, %s)%s\nown %s ctl %s r%d/%d p%d l%d a%d\nGoods: %s  Buildings: %s\nBuild: %s  Recruit: %s\nArmies: %s  Claims: %s",
-			sp.id, sp.key, tostring(sp.terrain), tostring(sp.culture), flags,
+		gui.set_text(cu.info, l10n.format("ui.prov.info",
+			sp.id, localized_province_name(sp), localized_terrain(sp.terrain), localized_culture(sp.culture), flags,
 			cname(sp.owner), cname(sp.controller), sp.resilience or 0, sp.max_resilience or 0,
 			sp.population or 0, sp.loyalty or 0, sp.autonomy or 0,
-			(sp.goods and sp.goods ~= "") and sp.goods or "-", buildings,
+			localized_goods(sp.goods), buildings,
 			build_line, recruit_line,
-			#armies > 0 and table.concat(armies, "; ") or "none",
+			#armies > 0 and table.concat(armies, "; ") or l10n.text("ui.prov.none"),
 			#claims_here > 0 and table.concat(claims_here, ",") or "-"))
 	else
 		gui.set_text(cu.info, "")
 	end
 	gui.set_text(cu.msg, self.message or "")
 	local planning = view.phase == "planning" and not finished
-	set_button(cu.run_box, cu.run_label, finished and "Campaign finished [E]" or "Run scripted season [E]",
+	set_button(cu.run_box, cu.run_label, l10n.text(finished and "ui.btn.run_finished" or "ui.btn.run_season"),
 		finished and "disabled" or "primary", true)
-	set_button(cu.build_box, cu.build_label, "Build [B]", planning and "normal" or "disabled", false)
-	set_button(cu.recruit_box, cu.recruit_label, "Recruit [N]", planning and "normal" or "disabled", false)
-	set_button(cu.cancel_build_box, cu.cancel_build_label, "Cancel build [X]", planning and "normal" or "disabled", false)
-	set_button(cu.cancel_recruit_box, cu.cancel_recruit_label, "Cancel recruit [Y]", planning and "normal" or "disabled", false)
-	set_button(cu.italy_box, cu.italy_label, "Italy [I]", self.camp_scenario == "italy" and "active" or "normal", false)
-	set_button(cu.slice_box, cu.slice_label, "Slice [S]", self.camp_scenario == "italy_slice" and "active" or "normal", false)
-	set_button(cu.battle_box, cu.battle_label, "Battle [C]", "normal", false)
+	set_button(cu.build_box, cu.build_label, l10n.text("ui.btn.build"), planning and "normal" or "disabled", false)
+	set_button(cu.recruit_box, cu.recruit_label, l10n.text("ui.btn.recruit"), planning and "normal" or "disabled", false)
+	set_button(cu.cancel_build_box, cu.cancel_build_label, l10n.text("ui.btn.cancel_build"),
+		planning and "normal" or "disabled", false)
+	set_button(cu.cancel_recruit_box, cu.cancel_recruit_label, l10n.text("ui.btn.cancel_recruit"),
+		planning and "normal" or "disabled", false)
+	set_button(cu.italy_box, cu.italy_label, l10n.text("ui.btn.italy"), self.camp_scenario == "italy" and "active" or "normal", false)
+	set_button(cu.slice_box, cu.slice_label, l10n.text("ui.btn.slice"), self.camp_scenario == "italy_slice" and "active" or "normal", false)
+	set_button(cu.battle_box, cu.battle_label, l10n.text("ui.btn.battle"), "normal", false)
 end
 
 local function first_available_choice(event)
@@ -631,7 +693,7 @@ end
 local function campaign_submit(self, kind, payload)
 	local receipt, err = self.gateway:submit(kind, payload or {})
 	if not receipt then
-		self.message = kind .. " failed: " .. tostring(err)
+		self.message = l10n.format("ui.msg.failed", kind, tostring(err))
 		return nil
 	end
 	return sync_campaign_view(self)
@@ -645,8 +707,8 @@ function play_campaign_season(self)
 	local v = self.view
 	if not v.is_campaign then return false end
 	if v.phase == "finished" or v.campaign.finished then
-		self.message = string.format("Campaign finished: winner %s, reason %s",
-			tostring(v.campaign.winner_country), tostring(v.campaign.end_reason))
+		self.message = l10n.format("ui.msg.campaign_finished_short", tostring(v.campaign.winner_country),
+			localized_reason(v.campaign.end_reason))
 		refresh_campaign_ui(self)
 		return false
 	end
@@ -686,7 +748,7 @@ function play_campaign_season(self)
 		if v.phase == "resolving" then
 			local p, err = self.gateway:advance(1)
 			if not p then
-				self.message = "advance failed: " .. tostring(err)
+				self.message = l10n.format("ui.msg.advance_failed", tostring(err))
 				refresh_campaign_ui(self)
 				return false
 			end
@@ -696,7 +758,7 @@ function play_campaign_season(self)
 		elseif v.phase == "fighting" then
 			local p, err = self.gateway:advance(100000)
 			if not p then
-				self.message = "advance failed: " .. tostring(err)
+				self.message = l10n.format("ui.msg.advance_failed", tostring(err))
 				refresh_campaign_ui(self)
 				return false
 			end
@@ -709,8 +771,7 @@ function play_campaign_season(self)
 	end
 	v = self.view
 	if not v or not v.campaign then return false end
-	self.message = string.format("Scripted season done: season %d %s\nchecksum %s",
-		v.campaign.season, v.phase, tostring(v.campaign.checksum))
+	self.message = l10n.format("ui.msg.season_done", v.campaign.season, v.phase, tostring(v.campaign.checksum))
 	print(string.format("SMOKE:CAMPAIGN_CHECKSUM=%s", tostring(v.campaign.checksum)))
 	print(string.format("SMOKE:CAMPAIGN_SEASON=%d PHASE=%s", v.campaign.season, tostring(v.phase)))
 	refresh_campaign_ui(self)
@@ -735,8 +796,8 @@ function finish_campaign_script(self)
 	end
 	local v = self.view
 	if v and v.campaign then
-		self.message = string.format("Campaign finished: winner %s reason %s\nchecksum %s",
-			tostring(v.campaign.winner_country), tostring(v.campaign.end_reason), tostring(v.campaign.checksum))
+		self.message = l10n.format("ui.msg.campaign_finished",
+			tostring(v.campaign.winner_country), localized_reason(v.campaign.end_reason), tostring(v.campaign.checksum))
 		print(string.format("SMOKE:CAMPAIGN_FINAL_CHECKSUM=%s", tostring(v.campaign.checksum)))
 		print(string.format("SMOKE:CAMPAIGN_FINISHED=%d", v.campaign.finished and 1 or 0))
 		refresh_campaign_ui(self)
@@ -755,16 +816,16 @@ function campaign_cycle_build(self)
 		if not built[b] and b ~= sp.build_queued then
 			local receipt, err = self.gateway:submit("order_build", { province = tostring(sp.id), building = b })
 			if receipt then
-				self.message = string.format("Ordered %s in %s", b, sp.key)
+				self.message = l10n.format("ui.msg.ordered_build", localized_building(b), localized_province_name(sp))
 			else
-				self.message = "order_build failed: " .. tostring(err)
+				self.message = l10n.format("ui.msg.failed", "order_build", tostring(err))
 			end
 			sync_campaign_view(self)
 			refresh_campaign_ui(self)
 			return
 		end
 	end
-	self.message = "All buildings are already present in " .. sp.key
+	self.message = l10n.format("ui.msg.all_built", localized_province_name(sp))
 	refresh_campaign_ui(self)
 end
 
@@ -782,14 +843,14 @@ function campaign_cycle_recruit(self)
 		local receipt, err = self.gateway:submit("order_recruit", { province = tostring(sp.id), unit = unit })
 		if receipt then
 			self.camp_recruit_index = idx
-			self.message = string.format("Ordered %s in %s", unit, sp.key)
+			self.message = l10n.format("ui.msg.ordered_recruit", localized_unit(unit), localized_province_name(sp))
 			sync_campaign_view(self)
 			refresh_campaign_ui(self)
 			return
 		end
 		last_err = err
 	end
-	self.message = "order_recruit failed: " .. tostring(last_err)
+	self.message = l10n.format("ui.msg.failed", "order_recruit", tostring(last_err))
 	refresh_campaign_ui(self)
 end
 
@@ -798,7 +859,8 @@ function campaign_cancel_build(self)
 	local sp = self.view.campaign.provinces[self.sel_prov or 1]
 	if not sp then return end
 	local receipt, err = self.gateway:submit("cancel_build", { province = tostring(sp.id) })
-	self.message = receipt and ("Cancelled build in " .. sp.key) or ("cancel_build failed: " .. tostring(err))
+	self.message = receipt and l10n.format("ui.msg.cancel_build", localized_province_name(sp))
+		or l10n.format("ui.msg.failed", "cancel_build", tostring(err))
 	sync_campaign_view(self)
 	refresh_campaign_ui(self)
 end
@@ -808,7 +870,8 @@ function campaign_cancel_recruit(self)
 	local sp = self.view.campaign.provinces[self.sel_prov or 1]
 	if not sp then return end
 	local receipt, err = self.gateway:submit("cancel_recruit", { province = tostring(sp.id) })
-	self.message = receipt and ("Cancelled recruit in " .. sp.key) or ("cancel_recruit failed: " .. tostring(err))
+	self.message = receipt and l10n.format("ui.msg.cancel_recruit", localized_province_name(sp))
+		or l10n.format("ui.msg.failed", "cancel_recruit", tostring(err))
 	sync_campaign_view(self)
 	refresh_campaign_ui(self)
 end
@@ -821,16 +884,16 @@ function campaign_diplo_command(self, kind, payload, ok_text)
 	if receipt then
 		self.message = ok_text
 	else
-		self.message = kind .. " failed: " .. tostring(err)
+		self.message = l10n.format("ui.msg.failed", kind, tostring(err))
 	end
 	sync_campaign_view(self)
 	refresh_campaign_ui(self)
 end
 
-local function campaign_country_key(self, id)
+local function campaign_country_name(self, id)
 	local cv = self.view and self.view.campaign
 	for _, c in ipairs((cv and cv.countries) or {}) do
-		if c.id == id then return c.key end
+		if c.id == id then return localized_country_name(c) end
 	end
 	return tostring(id)
 end
@@ -838,29 +901,30 @@ end
 function campaign_embassy(self)
 	local target = self.sel_country or 2
 	campaign_diplo_command(self, "embassy", { enemy = tostring(target) },
-		"Embassy sent to " .. campaign_country_key(self, target))
+		l10n.format("ui.msg.embassy", campaign_country_name(self, target)))
 end
 
 function campaign_trade(self)
 	local target = self.sel_country or 2
 	campaign_diplo_command(self, "propose_trade", { enemy = tostring(target), gold = "3" },
-		"Trade proposed to " .. campaign_country_key(self, target) .. " (3 gold/season)")
+		l10n.format("ui.msg.trade", campaign_country_name(self, target)))
 end
 
 function campaign_alliance(self)
 	local target = self.sel_country or 2
 	campaign_diplo_command(self, "propose_alliance", { enemy = tostring(target) },
-		"Alliance with " .. campaign_country_key(self, target))
+		l10n.format("ui.msg.alliance", campaign_country_name(self, target)))
 end
 
 function campaign_war(self)
 	local target = self.sel_country or 2
 	campaign_diplo_command(self, "declare_war", { enemy = tostring(target) },
-		"War declared on " .. campaign_country_key(self, target))
+		l10n.format("ui.msg.war", campaign_country_name(self, target)))
 end
 
 function campaign_claim(self)
-	campaign_diplo_command(self, "set_claim", { province = tostring(self.sel_prov or 1) }, "Claim placed")
+	campaign_diplo_command(self, "set_claim", { province = tostring(self.sel_prov or 1) },
+		l10n.text("ui.msg.claim"))
 end
 
 function refresh_view(self)
@@ -1121,6 +1185,7 @@ local ACTION = {
 	alliance = hash("alliance"),
 	war = hash("war"),
 	claim = hash("claim"),
+	language = hash("language"),
 }
 
 function on_input(self, action_id, action)
@@ -1167,6 +1232,14 @@ function on_input(self, action_id, action)
 		return false
 	end
 	if action.pressed then
+		if action_id == ACTION.language then
+			l10n.toggle()
+			if self.mode == "campaign" then
+				apply_mode(self)
+				refresh_campaign_ui(self)
+			end
+			return true
+		end
 		if action_id == ACTION.slice_campaign then start_campaign(self, "italy_slice") return true end
 		if action_id == ACTION.italy_campaign then start_campaign(self, "italy") return true end
 		if action_id == ACTION.campaign then

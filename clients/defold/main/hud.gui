@@ -1,6 +1,6 @@
 script: "/main/hud.gui_script"
 fonts {
   name: "main"
-  font: "/builtins/fonts/default.font"
+  font: "/fonts/ui.font"
 }
 material: "/builtins/materials/gui.material"
