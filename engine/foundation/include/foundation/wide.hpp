@@ -3,6 +3,9 @@
 // GCC/Clang use the native type; MSVC x64 uses the compiler intrinsics.
 
 #include <cstdint>
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
 
 namespace sim::foundation {
 

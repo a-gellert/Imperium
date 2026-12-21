@@ -25,6 +25,16 @@
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "BUILD_IMPERIUM": "OFF"
       }
+    },
+    {
+      "name": "dev-msvc",
+      "displayName": "MSVC x64 (cl.exe from vcvars64, Ninja)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/dev-msvc",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BUILD_IMPERIUM": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -35,6 +45,10 @@
     {
       "name": "dev-no-imperium",
       "configurePreset": "dev-no-imperium"
+    },
+    {
+      "name": "dev-msvc",
+      "configurePreset": "dev-msvc"
     }
   ],
   "testPresets": [
@@ -48,6 +62,13 @@
     {
       "name": "dev-no-imperium",
       "configurePreset": "dev-no-imperium",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "dev-msvc",
+      "configurePreset": "dev-msvc",
       "output": {
         "outputOnFailure": true
       }

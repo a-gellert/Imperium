@@ -56,6 +56,9 @@ ctest --preset dev --output-on-failure
 cmake --preset dev-no-imperium
 cmake --build --preset dev-no-imperium
 ctest --preset dev-no-imperium
+
+# MSVC x64 (Visual Studio Build Tools 2022 + vcvars64 + Ninja), пресет dev-msvc
+tools\build_msvc.cmd
 ```
 
 ### Команды

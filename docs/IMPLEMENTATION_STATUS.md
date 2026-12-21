@@ -7,7 +7,7 @@
 
 | Шаг §15 | Состояние | Что сделано / чего нет |
 |---|---|---|
-| 1. Сквозная проверка | **Выполнен на web-цели** | Собраны `sim_foundation`, `battle_lab`, `strategy_lab`; реализован контракт `Session` (срез) и нативное расширение `sim_ext` (модуль Lua `sim`). Defold-бандл `wasm-web` собирается Bob 1.14 с нативным расширением через облачный Build Server Defold (`build.defold.com`), без локального C++ тулчейна. Headless-смоук (Edge) проходит всю сессию: Planning → Plan A/B → commit → Deployment → Fighting → skip → Report → Finished, **0 ошибок Lua/JS**; контрольные суммы совпадают с `battle_lab` (см. §3). **Нет**: `preview`, `save`, `restore` в расширении возвращают `UNSUPPORTED`; `write_frame` возвращает плоскую Lua-таблицу (без разделяемого буфера); локальная сборка MSVC (идёт установка компонентов VS). |
+| 1. Сквозная проверка | **Выполнен** | Собраны `sim_foundation`, `battle_lab`, `strategy_lab`; реализован контракт `Session` (срез) и нативное расширение `sim_ext` (модуль Lua `sim`). Defold-бандл `wasm-web` собирается Bob 1.14 с нативным расширением через облачный Build Server Defold (`build.defold.com`). Headless-смоук (Edge) проходит всю сессию: Planning → Plan A/B → commit → Deployment → Fighting → skip → Report → Finished, **0 ошибок Lua/JS**; контрольные суммы совпадают с `battle_lab` (см. §3). MSVC Build Tools 2022 установлены; ядро и тесты собираются и проходят и под MSVC, с теми же контрольными суммами. **Нет**: `preview`, `save`, `restore` в расширении возвращают `UNSUPPORTED`; `write_frame` возвращает плоскую Lua-таблицу (без разделяемого буфера); локальный Extender не проверялся. |
 | 2. Тактическая вертикаль | **Выполнен на web-цели** | TacticsCore, фикстура «Два брода» (данные в `content/scenarios/two_fords/` и `tools/battle_lab/fixtures/`), 4 типа частей, 2 плана, движение/контакт/мораль/бегство/резерв/журнал. В Defold: отрисовка поля, рек и бродов, прямоугольников строёв с поворотом, знамён-подписей (токен, численность, мораль), серый цвет бегущих, подсветка контакта; панель с фазой, ревизией, тиком, выбором плана, кнопками Commit / Start / Skip / Speed ×1 ×2 ×4 / Accept / New battle; клавиши 1/2/Enter/Space/R. Скриншоты: `docs/screenshots/defold_*.png`. |
 | 3. Первая внешняя модификация | Не начат | Есть манифесты, semver-диапазоны, разрешение зависимостей/конфликтов/циклов. Наследование `extends`, патчи `set/add_unique/remove_value`, пример `campanian_guard` — впереди. |
 | 4. Малая кампания | Не начат | Из StrategyCore взят шаг марша (P3-подобный) и Ledger; фаз P0–P9, экономики, снабжения, осад, мира нет. `simulator` — заглушка. |
@@ -99,12 +99,14 @@
 
 **Тулчейн**
 
-- Эталонная сборка ядра и тестов: Clang 23.1.8 (llvm-mingw UCRT), CMake 4.5.2, Ninja 1.12.1 (в `D_Projects\_tools`).
-- Установка C++-компонентов Visual Studio 2022 Community (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`, `Microsoft.VisualStudio.Component.Windows11SDK.26100`) запущена через elevated-скрипт `_tools/install_vc_min.ps1` (первая попытка с `NativeDesktop --includeRecommended` зависла на загрузке; процессы перезапущены с минимальным набором). После установки имеет смысл проверить локальную сборку MSVC и `stage_defold`-путь без облака.
+- Эталонная сборка ядра и тестов: Clang 23.1.8 (llvm-mingw UCRT), CMake 4.5.2, Ninja 1.12.1 (в `D_Projects\_tools`), пресет `dev`.
+- **MSVC установлен и проверен**: Visual Studio Build Tools 2022 (`VC.Tools.x86.x64` 14.44.35207, MSVC 19.44.35230 x64 + Windows SDK 10.0.26100.0). Первая попытка через `vs_installer modify` зависала на загрузке; установка прошла через `vs_BuildTools.exe --quiet --wait --add ...` (лог `_tools\install_vc_bt.log`, exit=0).
+- Локальная сборка MSVC: `tools\build_msvc.cmd` (vcvars64 + Ninja + CMake, пресет `dev-msvc`, `out/dev-msvc`): все цели собраны, **16/16 тестов проходят**, контрольные суммы `battle_lab` совпадают с clang-сборкой побайтно по значению (`0xcb984e3b25f880c5` и `0xd4f96218e10d1be5`) — детерминизм между компиляторами подтверждён.
+- Нативное расширение собирается облачным Build Server Defold; локальный запуск Extender (self-hosted) не проверялся.
 
 ## 5. Следующие шаги
 
-1. Завершить/проверить установку MSVC (cl.exe x64 + Windows SDK), прогнать `cmake --preset dev` с MSVC (или Ninja+cl) и локальную сборку расширения; убрать мелкий визуальный артефакт отчёта.
+1. Локальный путь сборки расширения (self-hosted Extender) и удаление мелкого визуального артефакта экрана отчёта (лишний серый прямоугольник после гибели/бегства части).
 2. Довести `Session`: `preview` (расходы/риски без побочных эффектов), `snapshot`/`restore` через контейнер `sim_persistence`, `continue_sandbox`; проверка изоляции двух сессий.
 3. Этап 3: `extends` + патчи, `campanian_guard`, `mods.lock`/`sim_fingerprint`, `packc` по профилям.
 4. Этап 4: фазы P0–P9, экономика §05, снабжение, осады, дипломатия, мир, победа; `simulator` вместо заглушки.
