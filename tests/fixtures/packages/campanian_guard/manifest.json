@@ -1,0 +1,16 @@
+{
+  "id": "campanian_guard",
+  "version": "1.0.0",
+  "mod_api": 1,
+  "kind": "addon",
+  "requires": [{"id": "base", "version": ">=1.0.0 <2.0.0"}],
+  "after": [],
+  "conflicts": [],
+  "files": [
+    "units/guard.json",
+    "patches/roman_roster.json",
+    "events/veterans.json",
+    "locales/ru.json",
+    "locales/en.json"
+  ]
+}

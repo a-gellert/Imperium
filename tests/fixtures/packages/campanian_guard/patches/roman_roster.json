@@ -1,0 +1,6 @@
+{
+  "target": "base:roman_roster",
+  "op": "add_unique",
+  "path": "/unit_ids",
+  "value": "campanian_guard:guard"
+}

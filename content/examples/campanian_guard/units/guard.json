@@ -1,0 +1,9 @@
+{
+  "type": "unit",
+  "id": "campanian_guard:guard",
+  "extends": "base:spearmen",
+  "name_key": "campanian_guard.guard",
+  "stats": {"morale": 68, "cost_gold": 42, "upkeep_gold": 3},
+  "ai": {"role": "line_infantry", "tags": ["anti_cavalry"], "recruit_weight_bp": 11000},
+  "visual": "base:spearmen"
+}

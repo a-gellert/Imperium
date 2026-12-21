@@ -23,6 +23,8 @@ Copy-Tree (Join-Path $repo "engine\math\include\math") (Join-Path $inc "math")
 New-Item -ItemType Directory -Force -Path (Join-Path $inc "content") | Out-Null
 Copy-One (Join-Path $repo "engine\content\include\content\json.hpp") (Join-Path $inc "content\json.hpp")
 Copy-Tree (Join-Path $repo "engine\tactics\include\tactics") (Join-Path $inc "tactics")
+New-Item -ItemType Directory -Force -Path (Join-Path $inc "persistence") | Out-Null
+Copy-One (Join-Path $repo "engine\persistence\include\persistence\container.hpp") (Join-Path $inc "persistence\container.hpp")
 Copy-One (Join-Path $repo "games\imperium\session\session.hpp") (Join-Path $inc "session\session.hpp")
 Copy-One (Join-Path $repo "games\imperium\scenario\battle_fixture.hpp") (Join-Path $inc "scenario\battle_fixture.hpp")
 
@@ -30,6 +32,7 @@ Copy-One (Join-Path $repo "games\imperium\scenario\battle_fixture.hpp") (Join-Pa
 $sources = @(
     @("engine\math\src\geometry.cpp", "generated_math_geometry.cpp"),
     @("engine\content\src\json.cpp", "generated_content_json.cpp"),
+    @("engine\persistence\src\container.cpp", "generated_persistence_container.cpp"),
     @("engine\tactics\src\battle.cpp", "generated_tactics_battle.cpp"),
     @("games\imperium\scenario\battle_fixture.cpp", "generated_scenario_battle_fixture.cpp"),
     @("games\imperium\session\session.cpp", "generated_session.cpp")

@@ -162,24 +162,22 @@ int l_query(lua_State* L) {
     return 1;
 }
 
-int l_submit(lua_State* L) {
-    sim::imperium::Session* s = get_session(L, 1);
-    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
-    if (!lua_istable(L, 2)) return push_error(L, "INVALID_ARGUMENT", "envelope", "expected_table", "");
-    sim::imperium::CommandEnvelope env;
-    lua_getfield(L, 2, "session_id");
+// Reads one command envelope table at stack index `idx`. Returns false on malformed input.
+bool read_envelope(lua_State* L, int idx, sim::imperium::CommandEnvelope& env) {
+    if (!lua_istable(L, idx)) return false;
+    lua_getfield(L, idx, "session_id");
     if (lua_isstring(L, -1)) env.session_id = lua_tostring(L, -1);
     lua_pop(L, 1);
-    lua_getfield(L, 2, "expected_revision");
+    lua_getfield(L, idx, "expected_revision");
     if (lua_isnumber(L, -1)) env.expected_revision = static_cast<std::uint32_t>(lua_tonumber(L, -1));
     lua_pop(L, 1);
-    lua_getfield(L, 2, "request_id");
+    lua_getfield(L, idx, "request_id");
     if (lua_isstring(L, -1)) env.request_id = lua_tostring(L, -1);
     lua_pop(L, 1);
-    lua_getfield(L, 2, "kind");
+    lua_getfield(L, idx, "kind");
     if (lua_isstring(L, -1)) env.kind = lua_tostring(L, -1);
     lua_pop(L, 1);
-    lua_getfield(L, 2, "payload");
+    lua_getfield(L, idx, "payload");
     if (lua_istable(L, -1)) {
         lua_pushnil(L);
         while (lua_next(L, -2) != 0) {
@@ -201,6 +199,14 @@ int l_submit(lua_State* L) {
         }
     }
     lua_pop(L, 1);
+    return true;
+}
+
+int l_submit(lua_State* L) {
+    sim::imperium::Session* s = get_session(L, 1);
+    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
+    sim::imperium::CommandEnvelope env;
+    if (!read_envelope(L, 2, env)) return push_error(L, "INVALID_ARGUMENT", "envelope", "expected_table", "");
     auto res = s->submit(env);
     if (!res.ok()) return push_foundation_error(L, res.error());
     const sim::imperium::Receipt& r = res.value();
@@ -213,6 +219,87 @@ int l_submit(lua_State* L) {
     lua_pushboolean(L, r.duplicate ? 1 : 0);
     lua_setfield(L, -2, "duplicate");
     return 1;
+}
+
+// sim.preview(handle, batch) -> forecast { ok, phase, revision, variant, error? }
+// batch is an array of envelope tables; the session is never mutated.
+int l_preview(lua_State* L) {
+    sim::imperium::Session* s = get_session(L, 1);
+    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
+    std::vector<sim::imperium::CommandEnvelope> drafts;
+    if (lua_istable(L, 2)) {
+        const int n = static_cast<int>(lua_objlen(L, 2));
+        for (int i = 1; i <= n; ++i) {
+            lua_rawgeti(L, 2, i);
+            sim::imperium::CommandEnvelope env;
+            if (!read_envelope(L, -1, env)) {
+                lua_pop(L, 1);
+                return push_error(L, "INVALID_ARGUMENT", "batch", "expected_envelope_tables", "");
+            }
+            lua_pop(L, 1);
+            drafts.push_back(std::move(env));
+        }
+    } else {
+        return push_error(L, "INVALID_ARGUMENT", "batch", "expected_table", "");
+    }
+    auto res = s->preview(drafts);
+    if (!res.ok()) return push_foundation_error(L, res.error());
+    const sim::imperium::Forecast& f = res.value();
+    lua_newtable(L);
+    lua_pushboolean(L, f.ok ? 1 : 0);
+    lua_setfield(L, -2, "ok");
+    push_string_field(L, "phase", sim::imperium::to_string(f.phase));
+    lua_pushinteger(L, static_cast<lua_Integer>(f.revision));
+    lua_setfield(L, -2, "revision");
+    push_string_field(L, "variant", f.variant);
+    if (!f.ok) {
+        lua_newtable(L);
+        push_string_field(L, "code", sim::foundation::to_string(f.error.code));
+        push_string_field(L, "field", f.error.field);
+        push_string_field(L, "key", f.error.key);
+        push_string_field(L, "detail", f.error.detail);
+        lua_setfield(L, -2, "error");
+    } else {
+        lua_pushnil(L);
+        lua_setfield(L, -2, "error");
+    }
+    return 1;
+}
+
+// sim.save(handle) -> binary string (snapshot container) | nil, error
+int l_save(lua_State* L) {
+    sim::imperium::Session* s = get_session(L, 1);
+    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
+    auto res = s->snapshot();
+    if (!res.ok()) return push_foundation_error(L, res.error());
+    const std::vector<std::uint8_t>& bytes = res.value();
+    lua_pushlstring(L, reinterpret_cast<const char*>(bytes.data()), bytes.size());
+    return 1;
+}
+
+// sim.restore(profile, blob, options) -> handle, view | nil, error
+// options.session_id sets the new session id (a restored session never keeps its old id).
+int l_restore(lua_State* L) {
+    if (!lua_isstring(L, 2)) return push_error(L, "INVALID_ARGUMENT", "blob", "expected_string", "");
+    std::size_t size = 0;
+    const char* data = lua_tolstring(L, 2, &size);
+    std::vector<std::uint8_t> bytes(reinterpret_cast<const std::uint8_t*>(data),
+                                    reinterpret_cast<const std::uint8_t*>(data) + size);
+    std::string new_id = "restored";
+    if (lua_istable(L, 3)) {
+        lua_getfield(L, 3, "session_id");
+        if (lua_isstring(L, -1)) new_id = lua_tostring(L, -1);
+        lua_pop(L, 1);
+    }
+    auto restored = sim::imperium::Session::restore(bytes, new_id);
+    if (!restored.ok()) return push_foundation_error(L, restored.error());
+    const int handle = g_registry.next_handle++;
+    auto view = restored.value()->query();
+    g_registry.sessions[handle] = std::move(restored.value());
+    lua_pushinteger(L, static_cast<lua_Integer>(handle));
+    if (view.ok()) push_view(L, view.value());
+    else lua_pushnil(L);
+    return 2;
 }
 
 int l_advance(lua_State* L) {
@@ -279,14 +366,10 @@ int l_close(lua_State* L) {
     return 1;
 }
 
-int l_unsupported(lua_State* L) {
-    return push_error(L, "UNSUPPORTED", "sim", "not_implemented", "function is planned for a later stage");
-}
-
 const luaL_reg Module_methods[] = {
-    {"open", l_open},           {"query", l_query},   {"preview", l_unsupported},
-    {"submit", l_submit},       {"advance", l_advance}, {"write_frame", l_write_frame},
-    {"save", l_unsupported},    {"restore", l_unsupported}, {"close", l_close},
+    {"open", l_open},         {"query", l_query},     {"preview", l_preview},
+    {"submit", l_submit},     {"advance", l_advance}, {"write_frame", l_write_frame},
+    {"save", l_save},         {"restore", l_restore}, {"close", l_close},
     {0, 0},
 };
 

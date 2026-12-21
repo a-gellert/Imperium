@@ -109,6 +109,43 @@ function Gateway:frame()
 	return flat
 end
 
+-- Previews a batch of envelope tables without mutating the session.
+function Gateway:preview(batch)
+	if self.handle == nil then return nil, "no active session" end
+	local forecast, err = self.sim.preview(self.handle, batch or {})
+	if forecast == nil then
+		self.last_error = self:error_text(err)
+		return nil, self.last_error
+	end
+	return forecast
+end
+
+-- Returns the binary snapshot container (string) for the current session state.
+function Gateway:save()
+	if self.handle == nil then return nil, "no active session" end
+	local blob, err = self.sim.save(self.handle)
+	if blob == nil then
+		self.last_error = self:error_text(err)
+		return nil, self.last_error
+	end
+	return blob
+end
+
+-- Restores a snapshot as a new session with a new id (the active session is replaced).
+function Gateway:restore(blob, new_session_id)
+	if not self.available then return nil, "native sim_ext module is not linked in this build" end
+	local handle, view_or_err = self.sim.restore("default", blob, { session_id = new_session_id or "s-restored" })
+	if handle == nil then
+		self.last_error = self:error_text(view_or_err)
+		return nil, self.last_error
+	end
+	self.handle = handle
+	self.session_id = view_or_err.session_id or "s-restored"
+	self.revision = view_or_err.revision or 0
+	self.request_seq = 0
+	return view_or_err
+end
+
 function Gateway:close()
 	if self.handle ~= nil and self.available then
 		self.sim.close(self.handle)

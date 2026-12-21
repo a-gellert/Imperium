@@ -1,5 +1,9 @@
+#include <fstream>
+#include <sstream>
+
 #include "content/json.hpp"
 #include "content/manifest.hpp"
+#include "content/resolver.hpp"
 #include "content/version.hpp"
 #include "foundation/test.hpp"
 
@@ -120,6 +124,222 @@ SIM_TEST(resolve_packages_order_and_errors) {
     auto cyc = resolve_packages({ca, cb}, {"cycle_a@1.0.0", "cycle_b@1.0.0"});
     SIM_CHECK(!cyc.ok());
     SIM_CHECK_EQ(cyc.error().key, std::string("dependency_cycle"));
+}
+
+namespace {
+struct LoadedPkg {
+    Manifest manifest;
+    std::vector<PackageFile> files;
+};
+
+bool read_text_file(const std::string& path, std::string& out) {
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    std::ostringstream ss;
+    ss << f.rdbuf();
+    out = ss.str();
+    return true;
+}
+
+bool load_pkg_dir(const std::string& dir, LoadedPkg& out) {
+    std::string text;
+    if (!read_text_file(dir + "/manifest.json", text)) return false;
+    auto doc = Json::parse(text);
+    if (!doc.ok()) return false;
+    auto m = parse_manifest(doc.value());
+    if (!m.ok()) return false;
+    out.manifest = m.value();
+    for (const std::string& f : out.manifest.files) {
+        std::string body;
+        if (!read_text_file(dir + "/" + f, body)) return false;
+        auto fd = Json::parse(body);
+        if (!fd.ok()) return false;
+        out.files.push_back(PackageFile{out.manifest.id, f, fd.value()});
+    }
+    return true;
+}
+
+Manifest make_manifest(const std::string& json) {
+    auto d = Json::parse(json);
+    return parse_manifest(d.value()).value();
+}
+
+PackageFile make_pf(const std::string& pkg, const std::string& path, const std::string& json) {
+    auto d = Json::parse(json);
+    return PackageFile{pkg, path, d.value()};
+}
+
+// Resolves packages in the given order and runs content resolution.
+sim::foundation::Result<ResolvedContent> resolve_pkgs(const std::vector<LoadedPkg>& pkgs) {
+    std::vector<Manifest> available;
+    std::vector<std::string> enabled;
+    std::map<std::string, std::vector<PackageFile>> files;
+    for (const LoadedPkg& p : pkgs) {
+        available.push_back(p.manifest);
+        enabled.push_back(p.manifest.key());
+        files[p.manifest.key()] = p.files;
+    }
+    auto profile = resolve_packages(available, enabled);
+    if (!profile.ok()) return profile.error();
+    return resolve_content(profile.value().ordered, files);
+}
+}  // namespace
+
+SIM_TEST(mod_example_resolves_guard_and_roster_patch) {
+    const std::string root = std::string(SIM_TESTS_DIR) + "/fixtures/packages/";
+    LoadedPkg base_pkg, italy_pkg, guard_pkg;
+    SIM_CHECK(load_pkg_dir(root + "base", base_pkg));
+    SIM_CHECK(load_pkg_dir(root + "italy", italy_pkg));
+    SIM_CHECK(load_pkg_dir(root + "campanian_guard", guard_pkg));
+
+    const std::vector<LoadedPkg> pkgs = {base_pkg, italy_pkg, guard_pkg};
+    auto resolved_res = resolve_pkgs(pkgs);
+    SIM_CHECK(resolved_res.ok());
+    const ResolvedContent& rc = resolved_res.value();
+
+    // Guard inherits base:spearmen (nested stats merge) and overrides three fields.
+    const ResolvedDefinition* guard = rc.find("unit", "campanian_guard:guard");
+    SIM_CHECK(guard != nullptr);
+    SIM_CHECK_EQ(guard->data["name_key"].as_string(), std::string("campanian_guard.guard"));
+    SIM_CHECK_EQ(guard->data["visual"].as_string(), std::string("base:spearmen"));
+    SIM_CHECK_EQ(guard->data["stats"]["morale"].as_int(), 68LL);
+    SIM_CHECK_EQ(guard->data["stats"]["cost_gold"].as_int(), 42LL);
+    SIM_CHECK_EQ(guard->data["stats"]["upkeep_gold"].as_int(), 3LL);
+    SIM_CHECK_EQ(guard->data["stats"]["attack"].as_int(), 8LL);   // inherited
+    SIM_CHECK_EQ(guard->data["stats"]["defense"].as_int(), 10LL); // inherited
+    SIM_CHECK_EQ(guard->data["stats"]["men"].as_int(), 100LL);    // inherited
+    SIM_CHECK_EQ(guard->data["ai"]["role"].as_string(), std::string("line_infantry"));
+    SIM_CHECK_EQ(guard->data["ai"]["recruit_weight_bp"].as_int(), 11000LL);
+    SIM_CHECK(guard->data.contains("extends") == false);  // resolved child keeps no extends
+    // The parent is untouched by the child's overrides.
+    const ResolvedDefinition* parent = rc.find("unit", "base:spearmen");
+    SIM_CHECK(parent != nullptr);
+    SIM_CHECK_EQ(parent->data["stats"]["morale"].as_int(), 60LL);
+    SIM_CHECK_EQ(parent->data["stats"]["cost_gold"].as_int(), 32LL);
+
+    // The roster patch added the guard exactly once.
+    const ResolvedDefinition* roster = rc.find("roster", "base:roman_roster");
+    SIM_CHECK(roster != nullptr);
+    SIM_CHECK_EQ(roster->data["unit_ids"].size(), 2U);
+    SIM_CHECK_EQ(roster->data["unit_ids"][0].as_string(), std::string("base:spearmen"));
+    SIM_CHECK_EQ(roster->data["unit_ids"][1].as_string(), std::string("campanian_guard:guard"));
+
+    // Event definition from the example is present and structurally readable.
+    const ResolvedDefinition* ev = rc.find("event", "campanian_guard:veterans");
+    SIM_CHECK(ev != nullptr);
+    SIM_CHECK_EQ(ev->data["trigger"].as_string(), std::string("season_start"));
+    SIM_CHECK_EQ(ev->data["cooldown"].as_int(), 8LL);
+    SIM_CHECK_EQ(ev->data["choices"].size(), 2U);
+    SIM_CHECK_EQ(ev->data["choices"][0]["requires"]["op"].as_string(), std::string("gold_at_least"));
+    SIM_CHECK_EQ(ev->data["choices"][0]["requires"]["amount"].as_int(), 15LL);
+    SIM_CHECK_EQ(ev->data["choices"][0]["effects"].size(), 2U);
+    SIM_CHECK_EQ(ev->data["choices"][0]["effects"][0]["op"].as_string(), std::string("spend_gold"));
+    SIM_CHECK_EQ(ev->data["choices"][0]["effects"][1]["op"].as_string(), std::string("add_capital_loyalty"));
+    SIM_CHECK_EQ(ev->data["choices"][0]["effects"][1]["amount"].as_int(), 5LL);
+
+    // Audit trail records the patch author.
+    SIM_CHECK_EQ(rc.patch_audit().size(), 1U);
+    SIM_CHECK_EQ(rc.patch_audit()[0].op, std::string("add_unique"));
+    SIM_CHECK_EQ(rc.patch_audit()[0].author, std::string("campanian_guard@1.0.0"));
+
+    // Repeating the same add_unique patch is idempotent: the guard is still inserted once.
+    LoadedPkg guard_twice = guard_pkg;
+    guard_twice.files.push_back(guard_pkg.files[1]);  // same patch document again
+    auto again = resolve_pkgs({base_pkg, italy_pkg, guard_twice});
+    SIM_CHECK(again.ok());
+    const ResolvedDefinition* roster2 = again.value().find("roster", "base:roman_roster");
+    SIM_CHECK_EQ(roster2->data["unit_ids"].size(), 2U);
+    SIM_CHECK_EQ(again.value().patch_audit().size(), 2U);
+}
+
+SIM_TEST(mod_resolution_conflicts_cycles_and_references) {
+    LoadedPkg base;
+    base.manifest = make_manifest(R"({"id":"base","version":"1.0.0","mod_api":1,"kind":"base","files":["u.json","r.json","c.json"]})");
+    base.files = {
+        make_pf("base", "u.json", R"({"type":"unit","id":"base:spear","stats":{"attack":8}})"),
+        make_pf("base", "r.json", R"({"type":"roster","id":"base:roster","unit_ids":["base:spear"]})"),
+        make_pf("base", "c.json", R"({"type":"config","id":"base:config","value":10})"),
+    };
+    LoadedPkg addon_a;
+    addon_a.manifest = make_manifest(R"({"id":"a","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["x.json"]})");
+    addon_a.files = {make_pf("a", "x.json", R"({"type":"unit","id":"a:x","stats":{"attack":1}})")};
+    LoadedPkg addon_b;
+    addon_b.manifest = make_manifest(R"({"id":"b","version":"1.0.0","mod_api":1,"kind":"addon","requires":[{"id":"base","version":">=1.0.0"}],"files":["y.json"]})");
+    addon_b.files = {make_pf("b", "y.json", R"({"type":"unit","id":"b:y","stats":{"attack":2}})")};
+
+    auto expect_error = [&](const std::vector<LoadedPkg>& pkgs, const char* key) {
+        auto r = resolve_pkgs(pkgs);
+        if (r.ok()) return false;
+        return r.error().key == key;
+    };
+
+    // Baseline resolves.
+    SIM_CHECK(resolve_pkgs({base, addon_a, addon_b}).ok());
+
+    // extends cycle: a:x -> a:y -> a:x
+    LoadedPkg cyc = addon_a;
+    cyc.files = {make_pf("a", "x.json", R"({"type":"unit","id":"a:x","extends":"a:y"})"),
+                 make_pf("a", "y.json", R"({"type":"unit","id":"a:y","extends":"a:x"})")};
+    SIM_CHECK(expect_error({base, cyc}, "extends_cycle"));
+    // Missing parent.
+    LoadedPkg miss = addon_a;
+    miss.files = {make_pf("a", "x.json", R"({"type":"unit","id":"a:x","extends":"base:nope"})")};
+    SIM_CHECK(expect_error({base, miss}, "extends_missing"));
+    // Foreign namespace.
+    LoadedPkg foreign = base;
+    foreign.files = {make_pf("base", "u.json", R"({"type":"unit","id":"other:x"})")};
+    SIM_CHECK(expect_error({foreign}, "foreign_namespace"));
+    // Duplicate definition.
+    LoadedPkg dup = base;
+    dup.files = {make_pf("base", "u.json", R"({"type":"unit","id":"base:spear"})"),
+                 make_pf("base", "u2.json", R"({"type":"unit","id":"base:spear"})")};
+    SIM_CHECK(expect_error({dup}, "duplicate_definition"));
+
+    // Two packages set different values on the same scalar path -> conflict.
+    LoadedPkg set1 = addon_a;
+    set1.files = {make_pf("a", "x.json", R"({"target":"base:config","op":"set","path":"/value","value":1})")};
+    LoadedPkg set2 = addon_b;
+    set2.files = {make_pf("b", "y.json", R"({"target":"base:config","op":"set","path":"/value","value":2})")};
+    SIM_CHECK(expect_error({base, set1, set2}, "patch_conflict"));
+    // Identical value from both packages is allowed.
+    LoadedPkg set2_same = addon_b;
+    set2_same.files = {make_pf("b", "y.json", R"({"target":"base:config","op":"set","path":"/value","value":1})")};
+    auto same = resolve_pkgs({base, set1, set2_same});
+    SIM_CHECK(same.ok());
+    SIM_CHECK_EQ(same.value().find("config", "base:config")->data["value"].as_int(), 1LL);
+    // Patches cannot change id or type.
+    LoadedPkg bad_field = addon_a;
+    bad_field.files = {make_pf("a", "x.json", R"({"target":"base:config","op":"set","path":"/id","value":"base:hacked"})")};
+    SIM_CHECK(expect_error({base, bad_field}, "forbidden_patch_field"));
+
+    // Removing an element added by another package is a conflict.
+    LoadedPkg adder = addon_a;
+    adder.files = {make_pf("a", "x.json", R"({"type":"unit","id":"a:x","stats":{"attack":1}})"),
+                   make_pf("a", "p.json", R"({"target":"base:roster","op":"add_unique","path":"/unit_ids","value":"a:x"})")};
+    LoadedPkg remover = addon_b;
+    remover.files = {make_pf("b", "p.json", R"({"target":"base:roster","op":"remove_value","path":"/unit_ids","value":"a:x"})")};
+    SIM_CHECK(expect_error({base, adder, remover}, "patch_conflict"));
+    // Removing a base value is allowed.
+    LoadedPkg remover_base = addon_b;
+    remover_base.files = {make_pf("b", "p.json", R"({"target":"base:roster","op":"remove_value","path":"/unit_ids","value":"base:spear"})")};
+    auto removed = resolve_pkgs({base, remover_base});
+    SIM_CHECK(removed.ok());
+    SIM_CHECK_EQ(removed.value().find("roster", "base:roster")->data["unit_ids"].size(), 0U);
+    // Removing a missing value is an error.
+    LoadedPkg remover_missing = addon_b;
+    remover_missing.files = {make_pf("b", "p.json", R"({"target":"base:roster","op":"remove_value","path":"/unit_ids","value":"base:nope"})")};
+    SIM_CHECK(expect_error({base, remover_missing}, "remove_missing_value"));
+
+    // Dangling roster reference is rejected after patches.
+    LoadedPkg dangling = base;
+    dangling.files = {make_pf("base", "u.json", R"({"type":"unit","id":"base:spear"})"),
+                      make_pf("base", "r.json", R"({"type":"roster","id":"base:roster","unit_ids":["base:missing"]})")};
+    SIM_CHECK(expect_error({dangling}, "dangling_reference"));
+
+    // Unknown patch target.
+    LoadedPkg bad_target = addon_a;
+    bad_target.files = {make_pf("a", "x.json", R"({"target":"base:nope","op":"set","path":"/value","value":1})")};
+    SIM_CHECK(expect_error({base, bad_target}, "patch_target_missing"));
 }
 
 SIM_TEST_MAIN("sim_content")

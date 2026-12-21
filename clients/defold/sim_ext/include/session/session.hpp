@@ -83,12 +83,29 @@ struct CommandEnvelope {
     std::map<std::string, std::string> payload;    // flat string key/value pairs
 };
 
+// Result of preview(): the state the session would reach after applying the drafts.
+// preview never mutates the session, its revision, RNG or receipts.
+struct Forecast {
+    bool ok = true;
+    foundation::Error error;
+    SessionPhase phase = SessionPhase::Planning;
+    std::uint32_t revision = 0;
+    std::string variant;
+};
+
 class Session {
 public:
     static foundation::Result<std::unique_ptr<Session>> create(const StartSpec& spec);
+    // Rebuilds a session from a snapshot container. The restored session gets a new id.
+    static foundation::Result<std::unique_ptr<Session>> restore(const std::vector<std::uint8_t>& image,
+                                                                 const std::string& new_session_id = "restored");
 
     foundation::Result<View> query() const;
     foundation::Result<Receipt> submit(const CommandEnvelope& envelope);
+    // Validates a batch of drafts against the current snapshot without any side effects.
+    foundation::Result<Forecast> preview(const std::vector<CommandEnvelope>& drafts) const;
+    // Serialises the session into the persistence container (meta, scenario, receipts).
+    foundation::Result<std::vector<std::uint8_t>> snapshot() const;
     // Advances up to `work_units` elementary operations (phase transitions and battle ticks).
     foundation::Result<Progress> advance(std::uint32_t work_units);
     // Writes the current battle frame (WRONG_PHASE before a battle exists).

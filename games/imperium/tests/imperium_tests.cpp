@@ -313,4 +313,131 @@ SIM_TEST(session_lifecycle_contract_and_two_fords) {
     SIM_CHECK(late.error().code == ErrorCode::WrongPhase);
 }
 
+SIM_TEST(session_preview_has_no_side_effects) {
+    const std::string text = read_file_text(IMPERIUM_CONTENT_DIR "/scenarios/two_fords/two_fords.json");
+    auto created = Session::create(StartSpec{"s9", "two_fords", text, "east_reserve", 42});
+    SIM_CHECK(created.ok());
+    auto session = std::move(created.value());
+    const View before = session->query().value();
+
+    // A valid two-step draft: set_plan(west_advance) then commit_orders.
+    std::vector<CommandEnvelope> valid = {
+        envelope("s9", 0, "d1", "set_plan", {{"variant", "west_advance"}}),
+        envelope("s9", 1, "d2", "commit_orders"),
+    };
+    auto forecast = session->preview(valid);
+    SIM_CHECK(forecast.ok());
+    SIM_CHECK(forecast.value().ok);
+    SIM_CHECK(forecast.value().phase == SessionPhase::Resolving);
+    SIM_CHECK_EQ(forecast.value().revision, 2U);
+    SIM_CHECK_EQ(forecast.value().variant, std::string("west_advance"));
+
+    // A draft with a wrong phase at step 3 reports the first error at simulated state (rev 2, resolving).
+    std::vector<CommandEnvelope> bad = valid;
+    bad.push_back(envelope("s9", 2, "d3", "commit_plan"));
+    auto bad_forecast = session->preview(bad);
+    SIM_CHECK(bad_forecast.ok());
+    SIM_CHECK(!bad_forecast.value().ok);
+    SIM_CHECK(bad_forecast.value().error.code == ErrorCode::WrongPhase);
+    SIM_CHECK(bad_forecast.value().phase == SessionPhase::Resolving);
+    SIM_CHECK_EQ(bad_forecast.value().revision, 2U);
+    SIM_CHECK_EQ(bad_forecast.value().variant, std::string("west_advance"));
+
+    // Stale revision and unknown variant are reported by preview just like by submit.
+    auto stale = session->preview({envelope("s9", 5, "d4", "commit_orders")});
+    SIM_CHECK(!stale.value().ok && stale.value().error.code == ErrorCode::StaleRevision);
+    auto unknown = session->preview({envelope("s9", 0, "d5", "set_plan", {{"variant", "nope"}})});
+    SIM_CHECK(!unknown.value().ok && unknown.value().error.code == ErrorCode::InvalidReference);
+
+    // 100 previews do not bump revision, variant, receipts or the battle frame.
+    for (int i = 0; i < 100; ++i) {
+        auto r = session->preview(valid);
+        SIM_CHECK(r.ok() && r.value().ok);
+    }
+    const View after = session->query().value();
+    SIM_CHECK_EQ(after.revision, before.revision);
+    SIM_CHECK_EQ(after.variant, before.variant);
+    SIM_CHECK(after.phase == before.phase);
+    sim::tactics::Frame frame;
+    SIM_CHECK(session->write_frame(frame).ok());
+    SIM_CHECK_EQ(frame.tick, 0);
+    // And the same valid batch submitted for real now succeeds from the original revision 0.
+    auto receipt = session->submit(valid[0]);
+    SIM_CHECK(receipt.ok() && receipt.value().revision == 1U);
+    auto receipt2 = session->submit(valid[1]);
+    SIM_CHECK(receipt2.ok() && receipt2.value().revision == 2U);
+}
+
+SIM_TEST(session_snapshot_restore_continues_identically) {
+    const std::string text = read_file_text(IMPERIUM_CONTENT_DIR "/scenarios/two_fords/two_fords.json");
+    auto created = Session::create(StartSpec{"s7", "two_fords", text, "west_advance", 42});
+    SIM_CHECK(created.ok());
+    auto session = std::move(created.value());
+    // Advance to tick 150 of the battle: commit_orders (rev 0->1), resolving->deployment (rev 2),
+    // commit_plan (rev 2->3), then 150 battle ticks without revision changes.
+    auto r1 = session->submit(envelope("s7", 0, "s7-1", "commit_orders"));
+    SIM_CHECK(r1.ok());
+    SIM_CHECK_EQ(r1.value().revision, 1U);
+    auto dep = session->advance(1);
+    SIM_CHECK(dep.ok() && dep.value().phase == SessionPhase::Deployment && dep.value().revision == 2U);
+    auto r2 = session->submit(envelope("s7", 2, "s7-2", "commit_plan"));
+    SIM_CHECK(r2.ok());
+    auto mid = session->advance(150);
+    SIM_CHECK(mid.ok());
+    SIM_CHECK(mid.value().phase == SessionPhase::Fighting);
+    SIM_CHECK_EQ(mid.value().battle_tick, 150);
+    SIM_CHECK_EQ(mid.value().revision, 3U);
+
+    sim::tactics::Frame frame_before;
+    SIM_CHECK(session->write_frame(frame_before).ok());
+    auto snap = session->snapshot();
+    SIM_CHECK(snap.ok());
+    SIM_CHECK(!snap.value().empty());
+
+    // Restore into a new session id.
+    auto restored_res = Session::restore(snap.value(), "s7-restored");
+    SIM_CHECK(restored_res.ok());
+    auto restored = std::move(restored_res.value());
+    const View rv = restored->query().value();
+    SIM_CHECK_EQ(rv.session_id, std::string("s7-restored"));
+    SIM_CHECK(rv.phase == SessionPhase::Fighting);
+    SIM_CHECK_EQ(rv.revision, 3U);
+    SIM_CHECK_EQ(rv.variant, std::string("west_advance"));
+    SIM_CHECK_EQ(rv.battle_tick, 150);
+    SIM_CHECK_EQ(rv.seed, 42ULL);
+    // Same frame right after restore.
+    sim::tactics::Frame frame_after;
+    SIM_CHECK(restored->write_frame(frame_after).ok());
+    SIM_CHECK_EQ(frame_after.tick, frame_before.tick);
+    SIM_CHECK_EQ(frame_after.items.size(), frame_before.items.size());
+    for (std::size_t i = 0; i < frame_before.items.size(); ++i) {
+        SIM_CHECK_EQ(frame_after.items[i].token, frame_before.items[i].token);
+        SIM_CHECK_EQ(frame_after.items[i].x_mm, frame_before.items[i].x_mm);
+        SIM_CHECK_EQ(frame_after.items[i].y_mm, frame_before.items[i].y_mm);
+        SIM_CHECK_EQ(frame_after.items[i].men, frame_before.items[i].men);
+        SIM_CHECK_EQ(frame_after.items[i].morale_milli, frame_before.items[i].morale_milli);
+    }
+    // Receipts survive the snapshot: repeating an already accepted request returns the stored receipt.
+    auto dup = restored->submit(envelope("s7-restored", 0, "s7-1", "commit_orders"));
+    SIM_CHECK(dup.ok());
+    SIM_CHECK(dup.value().duplicate);
+    SIM_CHECK_EQ(dup.value().revision, 1U);
+    SIM_CHECK_EQ(restored->query().value().revision, 3U);
+    // Continue the restored session to the end: the result matches the original plan checksum.
+    auto end = restored->advance(100000);
+    SIM_CHECK(end.ok());
+    SIM_CHECK(end.value().phase == SessionPhase::Report);
+    SIM_CHECK_EQ(end.value().battle_tick, 4542);
+    SIM_CHECK_EQ(end.value().revision, 4U);
+    const View rv_end = restored->query().value();
+    SIM_CHECK_EQ(rv_end.checksum, 0xd4f96218e10d1be5ULL);
+    SIM_CHECK_EQ(rv_end.winner, 0);
+    auto accept = restored->submit(envelope("s7-restored", 4, "s7-3", "accept_report"));
+    SIM_CHECK(accept.ok() && accept.value().phase == SessionPhase::Finished && accept.value().revision == 5U);
+    // A tampered image is rejected by the container checksum before any state is created.
+    std::vector<std::uint8_t> broken = snap.value();
+    broken.back() ^= 0x5A;
+    SIM_CHECK(!Session::restore(broken, "s8").ok());
+}
+
 SIM_TEST_MAIN("sim_imperium")

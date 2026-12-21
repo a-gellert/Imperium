@@ -1,0 +1,8 @@
+{
+  "type": "unit",
+  "id": "base:spearmen",
+  "name_key": "unit.spearmen",
+  "stats": {"men": 100, "attack": 8, "defense": 10, "cost_gold": 32, "upkeep_gold": 2, "morale": 60},
+  "ai": {"role": "line_infantry", "tags": ["anti_cavalry"], "recruit_weight_bp": 10000},
+  "visual": "base:spearmen"
+}

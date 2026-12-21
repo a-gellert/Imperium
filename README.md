@@ -71,7 +71,11 @@ out\dev\battle_lab.exe --case two_fords --plan east_reserve --trace 200  # по�
 
 out\dev\strategy_lab.exe --case swap --outcome attacker_wins   # defender_wins | draw
 out\dev\packc.exe validate --packages content
+out\dev\packc.exe resolve --packages tests\fixtures\packages --profile tests\profiles\guard.json
 ```
+
+Пример мода: `content/examples/campanian_guard/` (отряд-наследник `base:spearmen`, патч римского ростера
+`add_unique`, событие «Стража просит награду», локали RU/EN); профиль для проверки — `tests/profiles/guard.json`.
 
 ### Клиент Defold
 
@@ -101,6 +105,8 @@ engine/
 games/imperium/ Каталог (codecs), адаптер battle_rules, сценарий боя, Session, тесты
 content/base/   manifest.json, units.json, schools.json (данные §10 GDD)
 content/scenarios/two_fords/  сценарий «Два брода» для сессии и клиента
+content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
+tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (заглушка),
                 stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1)
 clients/defold/ Клиент Defold: main/ (вьюер боя), input/, lua/ (gateway, store, presenters),

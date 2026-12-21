@@ -1,0 +1,20 @@
+{
+  "type": "event",
+  "id": "campanian_guard:veterans",
+  "trigger": "season_start",
+  "scope": "country",
+  "cooldown": 8,
+  "when": {"op": "has_unit", "id": "campanian_guard:guard"},
+  "title_key": "campanian_guard.veterans",
+  "choices": [
+    {
+      "label_key": "campanian_guard.pay",
+      "requires": {"op": "gold_at_least", "amount": 15},
+      "effects": [
+        {"op": "spend_gold", "amount": 15},
+        {"op": "add_capital_loyalty", "amount": 5}
+      ]
+    },
+    {"label_key": "campanian_guard.decline", "effects": []}
+  ]
+}

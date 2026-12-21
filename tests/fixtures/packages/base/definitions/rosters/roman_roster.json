@@ -1,0 +1,5 @@
+{
+  "type": "roster",
+  "id": "base:roman_roster",
+  "unit_ids": ["base:spearmen"]
+}

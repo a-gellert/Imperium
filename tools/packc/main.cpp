@@ -6,11 +6,13 @@
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "content/json.hpp"
 #include "content/manifest.hpp"
+#include "content/resolver.hpp"
 #include "foundation/string_id.hpp"
 
 using namespace sim::content;
@@ -132,15 +134,88 @@ int validate_packages(const std::string& content_dir, const std::string& profile
     return 0;
 }
 
+// Loads a package directory into a Manifest and its parsed JSON files.
+bool load_package_full(const std::string& dir, Manifest& out, std::vector<PackageFile>& files) {
+    if (!load_package(dir, out)) return false;
+    for (const std::string& f : out.files) {
+        std::string content;
+        if (!read_text(join_path(dir, f), content)) return false;
+        auto doc = sim::content::Json::parse(content);
+        if (!doc.ok()) return false;
+        files.push_back(PackageFile{out.id, f, doc.value()});
+    }
+    return true;
+}
+
+// packc resolve --packages <root> --profile <profile.json>
+// Resolves the profile, registers definitions, expands `extends`, applies patches and
+// prints the load order, definitions and patch audit trail.
+int resolve_profile(const std::string& content_dir, const std::string& profile_path) {
+    if (profile_path.empty()) {
+        std::fprintf(stderr, "error: resolve requires --profile <file>\n");
+        return 2;
+    }
+    std::string text;
+    if (!read_text(profile_path, text)) {
+        std::fprintf(stderr, "error: cannot read profile %s\n", profile_path.c_str());
+        return 2;
+    }
+    auto profile = sim::content::Json::parse(text);
+    if (!profile.ok() || !profile.value()["enabled"].is_array()) {
+        std::fprintf(stderr, "error: profile must contain an 'enabled' array of id@version keys\n");
+        return 2;
+    }
+    std::vector<Manifest> available;
+    std::vector<std::string> enabled;
+    std::map<std::string, std::vector<PackageFile>> files;
+    for (std::size_t i = 0; i < profile.value()["enabled"].size(); ++i) {
+        const std::string key = profile.value()["enabled"][i].as_string();
+        const std::size_t at = key.find('@');
+        const std::string id = at == std::string::npos ? key : key.substr(0, at);
+        Manifest m;
+        std::vector<PackageFile> pfiles;
+        if (!load_package_full(join_path(content_dir, id), m, pfiles)) return 2;
+        available.push_back(m);
+        enabled.push_back(key);
+        files[m.key()] = std::move(pfiles);
+    }
+    auto resolved = resolve_packages(available, enabled);
+    if (!resolved.ok()) {
+        std::fprintf(stderr, "error: %s: %s (%s)\n", resolved.error().key.c_str(), resolved.error().detail.c_str(),
+                     resolved.error().field.c_str());
+        return 2;
+    }
+    auto content = resolve_content(resolved.value().ordered, files);
+    if (!content.ok()) {
+        std::fprintf(stderr, "error: %s: %s (%s)\n", content.error().key.c_str(), content.error().detail.c_str(),
+                     content.error().field.c_str());
+        return 2;
+    }
+    std::printf("load order:");
+    for (const Manifest& m : resolved.value().ordered) std::printf(" %s", m.key().c_str());
+    std::printf("\n");
+    std::printf("definitions (%zu):\n", content.value().definitions().size());
+    for (const ResolvedDefinition& d : content.value().definitions()) {
+        std::printf("  %-6s %-32s from %s\n", d.type.c_str(), d.id.c_str(), d.package.c_str());
+    }
+    std::printf("patches (%zu):\n", content.value().patch_audit().size());
+    for (const PatchAudit& p : content.value().patch_audit()) {
+        std::printf("  %-12s %s%s by %s\n", p.op.c_str(), p.target.c_str(), p.path.c_str(), p.author.c_str());
+    }
+    return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::fprintf(stderr, "usage: packc validate --package <dir> | --packages <content-dir> [--profile <file>]\n");
+        std::fprintf(stderr,
+                     "usage: packc validate --package <dir> | --packages <content-dir> [--profile <file>]\n"
+                     "       packc resolve --packages <content-dir> --profile <file>\n");
         return 2;
     }
     const std::string cmd = argv[1];
-    if (cmd != "validate") {
+    if (cmd != "validate" && cmd != "resolve") {
         std::fprintf(stderr, "error: unknown command '%s'\n", cmd.c_str());
         return 2;
     }
@@ -154,6 +229,13 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "error: unknown or incomplete argument '%s'\n", a.c_str());
             return 2;
         }
+    }
+    if (cmd == "resolve") {
+        if (packages_dir.empty()) {
+            std::fprintf(stderr, "error: resolve requires --packages <content-dir>\n");
+            return 2;
+        }
+        return resolve_profile(packages_dir, profile_path);
     }
     if (!package_dir.empty()) return validate_single(package_dir);
     if (!packages_dir.empty()) return validate_packages(packages_dir, profile_path);

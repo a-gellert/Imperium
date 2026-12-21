@@ -1,0 +1,295 @@
+#include "content/resolver.hpp"
+
+#include <algorithm>
+#include <set>
+#include <tuple>
+
+#include "foundation/string_id.hpp"
+
+namespace sim::content {
+
+using foundation::Error;
+using foundation::ErrorCode;
+
+namespace {
+
+Error rerr(const std::string& key, const std::string& field, const std::string& detail) {
+    return foundation::make_error(ErrorCode::ValidationFailed, field, key, detail);
+}
+
+bool json_equals(const Json& a, const Json& b) { return a.dump() == b.dump(); }
+
+// Deep merge: nested objects merge by field; arrays and scalars from `child` replace the parent value.
+Json merge_definitions(const Json& parent, const Json& child) {
+    if (!parent.is_object() || !child.is_object()) return child;
+    Json out = parent;
+    for (const auto& kv : child.members()) {
+        const Json* existing = out.find(kv.first);
+        if (existing != nullptr && existing->is_object() && kv.second.is_object()) {
+            out.set(kv.first, merge_definitions(*existing, kv.second));
+        } else {
+            out.set(kv.first, kv.second);
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> split_pointer(const std::string& path) {
+    std::vector<std::string> parts;
+    if (path.empty() || path[0] != '/') return parts;
+    std::size_t start = 1;
+    while (start <= path.size()) {
+        const std::size_t slash = path.find('/', start);
+        const std::string seg = path.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+        if (seg.empty()) return {};  // invalid pointer
+        parts.push_back(seg);
+        if (slash == std::string::npos) break;
+        start = slash + 1;
+    }
+    return parts;
+}
+
+struct RawDef {
+    std::string type;
+    std::string id;
+    std::string package_key;
+    std::string package_id;
+    Json raw;
+};
+
+}  // namespace
+
+const ResolvedDefinition* ResolvedContent::find(const std::string& type, const std::string& id) const {
+    for (const ResolvedDefinition& d : definitions_) {
+        if (d.type == type && d.id == id) return &d;
+    }
+    return nullptr;
+}
+
+foundation::Result<ResolvedContent> resolve_content(const std::vector<Manifest>& ordered,
+                                                    const std::map<std::string, std::vector<PackageFile>>& files) {
+    // ---- 1. Registration (in package load order, files in manifest order) ----
+    std::vector<RawDef> raw_defs;
+    struct RawPatch {
+        std::string target;
+        std::string op;
+        std::string path;
+        Json value;
+        std::string package_key;
+        std::string package_id;
+        std::string file;
+    };
+    std::vector<RawPatch> patches;
+
+    for (const Manifest& m : ordered) {
+        auto it = files.find(m.key());
+        if (it == files.end()) continue;
+        for (const PackageFile& f : it->second) {
+            const Json& doc = f.json;
+            if (!doc.is_object()) continue;
+            if (doc["type"].is_string() && doc["id"].is_string()) {
+                RawDef d;
+                d.type = doc["type"].as_string();
+                d.id = doc["id"].as_string();
+                d.package_key = m.key();
+                d.package_id = m.id;
+                d.raw = doc;
+                if (d.type.empty()) return rerr("invalid_definition", f.path, "missing type");
+                std::string_view ns, local;
+                if (!foundation::split_qualified_key(d.id, ns, local)) {
+                    return rerr("invalid_definition_id", f.path, d.id);
+                }
+                if (ns != m.id) {
+                    return rerr("foreign_namespace", f.path, d.id + " defined in package " + m.id);
+                }
+                for (const RawDef& other : raw_defs) {
+                    if (other.type == d.type && other.id == d.id) {
+                        return rerr("duplicate_definition", f.path, d.type + " " + d.id + " already in " + other.package_key);
+                    }
+                }
+                raw_defs.push_back(std::move(d));
+            } else if (doc["target"].is_string() && doc["op"].is_string() && doc["path"].is_string()) {
+                RawPatch p;
+                p.target = doc["target"].as_string();
+                p.op = doc["op"].as_string();
+                p.path = doc["path"].as_string();
+                p.value = doc.contains("value") ? doc["value"] : Json();
+                p.package_key = m.key();
+                p.package_id = m.id;
+                p.file = f.path;
+                if (p.op != "set" && p.op != "add_unique" && p.op != "remove_value") {
+                    return rerr("unsupported_patch_op", f.path, p.op);
+                }
+                patches.push_back(std::move(p));
+            }
+            // Other documents (locales, payloads) are ignored by the definition resolver.
+        }
+    }
+
+    // ---- 2. extends expansion (before any patch; a later parent change never affects a child) ----
+    std::map<std::pair<std::string, std::string>, Json> expanded;
+    std::map<std::pair<std::string, std::string>, int> state;  // 0 = new, 1 = visiting, 2 = done
+    auto find_raw = [&](const std::string& type, const std::string& id) -> const RawDef* {
+        for (const RawDef& d : raw_defs) {
+            if (d.type == type && d.id == id) return &d;
+        }
+        return nullptr;
+    };
+    struct Expander {
+        const std::vector<RawDef>& defs;
+        std::map<std::pair<std::string, std::string>, Json>& out;
+        std::map<std::pair<std::string, std::string>, int>& state;
+        std::string chain;
+        // Returns the expanded definition or an error.
+        foundation::Result<Json> run(const std::string& type, const std::string& id) {
+            const auto key = std::make_pair(type, id);
+            const RawDef* raw = nullptr;
+            for (const RawDef& d : defs) {
+                if (d.type == type && d.id == id) { raw = &d; break; }
+            }
+            if (!raw) {
+                return rerr("extends_missing", "extends", "no parent " + type + " " + id +
+                                                       (chain.empty() ? "" : " (chain " + chain + ")"));
+            }
+            if (state[key] == 2) return out[key];
+            if (state[key] == 1) {
+                return rerr("extends_cycle", "extends", chain.empty() ? id : chain + " -> " + id);
+            }
+            state[key] = 1;
+            const std::string previous_chain = chain;
+            chain = chain.empty() ? id : chain + " -> " + id;
+            Json result;
+            if (raw->raw["extends"].is_string()) {
+                const std::string parent_id = raw->raw["extends"].as_string();
+                // Type change is forbidden: the parent is looked up with the same type.
+                auto parent = run(type, parent_id);
+                if (!parent.ok()) return parent.error();
+                Json own = raw->raw;
+                own.erase("extends");
+                result = merge_definitions(parent.value(), own);
+            } else {
+                result = raw->raw;
+            }
+            result.set("type", Json(type));
+            result.set("id", Json(id));
+            chain = previous_chain;
+            state[key] = 2;
+            out[key] = result;
+            return result;
+        }
+    };
+    Expander expander{raw_defs, expanded, state, ""};
+    for (const RawDef& d : raw_defs) {
+        if (state[std::make_pair(d.type, d.id)] == 2) continue;
+        auto r = expander.run(d.type, d.id);
+        if (!r.ok()) return r.error();
+    }
+
+    ResolvedContent resolved;
+    resolved.definitions_.reserve(raw_defs.size());
+    for (const RawDef& d : raw_defs) {
+        ResolvedDefinition rd;
+        rd.type = d.type;
+        rd.id = d.id;
+        rd.package = d.package_key;
+        rd.data = expanded[std::make_pair(d.type, d.id)];
+        resolved.definitions_.push_back(std::move(rd));
+    }
+    auto find_def = [&](const std::string& id) -> ResolvedDefinition* {
+        for (ResolvedDefinition& d : resolved.definitions_) {
+            if (d.id == id) return &d;
+        }
+        return nullptr;
+    };
+
+    // ---- 3. Patches in load order with conflict detection ----
+    struct SetRecord {
+        std::string value;
+        std::string author;
+    };
+    std::map<std::pair<std::string, std::string>, SetRecord> set_records;  // (target, path) -> last set
+    struct AddedRecord {
+        std::string author;
+    };
+    std::map<std::tuple<std::string, std::string, std::string>, AddedRecord> added_records;  // (target,path,value)
+
+    for (const RawPatch& p : patches) {
+        ResolvedDefinition* def = find_def(p.target);
+        if (!def) return rerr("patch_target_missing", p.file, p.target);
+        // The target definition itself cannot be renamed or retyped.
+        if (p.path == "/id" || p.path == "/type") return rerr("forbidden_patch_field", p.file, p.path);
+        const std::vector<std::string> parts = split_pointer(p.path);
+        if (parts.empty()) return rerr("invalid_patch_path", p.file, p.path);
+        // Navigate to the container that owns the last path segment.
+        Json* container = &def->data;
+        for (std::size_t i = 0; i + 1 < parts.size(); ++i) {
+            const Json* next = container->find(parts[i]);
+            if (!next) return rerr("invalid_patch_path", p.file, p.path);
+            container = const_cast<Json*>(next);
+        }
+        const std::string& field = parts.back();
+        const std::string canonical = p.value.dump();
+
+        if (p.op == "set") {
+            if (parts.size() == 1 && (field == "id" || field == "type")) {
+                return rerr("forbidden_patch_field", p.file, p.path);
+            }
+            const auto key = std::make_pair(p.target, p.path);
+            auto rec = set_records.find(key);
+            if (rec != set_records.end() && rec->second.value != canonical && rec->second.author != p.package_key) {
+                return rerr("patch_conflict", p.file,
+                            p.target + p.path + ": " + rec->second.author + " and " + p.package_key + " set different values");
+            }
+            if (!container->is_object()) return rerr("invalid_patch_path", p.file, p.path);
+            container->set(field, p.value);
+            set_records[key] = SetRecord{canonical, p.package_key};
+        } else {
+            const Json* arr_const = container->find(field);
+            if (!arr_const || !arr_const->is_array()) return rerr("invalid_patch_path", p.file, p.target + p.path);
+            Json* arr = const_cast<Json*>(arr_const);
+            if (p.op == "add_unique") {
+                bool exists = false;
+                for (std::size_t i = 0; i < arr->size(); ++i) {
+                    if (json_equals((*arr)[i], p.value)) { exists = true; break; }
+                }
+                if (!exists) arr->push_back(p.value);
+                const auto key = std::make_tuple(p.target, p.path, canonical);
+                if (added_records.find(key) == added_records.end()) added_records[key] = AddedRecord{p.package_key};
+            } else {  // remove_value
+                std::size_t found = arr->size();
+                for (std::size_t i = 0; i < arr->size(); ++i) {
+                    if (json_equals((*arr)[i], p.value)) { found = i; break; }
+                }
+                if (found == arr->size()) {
+                    return rerr("remove_missing_value", p.file, p.target + p.path + " has no " + canonical);
+                }
+                const auto key = std::make_tuple(p.target, p.path, canonical);
+                auto rec = added_records.find(key);
+                if (rec != added_records.end() && rec->second.author != p.package_key) {
+                    return rerr("patch_conflict", p.file,
+                                "removal of an element added by " + rec->second.author + ": " + p.target + p.path);
+                }
+                Json::Array& items = arr->items();
+                items.erase(items.begin() + static_cast<std::ptrdiff_t>(found));
+                if (rec != added_records.end()) added_records.erase(rec);
+            }
+        }
+        resolved.audit_.push_back(PatchAudit{p.target, p.path, p.op, p.package_key, canonical});
+    }
+
+    // ---- 4. Reference checks (roster unit_ids must point to existing unit definitions) ----
+    for (const ResolvedDefinition& d : resolved.definitions_) {
+        if (d.type == "roster" && d.data.contains("unit_ids")) {
+            if (!d.data["unit_ids"].is_array()) return rerr("invalid_reference_field", d.id, "unit_ids must be an array");
+            for (std::size_t i = 0; i < d.data["unit_ids"].size(); ++i) {
+                const std::string ref = d.data["unit_ids"][i].as_string();
+                if (!resolved.find("unit", ref)) {
+                    return rerr("dangling_reference", d.id, "unit_ids references unknown unit " + ref);
+                }
+            }
+        }
+    }
+    return resolved;
+}
+
+}  // namespace sim::content
