@@ -1,0 +1,1342 @@
+{
+  "format": "imperium_campaign/1",
+  "name": "italy_slice",
+  "title_key": "scenario.italy_slice.title",
+  "start_season": 1,
+  "ai_develop": true,
+  "unit_types": {
+    "base:militia": {
+      "men": 100,
+      "attack_milli": 6000,
+      "defense_milli": 5000,
+      "start_morale_milli": 45000,
+      "speed_mm_per_tick": 70,
+      "traits": [],
+      "tactics_role": "",
+      "cost_gold_milli": 18000,
+      "upkeep_gold_milli": 1000,
+      "grain_milli": 1000
+    },
+    "base:spearmen": {
+      "men": 100,
+      "attack_milli": 8000,
+      "defense_milli": 10000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 65,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "cost_gold_milli": 32000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000
+    },
+    "base:swordsmen": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 9000,
+      "start_morale_milli": 65000,
+      "speed_mm_per_tick": 75,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "cost_gold_milli": 40000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000
+    },
+    "base:heavy_infantry": {
+      "men": 100,
+      "attack_milli": 13000,
+      "defense_milli": 14000,
+      "start_morale_milli": 75000,
+      "speed_mm_per_tick": 55,
+      "traits": [],
+      "tactics_role": "",
+      "cost_gold_milli": 60000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 2000
+    },
+    "base:slingers": {
+      "men": 80,
+      "attack_milli": 5000,
+      "defense_milli": 4000,
+      "start_morale_milli": 45000,
+      "speed_mm_per_tick": 85,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "slingers",
+      "volley": {
+        "range_mm": 70000,
+        "power_milli": 7000,
+        "volleys": 10,
+        "interval_ticks": 100
+      },
+      "cost_gold_milli": 24000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000
+    },
+    "base:archers": {
+      "men": 80,
+      "attack_milli": 6000,
+      "defense_milli": 5000,
+      "start_morale_milli": 50000,
+      "speed_mm_per_tick": 80,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "",
+      "volley": {
+        "range_mm": 100000,
+        "power_milli": 8000,
+        "volleys": 12,
+        "interval_ticks": 100
+      },
+      "cost_gold_milli": 36000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000
+    },
+    "base:light_cavalry": {
+      "men": 60,
+      "attack_milli": 9000,
+      "defense_milli": 6000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 160,
+      "traits": [
+        "cavalry"
+      ],
+      "tactics_role": "light_cavalry",
+      "cost_gold_milli": 48000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 2000
+    },
+    "base:shock_cavalry": {
+      "men": 60,
+      "attack_milli": 14000,
+      "defense_milli": 9000,
+      "start_morale_milli": 70000,
+      "speed_mm_per_tick": 135,
+      "traits": [
+        "cavalry",
+        "shock_cavalry"
+      ],
+      "tactics_role": "",
+      "cost_gold_milli": 70000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000
+    }
+  },
+  "countries": [
+    {
+      "key": "rome",
+      "name_key": "country.rome",
+      "school": "base:roman",
+      "culture": "latin",
+      "capital": "roma",
+      "player": true,
+      "gold": 100,
+      "grain": 40,
+      "recruits": 20,
+      "influence": 10,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": true,
+      "hill_infantry_speed": false
+    },
+    {
+      "key": "etruria",
+      "name_key": "country.etruria",
+      "school": "base:greek",
+      "culture": "etruscan",
+      "capital": "tarquinii",
+      "player": false,
+      "gold": 80,
+      "grain": 35,
+      "recruits": 20,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false
+    },
+    {
+      "key": "samnium",
+      "name_key": "country.samnium",
+      "school": "base:samnite",
+      "culture": "samnite",
+      "capital": "beneventum",
+      "player": false,
+      "gold": 85,
+      "grain": 35,
+      "recruits": 20,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": true
+    },
+    {
+      "key": "lucania",
+      "name_key": "country.lucania",
+      "school": "base:samnite",
+      "culture": "lucanian",
+      "capital": "potentia",
+      "player": false,
+      "gold": 75,
+      "grain": 30,
+      "recruits": 15,
+      "influence": 6,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": true
+    },
+    {
+      "key": "tarentum",
+      "name_key": "country.tarentum",
+      "school": "base:greek",
+      "culture": "greek",
+      "capital": "tarentum",
+      "player": false,
+      "gold": 90,
+      "grain": 30,
+      "recruits": 15,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false
+    },
+    {
+      "key": "senones",
+      "name_key": "country.senones",
+      "school": "base:gallic",
+      "culture": "gallic",
+      "capital": "senagallia",
+      "player": false,
+      "gold": 70,
+      "grain": 30,
+      "recruits": 15,
+      "influence": 5,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false
+    }
+  ],
+  "provinces": [
+    {
+      "key": "mediolanum",
+      "name_key": "province.mediolanum",
+      "terrain": "plains",
+      "culture": "gallic",
+      "owner": "senones",
+      "controller": "senones",
+      "neighbors": [
+        "laumellum",
+        "pisae"
+      ],
+      "population": 26000,
+      "loyalty": 75,
+      "autonomy": 25,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "pisae",
+      "name_key": "province.pisae",
+      "terrain": "plains",
+      "culture": "etruscan",
+      "owner": "etruria",
+      "controller": "etruria",
+      "neighbors": [
+        "volaterrae",
+        "mediolanum",
+        "veii"
+      ],
+      "population": 22000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "veii",
+      "name_key": "province.veii",
+      "terrain": "hills",
+      "culture": "latin",
+      "owner": "rome",
+      "controller": "rome",
+      "neighbors": [
+        "ostia",
+        "pisae",
+        "aesernia"
+      ],
+      "population": 24000,
+      "loyalty": 80,
+      "autonomy": 15,
+      "buildings": [
+        "farm",
+        "walls"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "aesernia",
+      "name_key": "province.aesernia",
+      "terrain": "mountains",
+      "culture": "samnite",
+      "owner": "samnium",
+      "controller": "samnium",
+      "neighbors": [
+        "bovianum",
+        "veii",
+        "paestum"
+      ],
+      "population": 15000,
+      "loyalty": 70,
+      "autonomy": 30,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "iron",
+      "fortress": false
+    },
+    {
+      "key": "paestum",
+      "name_key": "province.paestum",
+      "terrain": "plains",
+      "culture": "lucanian",
+      "owner": "lucania",
+      "controller": "lucania",
+      "neighbors": [
+        "volcei",
+        "aesernia",
+        "brundisium"
+      ],
+      "population": 20000,
+      "loyalty": 72,
+      "autonomy": 25,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "horses",
+      "fortress": false
+    },
+    {
+      "key": "brundisium",
+      "name_key": "province.brundisium",
+      "terrain": "plains",
+      "culture": "greek",
+      "owner": "tarentum",
+      "controller": "tarentum",
+      "neighbors": [
+        "hydruntum",
+        "paestum"
+      ],
+      "population": 24000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "laumellum",
+      "name_key": "province.laumellum",
+      "terrain": "forest",
+      "culture": "gallic",
+      "owner": "senones",
+      "controller": "senones",
+      "neighbors": [
+        "mediolanum",
+        "senagallia",
+        "volaterrae"
+      ],
+      "population": 14000,
+      "loyalty": 70,
+      "autonomy": 28,
+      "buildings": [
+        "farm"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "volaterrae",
+      "name_key": "province.volaterrae",
+      "terrain": "hills",
+      "culture": "etruscan",
+      "owner": "etruria",
+      "controller": "etruria",
+      "neighbors": [
+        "pisae",
+        "tarquinii",
+        "laumellum",
+        "ostia"
+      ],
+      "population": 20000,
+      "loyalty": 78,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "walls"
+      ],
+      "goods": "horses",
+      "fortress": false
+    },
+    {
+      "key": "ostia",
+      "name_key": "province.ostia",
+      "terrain": "plains",
+      "culture": "latin",
+      "owner": "rome",
+      "controller": "rome",
+      "neighbors": [
+        "veii",
+        "roma",
+        "volaterrae",
+        "bovianum"
+      ],
+      "population": 20000,
+      "loyalty": 80,
+      "autonomy": 15,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "bovianum",
+      "name_key": "province.bovianum",
+      "terrain": "hills",
+      "culture": "samnite",
+      "owner": "samnium",
+      "controller": "samnium",
+      "neighbors": [
+        "aesernia",
+        "beneventum",
+        "ostia",
+        "volcei"
+      ],
+      "population": 28000,
+      "loyalty": 80,
+      "autonomy": 12,
+      "buildings": [
+        "market",
+        "temple",
+        "barracks"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "volcei",
+      "name_key": "province.volcei",
+      "terrain": "mountains",
+      "culture": "lucanian",
+      "owner": "lucania",
+      "controller": "lucania",
+      "neighbors": [
+        "paestum",
+        "potentia",
+        "bovianum",
+        "hydruntum"
+      ],
+      "population": 15000,
+      "loyalty": 72,
+      "autonomy": 28,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "hydruntum",
+      "name_key": "province.hydruntum",
+      "terrain": "plains",
+      "culture": "greek",
+      "owner": "tarentum",
+      "controller": "tarentum",
+      "neighbors": [
+        "brundisium",
+        "tarentum",
+        "volcei"
+      ],
+      "population": 18000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "senagallia",
+      "name_key": "province.senagallia",
+      "terrain": "plains",
+      "culture": "gallic",
+      "owner": "senones",
+      "controller": "senones",
+      "neighbors": [
+        "laumellum",
+        "ariminum",
+        "tarquinii"
+      ],
+      "population": 28000,
+      "loyalty": 70,
+      "autonomy": 15,
+      "buildings": [
+        "market",
+        "temple",
+        "walls"
+      ],
+      "goods": "grain",
+      "fortress": true
+    },
+    {
+      "key": "tarquinii",
+      "name_key": "province.tarquinii",
+      "terrain": "hills",
+      "culture": "etruscan",
+      "owner": "etruria",
+      "controller": "etruria",
+      "neighbors": [
+        "volaterrae",
+        "caere",
+        "senagallia",
+        "roma"
+      ],
+      "population": 30000,
+      "loyalty": 82,
+      "autonomy": 12,
+      "buildings": [
+        "market",
+        "temple",
+        "walls"
+      ],
+      "goods": "",
+      "fortress": true
+    },
+    {
+      "key": "roma",
+      "name_key": "province.roma",
+      "terrain": "plains",
+      "culture": "latin",
+      "owner": "rome",
+      "controller": "rome",
+      "neighbors": [
+        "ostia",
+        "tibur",
+        "tarquinii",
+        "beneventum"
+      ],
+      "population": 35000,
+      "loyalty": 85,
+      "autonomy": 10,
+      "buildings": [
+        "market",
+        "temple",
+        "barracks",
+        "walls"
+      ],
+      "goods": "",
+      "fortress": true
+    },
+    {
+      "key": "beneventum",
+      "name_key": "province.beneventum",
+      "terrain": "hills",
+      "culture": "samnite",
+      "owner": "samnium",
+      "controller": "samnium",
+      "neighbors": [
+        "bovianum",
+        "luceria",
+        "roma",
+        "potentia"
+      ],
+      "population": 27000,
+      "loyalty": 78,
+      "autonomy": 15,
+      "buildings": [
+        "market",
+        "barracks",
+        "walls"
+      ],
+      "goods": "",
+      "fortress": true
+    },
+    {
+      "key": "potentia",
+      "name_key": "province.potentia",
+      "terrain": "hills",
+      "culture": "lucanian",
+      "owner": "lucania",
+      "controller": "lucania",
+      "neighbors": [
+        "volcei",
+        "grumentum",
+        "beneventum",
+        "tarentum"
+      ],
+      "population": 22000,
+      "loyalty": 75,
+      "autonomy": 18,
+      "buildings": [
+        "market",
+        "temple",
+        "walls"
+      ],
+      "goods": "",
+      "fortress": true
+    },
+    {
+      "key": "tarentum",
+      "name_key": "province.tarentum",
+      "terrain": "plains",
+      "culture": "greek",
+      "owner": "tarentum",
+      "controller": "tarentum",
+      "neighbors": [
+        "hydruntum",
+        "metapontum",
+        "potentia"
+      ],
+      "population": 32000,
+      "loyalty": 80,
+      "autonomy": 12,
+      "buildings": [
+        "market",
+        "temple",
+        "barracks",
+        "walls"
+      ],
+      "goods": "grain",
+      "fortress": true
+    },
+    {
+      "key": "ariminum",
+      "name_key": "province.ariminum",
+      "terrain": "plains",
+      "culture": "gallic",
+      "owner": "senones",
+      "controller": "senones",
+      "neighbors": [
+        "senagallia",
+        "ankona",
+        "caere"
+      ],
+      "population": 18000,
+      "loyalty": 72,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "caere",
+      "name_key": "province.caere",
+      "terrain": "hills",
+      "culture": "etruscan",
+      "owner": "etruria",
+      "controller": "etruria",
+      "neighbors": [
+        "tarquinii",
+        "clusium",
+        "ariminum",
+        "tibur"
+      ],
+      "population": 22000,
+      "loyalty": 78,
+      "autonomy": 18,
+      "buildings": [
+        "farm",
+        "temple"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "tibur",
+      "name_key": "province.tibur",
+      "terrain": "hills",
+      "culture": "latin",
+      "owner": "rome",
+      "controller": "rome",
+      "neighbors": [
+        "roma",
+        "capua",
+        "caere",
+        "luceria"
+      ],
+      "population": 19000,
+      "loyalty": 78,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "walls"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "luceria",
+      "name_key": "province.luceria",
+      "terrain": "plains",
+      "culture": "samnite",
+      "owner": "samnium",
+      "controller": "samnium",
+      "neighbors": [
+        "beneventum",
+        "caudium",
+        "tibur",
+        "grumentum"
+      ],
+      "population": 21000,
+      "loyalty": 74,
+      "autonomy": 22,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "grumentum",
+      "name_key": "province.grumentum",
+      "terrain": "mountains",
+      "culture": "lucanian",
+      "owner": "lucania",
+      "controller": "lucania",
+      "neighbors": [
+        "potentia",
+        "consilinum",
+        "luceria",
+        "metapontum"
+      ],
+      "population": 14000,
+      "loyalty": 70,
+      "autonomy": 28,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "metapontum",
+      "name_key": "province.metapontum",
+      "terrain": "plains",
+      "culture": "greek",
+      "owner": "tarentum",
+      "controller": "tarentum",
+      "neighbors": [
+        "tarentum",
+        "thourioi",
+        "grumentum"
+      ],
+      "population": 20000,
+      "loyalty": 74,
+      "autonomy": 22,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "horses",
+      "fortress": false
+    },
+    {
+      "key": "ankona",
+      "name_key": "province.ankona",
+      "terrain": "hills",
+      "culture": "gallic",
+      "owner": "senones",
+      "controller": "senones",
+      "neighbors": [
+        "ariminum",
+        "clusium"
+      ],
+      "population": 15000,
+      "loyalty": 70,
+      "autonomy": 26,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "clusium",
+      "name_key": "province.clusium",
+      "terrain": "forest",
+      "culture": "etruscan",
+      "owner": "etruria",
+      "controller": "etruria",
+      "neighbors": [
+        "caere",
+        "ankona",
+        "capua"
+      ],
+      "population": 18000,
+      "loyalty": 76,
+      "autonomy": 22,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "iron",
+      "fortress": false
+    },
+    {
+      "key": "capua",
+      "name_key": "province.capua",
+      "terrain": "plains",
+      "culture": "latin",
+      "owner": "rome",
+      "controller": "rome",
+      "neighbors": [
+        "tibur",
+        "clusium",
+        "caudium"
+      ],
+      "population": 30000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "grain",
+      "fortress": false
+    },
+    {
+      "key": "caudium",
+      "name_key": "province.caudium",
+      "terrain": "mountains",
+      "culture": "samnite",
+      "owner": "samnium",
+      "controller": "samnium",
+      "neighbors": [
+        "luceria",
+        "capua",
+        "consilinum"
+      ],
+      "population": 16000,
+      "loyalty": 70,
+      "autonomy": 25,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "consilinum",
+      "name_key": "province.consilinum",
+      "terrain": "hills",
+      "culture": "lucanian",
+      "owner": "lucania",
+      "controller": "lucania",
+      "neighbors": [
+        "grumentum",
+        "caudium",
+        "thourioi"
+      ],
+      "population": 13000,
+      "loyalty": 68,
+      "autonomy": 30,
+      "buildings": [
+        "farm"
+      ],
+      "goods": "",
+      "fortress": false
+    },
+    {
+      "key": "thourioi",
+      "name_key": "province.thourioi",
+      "terrain": "plains",
+      "culture": "greek",
+      "owner": "tarentum",
+      "controller": "tarentum",
+      "neighbors": [
+        "metapontum",
+        "consilinum"
+      ],
+      "population": 19000,
+      "loyalty": 74,
+      "autonomy": 22,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "",
+      "fortress": false
+    }
+  ],
+  "river_edges": [],
+  "armies": [
+    {
+      "key": "legio_i",
+      "name_key": "army.rome.legion_i",
+      "country": "rome",
+      "province": "roma",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 1,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 2,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 3,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "legio_ii",
+      "name_key": "army.rome.legion_ii",
+      "country": "rome",
+      "province": "ostia",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 4,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 5,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 6,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "etruria_i",
+      "name_key": "army.etruria.legion_i",
+      "country": "etruria",
+      "province": "tarquinii",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 11,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 12,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 13,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "etruria_ii",
+      "name_key": "army.etruria.legion_ii",
+      "country": "etruria",
+      "province": "volaterrae",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 14,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 15,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 16,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "samnium_i",
+      "name_key": "army.samnium.legion_i",
+      "country": "samnium",
+      "province": "beneventum",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 21,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 22,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 23,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "samnium_ii",
+      "name_key": "army.samnium.legion_ii",
+      "country": "samnium",
+      "province": "bovianum",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 24,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 25,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 26,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "lucania_i",
+      "name_key": "army.lucania.legion_i",
+      "country": "lucania",
+      "province": "potentia",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 31,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 32,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 33,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "lucania_ii",
+      "name_key": "army.lucania.legion_ii",
+      "country": "lucania",
+      "province": "volcei",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 34,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 35,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 36,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "tarentum_i",
+      "name_key": "army.tarentum.legion_i",
+      "country": "tarentum",
+      "province": "tarentum",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 41,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 42,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 43,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "tarentum_ii",
+      "name_key": "army.tarentum.legion_ii",
+      "country": "tarentum",
+      "province": "hydruntum",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 44,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 45,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 46,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "senones_i",
+      "name_key": "army.senones.legion_i",
+      "country": "senones",
+      "province": "senagallia",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 51,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 52,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 53,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "senones_ii",
+      "name_key": "army.senones.legion_ii",
+      "country": "senones",
+      "province": "laumellum",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 54,
+          "unit": "base:spearmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 55,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 56,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    }
+  ],
+  "wars": [
+    {
+      "a": "rome",
+      "b": "samnium",
+      "active": true,
+      "started_season": 1
+    },
+    {
+      "a": "etruria",
+      "b": "senones",
+      "active": true,
+      "started_season": 1
+    },
+    {
+      "a": "lucania",
+      "b": "tarentum",
+      "active": true,
+      "started_season": 1
+    }
+  ],
+  "relations": [
+    {
+      "a": "rome",
+      "b": "etruria",
+      "value": 10
+    },
+    {
+      "a": "rome",
+      "b": "samnium",
+      "value": -40
+    },
+    {
+      "a": "rome",
+      "b": "lucania",
+      "value": 0
+    },
+    {
+      "a": "rome",
+      "b": "tarentum",
+      "value": 15
+    },
+    {
+      "a": "rome",
+      "b": "senones",
+      "value": -20
+    },
+    {
+      "a": "etruria",
+      "b": "samnium",
+      "value": -10
+    },
+    {
+      "a": "etruria",
+      "b": "lucania",
+      "value": 0
+    },
+    {
+      "a": "etruria",
+      "b": "tarentum",
+      "value": 5
+    },
+    {
+      "a": "etruria",
+      "b": "senones",
+      "value": -30
+    },
+    {
+      "a": "samnium",
+      "b": "lucania",
+      "value": 10
+    },
+    {
+      "a": "samnium",
+      "b": "tarentum",
+      "value": -15
+    },
+    {
+      "a": "samnium",
+      "b": "senones",
+      "value": -5
+    },
+    {
+      "a": "lucania",
+      "b": "tarentum",
+      "value": -30
+    },
+    {
+      "a": "lucania",
+      "b": "senones",
+      "value": 0
+    },
+    {
+      "a": "tarentum",
+      "b": "senones",
+      "value": 0
+    }
+  ],
+  "victory": {
+    "mode": "glory",
+    "player_country": "rome",
+    "seasons": 16,
+    "original_capital": "roma",
+    "fortresses": [],
+    "fortresses_needed": 0,
+    "require_original_capital": false
+  }
+}

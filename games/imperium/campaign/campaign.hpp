@@ -77,6 +77,10 @@ struct CampaignProvinceView {
     std::int32_t max_resilience = 0;
     std::int32_t growth_remainder_milli = 0;
     std::int32_t recruit_remainder_milli = 0;
+    std::string build_queued;   // "", farm, market, barracks, walls, temple
+    std::int32_t build_left = 0;
+    std::string recruit_queued; // "" or unit key
+    std::int32_t recruit_left = 0;
     std::vector<std::string> buildings;
     std::vector<std::uint32_t> neighbors;
 };
@@ -125,11 +129,44 @@ struct CampaignArmyView {
 
 struct CampaignWarView {
     bool active = true;
+    std::uint32_t a = 1;
+    std::uint32_t b = 2;
     std::uint32_t started_season = 1;
     std::uint32_t ended_season = 0;
     std::uint32_t truce_until = 0;
-    std::int32_t score = 0;          // player perspective, -100..+100
-    std::int32_t battle_balance = 0; // net field-battle points, capped at +-20
+    std::int32_t score = 0;          // a's perspective, -100..+100
+    std::int32_t battle_balance = 0; // a's perspective, capped at +-20
+};
+
+struct CampaignRelationView {
+    std::uint32_t a = 0;
+    std::uint32_t b = 0;
+    std::int32_t value = 0;
+};
+
+struct CampaignAllianceView {
+    std::uint32_t a = 0;
+    std::uint32_t b = 0;
+};
+
+struct CampaignTradeView {
+    std::uint32_t buyer = 0;
+    std::uint32_t seller = 0;
+    std::int64_t gold_per_season_milli = 0;
+    std::uint32_t start_season = 0;
+    std::uint32_t end_season = 0;
+    bool active = true;
+    bool paid = false;
+    std::uint32_t last_paid_season = 0;
+    std::int32_t blocked_seasons = 0;
+};
+
+struct CampaignClaimView {
+    std::uint32_t country = 0;
+    std::uint32_t province = 0;
+    std::uint32_t active_from_season = 0;
+    std::uint32_t until_season = 0;
+    bool active_now = false;
 };
 
 struct CampaignEventView {
@@ -154,7 +191,12 @@ struct CampaignView {
     std::vector<CampaignCountryView> countries;  // sorted by id
     std::vector<CampaignProvinceView> provinces; // sorted by id
     std::vector<CampaignArmyView> armies;        // sorted by id (includes dead armies)
-    CampaignWarView war;
+    CampaignWarView war;                         // first war involving the player (legacy summary)
+    std::vector<CampaignWarView> wars;           // all wars, sorted by (a, b)
+    std::vector<CampaignRelationView> relations; // all pairs, sorted by (a, b)
+    std::vector<CampaignAllianceView> alliances;
+    std::vector<CampaignTradeView> trades;
+    std::vector<CampaignClaimView> claims;
     std::uint64_t checksum = 0;
     std::vector<std::string> log;  // recent journal entries, oldest first
 };
@@ -184,7 +226,12 @@ public:
     SeasonStage stage() const;
     bool finished() const;
     bool battle_ready() const;
+    // True when the front pending encounter involves the player country (as a lead or ally).
+    bool battle_involves_player() const;
     std::uint64_t checksum() const;
+    // Effective relation between two countries (base + timed effects + active trade, clamped).
+    std::int32_t relation_value(std::uint32_t a, std::uint32_t b) const;
+    bool allied(std::uint32_t a, std::uint32_t b) const;
 
     // --- Planning (P1) commands ---
     foundation::Status set_order(std::uint32_t army_id, const std::vector<std::uint32_t>& path, bool siege,
@@ -194,6 +241,18 @@ public:
     foundation::Status commit_orders();
     // Resolves a peace offer with the AI immediately; a refusal changes nothing.
     foundation::Status propose_peace(bool cede, std::uint32_t province_id);
+    // Targets a specific opponent (multi-country scenario); without it the primary enemy is used.
+    foundation::Status propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id);
+    // Stage 5 commands.
+    foundation::Status order_build(std::uint32_t province_id, const std::string& building);
+    foundation::Status order_recruit(std::uint32_t province_id, const std::string& unit_key);
+    foundation::Status cancel_build(std::uint32_t province_id);
+    foundation::Status cancel_recruit(std::uint32_t province_id);
+    foundation::Status set_claim(std::uint32_t province_id);
+    foundation::Status declare_war(std::uint32_t enemy_id);
+    foundation::Status embassy(std::uint32_t enemy_id);
+    foundation::Status propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season);
+    foundation::Status propose_alliance(std::uint32_t enemy_id);
 
     // --- Resolving: one elementary step (a stage or one movement step) ---
     foundation::Status advance_work();

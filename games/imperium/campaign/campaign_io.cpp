@@ -1,6 +1,7 @@
-// Campaign snapshot section: binary state (version 1) with a trailing FNV-1a checksum.
-// The static scenario data (terrain, buildings, unit types, keys) is rebuilt from the scenario
-// JSON on restore; only mutable state is encoded here.
+// Campaign snapshot section: binary state (version 2, multi-country/slice) with a trailing
+// FNV-1a checksum. Static scenario data is rebuilt from the scenario JSON on restore; all
+// mutable state (including dynamic armies/regiments/accounts, wars, relations, trade, claims
+// and production queues) is encoded here.
 
 #include <algorithm>
 #include <cstdint>
@@ -20,6 +21,8 @@ using foundation::Result;
 
 namespace {
 
+constexpr std::uint32_t kStateVersion = 2;
+
 struct Writer {
     std::vector<std::uint8_t> out;
     void u8(std::uint8_t v) { out.push_back(v); }
@@ -33,6 +36,7 @@ struct Writer {
     void i64(std::int64_t v) { u64(static_cast<std::uint64_t>(v)); }
     void b(bool v) { u8(v ? 1 : 0); }
     void str(const std::string& s) {
+        if (s.size() > 1000000u) return;
         u32(static_cast<std::uint32_t>(s.size()));
         out.insert(out.end(), s.begin(), s.end());
     }
@@ -106,7 +110,7 @@ Error io_error(const std::string& key, const std::string& detail = {}) {
 
 std::vector<std::uint8_t> Campaign::Impl::encode() const {
     Writer w;
-    w.u32(1);  // state version
+    w.u32(kStateVersion);
     w.u32(season);
     w.u32(seasons_total);
     w.u32(player_country);
@@ -129,8 +133,6 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         w.i32(c.pending_military_deaths);
         w.b(c.capital_lost_this_season);
     }
-    w.u32(ledger.account_count());
-    for (strategy::AccountId id = 0; id < ledger.account_count(); ++id) w.i64(ledger.balance(id));
 
     w.u32(static_cast<std::uint32_t>(provinces.size()));
     for (const CampaignProvinceState& p : provinces) {
@@ -146,11 +148,25 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         w.i32(p.growth_remainder_milli);
         w.i32(p.recruit_remainder_milli);
         w.i64(p.tax_remainder);
+        w.str(p.build_type);
+        w.u32(p.build_left);
+        w.str(p.recruit_unit);
+        w.u32(p.recruit_left);
+        w.u32(p.recruit_country);
+        w.i64(p.recruit_cost_gold_milli);
+        w.u32(static_cast<std::uint32_t>(p.buildings.size()));
+        for (const std::string& b : p.buildings) w.str(b);
+        w.b(p.has_walls);
+        w.i32(p.max_resilience);
     }
+
     w.u32(static_cast<std::uint32_t>(armies.size()));
     for (const CampaignArmyState& a : armies) {
+        w.u32(a.id);
         w.u32(a.country);
         w.u32(a.province);
+        w.str(a.key);
+        w.str(a.name_key);
         w.b(a.alive);
         w.b(a.supplied);
         w.b(a.next_supplied);
@@ -168,16 +184,77 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
     }
     w.u32(static_cast<std::uint32_t>(regiments.size()));
     for (const CampaignRegimentState& r : regiments) {
+        w.u32(r.id);
+        w.u32(r.army);
+        w.str(r.unit_key);
         w.i32(r.men);
         w.i32(r.experience);
         w.i32(r.hunger_remainder_milli);
     }
-    w.b(war.active);
-    w.u32(war.started_season);
-    w.u32(war.ended_season);
-    w.u32(war.truce_until);
-    w.i32(war.score);
-    w.i32(war.battle_balance);
+
+    w.u32(static_cast<std::uint32_t>(ledger.account_count()));
+    for (strategy::AccountId id = 0; id < ledger.account_count(); ++id) w.i64(ledger.balance(id));
+
+    w.u32(static_cast<std::uint32_t>(wars.size()));
+    for (const CampaignWarState& ws : wars) {
+        w.u32(ws.a);
+        w.u32(ws.b);
+        w.b(ws.active);
+        w.u32(ws.started_season);
+        w.u32(ws.ended_season);
+        w.u32(ws.truce_until);
+        w.i32(ws.score);
+        w.i32(ws.battle_balance);
+    }
+    w.u32(static_cast<std::uint32_t>(base_relations.size()));
+    for (const auto& kv : base_relations) {
+        w.u32(kv.first.first);
+        w.u32(kv.first.second);
+        w.i32(kv.second);
+    }
+    w.u32(static_cast<std::uint32_t>(relation_effects.size()));
+    for (const CampaignRelationEffect& e : relation_effects) {
+        w.u32(e.a);
+        w.u32(e.b);
+        w.i32(e.value);
+        w.u32(e.start_season);
+        w.u32(e.until_season);
+        w.str(e.kind);
+    }
+    w.u32(static_cast<std::uint32_t>(alliances.size()));
+    for (const auto& pr : alliances) {
+        w.u32(pr.first);
+        w.u32(pr.second);
+    }
+    w.u32(static_cast<std::uint32_t>(trades.size()));
+    for (const CampaignTradeState& t : trades) {
+        w.u32(t.buyer);
+        w.u32(t.seller);
+        w.i64(t.gold_per_season_milli);
+        w.u32(t.start_season);
+        w.u32(t.end_season);
+        w.b(t.active);
+        w.b(t.paid);
+        w.u32(t.last_paid_season);
+        w.i32(t.blocked_seasons);
+    }
+    w.u32(static_cast<std::uint32_t>(claims.size()));
+    for (const CampaignClaimState& c : claims) {
+        w.u32(c.country);
+        w.u32(c.province);
+        w.u32(c.started_season);
+        w.u32(c.active_from_season);
+        w.u32(c.until_season);
+    }
+    w.u32(static_cast<std::uint32_t>(last_embassy.size()));
+    for (const auto& kv : last_embassy) {
+        w.u32(kv.first.first);
+        w.u32(kv.first.second);
+        w.u32(kv.second);
+    }
+    w.u32(next_army_id);
+    w.u32(next_regiment_id);
+    w.b(ai_develop);
 
     w.bytes(event_state.encode());
     w.b(pending_event.active);
@@ -234,7 +311,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     if (bytes.size() < 12) return io_error("truncated_state");
     Reader r(bytes);
     const std::uint32_t version = r.u32();
-    if (!r.ok || version != 1) return io_error("unsupported_state_version", std::to_string(version));
+    if (!r.ok || version != kStateVersion) return io_error("unsupported_state_version", std::to_string(version));
     s.season = r.u32();
     s.seasons_total = r.u32();
     s.player_country = r.u32();
@@ -263,15 +340,11 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         c.negative_streak = r.i32();
         c.pending_military_deaths = r.i32();
         c.capital_lost_this_season = r.b();
-        if (c.recruits < 0 || c.influence < 0 || c.negative_streak < 0 || c.pending_military_deaths < 0) {
+        if (c.recruits < 0 || c.influence < 0 || c.negative_streak < 0 || c.pending_military_deaths < 0 ||
+            c.glory < 0 || c.war_exhaustion < 0 || c.war_exhaustion > 100) {
             return io_error("invalid_country_state", c.key);
         }
     }
-    const std::uint32_t account_count = r.u32();
-    if (account_count != s.ledger.account_count()) return io_error("account_count_mismatch");
-    std::vector<strategy::Money> balances(account_count, 0);
-    for (std::uint32_t i = 0; i < account_count; ++i) balances[i] = r.i64();
-    if (!r.ok || !s.ledger.restore_balances(balances)) return io_error("unbalanced_ledger");
 
     const std::uint32_t province_count = r.u32();
     if (province_count != s.provinces.size()) return io_error("province_count_mismatch");
@@ -288,19 +361,62 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         p.growth_remainder_milli = r.i32();
         p.recruit_remainder_milli = r.i32();
         p.tax_remainder = r.i64();
+        p.build_type = r.str();
+        p.build_left = r.u32();
+        p.recruit_unit = r.str();
+        p.recruit_left = r.u32();
+        p.recruit_country = r.u32();
+        p.recruit_cost_gold_milli = r.i64();
+        const std::uint32_t building_count = r.u32();
+        if (building_count > 16) return io_error("invalid_buildings", p.key);
+        p.buildings.clear();
+        for (std::uint32_t k = 0; k < building_count; ++k) {
+            const std::string b = r.str();
+            static const char* const kKnown[] = {"farm", "market", "barracks", "walls", "temple"};
+            bool known = false;
+            for (const char* kb : kKnown) known = known || b == kb;
+            if (!known || (!p.buildings.empty() && p.buildings.back() >= b)) return io_error("invalid_buildings", p.key);
+            p.buildings.push_back(b);
+        }
+        p.has_walls = r.b();
+        p.max_resilience = r.i32();
         if (!r.ok || p.owner < 1 || p.owner > s.countries.size() || p.controller < 1 ||
             p.controller > s.countries.size() || p.population < 0 || p.loyalty < 0 || p.loyalty > 100 ||
-            p.autonomy < 0 || p.autonomy > 100 || p.resilience < 0 || p.resilience > p.max_resilience) {
+            p.autonomy < 0 || p.autonomy > 100 || p.resilience < 0 || p.resilience > p.max_resilience ||
+            p.recruit_country > s.countries.size() || p.build_left > 100 || p.recruit_left > 100 ||
+            p.recruit_cost_gold_milli < 0 || p.recruit_cost_gold_milli > 100000000LL ||
+            p.max_resilience < 2 || p.max_resilience > 4) {
             return io_error("invalid_province_state", p.key);
         }
+        const bool has_walls_b = std::find(p.buildings.begin(), p.buildings.end(), "walls") != p.buildings.end();
+        if (p.has_walls != has_walls_b) return io_error("invalid_walls_state", p.key);
+        if (!p.build_type.empty() && (!p.recruit_country || p.recruit_country > s.countries.size()) &&
+            !p.build_type.empty()) {
+            // build_type itself needs no country; nothing to check
+        }
+        if (!p.recruit_unit.empty() && (!s.unit(p.recruit_unit) || p.recruit_country == 0)) {
+            return io_error("invalid_recruit_queue", p.key);
+        }
+        if (!p.build_type.empty()) {
+            static const char* const kKnown[] = {"farm", "market", "barracks", "walls", "temple"};
+            bool known = false;
+            for (const char* k : kKnown) known = known || p.build_type == k;
+            if (!known) return io_error("invalid_build_queue", p.key);
+        }
     }
+
     const std::uint32_t army_count = r.u32();
-    if (army_count != s.armies.size()) return io_error("army_count_mismatch");
-    for (CampaignArmyState& a : s.armies) {
-        const std::uint32_t country = r.u32();
-        if (country != a.country) return io_error("army_country_mismatch", a.key);
+    if (army_count > 2048) return io_error("invalid_army_count");
+    s.armies.clear();
+    s.armies.reserve(army_count);
+    for (std::uint32_t i = 0; i < army_count; ++i) {
+        CampaignArmyState a;
+        a.id = r.u32();
+        a.country = r.u32();
         a.province = r.u32();
-        if (r.b()) { /* stored alive flag is informational; recomputed below */ }
+        a.key = r.str();
+        a.name_key = r.str();
+        a.alive = r.b();
         a.supplied = r.b();
         a.next_supplied = r.b();
         a.baggage_milli = r.i64();
@@ -310,42 +426,182 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         a.siege = r.b();
         a.priority = r.i32();
         const std::uint32_t path_len = r.u32();
-        if (path_len > s.provinces.size()) return io_error("invalid_army_path", a.key);
-        a.path.clear();
-        for (std::uint32_t i = 0; i < path_len; ++i) a.path.push_back(r.u32());
+        if (!r.ok || path_len > s.provinces.size()) return io_error("invalid_army_path", a.key);
+        for (std::uint32_t k = 0; k < path_len; ++k) a.path.push_back(r.u32());
         a.path_index = r.u32();
         a.move_points_left = r.i32();
         a.order_done = r.b();
-        if (!r.ok || a.province < 1 || a.province > s.provinces.size() || a.path_index > a.path.size() ||
+        if (!r.ok || a.id == 0 || a.country < 1 || a.country > s.countries.size() || a.province < 1 ||
+            a.province > s.provinces.size() || a.key.empty() || a.path_index > a.path.size() ||
             a.move_points_left < 0 || a.move_points_left > 4 || a.priority < -100 || a.priority > 100) {
             return io_error("invalid_army_state", a.key);
         }
         for (std::uint32_t pid : a.path) {
             if (pid < 1 || pid > s.provinces.size()) return io_error("invalid_army_path", a.key);
         }
+        if (!s.armies.empty() && s.armies.back().id >= a.id) return io_error("army_ids_not_sorted", a.key);
+        // Re-open the deterministic baggage account (existing scenario accounts keep their ids;
+        // dynamic army accounts are appended in army id order, matching creation order).
+        a.baggage_account = s.ledger.open_account("army:" + a.key + ":baggage", strategy::Currency::Grain);
+        s.armies.push_back(std::move(a));
     }
+
     const std::uint32_t regiment_count = r.u32();
-    if (regiment_count != s.regiments.size()) return io_error("regiment_count_mismatch");
-    for (CampaignRegimentState& reg : s.regiments) {
+    if (regiment_count > 8192) return io_error("invalid_regiment_count");
+    s.regiments.clear();
+    s.regiments.reserve(regiment_count);
+    for (std::uint32_t i = 0; i < regiment_count; ++i) {
+        CampaignRegimentState reg;
+        reg.id = r.u32();
+        reg.army = r.u32();
+        reg.unit_key = r.str();
         reg.men = r.i32();
         reg.experience = r.i32();
         reg.hunger_remainder_milli = r.i32();
         const CampaignUnitType* u = s.unit(reg.unit_key);
-        if (!r.ok || reg.men < 0 || (u && reg.men > u->men) || reg.experience < 0 || reg.experience > 100 ||
-            reg.hunger_remainder_milli < 0 || reg.hunger_remainder_milli >= 1000) {
+        if (!r.ok || reg.id == 0 || !u || reg.army == 0 || s.army(reg.army) == nullptr || reg.men < 0 ||
+            reg.men > u->men || reg.experience < 0 || reg.experience > 100 || reg.hunger_remainder_milli < 0 ||
+            reg.hunger_remainder_milli >= 1000) {
             return io_error("invalid_regiment_state", std::to_string(reg.id));
         }
+        if (!s.regiments.empty() && s.regiments.back().id >= reg.id) return io_error("regiment_ids_not_sorted", std::to_string(reg.id));
+        s.regiments.push_back(std::move(reg));
     }
-    for (CampaignArmyState& a : s.armies) a.alive = s.army_alive_check(a);
-    s.war.active = r.b();
-    s.war.started_season = r.u32();
-    s.war.ended_season = r.u32();
-    s.war.truce_until = r.u32();
-    s.war.score = r.i32();
-    s.war.battle_balance = r.i32();
-    if (!r.ok || s.war.score < -100 || s.war.score > 100 || s.war.battle_balance < -20 || s.war.battle_balance > 20) {
-        return io_error("invalid_war_state");
+
+    const std::uint32_t account_count = r.u32();
+    if (!r.ok || account_count != s.ledger.account_count()) return io_error("account_count_mismatch");
+    std::vector<strategy::Money> balances(account_count, 0);
+    for (std::uint32_t i = 0; i < account_count; ++i) balances[i] = r.i64();
+    if (!r.ok || !s.ledger.restore_balances(balances)) return io_error("unbalanced_ledger");
+    for (CampaignArmyState& a : s.armies) a.baggage_milli = s.ledger.balance(a.baggage_account);
+
+    const std::uint32_t wars_count = r.u32();
+    if (wars_count > 64) return io_error("invalid_wars");
+    s.wars.clear();
+    for (std::uint32_t i = 0; i < wars_count; ++i) {
+        CampaignWarState ws;
+        ws.a = r.u32();
+        ws.b = r.u32();
+        ws.active = r.b();
+        ws.started_season = r.u32();
+        ws.ended_season = r.u32();
+        ws.truce_until = r.u32();
+        ws.score = r.i32();
+        ws.battle_balance = r.i32();
+        if (!r.ok || ws.a == 0 || ws.b == 0 || ws.a >= ws.b || ws.b > s.countries.size() || ws.started_season > 100000 ||
+            ws.ended_season > 100000 || ws.truce_until > 200000 || ws.score < -100 || ws.score > 100 ||
+            ws.battle_balance < -20 || ws.battle_balance > 20) {
+            return io_error("invalid_wars");
+        }
+        for (const CampaignWarState& other : s.wars) {
+            if (other.a == ws.a && other.b == ws.b) return io_error("duplicate_war");
+        }
+        s.wars.push_back(ws);
     }
+    std::sort(s.wars.begin(), s.wars.end(), [](const CampaignWarState& x, const CampaignWarState& y) {
+        if (x.a != y.a) return x.a < y.a;
+        return x.b < y.b;
+    });
+
+    const std::uint32_t base_rel_count = r.u32();
+    if (base_rel_count > 256) return io_error("invalid_relations");
+    s.base_relations.clear();
+    for (std::uint32_t i = 0; i < base_rel_count; ++i) {
+        const std::uint32_t a = r.u32(), b = r.u32();
+        const std::int32_t v = r.i32();
+        if (!r.ok || a == 0 || b == 0 || a >= b || b > s.countries.size() || v < -100 || v > 100) {
+            return io_error("invalid_relations");
+        }
+        if (!s.base_relations.emplace(std::make_pair(a, b), v).second) return io_error("duplicate_relation");
+    }
+    const std::uint32_t effects_count = r.u32();
+    if (effects_count > 4096) return io_error("invalid_relation_effects");
+    s.relation_effects.clear();
+    for (std::uint32_t i = 0; i < effects_count; ++i) {
+        CampaignRelationEffect e;
+        e.a = r.u32();
+        e.b = r.u32();
+        e.value = r.i32();
+        e.start_season = r.u32();
+        e.until_season = r.u32();
+        e.kind = r.str();
+        if (!r.ok || e.a == 0 || e.b == 0 || e.a >= e.b || e.b > s.countries.size() || e.kind.empty() ||
+            e.until_season > 200000 || e.value < -100 || e.value > 100) {
+            return io_error("invalid_relation_effects");
+        }
+        s.relation_effects.push_back(std::move(e));
+    }
+    const std::uint32_t alliance_count = r.u32();
+    if (alliance_count > 64) return io_error("invalid_alliances");
+    s.alliances.clear();
+    for (std::uint32_t i = 0; i < alliance_count; ++i) {
+        const std::uint32_t a = r.u32(), b = r.u32();
+        if (!r.ok || a == 0 || b == 0 || a >= b || b > s.countries.size()) return io_error("invalid_alliances");
+        s.alliances.emplace_back(a, b);
+    }
+    std::sort(s.alliances.begin(), s.alliances.end());
+    s.alliances.erase(std::unique(s.alliances.begin(), s.alliances.end()), s.alliances.end());
+
+    const std::uint32_t trade_count = r.u32();
+    if (trade_count > 64) return io_error("invalid_trades");
+    s.trades.clear();
+    for (std::uint32_t i = 0; i < trade_count; ++i) {
+        CampaignTradeState t;
+        t.buyer = r.u32();
+        t.seller = r.u32();
+        t.gold_per_season_milli = r.i64();
+        t.start_season = r.u32();
+        t.end_season = r.u32();
+        t.active = r.b();
+        t.paid = r.b();
+        t.last_paid_season = r.u32();
+        t.blocked_seasons = r.i32();
+        if (!r.ok || t.buyer == 0 || t.seller == 0 || t.buyer == t.seller || t.buyer > s.countries.size() ||
+            t.seller > s.countries.size() || t.gold_per_season_milli < 0 || t.gold_per_season_milli > 1000000LL ||
+            t.start_season > 100000 || t.end_season > 200000 || t.last_paid_season > 200000 ||
+            t.blocked_seasons < 0 || t.blocked_seasons > 100) {
+            return io_error("invalid_trades");
+        }
+        s.trades.push_back(t);
+    }
+    const std::uint32_t claim_count = r.u32();
+    if (claim_count > 4096) return io_error("invalid_claims");
+    s.claims.clear();
+    for (std::uint32_t i = 0; i < claim_count; ++i) {
+        CampaignClaimState c;
+        c.country = r.u32();
+        c.province = r.u32();
+        c.started_season = r.u32();
+        c.active_from_season = r.u32();
+        c.until_season = r.u32();
+        if (!r.ok || c.country == 0 || c.country > s.countries.size() || c.province == 0 ||
+            c.province > s.provinces.size() || c.started_season > 100000 || c.active_from_season > 200000 ||
+            c.until_season > 200000) {
+            return io_error("invalid_claims");
+        }
+        s.claims.push_back(c);
+    }
+    const std::uint32_t embassy_count = r.u32();
+    if (embassy_count > 256) return io_error("invalid_embassies");
+    s.last_embassy.clear();
+    for (std::uint32_t i = 0; i < embassy_count; ++i) {
+        const std::uint32_t a = r.u32(), b = r.u32(), last = r.u32();
+        if (!r.ok || a == 0 || b == 0 || a >= b || b > s.countries.size() || last > 100000) {
+            return io_error("invalid_embassies");
+        }
+        s.last_embassy[{a, b}] = last;
+    }
+    s.next_army_id = r.u32();
+    s.next_regiment_id = r.u32();
+    s.ai_develop = r.b();
+    if (!r.ok || s.next_army_id == 0 || s.next_regiment_id == 0) return io_error("invalid_ids");
+    for (const CampaignArmyState& a : s.armies) {
+        if (a.id >= s.next_army_id) return io_error("invalid_next_army_id");
+    }
+    for (const CampaignRegimentState& reg : s.regiments) {
+        if (reg.id >= s.next_regiment_id) return io_error("invalid_next_regiment_id");
+    }
+
     {
         const std::vector<std::uint8_t> ev = r.bytes();
         if (!r.ok) return io_error("invalid_event_state");

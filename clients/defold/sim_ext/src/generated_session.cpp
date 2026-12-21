@@ -264,6 +264,16 @@ Result<Progress> Session::advance(std::uint32_t work_units) {
                 if (!st.ok()) return st.error();
                 --work_units;
                 if (s.campaign->battle_ready()) {
+                    if (!s.campaign->battle_involves_player()) {
+                        // AI-AI encounters resolve internally without leaving Resolving (architecture §5).
+                        Status b = s.start_campaign_battle();
+                        if (!b.ok()) return b.error();
+                        s.battle->run();
+                        Status a = s.campaign->accept_battle(s.battle->result());
+                        if (!a.ok()) return a.error();
+                        s.battle.reset();
+                        continue;
+                    }
                     Status b = s.start_campaign_battle();
                     if (!b.ok()) return b.error();
                     s.phase = SessionPhase::Deployment;
@@ -411,8 +421,80 @@ Result<Receipt> Session::submit(const CommandEnvelope& env) {
                     return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", p_prov ? *p_prov : "");
                 }
             }
-            Status st = s.campaign->propose_peace(terms == "cede", province_id);
+            const std::string* p_enemy = payload_of("enemy");
+            Status st;
+            if (p_enemy) {
+                std::uint32_t enemy_id = 0;
+                if (!parse_u32_text(*p_enemy, enemy_id) || enemy_id == 0) {
+                    return make_err(ErrorCode::InvalidArgument, "enemy", "invalid_enemy_id", *p_enemy);
+                }
+                st = s.campaign->propose_peace(enemy_id, terms == "cede", province_id);
+            } else {
+                st = s.campaign->propose_peace(terms == "cede", province_id);
+            }
             if (!st.ok()) return st.error();
+        } else if (env.kind == "order_build" || env.kind == "order_recruit" || env.kind == "cancel_build" ||
+                   env.kind == "cancel_recruit" || env.kind == "set_claim" || env.kind == "declare_war" ||
+                   env.kind == "embassy" || env.kind == "propose_trade" || env.kind == "propose_alliance") {
+            if (s.phase != SessionPhase::Planning) return wrong_phase();
+            auto read_id = [&](const char* field, const char* err_key, bool allow_zero) -> std::pair<bool, std::uint32_t> {
+                (void)err_key;
+                const std::string* p = payload_of(field);
+                std::uint32_t v = 0;
+                if (!p || !parse_u32_text(*p, v) || (!allow_zero && v == 0)) return {false, v};
+                return {true, v};
+            };
+            if (env.kind == "order_build") {
+                auto prov = read_id("province", "invalid_province_id", false);
+                if (!prov.first) return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", "");
+                const std::string* p_b = payload_of("building");
+                if (!p_b) return make_err(ErrorCode::InvalidArgument, "building", "missing_building", "");
+                Status st = s.campaign->order_build(prov.second, *p_b);
+                if (!st.ok()) return st.error();
+            } else if (env.kind == "order_recruit") {
+                auto prov = read_id("province", "invalid_province_id", false);
+                if (!prov.first) return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", "");
+                const std::string* p_u = payload_of("unit");
+                if (!p_u) return make_err(ErrorCode::InvalidArgument, "unit", "missing_unit", "");
+                Status st = s.campaign->order_recruit(prov.second, *p_u);
+                if (!st.ok()) return st.error();
+            } else if (env.kind == "cancel_build") {
+                auto prov = read_id("province", "invalid_province_id", false);
+                if (!prov.first) return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", "");
+                Status st = s.campaign->cancel_build(prov.second);
+                if (!st.ok()) return st.error();
+            } else if (env.kind == "cancel_recruit") {
+                auto prov = read_id("province", "invalid_province_id", false);
+                if (!prov.first) return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", "");
+                Status st = s.campaign->cancel_recruit(prov.second);
+                if (!st.ok()) return st.error();
+            } else if (env.kind == "set_claim") {
+                auto prov = read_id("province", "invalid_province_id", false);
+                if (!prov.first) return make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", "");
+                Status st = s.campaign->set_claim(prov.second);
+                if (!st.ok()) return st.error();
+            } else {
+                auto enemy = read_id("enemy", "invalid_enemy_id", false);
+                if (!enemy.first) return make_err(ErrorCode::InvalidArgument, "enemy", "invalid_enemy_id", "");
+                if (env.kind == "declare_war") {
+                    Status st = s.campaign->declare_war(enemy.second);
+                    if (!st.ok()) return st.error();
+                } else if (env.kind == "embassy") {
+                    Status st = s.campaign->embassy(enemy.second);
+                    if (!st.ok()) return st.error();
+                } else if (env.kind == "propose_alliance") {
+                    Status st = s.campaign->propose_alliance(enemy.second);
+                    if (!st.ok()) return st.error();
+                } else {
+                    const std::string* p_gold = payload_of("gold");
+                    std::int32_t gold = 0;
+                    if (!p_gold || !parse_i32_text(*p_gold, gold)) {
+                        return make_err(ErrorCode::InvalidArgument, "gold", "invalid_gold", p_gold ? *p_gold : "");
+                    }
+                    Status st = s.campaign->propose_trade(enemy.second, gold);
+                    if (!st.ok()) return st.error();
+                }
+            }
         } else if (env.kind == "commit_orders") {
             if (s.phase != SessionPhase::Planning) return wrong_phase();
             Status st = s.campaign->commit_orders();
@@ -515,7 +597,10 @@ Result<Forecast> Session::preview(const std::vector<CommandEnvelope>& drafts) co
                 return fail(make_err(ErrorCode::WrongPhase, "kind", "wrong_phase",
                                      env.kind + " is not allowed in phase " + to_string(f.phase)));
             };
-            if (env.kind == "set_order" || env.kind == "choose_event" || env.kind == "propose_peace") {
+            if (env.kind == "set_order" || env.kind == "choose_event" || env.kind == "propose_peace" ||
+                env.kind == "order_build" || env.kind == "order_recruit" || env.kind == "cancel_build" ||
+                env.kind == "cancel_recruit" || env.kind == "set_claim" || env.kind == "declare_war" ||
+                env.kind == "embassy" || env.kind == "propose_trade" || env.kind == "propose_alliance") {
                 if (f.phase != SessionPhase::Planning) return wrong_phase();
             } else if (env.kind == "commit_orders") {
                 if (f.phase != SessionPhase::Planning) return wrong_phase();
@@ -649,7 +734,7 @@ Result<std::vector<std::uint8_t>> Session::snapshot() const {
 
     writer.add_section(kScenarioSection, 1, std::vector<std::uint8_t>(s.scenario_json.begin(), s.scenario_json.end()));
     if (s.campaign_mode) {
-        writer.add_section(kCampaignSection, 1, s.campaign->encode_state());
+        writer.add_section(kCampaignSection, 2, s.campaign->encode_state());
     }
 
     std::vector<std::uint8_t> receipts;
@@ -759,6 +844,9 @@ Result<std::unique_ptr<Session>> Session::restore_campaign(const std::vector<std
     const auto* campaign_sec = reader.find(kCampaignSection);
     if (!meta_sec || !scenario_sec || !receipts_sec || !campaign_sec) {
         return make_err(ErrorCode::InvalidArgument, "snapshot", "missing_section", "meta/scenario/receipts/campaign required");
+    }
+    if (campaign_sec->version != 2) {
+        return make_err(ErrorCode::InvalidArgument, "snapshot", "unsupported_campaign_section", std::to_string(campaign_sec->version));
     }
     Cursor mc{meta_sec->data, meta_sec->data + meta_sec->size};
     std::uint32_t format = 0;

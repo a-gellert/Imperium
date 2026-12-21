@@ -13,6 +13,7 @@ add_library(imperium_game STATIC
     campaign/campaign_rules.cpp
     campaign/campaign_phases.cpp
     campaign/campaign_battle.cpp
+    campaign/campaign_stage5.cpp
     campaign/campaign_io.cpp
     session/session.cpp
 )

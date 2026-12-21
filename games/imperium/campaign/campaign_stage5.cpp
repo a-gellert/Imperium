@@ -1,0 +1,819 @@
+// Stage 5 ("game slice"): multi-country diplomacy (relations, claims, war declaration, defensive
+// alliances, embassies, trade), construction/recruitment queues, AI development and P5 trade payments.
+
+#include <algorithm>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "campaign/campaign_internal.hpp"
+
+namespace sim::imperium {
+
+using foundation::Error;
+using foundation::ErrorCode;
+using foundation::Result;
+using foundation::Status;
+
+namespace {
+
+Error s5err(ErrorCode code, const std::string& field, const std::string& key, const std::string& detail = {}) {
+    return foundation::make_error(code, field, key, detail);
+}
+
+struct BuildInfo {
+    const char* key;
+    std::int64_t cost_milli;
+    std::uint32_t seasons;
+};
+
+const BuildInfo* build_info(const std::string& key) {
+    static const BuildInfo kBuilds[] = {
+        {"farm", 24000, 2},
+        {"market", 30000, 2},
+        {"barracks", 36000, 2},
+        {"walls", 40000, 3},
+        {"temple", 28000, 2},
+    };
+    for (const BuildInfo& b : kBuilds) {
+        if (key == b.key) return &b;
+    }
+    return nullptr;
+}
+
+bool is_cavalry_unit(const CampaignUnitType& u) { return (u.traits & tactics::kTraitCavalry) != 0; }
+
+}  // namespace
+
+// --- relations ---
+
+std::int32_t Campaign::Impl::relation_value(std::uint32_t a, std::uint32_t b) const {
+    if (a == b) return 0;
+    const std::uint32_t lo = std::min(a, b), hi = std::max(a, b);
+    std::int32_t v = 0;
+    auto it = base_relations.find({lo, hi});
+    if (it != base_relations.end()) v = it->second;
+    for (const CampaignRelationEffect& e : relation_effects) {
+        if (e.a == lo && e.b == hi && season >= e.start_season && season < e.until_season) v += e.value;
+    }
+    const CampaignTradeState* tr = find_trade(lo, hi);
+    if (tr && tr->active) v += 10;
+    return std::max<std::int32_t>(-100, std::min<std::int32_t>(100, v));
+}
+
+void Campaign::Impl::add_relation_effect(std::uint32_t a, std::uint32_t b, std::int32_t value, const std::string& kind,
+                                         std::uint32_t start, std::uint32_t until) {
+    if (a == b) return;
+    const std::uint32_t lo = std::min(a, b), hi = std::max(a, b);
+    for (CampaignRelationEffect& e : relation_effects) {
+        if (e.a == lo && e.b == hi && e.kind == kind && season < e.until_season) {
+            // Refresh semantics: extend the running effect without stacking its value.
+            e.until_season = std::max(e.until_season, until);
+            return;
+        }
+    }
+    relation_effects.push_back(CampaignRelationEffect{lo, hi, value, start, until, kind});
+    std::sort(relation_effects.begin(), relation_effects.end(), [](const CampaignRelationEffect& x, const CampaignRelationEffect& y) {
+        if (x.a != y.a) return x.a < y.a;
+        if (x.b != y.b) return x.b < y.b;
+        if (x.kind != y.kind) return x.kind < y.kind;
+        return x.until_season < y.until_season;
+    });
+}
+
+void Campaign::Impl::remove_relation_effects(std::uint32_t a, std::uint32_t b, const std::string& kind) {
+    const std::uint32_t lo = std::min(a, b), hi = std::max(a, b);
+    relation_effects.erase(std::remove_if(relation_effects.begin(), relation_effects.end(),
+                                          [&](const CampaignRelationEffect& e) {
+                                              return e.a == lo && e.b == hi && e.kind == kind;
+                                          }),
+                           relation_effects.end());
+}
+
+// --- trade ---
+
+CampaignTradeState* Campaign::Impl::find_trade(std::uint32_t a, std::uint32_t b) {
+    for (CampaignTradeState& t : trades) {
+        if ((t.buyer == a && t.seller == b) || (t.buyer == b && t.seller == a)) return &t;
+    }
+    return nullptr;
+}
+const CampaignTradeState* Campaign::Impl::find_trade(std::uint32_t a, std::uint32_t b) const {
+    for (const CampaignTradeState& t : trades) {
+        if ((t.buyer == a && t.seller == b) || (t.buyer == b && t.seller == a)) return &t;
+    }
+    return nullptr;
+}
+
+void Campaign::Impl::cancel_trade(CampaignTradeState& trade, bool violation) {
+    if (!trade.active && !violation) return;
+    const bool was_active = trade.active;
+    trade.active = false;
+    trade.blocked_seasons = 0;
+    if (violation && was_active) {
+        add_relation_effect(trade.buyer, trade.seller, -30, "violation", season, season + 12);
+    }
+}
+
+bool Campaign::Impl::trade_route_exists(std::uint32_t buyer, std::uint32_t seller) const {
+    std::set<std::uint32_t> allowed;
+    allowed.insert(buyer);
+    allowed.insert(seller);
+    for (std::uint32_t a : allies_of(buyer)) allowed.insert(a);
+    for (std::uint32_t a : allies_of(seller)) allowed.insert(a);
+    std::vector<std::uint8_t> seen(provinces.size() + 1, 0);
+    std::vector<std::uint32_t> queue;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner == buyer || p.controller == buyer) {
+            seen[p.id] = 1;
+            queue.push_back(p.id);
+        }
+    }
+    for (std::size_t qi = 0; qi < queue.size(); ++qi) {
+        const CampaignProvinceState& p = province(queue[qi]);
+        if (p.owner == seller || p.controller == seller) return true;
+        for (std::uint32_t nb : p.neighbors) {
+            if (seen[nb]) continue;
+            const CampaignProvinceState& np = province(nb);
+            const bool passable = allowed.count(np.owner) != 0 || allowed.count(np.controller) != 0;
+            if (!passable) continue;
+            seen[nb] = 1;
+            queue.push_back(nb);
+        }
+    }
+    return false;
+}
+
+bool Campaign::Impl::has_good_access(std::uint32_t country_id, const std::string& good) const {
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner == country_id && p.controller == country_id && p.goods == good) return true;
+    }
+    // Imported goods are available only to the buyer after a successful payment and only
+    // while the last payment is recent (a blockade stops both payment and access); never re-exported.
+    for (const CampaignTradeState& t : trades) {
+        if (!t.active || !t.paid || t.buyer != country_id) continue;
+        if (t.last_paid_season == 0 || season > t.last_paid_season + 1) continue;
+        for (const CampaignProvinceState& p : provinces) {
+            if (p.owner == t.seller && p.controller == t.seller && p.goods == good) return true;
+        }
+    }
+    return false;
+}
+
+// --- claims ---
+
+bool Campaign::Impl::has_active_claim(std::uint32_t country_id, std::uint32_t province_id) const {
+    for (const CampaignClaimState& c : claims) {
+        if (c.country != country_id || c.province != province_id) continue;
+        if (season >= c.active_from_season && season < c.until_season) return true;
+    }
+    return false;
+}
+
+std::int32_t Campaign::Impl::claim_cost_against(std::uint32_t country_id, std::uint32_t province_id) const {
+    return has_active_claim(country_id, province_id) ? 20 : 30;
+}
+
+// --- war score ---
+
+void Campaign::Impl::apply_war_points(std::uint32_t a, std::uint32_t b, std::uint32_t winner, std::int32_t points,
+                                      bool battle) {
+    CampaignWarState* w = find_war(a, b);
+    if (!w || !w->active || points <= 0) return;
+    if (battle) {
+        const std::int32_t sign = winner == w->a ? 1 : -1;
+        const std::int32_t old_balance = w->battle_balance;
+        const std::int32_t new_balance = std::max(-20, std::min(20, old_balance + sign * points));
+        w->score = std::max(-100, std::min(100, w->score + (new_balance - old_balance)));
+        w->battle_balance = new_balance;
+    } else {
+        if (winner == w->a) w->score = std::min(100, w->score + points);
+        else w->score = std::max(-100, w->score - points);
+    }
+}
+
+// --- public Stage 5 commands ---
+
+Status Campaign::order_build(std::uint32_t province_id, const std::string& building) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (province_id == 0 || province_id > s.provinces.size()) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    const BuildInfo* info = build_info(building);
+    if (!info) return Status::err(s5err(ErrorCode::InvalidArgument, "building", "unknown_building", building));
+    CampaignProvinceState& p = s.province(province_id);
+    if (p.owner != s.player_country || p.controller != s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    if (s.has_building(p, building.c_str())) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "building", "already_built", building));
+    }
+    const std::int32_t slots = s.effective_capital(s.player_country) == province_id ? 4 : 3;
+    if (static_cast<int32_t>(p.buildings.size()) >= slots) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "building", "building_slots_full", p.key));
+    }
+    if (!p.build_type.empty()) return Status::err(s5err(ErrorCode::InvalidArgument, "building", "build_slot_busy", p.build_type));
+    CampaignCountryState& c = s.country(s.player_country);
+    if (c.crisis) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "country", "crisis_blocks_orders", "build"));
+    }
+    if (s.ledger.balance(c.gold_account) < info->cost_milli) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "gold", "insufficient_gold", building));
+    }
+    (void)s.ledger.post(strategy::Currency::Gold, c.gold_account, s.ledger.system_account(strategy::Currency::Gold),
+                        info->cost_milli, "build_order:" + p.key + ":" + building, s.season);
+    p.build_type = building;
+    p.build_left = info->seasons;
+    s.add_log("build_order:" + p.key + ":" + building);
+    return Status::success();
+}
+
+Status Campaign::cancel_build(std::uint32_t province_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (province_id == 0 || province_id > s.provinces.size()) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    CampaignProvinceState& p = s.province(province_id);
+    if (p.owner != s.player_country || p.controller != s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    if (p.build_type.empty()) return Status::err(s5err(ErrorCode::InvalidArgument, "building", "no_build_order", p.key));
+    const BuildInfo* info = build_info(p.build_type);
+    if (info) {
+        const std::int64_t refund = info->cost_milli / 2;
+        if (refund > 0) {
+            (void)s.ledger.post(strategy::Currency::Gold, s.ledger.system_account(strategy::Currency::Gold),
+                                s.country(s.player_country).gold_account, refund, "build_cancel:" + p.key, s.season);
+        }
+    }
+    s.add_log("build_cancel:" + p.key + ":" + p.build_type);
+    p.build_type.clear();
+    p.build_left = 0;
+    return Status::success();
+}
+
+// --- recruitment queue ---
+
+Status Campaign::order_recruit(std::uint32_t province_id, const std::string& unit_key) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (province_id == 0 || province_id > s.provinces.size()) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    const CampaignUnitType* u = s.unit(unit_key);
+    if (!u) return Status::err(s5err(ErrorCode::InvalidReference, "unit", "unknown_unit", unit_key));
+    CampaignProvinceState& p = s.province(province_id);
+    if (p.owner != s.player_country || p.controller != s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    if (!p.recruit_unit.empty()) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "recruit_slot_busy", p.recruit_unit));
+    }
+    CampaignCountryState& c = s.country(s.player_country);
+    if (c.crisis) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "country", "crisis_blocks_orders", "recruit"));
+    }
+    // Prerequisites (GDD §06, §09): militia and slingers anywhere; the rest need barracks;
+    // heavy infantry also needs a forge and iron (the forge is not in the slice); cavalry needs horses.
+    if (unit_key == "base:heavy_infantry") {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "forge"));
+    }
+    const bool needs_barracks = unit_key != "base:militia" && unit_key != "base:slingers";
+    if (needs_barracks && !s.has_building(p, "barracks")) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "barracks"));
+    }
+    if (is_cavalry_unit(*u) && !s.has_good_access(s.player_country, "horses")) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "unit", "resource_required", "horses"));
+    }
+    if (c.recruits < u->men) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "recruits", "insufficient_recruits", unit_key));
+    }
+    // Spring recruitment discount: 10% off gold (GDD §03).
+    std::int64_t cost_gold = u->cost_gold_milli;
+    if (s.is_spring()) cost_gold = cost_gold * 9 / 10;
+    if (s.ledger.balance(c.gold_account) < cost_gold) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "gold", "insufficient_gold", unit_key));
+    }
+    if (s.ledger.balance(c.grain_account) < u->grain_milli) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "grain", "insufficient_grain", unit_key));
+    }
+    const strategy::AccountId sys_gold = s.ledger.system_account(strategy::Currency::Gold);
+    const strategy::AccountId sys_grain = s.ledger.system_account(strategy::Currency::Grain);
+    (void)s.ledger.post(strategy::Currency::Gold, c.gold_account, sys_gold, cost_gold,
+                        "recruit_order:" + p.key + ":" + unit_key, s.season);
+    (void)s.ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, u->grain_milli,
+                        "recruit_ration:" + p.key + ":" + unit_key, s.season);
+    c.recruits -= u->men;
+    p.recruit_unit = unit_key;
+    p.recruit_country = s.player_country;
+    p.recruit_cost_gold_milli = cost_gold;
+    p.recruit_left = (is_cavalry_unit(*u) || unit_key == "base:heavy_infantry") ? 2u : 1u;
+    s.add_log("recruit_order:" + p.key + ":" + unit_key);
+    return Status::success();
+}
+
+Status Campaign::cancel_recruit(std::uint32_t province_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (province_id == 0 || province_id > s.provinces.size()) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    CampaignProvinceState& p = s.province(province_id);
+    if (p.owner != s.player_country || p.controller != s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    if (p.recruit_unit.empty()) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "recruit", "no_recruit_order", p.key));
+    }
+    const CampaignUnitType* u = s.unit(p.recruit_unit);
+    const std::uint32_t owner_country = p.recruit_country != 0 ? p.recruit_country : s.player_country;
+    if (u && owner_country <= s.countries.size()) {
+        CampaignCountryState& c = s.country(owner_country);
+        const strategy::AccountId sys_gold = s.ledger.system_account(strategy::Currency::Gold);
+        const strategy::AccountId sys_grain = s.ledger.system_account(strategy::Currency::Grain);
+        if (u->cost_gold_milli > 0) {
+            const std::int64_t refund = p.recruit_cost_gold_milli > 0 ? p.recruit_cost_gold_milli : u->cost_gold_milli;
+            (void)s.ledger.post(strategy::Currency::Gold, sys_gold, c.gold_account, refund,
+                                "recruit_cancel:" + p.key, s.season);
+        }
+        if (u->grain_milli > 0) {
+            (void)s.ledger.post(strategy::Currency::Grain, sys_grain, c.grain_account, u->grain_milli,
+                                "recruit_cancel:" + p.key, s.season);
+        }
+        c.recruits += u->men;
+    }
+    s.add_log("recruit_cancel:" + p.key + ":" + p.recruit_unit);
+    p.recruit_unit.clear();
+    p.recruit_left = 0;
+    p.recruit_country = 0;
+    p.recruit_cost_gold_milli = 0;
+    return Status::success();
+}
+
+// --- claims and war declaration ---
+
+Status Campaign::set_claim(std::uint32_t province_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (province_id == 0 || province_id > s.provinces.size()) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    const CampaignProvinceState& target = s.province(province_id);
+    if (target.owner == s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "own_province", target.key));
+    }
+    bool adjacent = false;
+    for (std::uint32_t nb : target.neighbors) {
+        const CampaignProvinceState& np = s.province(nb);
+        if (np.owner == s.player_country && np.controller == s.player_country) {
+            adjacent = true;
+            break;
+        }
+    }
+    if (!adjacent) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "province", "not_adjacent", target.key));
+    }
+    for (const CampaignClaimState& c : s.claims) {
+        if (c.country == s.player_country && c.province == province_id && s.season < c.until_season) {
+            return Status::err(s5err(ErrorCode::InvalidArgument, "claim", "already_claimed", target.key));
+        }
+    }
+    CampaignCountryState& c = s.country(s.player_country);
+    if (c.influence < 8) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "influence", "insufficient_influence", "8"));
+    }
+    c.influence -= 8;
+    CampaignClaimState cl;
+    cl.country = s.player_country;
+    cl.province = province_id;
+    cl.started_season = s.season;
+    cl.active_from_season = s.season + 2;
+    cl.until_season = s.season + 2 + 8;
+    s.claims.push_back(cl);
+    s.add_log("claim:" + target.key);
+    return Status::success();
+}
+
+void Campaign::Impl::call_allies_into_war(std::uint32_t defender, std::uint32_t attacker) {
+    for (std::uint32_t ally : allies_of(defender)) {
+        if (ally == attacker || ally == defender) continue;
+        if (ally > countries.size() || country(ally).eliminated) continue;
+        if (at_war(ally, attacker)) continue;
+        if (truce_active(ally, attacker)) continue;
+        CampaignWarState& w = ensure_war(ally, attacker);
+        w.active = true;
+        w.started_season = season;
+        w.ended_season = 0;
+        w.truce_until = 0;
+        w.score = 0;
+        w.battle_balance = 0;
+        add_log("call_to_arms:" + country(ally).key + ":" + country(defender).key + ":" + country(attacker).key);
+    }
+}
+
+Status Campaign::declare_war(std::uint32_t enemy_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
+    }
+    if (s.country(enemy_id).eliminated) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "eliminated_country", std::to_string(enemy_id)));
+    }
+    if (s.at_war(s.player_country, enemy_id)) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "already_at_war", std::to_string(enemy_id)));
+    }
+    if (s.truce_active(s.player_country, enemy_id)) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "truce_active", std::to_string(enemy_id)));
+    }
+    bool has_casus_belli = false;
+    for (const CampaignClaimState& cl : s.claims) {
+        if (cl.country != s.player_country) continue;
+        if (s.season < cl.active_from_season || s.season >= cl.until_season) continue;
+        if (s.province(cl.province).owner == enemy_id) {
+            has_casus_belli = true;
+            break;
+        }
+    }
+    // Attacking an ally breaks the alliance with a violation penalty.
+    if (s.allied(s.player_country, enemy_id)) {
+        const auto pair = std::make_pair(std::min(s.player_country, enemy_id), std::max(s.player_country, enemy_id));
+        s.alliances.erase(std::remove(s.alliances.begin(), s.alliances.end(), pair), s.alliances.end());
+        s.add_relation_effect(s.player_country, enemy_id, -30, "violation", s.season, s.season + 12);
+        s.add_log("alliance_broken:" + s.country(s.player_country).key + ":" + s.country(enemy_id).key);
+    }
+    // War immediately terminates an active trade agreement as a violation.
+    if (CampaignTradeState* tr = s.find_trade(s.player_country, enemy_id); tr && tr->active) {
+        s.cancel_trade(*tr, true);
+        s.add_log("trade_cancelled_by_war:" + s.country(enemy_id).key);
+    }
+    if (!has_casus_belli) {
+        for (CampaignProvinceState& p : s.provinces) {
+            if (p.owner == s.player_country && p.controller == s.player_country) {
+                p.loyalty = std::max<std::int32_t>(0, p.loyalty - 5);
+            }
+        }
+        s.add_log("war_without_claim:" + s.country(enemy_id).key);
+    }
+    CampaignWarState& w = s.ensure_war(s.player_country, enemy_id);
+    w.active = true;
+    w.started_season = s.season;
+    w.ended_season = 0;
+    w.truce_until = 0;
+    w.score = 0;
+    w.battle_balance = 0;
+    s.add_log("war_declared:" + s.country(s.player_country).key + ":" + s.country(enemy_id).key);
+    s.call_allies_into_war(enemy_id, s.player_country);
+    return Status::success();
+}
+
+// --- diplomacy: embassy, trade, alliance ---
+
+Status Campaign::embassy(std::uint32_t enemy_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
+    }
+    if (s.country(enemy_id).eliminated) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "eliminated_country", std::to_string(enemy_id)));
+    }
+    const auto pair = std::make_pair(std::min(s.player_country, enemy_id), std::max(s.player_country, enemy_id));
+    auto it = s.last_embassy.find(pair);
+    if (it != s.last_embassy.end() && it->second != 0 && s.season < it->second + 4) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "embassy", "embassy_cooldown", std::to_string(it->second + 4)));
+    }
+    CampaignCountryState& c = s.country(s.player_country);
+    if (c.influence < 4) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "influence", "insufficient_influence", "4"));
+    }
+    c.influence -= 4;
+    s.add_relation_effect(s.player_country, enemy_id, 15, "embassy", s.season, s.season + 8);
+    s.last_embassy[pair] = s.season;
+    s.add_log("embassy:" + s.country(enemy_id).key);
+    return Status::success();
+}
+
+Status Campaign::propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
+    }
+    if (s.country(enemy_id).eliminated) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "eliminated_country", std::to_string(enemy_id)));
+    }
+    if (gold_per_season < 2 || gold_per_season > 8) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "gold", "out_of_range", "2..8"));
+    }
+    if (s.at_war(s.player_country, enemy_id)) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "at_war", std::to_string(enemy_id)));
+    }
+    if (const CampaignTradeState* existing = s.find_trade(s.player_country, enemy_id); existing && existing->active) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "trade", "trade_exists", std::to_string(enemy_id)));
+    }
+    if (!s.trade_route_exists(s.player_country, enemy_id)) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "trade", "no_trade_route", std::to_string(enemy_id)));
+    }
+    const std::int32_t rel = s.relation_value(s.player_country, enemy_id);
+    if (rel < -20) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "trade", "trade_refused",
+                                 "relations " + std::to_string(rel) + " < -20"));
+    }
+    // Replace a terminated record of this pair with the new agreement.
+    s.trades.erase(std::remove_if(s.trades.begin(), s.trades.end(), [&](const CampaignTradeState& t) {
+        return (t.buyer == s.player_country && t.seller == enemy_id) || (t.buyer == enemy_id && t.seller == s.player_country);
+    }), s.trades.end());
+    CampaignTradeState tr;
+    tr.buyer = s.player_country;
+    tr.seller = enemy_id;
+    tr.gold_per_season_milli = static_cast<std::int64_t>(gold_per_season) * strategy::kMoneyUnit;
+    tr.start_season = s.season;
+    tr.end_season = s.season + 8;
+    tr.active = true;
+    tr.paid = false;
+    tr.blocked_seasons = 0;
+    s.trades.push_back(tr);
+    std::sort(s.trades.begin(), s.trades.end(), [](const CampaignTradeState& x, const CampaignTradeState& y) {
+        if (x.buyer != y.buyer) return x.buyer < y.buyer;
+        return x.seller < y.seller;
+    });
+    s.add_log("trade_signed:" + s.country(enemy_id).key + ":" + std::to_string(gold_per_season));
+    return Status::success();
+}
+
+Status Campaign::propose_alliance(std::uint32_t enemy_id) {
+    Impl& s = *impl_;
+    if (s.stage != SeasonStage::Planning || s.finished) {
+        return Status::err(s5err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    }
+    if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
+    }
+    if (s.country(enemy_id).eliminated) {
+        return Status::err(s5err(ErrorCode::InvalidReference, "enemy", "eliminated_country", std::to_string(enemy_id)));
+    }
+    if (s.at_war(s.player_country, enemy_id)) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "at_war", std::to_string(enemy_id)));
+    }
+    if (s.allied(s.player_country, enemy_id)) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "already_allied", std::to_string(enemy_id)));
+    }
+    if (s.allies_of(s.player_country).size() >= 2) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "alliance", "too_many_alliances", "player"));
+    }
+    if (s.allies_of(enemy_id).size() >= 2) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "alliance", "too_many_alliances", s.country(enemy_id).key));
+    }
+    const std::int32_t rel = s.relation_value(s.player_country, enemy_id);
+    if (rel < 35) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "alliance", "alliance_refused",
+                                 "relations " + std::to_string(rel) + " < 35"));
+    }
+    CampaignCountryState& c = s.country(s.player_country);
+    if (c.influence < 6) {
+        return Status::err(s5err(ErrorCode::InsufficientResource, "influence", "insufficient_influence", "6"));
+    }
+    c.influence -= 6;
+    s.alliances.emplace_back(std::min(s.player_country, enemy_id), std::max(s.player_country, enemy_id));
+    std::sort(s.alliances.begin(), s.alliances.end());
+    s.add_log("alliance:" + s.country(enemy_id).key);
+    return Status::success();
+}
+
+// --- P5 trade payments ---
+
+void Campaign::Impl::run_trade_payments() {
+    const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
+    (void)sys_gold;
+    for (CampaignTradeState& t : trades) {
+        if (!t.active) continue;
+        if (season < t.start_season) continue;
+        bool end_it = false;
+        if (country(t.buyer).eliminated || country(t.seller).eliminated || at_war(t.buyer, t.seller)) {
+            end_it = true;
+        } else if (!trade_route_exists(t.buyer, t.seller)) {
+            t.blocked_seasons += 1;
+            add_log("trade_blocked:" + country(t.buyer).key + ":" + country(t.seller).key);
+            if (t.blocked_seasons >= 2) end_it = true;
+        } else {
+            const std::int64_t payment = t.gold_per_season_milli;
+            const std::int64_t buyer_gold = ledger.balance(country(t.buyer).gold_account);
+            if (buyer_gold < payment) {
+                t.blocked_seasons += 1;
+                add_log("trade_missed:" + country(t.buyer).key + ":" + country(t.seller).key);
+                if (t.blocked_seasons >= 2) end_it = true;
+            } else {
+                (void)ledger.post(strategy::Currency::Gold, country(t.buyer).gold_account, country(t.seller).gold_account,
+                                  payment, "trade:" + country(t.buyer).key + "-" + country(t.seller).key, season);
+                t.blocked_seasons = 0;
+                t.paid = true;
+                t.last_paid_season = season;
+                add_log("trade_paid:" + country(t.buyer).key + ":" + country(t.seller).key);
+            }
+        }
+        if (!end_it && season + 1 >= t.end_season) end_it = true;
+        if (end_it) {
+            t.active = false;
+            t.blocked_seasons = 0;
+            add_log("trade_ended:" + country(t.buyer).key + ":" + country(t.seller).key);
+        }
+    }
+}
+
+// --- P7 queues ---
+
+void Campaign::Impl::run_queues() {
+    const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
+    const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
+    // Construction queue: paused while occupied or besieged.
+    for (CampaignProvinceState& p : provinces) {
+        if (p.build_type.empty()) continue;
+        if (p.controller != p.owner || p.besieged) continue;
+        if (p.build_left > 1) {
+            p.build_left -= 1;
+            continue;
+        }
+        const std::string building = p.build_type;
+        p.build_type.clear();
+        p.build_left = 0;
+        if (!has_building(p, building.c_str())) {
+            p.buildings.push_back(building);
+            std::sort(p.buildings.begin(), p.buildings.end());
+        }
+        if (building == "walls") {
+            p.has_walls = true;
+            p.max_resilience += 2;
+            p.resilience = std::min<std::int32_t>(p.max_resilience, p.resilience + 2);
+        }
+        add_log("build_done:" + p.key + ":" + building);
+    }
+    // Recruitment queue: paused while occupied or besieged; completion creates a regiment at P7.
+    for (CampaignProvinceState& p : provinces) {
+        if (p.recruit_unit.empty()) continue;
+        if (p.controller != p.owner || p.besieged) continue;
+        if (p.recruit_left > 1) {
+            p.recruit_left -= 1;
+            continue;
+        }
+        const std::string unit_key = p.recruit_unit;
+        const std::uint32_t cid = p.recruit_country != 0 ? p.recruit_country : p.owner;
+        const CampaignUnitType* u = unit(unit_key);
+        p.recruit_unit.clear();
+        p.recruit_left = 0;
+        p.recruit_country = 0;
+        p.recruit_cost_gold_milli = 0;
+        if (!u || cid == 0 || cid > countries.size()) {
+            add_log("recruit_failed:" + p.key + ":" + unit_key);
+            continue;
+        }
+        // max_regiments_per_army = 12: join the first own army in the province with a free slot,
+        // otherwise a new army is raised.
+        auto regiment_count = [&](std::uint32_t army_id) {
+            std::uint32_t n = 0;
+            for (const CampaignRegimentState& r : regiments) {
+                if (r.army == army_id && r.men > 0) ++n;
+            }
+            return n;
+        };
+        CampaignArmyState* host = nullptr;
+        for (CampaignArmyState& a : armies) {
+            if (a.country != cid || a.province != p.id || !army_alive_check(a)) continue;
+            if (regiment_count(a.id) >= 12) continue;
+            host = &a;
+            break;
+        }
+        if (!host) {
+            CampaignArmyState na;
+            na.id = next_army_id++;
+            na.country = cid;
+            na.province = p.id;
+            na.key = "levy_" + std::to_string(na.id);
+            na.name_key = "army.new";
+            na.alive = true;
+            na.supplied = true;
+            na.next_supplied = true;
+            na.baggage_milli = 0;
+            na.baggage_account = ledger.open_account("army:" + na.key + ":baggage", strategy::Currency::Grain);
+            na.retreated_this_season = false;
+            na.fought_this_season = false;
+            na.has_order = false;
+            na.siege = true;
+            na.priority = 0;
+            na.path_index = 0;
+            na.move_points_left = 4;
+            na.order_done = true;
+            armies.push_back(na);
+            std::sort(armies.begin(), armies.end(), [](const CampaignArmyState& x, const CampaignArmyState& y) {
+                return x.id < y.id;
+            });
+            host = army(na.id);
+        }
+        CampaignRegimentState nr;
+        nr.id = next_regiment_id++;
+        nr.army = host ? host->id : 0;
+        nr.unit_key = unit_key;
+        nr.men = u->men;
+        nr.experience = 0;
+        nr.hunger_remainder_milli = 0;
+        regiments.push_back(nr);
+        std::sort(regiments.begin(), regiments.end(), [](const CampaignRegimentState& x, const CampaignRegimentState& y) {
+            return x.id < y.id;
+        });
+        add_log("recruit_done:" + p.key + ":" + unit_key + ":" + std::to_string(nr.id));
+    }
+    (void)sys_gold;
+    (void)sys_grain;
+}
+
+// --- AI development ---
+
+void Campaign::Impl::plan_ai_development() {
+    for (CampaignCountryState& c : countries) {
+        if (c.id == player_country || c.eliminated || c.crisis) continue;
+        bool built = false;
+        for (CampaignProvinceState& p : provinces) {
+            if (built) break;
+            if (p.owner != c.id || p.controller != c.id || !p.build_type.empty()) continue;
+            const std::int32_t slots = effective_capital(c.id) == p.id ? 4 : 3;
+            if (static_cast<std::int32_t>(p.buildings.size()) >= slots) continue;
+            static const char* const kOrder[] = {"market", "farm", "barracks", "temple", "walls"};
+            for (const char* b : kOrder) {
+                const BuildInfo* info = build_info(b);
+                if (!info || has_building(p, b)) continue;
+                if (b == std::string("walls") && p.has_walls) continue;
+                const std::int64_t gold = ledger.balance(c.gold_account);
+                if (gold < info->cost_milli + 10000) continue;  // keep a small reserve
+                (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold),
+                                  info->cost_milli, "build_order:" + p.key + ":" + b, season);
+                p.build_type = b;
+                p.build_left = info->seasons;
+                add_log("ai_build:" + c.key + ":" + p.key + ":" + b);
+                built = true;
+                break;
+            }
+        }
+        bool recruited = false;
+        for (CampaignProvinceState& p : provinces) {
+            if (recruited) break;
+            if (p.owner != c.id || p.controller != c.id || !p.recruit_unit.empty()) continue;
+            const bool has_barracks = has_building(p, "barracks");
+            std::vector<std::string> candidates;
+            if (has_barracks && has_good_access(c.id, "horses")) candidates.push_back("base:light_cavalry");
+            if (has_barracks) {
+                candidates.push_back("base:swordsmen");
+                candidates.push_back("base:spearmen");
+            }
+            candidates.push_back("base:slingers");
+            candidates.push_back("base:militia");
+            for (const std::string& key : candidates) {
+                const CampaignUnitType* u = unit(key);
+                if (!u) continue;
+                const bool needs_barracks = key != "base:militia" && key != "base:slingers";
+                if (needs_barracks && !has_barracks) continue;
+                if (is_cavalry_unit(*u) && !has_good_access(c.id, "horses")) continue;
+                if (c.recruits < u->men) continue;
+                std::int64_t cost_gold = u->cost_gold_milli;
+                if (is_spring()) cost_gold = cost_gold * 9 / 10;
+                const std::int64_t gold = ledger.balance(c.gold_account);
+                if (gold < cost_gold + 10000) continue;
+                if (ledger.balance(c.grain_account) < u->grain_milli) continue;
+                (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold),
+                                  cost_gold, "recruit_order:" + p.key + ":" + key, season);
+                (void)ledger.post(strategy::Currency::Grain, c.grain_account, ledger.system_account(strategy::Currency::Grain),
+                                  u->grain_milli, "recruit_ration:" + p.key + ":" + key, season);
+                c.recruits -= u->men;
+                p.recruit_unit = key;
+                p.recruit_country = c.id;
+                p.recruit_cost_gold_milli = cost_gold;
+                p.recruit_left = (is_cavalry_unit(*u) || key == "base:heavy_infantry") ? 2u : 1u;
+                add_log("ai_recruit:" + c.key + ":" + p.key + ":" + key);
+                recruited = true;
+                break;
+            }
+        }
+    }
+}
+
+}  // namespace sim::imperium

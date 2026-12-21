@@ -30,6 +30,40 @@ Error battle_err(const std::string& field, const std::string& key, const std::st
 
 }  // namespace
 
+bool Campaign::battle_involves_player() const {
+    const Impl& s = *impl_;
+    if (s.pending_encounters.empty()) return false;
+    const strategy::EncounterRequest& req = s.pending_encounters.front();
+    auto involves = [&](std::uint64_t lead, const std::vector<std::uint64_t>& allies) {
+        const CampaignArmyState* a = s.army(static_cast<std::uint32_t>(lead));
+        if (a && a->country == s.player_country) return true;
+        for (std::uint64_t x : allies) {
+            const CampaignArmyState* b = s.army(static_cast<std::uint32_t>(x));
+            if (b && b->country == s.player_country) return true;
+        }
+        return false;
+    };
+    return involves(req.attacker_lead, req.attacker_allies) || involves(req.defender_lead, req.defender_allies);
+}
+
+void Campaign::Impl::prune_pending_encounters() {
+    while (!pending_encounters.empty()) {
+        const strategy::EncounterRequest req = pending_encounters.front();
+        auto has_side = [&](std::uint64_t lead, const std::vector<std::uint64_t>& allies) {
+            const CampaignArmyState* a = army(static_cast<std::uint32_t>(lead));
+            if (a && army_alive_check(*a)) return true;
+            for (std::uint64_t x : allies) {
+                const CampaignArmyState* b = army(static_cast<std::uint32_t>(x));
+                if (b && army_alive_check(*b)) return true;
+            }
+            return false;
+        };
+        if (has_side(req.attacker_lead, req.attacker_allies) && has_side(req.defender_lead, req.defender_allies)) break;
+        add_log("encounter_skipped:" + std::to_string(req.encounter_id));
+        pending_encounters.erase(pending_encounters.begin());
+    }
+}
+
 Result<CampaignBattle> Campaign::build_battle() const {
     const Impl& s = *impl_;
     if (s.pending_encounters.empty()) {
@@ -67,11 +101,28 @@ Result<CampaignBattle> Campaign::build_battle() const {
     };
     collect_side(req.attacker_lead, req.attacker_allies, Side::A, a_slots);
     collect_side(req.defender_lead, req.defender_allies, Side::B, b_slots);
-    if (a_slots.empty() || b_slots.empty()) return battle_err("/encounter", "empty_battle_side", std::to_string(req.encounter_id));
-    if (a_slots.size() > static_cast<std::size_t>(kMaxRegimentsPerSide) ||
-        b_slots.size() > static_cast<std::size_t>(kMaxRegimentsPerSide)) {
-        return battle_err("/encounter", "roster_limit", std::to_string(req.encounter_id));
+    if (a_slots.empty() || b_slots.empty()) {
+        auto info = [&](std::uint32_t id) {
+            const CampaignArmyState* a = s.army(id);
+            if (!a) return std::to_string(id) + ":missing";
+            int men = 0;
+            for (const CampaignRegimentState& r : s.regiments) if (r.army == id) men += r.men;
+            return std::to_string(id) + ":" + a->key + ":c" + std::to_string(a->country) + ":alive" +
+                   std::to_string(a->alive ? 1 : 0) + ":men" + std::to_string(men);
+        };
+        return battle_err("/encounter", "empty_battle_side",
+                          "enc " + std::to_string(req.encounter_id) + " A=" + info(static_cast<std::uint32_t>(req.attacker_lead)) +
+                              " B=" + info(static_cast<std::uint32_t>(req.defender_lead)) + " area=" + std::to_string(req.area + 1));
     }
+    // max_deployed_per_side: up to 12 regiments per side take the field; the surplus waits
+    // off-field (no battle losses) and travels with its army (GDD §09).
+    auto trim_side = [](std::vector<Slot>& slots) {
+        if (slots.size() <= static_cast<std::size_t>(kMaxRegimentsPerSide)) return;
+        std::sort(slots.begin(), slots.end(), [](const Slot& x, const Slot& y) { return x.reg->id < y.reg->id; });
+        slots.resize(static_cast<std::size_t>(kMaxRegimentsPerSide));
+    };
+    trim_side(a_slots);
+    trim_side(b_slots);
     auto by_slot = [](const Slot& x, const Slot& y) {
         if (x.group != y.group) return x.group < y.group;
         return x.reg->id < y.reg->id;
@@ -175,7 +226,7 @@ bool Campaign::Impl::retreat_army(CampaignArmyState& a, std::uint32_t battle_pro
     for (std::uint32_t id = 1; id <= provinces.size(); ++id) {
         if (id == battle_province || dist[id] < 0) continue;
         const CampaignProvinceState& p = provinces[id - 1];
-        if (p.owner != cid && p.controller != cid) continue;
+        if (p.owner != cid && p.controller != cid && !allied(cid, p.owner) && !allied(cid, p.controller)) continue;
         if (dist[id] < best_dist || (dist[id] == best_dist && (target == 0 || id < target))) {
             best_dist = dist[id];
             target = id;
@@ -280,14 +331,10 @@ Status Campaign::accept_battle(const BattleResult& result) {
         if (CampaignArmyState* a = s.army(id)) a->fought_this_season = true;
     }
 
-    // 3. War score: field victory +5, net battle balance capped at +-20.
-    if (winning_side >= 0 && s.war.active) {
+    // 3. War score: field victory +5, net battle balance capped at +-20 for the pair.
+    if (winning_side >= 0) {
         const std::uint32_t winner_country = winning_side == 0 ? ac : dc;
-        const std::int32_t delta = winner_country == s.player_country ? 5 : -5;
-        const std::int32_t old_balance = s.war.battle_balance;
-        const std::int32_t new_balance = std::max(-20, std::min(20, old_balance + delta));
-        s.war.score = std::max(-100, std::min(100, s.war.score + (new_balance - old_balance)));
-        s.war.battle_balance = new_balance;
+        s.apply_war_points(ac, dc, winner_country, 5, true);
     }
 
     // 4. Mirror the outcome in StrategyCore (the campaign remains the authority for control).
@@ -299,6 +346,7 @@ Status Campaign::accept_battle(const BattleResult& result) {
     s.add_log("battle:" + std::to_string(req.encounter_id) + ":" + winner_key + ":" + s.province(battle_province).key);
     s.applied_encounters.insert(req.encounter_id);
     s.pending_encounters.erase(s.pending_encounters.begin());
+    s.prune_pending_encounters();
     return Status::success();
 }
 

@@ -49,33 +49,42 @@ void Campaign::Impl::run_siege() {
         p.besieged = false;
         const std::uint32_t ctrl = p.controller;
         if (ctrl == 0 || ctrl > countries.size()) continue;
-        std::uint32_t besieger = 0;
-        bool enemy_present = false;
+        std::vector<std::uint32_t> hostile;
         bool defender_present = false;
         for (const CampaignArmyState& a : armies) {
             if (!army_alive_check(a) || a.province != p.id) continue;
             if (a.country == ctrl) {
                 defender_present = true;
             } else if (at_war(a.country, ctrl)) {
-                enemy_present = true;
-                besieger = a.country;
+                if (std::find(hostile.begin(), hostile.end(), a.country) == hostile.end()) hostile.push_back(a.country);
             }
         }
-        if (!enemy_present) {
+        if (hostile.empty()) {
             if (p.resilience < p.max_resilience) p.resilience += 1;
             continue;
         }
+        std::sort(hostile.begin(), hostile.end());
         p.besieged = true;  // a hostile army in the province blocks the city's supply
         if (defender_present) continue;  // field defence prevents the siege until the battle is fought
-        int qualifying = 0;
-        for (const CampaignArmyState& a : armies) {
-            if (a.country != besieger || a.province != p.id || !army_alive_check(a)) continue;
-            if (a.retreated_this_season || !a.siege || !a.supplied) continue;
-            for (const CampaignRegimentState& r : regiments) {
-                if (r.army != a.id || r.men <= 0) continue;
-                const CampaignUnitType* u = unit(r.unit_key);
-                if (!u) continue;
-                if (static_cast<i64>(r.men) * 2 >= u->men) ++qualifying;
+        // Different hostile countries do not pool their besieging regiments: the strongest
+        // contributor (tie: smaller country id) conducts the siege (GDD §08).
+        std::uint32_t besieger = hostile.front();
+        int qualifying = -1;
+        for (std::uint32_t candidate : hostile) {
+            int count = 0;
+            for (const CampaignArmyState& a : armies) {
+                if (a.country != candidate || a.province != p.id || !army_alive_check(a)) continue;
+                if (a.retreated_this_season || !a.siege || !a.supplied) continue;
+                for (const CampaignRegimentState& r : regiments) {
+                    if (r.army != a.id || r.men <= 0) continue;
+                    const CampaignUnitType* u = unit(r.unit_key);
+                    if (!u) continue;
+                    if (static_cast<i64>(r.men) * 2 >= u->men) ++count;
+                }
+            }
+            if (count > qualifying) {
+                qualifying = count;
+                besieger = candidate;
             }
         }
         if (qualifying >= 4) p.resilience -= 2;
@@ -92,8 +101,9 @@ void Campaign::Impl::run_siege() {
             if (p.owner != besieger) {
                 const bool capital = p.id == country(p.owner).original_capital;
                 const std::int32_t pts = capital ? 25 : 10;
-                if (besieger == player_country) war.score = std::min(100, war.score + pts);
-                else if (old_ctrl == player_country || p.owner == player_country) war.score = std::max(-100, war.score - pts);
+                std::uint32_t target = p.owner;
+                if (!at_war(besieger, target) && at_war(besieger, old_ctrl)) target = old_ctrl;
+                apply_war_points(besieger, target, besieger, pts, false);
                 if (p.id == country(p.owner).original_capital) country(p.owner).capital_lost_this_season = true;
             }
         }
@@ -169,6 +179,7 @@ void Campaign::Impl::run_budget() {
         const bool cap_ok = cap != 0 && province(cap).owner == c.id && province(cap).controller == c.id;
         c.influence = std::min<std::int32_t>(50, c.influence + 2 + (cap_ok ? 1 : 0));
     }
+    run_trade_payments();
 }
 
 // --- P6: supply and population ---
@@ -182,12 +193,16 @@ bool Campaign::Impl::in_supply_network(const CampaignArmyState& a) const {
     for (std::size_t qi = 0; qi < queue.size(); ++qi) {
         const std::uint32_t cur = queue[qi];
         const CampaignProvinceState& p = province(cur);
-        if (p.owner == cid && p.controller == cid && !p.besieged) return true;
+        const bool own_source = p.owner == cid && p.controller == cid && !p.besieged;
+        const bool allied_source = allied(cid, p.owner) && p.controller == p.owner && !p.besieged;
+        if (own_source || allied_source) return true;
         if (depth[cur] >= 3) continue;
         for (std::uint32_t nb : p.neighbors) {
             if (depth[nb] != -1) continue;
             const CampaignProvinceState& np = province(nb);
-            if (np.owner != cid && np.controller != cid) continue;  // only friendly or own-occupied land
+            const bool passable = np.owner == cid || np.controller == cid || allied(cid, np.owner) ||
+                                  allied(cid, np.controller);
+            if (!passable) continue;  // only friendly or own-occupied land
             depth[nb] = depth[cur] + 1;
             queue.push_back(nb);
         }
@@ -418,6 +433,7 @@ void Campaign::Impl::run_recovery() {
             }
         }
     }
+    run_queues();
 }
 
 // --- P8: loyalty, war exhaustion, crisis ---
@@ -451,8 +467,15 @@ void Campaign::Impl::run_politics() {
             c.capital_lost_this_season = false;
             continue;
         }
-        if (war.active) {
-            const std::uint32_t war_seasons = season >= war.started_season ? season - war.started_season + 1 : 1;
+        std::uint32_t earliest_war = 0;
+        bool in_war = false;
+        for (const CampaignWarState& w : wars) {
+            if (!w.active || (w.a != c.id && w.b != c.id)) continue;
+            if (!in_war || w.started_season < earliest_war) earliest_war = w.started_season;
+            in_war = true;
+        }
+        if (in_war) {
+            const std::uint32_t war_seasons = season >= earliest_war ? season - earliest_war + 1 : 1;
             if (war_seasons % 2 == 0) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
             if (c.capital_lost_this_season) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
         } else if (c.war_exhaustion > 0) {
@@ -473,6 +496,13 @@ void Campaign::Impl::run_politics() {
 // --- P9: summary, victory check, publication ---
 
 void Campaign::Impl::run_summary() {
+    // Elimination is decided before glory scoring: a country that lost its last province gets
+    // no further points this season (GDD §02, §03).
+    for (CampaignCountryState& c : countries) {
+        bool any_owned = false;
+        for (const CampaignProvinceState& p : provinces) any_owned = any_owned || p.owner == c.id;
+        c.eliminated = !any_owned;
+    }
     if (season % 4 == 0) {
         for (CampaignCountryState& c : countries) {
             if (c.eliminated) continue;
@@ -490,14 +520,67 @@ void Campaign::Impl::run_summary() {
                 }
             }
             if (own_controlled >= 3 && loyalty_sum >= static_cast<i64>(own_controlled) * 70) pts += 2;
+            int32_t active_trades = 0;
+            for (const CampaignTradeState& t : trades) {
+                // A trade earns its glory point only in a season whose P5 payment succeeded;
+                // it still counts in the season it expires after the final payment.
+                if (t.last_paid_season == season && (t.buyer == c.id || t.seller == c.id)) ++active_trades;
+            }
+            pts += std::min<std::int32_t>(3, active_trades);
             c.glory += pts;
         }
     }
+    // An eliminated country leaves its wars, alliances and agreements.
     for (CampaignCountryState& c : countries) {
-        bool any_owned = false;
-        for (const CampaignProvinceState& p : provinces) any_owned = any_owned || p.owner == c.id;
-        c.eliminated = !any_owned;
+        if (!c.eliminated) continue;
+        for (CampaignWarState& w : wars) {
+            if (w.active && (w.a == c.id || w.b == c.id)) {
+                w.active = false;
+                w.ended_season = season;
+                w.truce_until = 0;
+            }
+        }
+        for (CampaignTradeState& t : trades) {
+            if (t.active && (t.buyer == c.id || t.seller == c.id)) {
+                t.active = false;
+                t.blocked_seasons = 0;
+            }
+        }
+        alliances.erase(std::remove_if(alliances.begin(), alliances.end(),
+                                       [&](const std::pair<std::uint32_t, std::uint32_t>& pr) {
+                                           return pr.first == c.id || pr.second == c.id;
+                                       }),
+                        alliances.end());
     }
+    auto capitals_held = [&](std::uint32_t country_id) {
+        int32_t n = 0;
+        for (const CampaignCountryState& cap_owner : countries) {
+            const CampaignProvinceState& p = province(cap_owner.original_capital);
+            if (p.owner == country_id && p.controller == country_id) ++n;
+        }
+        return n;
+    };
+    auto leader_by_glory = [&]() -> std::uint32_t {
+        std::uint32_t best = 0;
+        for (const CampaignCountryState& c : countries) {
+            if (c.eliminated) continue;
+            if (best == 0) {
+                best = c.id;
+                continue;
+            }
+            const CampaignCountryState& b = country(best);
+            if (c.glory != b.glory) {
+                if (c.glory > b.glory) best = c.id;
+            } else if (capitals_held(c.id) != capitals_held(b.id)) {
+                if (capitals_held(c.id) > capitals_held(b.id)) best = c.id;
+            } else if (ledger.balance(c.gold_account) != ledger.balance(b.gold_account)) {
+                if (ledger.balance(c.gold_account) > ledger.balance(b.gold_account)) best = c.id;
+            } else if (c.id < b.id) {
+                best = c.id;
+            }
+        }
+        return best;
+    };
     const CampaignCountryState& player = country(player_country);
     const std::uint32_t enemy_id = other_country(player_country);
     const CampaignCountryState& enemy = country(enemy_id);
@@ -507,7 +590,16 @@ void Campaign::Impl::run_summary() {
         end_reason = reason;
         add_log("finished:" + reason + ":" + country(winner).key);
     };
-    if (player.eliminated) {
+    if (victory.mode == "glory") {
+        if (player.eliminated) {
+            std::uint32_t leader = leader_by_glory();
+            if (leader == 0) leader = enemy_id;
+            finish(leader, "elimination");
+        } else if (season >= seasons_total) {
+            const std::uint32_t leader = leader_by_glory();
+            finish(leader != 0 ? leader : player_country, "glory");
+        }
+    } else if (player.eliminated) {
         finish(enemy_id, "elimination");
     } else if (enemy.eliminated) {
         finish(player_country, "elimination");

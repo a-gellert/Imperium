@@ -2,21 +2,27 @@
 //
 //   simulator [--scenario italy] [--seed N] [--runs N] [--seasons N | --turns N] [--json]
 //             [--scenario-file <path>] [--content <package-dir> ...]
+//             [--save <snapshot-path>] [--load <snapshot-path>] [--validate]
 //
 // Opens the base package (plus optional extra packages, in profile order), compiles events and
 // plays the scripted campaign through the same Session commands as the Defold client:
 //   season 1: Rome's legio_i marches on Beneventum;
 //   later seasons: the player holds, AI orders and both sides' battles use the fixed plans.
+// --save writes the final snapshot and --load resumes from one; --validate only builds the
+// campaign from the scenario and reports its content counts.
 // Exit codes (architecture §12): 0 ok, 2 invalid input data, 4 invariant failed.
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "campaign/campaign.hpp"
 #include "foundation/result.hpp"
 #include "scenario/game_content.hpp"
 #include "session/session.hpp"
@@ -36,6 +42,24 @@ std::string read_file(const std::string& path, bool& ok) {
     ss << f.rdbuf();
     ok = true;
     return ss.str();
+}
+
+std::vector<std::uint8_t> read_binary_file(const std::string& path, bool& ok) {
+    const std::string bytes = read_file(path, ok);
+    if (!ok) return {};
+    std::vector<std::uint8_t> out;
+    out.reserve(bytes.size());
+    for (char c : bytes) out.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(c)));
+    return out;
+}
+
+bool write_binary_file(const std::string& path, const std::vector<std::uint8_t>& bytes) {
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (!f) return false;
+    if (!bytes.empty()) {
+        f.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    }
+    return static_cast<bool>(f);
 }
 
 bool parse_u64(const std::string& s, std::uint64_t& out) {
@@ -78,14 +102,22 @@ struct Summary {
     std::uint64_t seed = 0;
     std::uint32_t seasons_played = 0;
     View view;
+    std::vector<std::uint8_t> snapshot;
 };
+
+bool player_has_order(const CampaignView& c) {
+    for (const CampaignArmyView& a : c.armies) {
+        if (a.country == c.player_country && a.has_order) return true;
+    }
+    return false;
+}
 
 class Runner {
 public:
     Runner(std::string scenario, std::uint64_t seed, const std::vector<EventDef>& events)
         : scenario_(std::move(scenario)), seed_(seed), events_(events) {}
 
-    Result<Summary> run(const std::string& scenario_json, std::uint32_t seasons) {
+    Result<Summary> run(const std::string& scenario_json, std::uint32_t seasons, bool capture_snapshot) {
         StartSpec spec;
         spec.session_id = "sim";
         spec.scenario = scenario_;
@@ -93,23 +125,34 @@ public:
         spec.seed = seed_;
         auto created = Session::create_campaign(spec, events_);
         if (!created.ok()) return created.error();
-        auto session = std::move(created.value());
-        std::uint64_t request_seq = 0;
+        return play(*created.value(), seasons, capture_snapshot);
+    }
+
+    Result<Summary> run_loaded(const std::vector<std::uint8_t>& image, std::uint32_t seasons,
+                               bool capture_snapshot) {
+        auto restored = Session::restore_campaign(image, "restored", events_);
+        if (!restored.ok()) return restored.error();
+        return play(*restored.value(), seasons, capture_snapshot);
+    }
+
+private:
+    Result<Summary> play(Session& session, std::uint32_t seasons, bool capture_snapshot) {
         auto submit = [&](const std::string& kind, std::map<std::string, std::string> payload) -> Status {
-            const View cur = session->query().value();
+            const View cur = session.query().value();
             CommandEnvelope env;
             env.session_id = cur.session_id;
             env.expected_revision = cur.revision;
-            env.request_id = "sim-" + std::to_string(++request_seq);
+            // Derived from the revision so ids stay unique after restore (receipts are saved).
+            env.request_id = "sim-" + std::to_string(cur.revision + 1);
             env.kind = kind;
             env.payload = std::move(payload);
-            auto r = session->submit(env);
+            auto r = session.submit(env);
             if (!r.ok()) return Status::err(r.error());
             return Status::success();
         };
         std::uint32_t played = 0;
         for (std::uint32_t s = 1; s <= seasons; ++s) {
-            View v = session->query().value();
+            View v = session.query().value();
             if (v.phase == SessionPhase::Finished) break;
             // Answer a pending event with the first available choice.
             if (v.is_campaign && v.campaign.event.pending) {
@@ -123,28 +166,32 @@ public:
                 Status st = submit("choose_event", {{"choice", std::to_string(choice)}});
                 if (!st.ok()) return st.error();
             }
-            if (played == 0) {
-                // Season 1 script: legio_i (army 1) marches from Capua to Beneventum (province 5).
-                Status st = submit("set_order", {{"army", "1"}, {"path", "5"}, {"siege", "1"}, {"priority", "0"}});
+            // Season 1 script: legio_i (army 1) marches from Capua to Beneventum (province 5).
+            // On a loaded snapshot this runs only at season 1 and while no player order exists.
+            if (v.is_campaign && v.campaign.season == 1 && !player_has_order(v.campaign)) {
+                // Italy: legio_i marches from Capua to Beneventum (province 5).
+                // Italy slice: legio_i marches from Roma to Beneventum (province 16).
+                const std::string target = v.scenario == "italy" ? "5" : "16";
+                Status st = submit("set_order", {{"army", "1"}, {"path", target}, {"siege", "1"}, {"priority", "0"}});
                 if (!st.ok()) return st.error();
             }
             Status c = submit("commit_orders", {});
             if (!c.ok()) return c.error();
             int guard = 0;
             while (guard++ < 1000) {
-                v = session->query().value();
+                v = session.query().value();
                 if (v.phase == SessionPhase::Planning || v.phase == SessionPhase::Finished) break;
                 if (v.phase == SessionPhase::Deployment) {
                     Status st = submit("auto_battle", {});
                     if (!st.ok()) return st.error();
                 } else if (v.phase == SessionPhase::Fighting) {
-                    auto p = session->advance(100000);
+                    auto p = session.advance(100000);
                     if (!p.ok()) return p.error();
                 } else if (v.phase == SessionPhase::Report) {
                     Status st = submit("accept_report", {});
                     if (!st.ok()) return st.error();
                 } else if (v.phase == SessionPhase::Resolving) {
-                    auto p = session->advance(1);
+                    auto p = session.advance(1);
                     if (!p.ok()) return p.error();
                 } else {
                     break;
@@ -156,13 +203,17 @@ public:
             ++played;
         }
         Summary out;
-        out.seed = seed_;
         out.seasons_played = played;
-        out.view = session->query().value();
+        out.view = session.query().value();
+        out.seed = out.view.seed;
+        if (capture_snapshot) {
+            auto snap = session.snapshot();
+            if (!snap.ok()) return snap.error();
+            out.snapshot = std::move(snap.value());
+        }
         return out;
     }
 
-private:
     std::string scenario_;
     std::uint64_t seed_;
     const std::vector<EventDef>& events_;
@@ -236,6 +287,11 @@ int main(int argc, char** argv) {
     std::uint64_t runs = 1;
     std::uint32_t seasons = 1;
     bool json = false;
+    bool validate = false;
+    std::string save_path;
+    bool save_set = false;
+    std::string load_path;
+    bool load_set = false;
     std::vector<std::string> content_dirs;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -250,7 +306,11 @@ int main(int argc, char** argv) {
             std::printf(
                 "simulator [--scenario italy] [--seed N] [--runs N] [--seasons N | --turns N] [--json]\n"
                 "          [--scenario-file <path>] [--content <package-dir> ...]\n"
+                "          [--save <snapshot-path>] [--load <snapshot-path>] [--validate]\n"
                 "Plays the scripted campaign season(s) through the same Session as the client.\n"
+                "  --save <path>  write the final session snapshot (requires --runs 1)\n"
+                "  --load <path>  restore a saved snapshot instead of a fresh campaign (requires --runs 1)\n"
+                "  --validate     build the campaign from the scenario and print its content counts\n"
                 "Commands: set_order, commit_orders, auto_battle, advance, accept_report.\n");
             return 0;
         } else if (a == "--json") {
@@ -263,6 +323,18 @@ int main(int argc, char** argv) {
             const char* v = need("--scenario-file");
             if (!v) return 2;
             scenario_file = v;
+        } else if (a == "--save") {
+            const char* v = need("--save");
+            if (!v) return 2;
+            save_path = v;
+            save_set = true;
+        } else if (a == "--load") {
+            const char* v = need("--load");
+            if (!v) return 2;
+            load_path = v;
+            load_set = true;
+        } else if (a == "--validate") {
+            validate = true;
         } else if (a == "--seed") {
             const char* v = need("--seed");
             if (!v || !parse_u64(v, seed)) {
@@ -292,16 +364,35 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
-    if (scenario != "italy" && scenario_file.empty()) {
-        std::fprintf(stderr, "simulator: scenario '%s' is not implemented (only italy)\n", scenario.c_str());
+    if (validate && load_set) {
+        std::fprintf(stderr, "simulator: --validate cannot be combined with --load\n");
         return 2;
     }
-    if (scenario_file.empty()) scenario_file = IMPERIUM_CONTENT_DIR "/scenarios/italy/italy.json";
-    bool ok = false;
-    const std::string scenario_json = read_file(scenario_file, ok);
-    if (!ok) {
-        std::fprintf(stderr, "simulator: cannot read scenario file %s\n", scenario_file.c_str());
+    if (save_set && runs > 1) {
+        std::fprintf(stderr, "simulator: --save requires --runs 1\n");
         return 2;
+    }
+    if (load_set && runs > 1) {
+        std::fprintf(stderr, "simulator: --load requires --runs 1\n");
+        return 2;
+    }
+    std::string scenario_json;
+    if (!load_set) {
+        if (scenario_file.empty()) {
+            if (scenario == "italy") scenario_file = IMPERIUM_CONTENT_DIR "/scenarios/italy/italy.json";
+            else if (scenario == "italy_slice") scenario_file = IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json";
+            else {
+                std::fprintf(stderr, "simulator: scenario '%s' is not implemented (use italy, italy_slice or --scenario-file)\n",
+                             scenario.c_str());
+                return 2;
+            }
+        }
+        bool ok = false;
+        scenario_json = read_file(scenario_file, ok);
+        if (!ok) {
+            std::fprintf(stderr, "simulator: cannot read scenario file %s\n", scenario_file.c_str());
+            return 2;
+        }
     }
     if (content_dirs.empty()) content_dirs.push_back(IMPERIUM_CONTENT_DIR "/base");
     auto content = load_game_content(content_dirs);
@@ -312,14 +403,43 @@ int main(int argc, char** argv) {
         return exit_for_error(e);
     }
     const std::vector<EventDef>& events = content.value().events.events();
+    if (validate) {
+        auto built = Campaign::create(scenario_json, seed, events);
+        if (!built.ok()) {
+            const Error& e = built.error();
+            std::fprintf(stderr, "simulator: campaign error %s %s (%s) %s\n", to_string(e.code), e.field.c_str(),
+                         e.key.c_str(), e.detail.c_str());
+            return exit_for_error(e);
+        }
+        const CampaignView cv = built.value().view();
+        std::printf("ok scenario %s: %llu provinces, %llu countries, %llu armies\n", scenario.c_str(),
+                    static_cast<unsigned long long>(cv.provinces.size()),
+                    static_cast<unsigned long long>(cv.countries.size()),
+                    static_cast<unsigned long long>(cv.armies.size()));
+        return 0;
+    }
+    std::vector<std::uint8_t> load_image;
+    if (load_set) {
+        bool ok = false;
+        load_image = read_binary_file(load_path, ok);
+        if (!ok) {
+            std::fprintf(stderr, "simulator: cannot read save file %s\n", load_path.c_str());
+            return 2;
+        }
+    }
     for (std::uint64_t r = 0; r < runs; ++r) {
         Runner runner(scenario, seed + r, events);
-        auto result = runner.run(scenario_json, seasons);
+        auto result = load_set ? runner.run_loaded(load_image, seasons, save_set)
+                               : runner.run(scenario_json, seasons, save_set);
         if (!result.ok()) {
             const Error& e = result.error();
             std::fprintf(stderr, "simulator: seed %llu failed: %s %s (%s) %s\n", static_cast<unsigned long long>(seed + r),
                          to_string(e.code), e.field.c_str(), e.key.c_str(), e.detail.c_str());
             return exit_for_error(e);
+        }
+        if (save_set && !write_binary_file(save_path, result.value().snapshot)) {
+            std::fprintf(stderr, "simulator: cannot write save file %s\n", save_path.c_str());
+            return 2;
         }
         if (json) print_json(result.value());
         else print_text(result.value());

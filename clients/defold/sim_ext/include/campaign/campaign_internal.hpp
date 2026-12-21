@@ -84,6 +84,13 @@ struct CampaignProvinceState {
     std::int32_t growth_remainder_milli = 0;
     std::int32_t recruit_remainder_milli = 0;
     std::int64_t tax_remainder = 0;
+    // P7 queues (one construction and one recruitment slot per city).
+    std::string build_type;   // "" when idle
+    std::uint32_t build_left = 0;
+    std::string recruit_unit; // "" when idle
+    std::uint32_t recruit_left = 0;
+    std::uint32_t recruit_country = 0;  // who pays / receives the recruits on cancel
+    std::int64_t recruit_cost_gold_milli = 0;  // gold paid at order time (spring discount included)
 };
 
 struct CampaignRegimentState {
@@ -118,12 +125,43 @@ struct CampaignArmyState {
 };
 
 struct CampaignWarState {
+    std::uint32_t a = 1;              // lower country id; score is from a's perspective
+    std::uint32_t b = 2;
     bool active = true;
     std::uint32_t started_season = 1;
     std::uint32_t ended_season = 0;
     std::uint32_t truce_until = 0;
-    std::int32_t score = 0;           // player perspective, -100..+100
-    std::int32_t battle_balance = 0;  // player perspective, capped at +-20
+    std::int32_t score = 0;           // a perspective, -100..+100
+    std::int32_t battle_balance = 0;  // a perspective, capped at +-20
+};
+
+struct CampaignRelationEffect {
+    std::uint32_t a = 0;
+    std::uint32_t b = 0;
+    std::int32_t value = 0;
+    std::uint32_t start_season = 0;
+    std::uint32_t until_season = 0;  // [start, until)
+    std::string kind;                // embassy, violation
+};
+
+struct CampaignTradeState {
+    std::uint32_t buyer = 0;
+    std::uint32_t seller = 0;
+    std::int64_t gold_per_season_milli = 0;
+    std::uint32_t start_season = 0;
+    std::uint32_t end_season = 0;  // exclusive
+    bool active = true;
+    bool paid = false;             // at least one successful payment (import access)
+    std::uint32_t last_paid_season = 0;
+    std::int32_t blocked_seasons = 0;
+};
+
+struct CampaignClaimState {
+    std::uint32_t country = 0;
+    std::uint32_t province = 0;
+    std::uint32_t started_season = 0;
+    std::uint32_t active_from_season = 0;
+    std::uint32_t until_season = 0;  // exclusive
 };
 
 struct CampaignVictoryRules {
@@ -133,6 +171,7 @@ struct CampaignVictoryRules {
     std::vector<std::uint32_t> fortresses;
     std::uint32_t fortresses_needed = 0;
     bool require_original_capital = true;
+    std::string mode = "objectives";  // "objectives" (short scenario) or "glory" (regional slice)
 };
 
 struct CampaignPendingEvent {
@@ -157,8 +196,17 @@ struct Campaign::Impl {
     std::vector<CampaignRegimentState> regiments;  // sorted by id
     std::vector<CampaignArmyState> armies;         // sorted by id
     std::set<std::pair<std::uint32_t, std::uint32_t>> river_edges;
-    CampaignWarState war;
+    std::vector<CampaignWarState> wars;  // sorted by (a, b) pair
     CampaignVictoryRules victory;
+    bool ai_develop = false;  // scenario flag: AI builds and recruits (off keeps stage-4 behavior)
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::int32_t> base_relations;
+    std::vector<CampaignRelationEffect> relation_effects;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> alliances;  // sorted pairs
+    std::vector<CampaignTradeState> trades;
+    std::vector<CampaignClaimState> claims;
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::uint32_t> last_embassy;
+    std::uint32_t next_army_id = 1;
+    std::uint32_t next_regiment_id = 1;
     std::vector<EventDef> events;  // sorted by key (copy of the enabled packages' events)
     EventState event_state;
     CampaignPendingEvent pending_event;
@@ -188,9 +236,32 @@ struct Campaign::Impl {
     bool is_autumn() const;
     bool is_spring() const;
     std::int32_t move_cost(std::uint32_t from, std::uint32_t to) const;
+    CampaignWarState* find_war(std::uint32_t a, std::uint32_t b);
+    const CampaignWarState* find_war(std::uint32_t a, std::uint32_t b) const;
+    CampaignWarState& ensure_war(std::uint32_t a, std::uint32_t b);
     bool at_war(std::uint32_t a, std::uint32_t b) const;
+    bool truce_active(std::uint32_t a, std::uint32_t b) const;
     bool hostile_land(const CampaignArmyState& a, std::uint32_t province_id) const;
     bool has_building(const CampaignProvinceState& p, const char* building) const;
+    bool allied(std::uint32_t a, std::uint32_t b) const;
+    std::vector<std::uint32_t> allies_of(std::uint32_t country_id) const;
+    std::int32_t relation_value(std::uint32_t a, std::uint32_t b) const;
+    void add_relation_effect(std::uint32_t a, std::uint32_t b, std::int32_t value, const std::string& kind,
+                             std::uint32_t start, std::uint32_t until);
+    void remove_relation_effects(std::uint32_t a, std::uint32_t b, const std::string& kind);
+    CampaignTradeState* find_trade(std::uint32_t a, std::uint32_t b);
+    const CampaignTradeState* find_trade(std::uint32_t a, std::uint32_t b) const;
+    void cancel_trade(CampaignTradeState& trade, bool violation);
+    bool trade_route_exists(std::uint32_t buyer, std::uint32_t seller) const;
+    bool has_good_access(std::uint32_t country_id, const std::string& good) const;
+    bool has_active_claim(std::uint32_t country_id, std::uint32_t province_id) const;
+    std::int32_t claim_cost_against(std::uint32_t country_id, std::uint32_t province_id) const;
+    void apply_war_points(std::uint32_t a, std::uint32_t b, std::uint32_t winner, std::int32_t points, bool battle);
+    void run_trade_payments();
+    void run_queues();
+    void plan_ai_development();
+    void call_allies_into_war(std::uint32_t defender, std::uint32_t attacker);
+    void prune_pending_encounters();
     std::uint32_t effective_capital(std::uint32_t country_id) const;
     std::int32_t gold_milli(std::uint32_t country_id) const;
     std::int64_t grain_milli(std::uint32_t country_id) const;
@@ -204,6 +275,7 @@ struct Campaign::Impl {
     void pick_pending_event();
     void plan_ai_orders();
     std::uint32_t other_country(std::uint32_t id) const;
+    std::vector<std::uint32_t> enemies_of(std::uint32_t country_id) const;
 
     foundation::Status apply_pending_event();
     foundation::Status step_march();

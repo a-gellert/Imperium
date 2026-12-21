@@ -5,7 +5,7 @@
 (копии исходных документов). Текущее состояние работ и принятые упрощения —
 [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 
-## Что уже работает (этапы 1–4 по §15 архитектуры)
+## Что уже работает (этапы 1–5 по §15 архитектуры; этап 5 — ядро и CLI, UI отстаёт)
 
 - **Ядро C++17** без внешних зависимостей: `sim_foundation`, `sim_math`, `sim_graph`,
   `sim_content`, `sim_persistence`, `sim_modifiers`, `sim_strategy`, `sim_tactics`.
@@ -31,9 +31,23 @@
 - **Фиксация профиля (§11)** — `content_id` (SHA-256 точных байтов пакета), `sim_fingerprint` (только игровые
   данные: переводы и визуальные поля его не меняют), `mods.lock`, архив `package_store/<content_id>/`, открытие
   кампании по lock-файлу без подмены пакетов, явный выбор автора конфликта профилем, переводы с резервным `en`.
+- **Игровой срез (этап 5, ядро и CLI)** — `content/scenarios/italy_slice/italy_slice.json`:
+  30 провинций (сетка 6×5), 6 стран (Рим — игрок, Этрурия, Самний, Лукания, Тарент, Сеноны),
+  12 армий, 3 стартовые войны, 16 сезонов, победа по славе. В кампании: несколько войн и счёт по
+  паре стран, бои до 12 отрядов на сторону (остальные вне поля), авторазбой ИИ–ИИ внутри Resolving;
+  посольства (+15/8 сезонов, откат 4), торговля (2–8 золота/сезон на 8 сезонов, маршрут по своим/
+  союзным землям, оплата в P5, блокада 2 сезона, расторжение войной, импорт лошадей), союзы (до 2,
+  защитный призыв), претензии (8 влияния, T+2..T+9, скидка уступки 20), объявление войны (без
+  претензии −5 лояльности своих городов), очереди строительства (5 зданий, слоты 3/4, стены +2
+  стойкости) и найма (казармы/лошади, весенняя скидка, 1–2 сезона, новые армии `levy_N`), ИИ
+  (марш к ближайшим владениям врага, стройка/набор при `ai_develop`), слава и победитель по
+  тай-брейку. Снимок состояния v2; CLI: `--validate`, `--save/--load` между сезонами
+  (8+8 сезонов = 16 подряд: checksum `0x2807d68505b5d91a`), переводы 49 ключей en/ru.
+  Упрощения и отличия от GDD — в [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
   (самостоятельный клиент стратегии), `packc` (проверка пакетов), `simulator`
-  (сезон/партии кампании: `--scenario italy --seed N --runs N --seasons N [--json] [--content dir]`).
+  (сезон/партии кампании: `--scenario italy|italy_slice --seed N --runs N --seasons N [--json]
+  [--content dir] [--validate] [--save file] [--load file]`).
 - **Малая кампания (этап 4)** — `games/imperium/campaign/`, сценарий `content/scenarios/italy/italy.json`:
   8 провинций, 2 страны (Рим и Самний), 4 армии, 3 крепости, 16 сезонов. Фазы сезона P0–P9:
   приказы/события/мир, эффекты событий на казну и столицу, марш через StrategyCore с отложенными
@@ -106,6 +120,12 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
+
+# игровой срез: 30 провинций, 6 стран, 16 сезонов (checksum 0x2807d68505b5d91a), проверка и сохранения
+out\dev\simulator.exe --scenario italy_slice --validate
+out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
+out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
+out\dev\simulator.exe --load out\slice.bin --seasons 8
 ```
 
 Пример мода: `content/examples/campanian_guard/` (отряд-наследник `base:spearmen`, патч римского ростера
@@ -149,6 +169,7 @@ games/imperium/ codecs (чтение пакетов с диска, катало�
 content/base/   manifest.json, definitions/{units,schools,rosters}/*.json (данные §10 GDD), locales/{en,ru}.json
 content/scenarios/two_fords/  сценарный фикстур «Два брода»
 content/scenarios/italy/      малая кампания «Италия» (8 провинций, 2 страны, 16 сезонов)
+content/scenarios/italy_slice/ игровой срез (30 провинций, 6 стран, 16 сезонов, слава)
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)

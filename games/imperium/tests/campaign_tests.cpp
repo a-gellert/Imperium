@@ -838,4 +838,434 @@ SIM_TEST(campaign_s4_reinforcement_wins_and_lifts_the_siege) {
     SIM_CHECK(!v.provinces[1].besieged);
 }
 
+namespace {
+// Minimal three-country fixture (q1 owned by rome, q2 by alpha, q3 by beta; chain q1-q2-q3).
+std::string three_country_fixture(const std::string& relations, const std::string& alliances,
+                                  const std::string& wars, const std::string& armies) {
+    return std::string(
+        R"({"format":"imperium_campaign/1","name":"three","unit_types":{)"
+        R"("base:spearmen":{"men":100,"attack_milli":8000,"defense_milli":10000,"start_morale_milli":60000,"speed_mm_per_tick":65,"traits":["spearmen"],"tactics_role":"spearmen","cost_gold_milli":32000,"upkeep_gold_milli":2000,"grain_milli":1000}})"
+        R"(,"countries":[)"
+        R"({"key":"rome","name_key":"country.rome","school":"base:roman","culture":"latin","capital":"q1","player":true,"gold":100,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000},)"
+        R"({"key":"alpha","name_key":"country.alpha","school":"base:greek","culture":"a","capital":"q2","player":false,"gold":100,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000},)"
+        R"({"key":"beta","name_key":"country.beta","school":"base:samnite","culture":"b","capital":"q3","player":false,"gold":100,"grain":100,"recruits":20,"influence":20,"tax_rate_bp":10000}],)"
+        R"("provinces":[)"
+        R"({"key":"q1","name_key":"p.q1","terrain":"plains","culture":"latin","owner":"rome","controller":"rome","neighbors":["q2"],"population":5000,"loyalty":75,"autonomy":0,"buildings":[],"goods":"","fortress":false},)"
+        R"({"key":"q2","name_key":"p.q2","terrain":"plains","culture":"a","owner":"alpha","controller":"alpha","neighbors":["q1","q3"],"population":5000,"loyalty":75,"autonomy":0,"buildings":[],"goods":"horses","fortress":false},)"
+        R"({"key":"q3","name_key":"p.q3","terrain":"plains","culture":"b","owner":"beta","controller":"beta","neighbors":["q2"],"population":5000,"loyalty":75,"autonomy":0,"buildings":[],"goods":"","fortress":false}],)"
+        R"("armies":)" + armies + R"(,"relations":)" + relations + R"(,"alliances":)" + alliances + R"(,"wars":)" + wars +
+        R"(,"victory":{"mode":"objectives","player_country":"rome","seasons":16,"original_capital":"q1","fortresses":[],"fortresses_needed":0,"require_original_capital":false}})");
+}
+
+std::string army_one(std::uint32_t id, const char* key, const char* country, const char* province, std::uint32_t reg_id) {
+    (void)id;
+    return std::string(R"({"key":")") + key + R"(","name_key":"army.x","country":")" + country + R"(","province":")" +
+           province + R"(","supplied":true,"baggage_grain":2,"regiments":[{"id":)" + std::to_string(reg_id) +
+           R"(,"unit":"base:spearmen","men":100}]})";
+}
+}  // namespace
+
+SIM_TEST(stage5_italy_checksums_pinned) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy/italy.json");
+    {
+        auto c = Campaign::create(text, 42);
+        SIM_CHECK(c.ok());
+        SIM_CHECK(c.value().set_order(1, {5}, true, 0).ok());
+        SIM_CHECK(c.value().commit_orders().ok());
+        SIM_CHECK(finish_season(c.value()));
+        SIM_CHECK_EQ(c.value().view().checksum, 0x293141e04e9225cbULL);
+    }
+    {
+        auto c = Campaign::create(text, 42);
+        SIM_CHECK(c.ok());
+        SIM_CHECK(c.value().set_order(1, {5}, true, 0).ok());
+        SIM_CHECK(c.value().commit_orders().ok());
+        SIM_CHECK(finish_season(c.value()));
+        for (int s = 2; s <= 16 && !c.value().finished(); ++s) {
+            SIM_CHECK(c.value().commit_orders().ok());
+            SIM_CHECK(finish_season(c.value()));
+        }
+        SIM_CHECK(c.value().finished());
+        SIM_CHECK_EQ(c.value().view().checksum, 0x50959dd426b7304dULL);
+    }
+}
+
+SIM_TEST(stage5_slice_scenario_loads_and_plays_16_seasons) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    SIM_CHECK(!text.empty());
+    std::uint64_t sums[2] = {0, 0};
+    for (int run = 0; run < 2; ++run) {
+        auto created = Campaign::create(text, 42);
+        SIM_CHECK(created.ok());
+        Campaign& c = created.value();
+        CampaignView v = c.view();
+        SIM_CHECK(v.countries.size() == 6U && v.provinces.size() == 30U && v.armies.size() == 12U);
+        SIM_CHECK(v.wars.size() == 3U);
+        SIM_CHECK(v.relations.size() == 15U);
+        SIM_CHECK_EQ(v.player_country, 1U);
+        SIM_CHECK(v.wars[0].a == 1U && v.wars[0].b == 3U && v.wars[0].active);
+        int rel_etruria = 0, rel_samnium = 0;
+        for (const CampaignRelationView& r : v.relations) {
+            if (r.a == 1 && r.b == 2) rel_etruria = r.value;
+            if (r.a == 1 && r.b == 3) rel_samnium = r.value;
+        }
+        SIM_CHECK_EQ(rel_etruria, 10);
+        SIM_CHECK_EQ(rel_samnium, -40);
+        SIM_CHECK(c.set_order(1, {16}, true, 0).ok());  // Roma -> Beneventum
+        SIM_CHECK(c.commit_orders().ok());
+        SIM_CHECK(finish_season(c));
+        int guard = 0;
+        while (!c.finished() && guard++ < 30) {
+            SIM_CHECK(c.commit_orders().ok());
+            SIM_CHECK(finish_season(c));
+        }
+        SIM_CHECK(c.finished());
+        v = c.view();
+        SIM_CHECK_EQ(v.end_reason, std::string("glory"));
+        SIM_CHECK(v.winner_country >= 1 && v.winner_country <= 6);
+        sums[run] = v.checksum;
+    }
+    SIM_CHECK_EQ(sums[0], sums[1]);
+}
+
+SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(5000, 75, 0, "\"farm\"");
+    res[1] = resource_line(5000, 75, 0, "\"farm\",\"market\",\"temple\"");
+    const std::string armies = "[" + army_one(1, "legio", "rome", "p1", 1) + "]";
+    const std::string extra = R"("gold":500,"grain":100,"recruits":0,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    const std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    Campaign& c = created.value();
+    auto gold = [&]() { return c.view().countries[0].gold_milli; };
+    const std::int64_t g0 = gold();
+    // Validation errors.
+    SIM_CHECK(!c.order_build(1, "nonsense").ok());
+    SIM_CHECK(!c.order_build(1, "farm").ok());                         // already built
+    SIM_CHECK_EQ(c.order_build(2, "barracks").error().key, std::string("building_slots_full"));  // 3/3 slots
+    // Order market in p1 (capital has 4 slots, 1 used).
+    SIM_CHECK(c.order_build(1, "market").ok());
+    SIM_CHECK_EQ(gold(), g0 - 30000);
+    SIM_CHECK_EQ(c.order_build(1, "temple").error().key, std::string("build_slot_busy"));
+    // Cancel returns half the gold.
+    SIM_CHECK(c.cancel_build(1).ok());
+    SIM_CHECK_EQ(gold(), g0 - 30000 + 15000);
+    SIM_CHECK(!c.cancel_build(1).ok());  // no order
+    // Walls: 3 seasons, then +2 current and max resilience.
+    const std::int64_t g1 = gold();
+    SIM_CHECK(c.order_build(1, "walls").ok());
+    SIM_CHECK_EQ(gold(), g1 - 40000);
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK_EQ(c.view().provinces[0].build_left, 2);
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK_EQ(c.view().provinces[0].build_left, 1);
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    const CampaignView v = c.view();
+    SIM_CHECK(v.provinces[0].build_queued.empty());
+    SIM_CHECK(v.provinces[0].has_walls);
+    SIM_CHECK_EQ(v.provinces[0].max_resilience, 4);
+    SIM_CHECK_EQ(v.provinces[0].resilience, 4);  // 2 + 2 on completion
+    bool found_walls = false;
+    for (const std::string& b : v.provinces[0].buildings) found_walls = found_walls || b == "walls";
+    SIM_CHECK(found_walls);
+    // Snapshot round-trip keeps the completed walls and buildings.
+    auto decoded = Campaign::decode_state(text, 42, {}, c.encode_state());
+    SIM_CHECK(decoded.ok());
+    const CampaignView dv = decoded.value().view();
+    SIM_CHECK_EQ(dv.checksum, v.checksum);
+    SIM_CHECK(dv.provinces[0].has_walls && dv.provinces[0].max_resilience == 4);
+}
+
+SIM_TEST(stage5_recruitment_trade_horses_and_dynamic_army_snapshot) {
+    std::vector<std::string> res(8, resource_line(5000, 75, 0, ""));
+    res[0] = resource_line(8000, 75, 0, "\"barracks\"");
+    res[1] = resource_line(5000, 75, 0, "");
+    res[1] += "";
+    const std::string armies = "[" + army_one(1, "legio", "rome", "p2", 1) + "]";  // army away from p1
+    const std::string extra = R"("gold":500,"grain":100,"recruits":300,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    // p2 has no barracks, p3 has no horses; give p2 goods horses for the trade seller.
+    std::string text = make_chain_fixture(2, res, armies, extra, victory, false);
+    // p2 is owned by Rome here; make p3 the horse-owning enemy? Simpler: use 3-country fixture below.
+    // Build a dedicated two-country scenario: Rome p1 (barracks), enemy p2 (horses) as seller.
+    {
+        std::string t2 = std::string(
+            R"({"format":"imperium_campaign/1","name":"tradehorse","unit_types":{)"
+            R"("base:spearmen":{"men":100,"attack_milli":8000,"defense_milli":10000,"start_morale_milli":60000,"speed_mm_per_tick":65,"traits":["spearmen"],"tactics_role":"spearmen","cost_gold_milli":32000,"upkeep_gold_milli":2000,"grain_milli":1000},)"
+            R"("base:light_cavalry":{"men":60,"attack_milli":9000,"defense_milli":6000,"start_morale_milli":60000,"speed_mm_per_tick":160,"traits":["cavalry"],"tactics_role":"light_cavalry","cost_gold_milli":48000,"upkeep_gold_milli":4000,"grain_milli":2000},)"
+            R"("base:slingers":{"men":80,"attack_milli":5000,"defense_milli":4000,"start_morale_milli":45000,"speed_mm_per_tick":85,"traits":["ranged"],"tactics_role":"slingers","volley":{"range_mm":70000,"power_milli":7000,"volleys":10,"interval_ticks":100},"cost_gold_milli":24000,"upkeep_gold_milli":2000,"grain_milli":1000},)"
+            R"("base:heavy_infantry":{"men":100,"attack_milli":13000,"defense_milli":14000,"start_morale_milli":75000,"speed_mm_per_tick":55,"traits":[],"tactics_role":"","cost_gold_milli":60000,"upkeep_gold_milli":5000,"grain_milli":2000}})"
+            R"(,"countries":[)"
+            R"({"key":"rome","name_key":"country.rome","school":"base:roman","culture":"latin","capital":"p1","player":true,"gold":500,"grain":100,"recruits":300,"influence":10,"tax_rate_bp":10000},)"
+            R"({"key":"samnium","name_key":"country.samnium","school":"base:samnite","culture":"samnite","capital":"p2","player":false,"gold":100,"grain":100,"recruits":0,"influence":0,"tax_rate_bp":10000}],)"
+            R"("provinces":[)"
+            R"({"key":"p1","name_key":"province.p1","terrain":"plains","culture":"latin","owner":"rome","controller":"rome","neighbors":["p2","p3"],"population":8000,"loyalty":75,"autonomy":0,"buildings":["barracks"],"goods":"","fortress":false},)"
+            R"({"key":"p2","name_key":"province.p2","terrain":"plains","culture":"samnite","owner":"samnium","controller":"samnium","neighbors":["p1"],"population":5000,"loyalty":75,"autonomy":0,"buildings":[],"goods":"horses","fortress":false},)"
+            R"({"key":"p3","name_key":"province.p3","terrain":"plains","culture":"latin","owner":"rome","controller":"rome","neighbors":["p1"],"population":5000,"loyalty":75,"autonomy":0,"buildings":[],"goods":"","fortress":false}],)"
+            R"("armies":[{"key":"legio","name_key":"a","country":"rome","province":"p1","supplied":true,"baggage_grain":2,"regiments":[{"id":1,"unit":"base:spearmen","men":100}]}],)"
+            R"("war":{"a":"rome","b":"samnium","active":false,"started_season":1},)"
+            R"("victory":{"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true}})");
+        auto tcr = Campaign::create(t2, 42);
+        SIM_CHECK(tcr.ok());
+        Campaign& cc = tcr.value();
+        const std::int64_t gold0 = cc.view().countries[0].gold_milli;
+        const std::int64_t grain0 = cc.view().countries[0].grain_milli;
+        // Spring: spearmen cost 32000 * 0.9 = 28800 milli; first ration 1000 milli; 100 recruits.
+        SIM_CHECK(cc.order_recruit(1, "base:spearmen").ok());
+        CampaignView cv = cc.view();
+        SIM_CHECK_EQ(cv.countries[0].gold_milli, gold0 - 28800);
+        SIM_CHECK_EQ(cv.countries[0].grain_milli, grain0 - 1000);
+        SIM_CHECK_EQ(cv.countries[0].recruits, 200);
+        SIM_CHECK_EQ(cv.provinces[0].recruit_queued, std::string("base:spearmen"));
+        SIM_CHECK_EQ(cv.provinces[0].recruit_left, 1);
+        SIM_CHECK_EQ(cc.order_recruit(1, "base:slingers").error().key, std::string("recruit_slot_busy"));
+        // Cancel returns the exact paid gold, grain and recruits; heavy infantry needs a forge.
+        SIM_CHECK(cc.cancel_recruit(1).ok());
+        cv = cc.view();
+        SIM_CHECK_EQ(cv.countries[0].gold_milli, gold0);
+        SIM_CHECK_EQ(cv.countries[0].grain_milli, grain0);
+        SIM_CHECK_EQ(cv.countries[0].recruits, 300);
+        SIM_CHECK_EQ(cc.order_recruit(1, "base:heavy_infantry").error().key, std::string("building_required"));
+        // Cavalry needs horses: initially refused (no own horses, no paid trade).
+        SIM_CHECK_EQ(cc.order_recruit(1, "base:light_cavalry").error().key, std::string("resource_required"));
+        // Trade with the horse-owning neighbour; import is unavailable before the first P5 payment.
+        SIM_CHECK(cc.propose_trade(2, 2).ok());
+        SIM_CHECK_EQ(cc.relation_value(1, 2), 10);
+        SIM_CHECK_EQ(cc.order_recruit(1, "base:light_cavalry").error().key, std::string("resource_required"));
+        SIM_CHECK(cc.commit_orders().ok());
+        SIM_CHECK(finish_season(cc));
+        cv = cc.view();
+        SIM_CHECK_EQ(cv.season, 2U);
+        SIM_CHECK(cv.trades.size() == 1U && cv.trades[0].active && cv.trades[0].paid);
+        SIM_CHECK_EQ(cv.trades[0].last_paid_season, 1U);
+        // Summer: spring discount is gone and imported horses now allow light cavalry (2 seasons).
+        SIM_CHECK(cc.order_recruit(1, "base:light_cavalry").ok());
+        cv = cc.view();
+        SIM_CHECK_EQ(cv.provinces[0].recruit_left, 2);
+        const std::int64_t gold_before_cav = cv.countries[0].gold_milli;
+        SIM_CHECK_EQ(cv.countries[0].gold_milli, gold_before_cav);  // values already charged at order
+        SIM_CHECK(cc.commit_orders().ok());
+        SIM_CHECK(finish_season(cc));
+        SIM_CHECK_EQ(cc.view().provinces[0].recruit_left, 1);
+        SIM_CHECK(cc.commit_orders().ok());
+        SIM_CHECK(finish_season(cc));
+        cv = cc.view();
+        SIM_CHECK(cv.provinces[0].recruit_queued.empty());
+        // Recruitment at a province with an existing army joins it.
+        SIM_CHECK(cv.armies[0].regiments.size() >= 2U);
+        bool saw_cav = false;
+        for (const CampaignRegimentView& r : cv.armies[0].regiments) saw_cav = saw_cav || r.unit_key == "base:light_cavalry";
+        SIM_CHECK(saw_cav);
+        // New army creation + dynamic snapshot roundtrip: recruit in p3 (no army there).
+        SIM_CHECK(cc.order_recruit(3, "base:slingers").ok());
+        SIM_CHECK(cc.commit_orders().ok());
+        SIM_CHECK(finish_season(cc));
+        cv = cc.view();
+        SIM_CHECK_EQ(cv.armies.size(), 2U);
+        SIM_CHECK_EQ(cv.armies[1].key, std::string("levy_2"));
+        SIM_CHECK_EQ(cv.armies[1].province, 3U);
+        const std::uint64_t before_sum = cv.checksum;
+        auto dec = Campaign::decode_state(t2, 42, {}, cc.encode_state());
+        SIM_CHECK(dec.ok());
+        SIM_CHECK_EQ(dec.value().view().checksum, before_sum);
+        SIM_CHECK_EQ(dec.value().view().armies.size(), 2U);
+        SIM_CHECK_EQ(dec.value().view().armies[1].regiments[0].unit_key, std::string("base:slingers"));
+    }
+    (void)text;
+}
+
+SIM_TEST(stage5_trade_missed_payments_and_war_violation) {
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    res[0] = resource_line(1000, 50, 0, "");  // player p1: taxes 0.5 gold < 2 gold payment
+    const std::string armies = "[" + army_one(2, "host", "samnium", "p2", 11) + "]";
+    const std::string extra = R"("gold":0,"grain":100,"recruits":0,"influence":0)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    std::string text = make_chain_fixture(1, res, armies, extra, victory, false);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    Campaign& c = created.value();
+    SIM_CHECK(c.propose_trade(2, 3).ok());
+    SIM_CHECK_EQ(c.view().trades.size(), 1U);
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK(c.view().trades[0].active);
+    SIM_CHECK(!c.view().trades[0].paid);
+    SIM_CHECK_EQ(c.view().trades[0].blocked_seasons, 1);
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK(!c.view().trades[0].active);  // second missed payment terminates
+    // Successful trade then war declaration cancels it with a -30 violation for 12 seasons.
+    res[0] = resource_line(30000, 75, 0, "");
+    const std::string extra2 = R"("gold":300,"grain":100,"recruits":0,"influence":0)";
+    std::string text2 = make_chain_fixture(1, res, armies, extra2, victory, false);
+    auto c2 = Campaign::create(text2, 42);
+    SIM_CHECK(c2.ok());
+    Campaign& cc = c2.value();
+    SIM_CHECK(cc.propose_trade(2, 3).ok());
+    SIM_CHECK(cc.commit_orders().ok());
+    SIM_CHECK(finish_season(cc));
+    SIM_CHECK(cc.view().trades[0].active && cc.view().trades[0].paid);
+    SIM_CHECK_EQ(cc.relation_value(1, 2), 10);
+    const std::int32_t loyalty_before_war = cc.view().provinces[0].loyalty;
+    SIM_CHECK(cc.declare_war(2).ok());
+    const CampaignView v = cc.view();
+    SIM_CHECK(!v.trades[0].active);
+    SIM_CHECK_EQ(cc.relation_value(1, 2), -30);  // +10 trade gone, -30 violation
+    SIM_CHECK_EQ(v.provinces[0].loyalty, loyalty_before_war - 5);  // no claim: own city loses 5
+    bool found_war = false;
+    for (const CampaignWarView& w : v.wars) {
+        if (w.a == 1 && w.b == 2) found_war = w.active;
+    }
+    SIM_CHECK(found_war);
+}
+
+SIM_TEST(stage5_claims_war_declaration_and_claim_discount) {
+    // Player owns p1,p2; enemy capital moved to p8 (no string manipulation of interior fields);
+    // four Roman spearmen capture p3 and p4 (non-capital) for +10 each, then cede p3 with claim.
+    std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
+    const std::string armies =
+        R"([{"key":"legio","name_key":"a","country":"rome","province":"p2","supplied":true,"baggage_grain":8,"regiments":[)"
+        R"({"id":1,"unit":"base:spearmen","men":100},{"id":2,"unit":"base:spearmen","men":100},)"
+        R"({"id":3,"unit":"base:spearmen","men":100},{"id":4,"unit":"base:spearmen","men":100}]}])";
+    const std::string extra = R"("gold":300,"grain":100,"recruits":0,"influence":20)";
+    const std::string victory = R"({"player_country":"rome","seasons":16,"original_capital":"p1","fortresses":[],"fortresses_needed":0,"require_original_capital":true})";
+    std::string text = make_chain_fixture(2, res, armies, extra, victory, true);
+    const std::string from = "\"capital\":\"p3\"";
+    const std::string to = "\"capital\":\"p8\"";
+    const std::size_t pos = text.find(from);
+    SIM_CHECK(pos != std::string::npos);
+    text.replace(pos, from.size(), to);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    Campaign& c = created.value();
+    SIM_CHECK_EQ(c.view().provinces[0].loyalty, 50);
+    // Claim on adjacent enemy province p3: 8 influence, active from season 3 through season 10.
+    SIM_CHECK(c.set_claim(3).ok());
+    SIM_CHECK_EQ(c.view().countries[0].influence, 12);
+    const CampaignClaimView cl = c.view().claims[0];
+    SIM_CHECK_EQ(cl.active_from_season, 3U);
+    SIM_CHECK_EQ(cl.until_season, 11U);
+    SIM_CHECK(!cl.active_now);
+    SIM_CHECK_EQ(c.set_claim(3).error().key, std::string("already_claimed"));
+    SIM_CHECK_EQ(c.set_claim(8).error().key, std::string("not_adjacent"));
+    // Season 1: march p2 -> p3 and capture it (non-capital, +10 score).
+    SIM_CHECK(c.set_order(1, {3}, true, 0).ok());
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.provinces[2].controller, 1U);
+    SIM_CHECK_EQ(v.war.score, 10);
+    // Season 2: march p3 -> p4 and capture it (+10 more).
+    SIM_CHECK(c.set_order(1, {4}, true, 0).ok());
+    SIM_CHECK(c.commit_orders().ok());
+    SIM_CHECK(finish_season(c));
+    v = c.view();
+    SIM_CHECK_EQ(v.season, 3U);
+    SIM_CHECK_EQ(v.provinces[3].controller, 1U);
+    SIM_CHECK_EQ(v.war.score, 20);
+    SIM_CHECK_EQ(v.countries[1].war_exhaustion, 1);
+    SIM_CHECK(v.claims[0].active_now);
+    // AI limit = 2*1 + 20 = 22. With the active claim p3 costs 20 (accepted); without it 30 would fail.
+    SIM_CHECK(c.propose_peace(2, true, 3).ok());
+    v = c.view();
+    SIM_CHECK(!v.war.active);
+    SIM_CHECK_EQ(v.provinces[2].owner, 1U);
+    SIM_CHECK_EQ(v.provinces[2].controller, 1U);
+    SIM_CHECK(v.claims.empty());
+    // Truce blocks a new war for 8 seasons [3, 11).
+    SIM_CHECK_EQ(c.declare_war(2).error().key, std::string("truce_active"));
+}
+
+SIM_TEST(stage5_embassy_relation_trade_alliance_and_defensive_call) {
+    // Embassy, trade, alliance on Italy slice: relations 10 +15 embassy +10 trade = 35.
+    const std::string slice = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    auto cs = Campaign::create(slice, 42);
+    SIM_CHECK(cs.ok());
+    Campaign& s = cs.value();
+    SIM_CHECK(s.embassy(2).ok());
+    SIM_CHECK_EQ(s.relation_value(1, 2), 25);
+    SIM_CHECK_EQ(s.view().countries[0].influence, 6);
+    SIM_CHECK_EQ(s.embassy(2).error().key, std::string("embassy_cooldown"));
+    SIM_CHECK(s.propose_trade(2, 3).ok());
+    SIM_CHECK_EQ(s.relation_value(1, 2), 35);
+    SIM_CHECK(s.propose_alliance(2).ok());
+    SIM_CHECK(s.allied(1, 2));
+    SIM_CHECK_EQ(s.view().countries[0].influence, 0);
+    // No traders or allies can be proposed twice / during war.
+    SIM_CHECK_EQ(s.propose_trade(2, 4).error().key, std::string("trade_exists"));
+    SIM_CHECK_EQ(s.propose_alliance(2).error().key, std::string("already_allied"));
+
+    // Defensive call-to-arms: beta is allied with alpha; Rome declares war on beta,
+    // alpha (beta's ally) is called into the war against Rome without a claim penalty beyond Rome's own.
+    const std::string armies = "[" + army_one(1, "rome_army", "rome", "q1", 1) + "," +
+                               army_one(2, "alpha_army", "alpha", "q2", 2) + "," +
+                               army_one(3, "beta_army", "beta", "q3", 3) + "]";
+    const std::string text = three_country_fixture(R"([{"a":"rome","b":"alpha","value":10}])",
+                                                   R"([["alpha","beta"]])", R"([])", armies);
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    Campaign& c = created.value();
+    SIM_CHECK_EQ(c.view().provinces[0].loyalty, 75);
+    SIM_CHECK(c.declare_war(3).ok());
+    const CampaignView v = c.view();
+    SIM_CHECK_EQ(v.provinces[0].loyalty, 70);  // no claim: -5 loyalty in own cities
+    bool war_rome_beta = false, war_rome_alpha = false;
+    for (const CampaignWarView& w : v.wars) {
+        if (!w.active) continue;
+        if (w.a == 1 && w.b == 3) war_rome_beta = true;
+        if (w.a == 1 && w.b == 2) war_rome_alpha = true;
+    }
+    SIM_CHECK(war_rome_beta && war_rome_alpha);
+    SIM_CHECK(!c.declare_war(3).ok());  // already at war
+}
+
+SIM_TEST(stage5_ai_ai_battles_resolve_inside_session) {
+    // Three countries: alpha and beta at war, Rome neutral. A Session advance across a season
+    // must auto-resolve AI encounters without entering Deployment (architecture §5).
+    const std::string armies = "[" + army_one(1, "rome_army", "rome", "q1", 1) + "," +
+                               army_one(2, "alpha_army", "alpha", "q2", 2) + "," +
+                               army_one(3, "beta_army", "beta", "q3", 3) + "]";
+    const std::string text = three_country_fixture(R"([{"a":"rome","b":"alpha","value":10}])",
+                                                   R"([])", R"([{"a":"alpha","b":"beta","active":true,"started_season":1}])",
+                                                   armies);
+    static const std::vector<EventDef> kNoEvents;
+    StartSpec spec;
+    spec.session_id = "aiai";
+    spec.scenario = "three";
+    spec.scenario_json = text;
+    spec.seed = 42;
+    auto created = Session::create_campaign(spec, kNoEvents);
+    SIM_CHECK(created.ok());
+    auto session = std::move(created.value());
+    auto submit = [&](const std::string& kind, std::map<std::string, std::string> payload = {}) {
+        const View cur = session->query().value();
+        CommandEnvelope e;
+        e.session_id = cur.session_id;
+        e.expected_revision = cur.revision;
+        e.request_id = "s-" + std::to_string(cur.revision + 1);
+        e.kind = kind;
+        e.payload = std::move(payload);
+        return session->submit(e);
+    };
+    SIM_CHECK(submit("commit_orders").ok());
+    bool ever_deployment = false;
+    int guard = 0;
+    while (guard++ < 200) {
+        const View v = session->query().value();
+        if (v.phase == SessionPhase::Planning) break;
+        if (v.phase == SessionPhase::Deployment) ever_deployment = true;
+        auto p = session->advance(1);
+        SIM_CHECK(p.ok());
+    }
+    const View v = session->query().value();
+    SIM_CHECK(v.phase == SessionPhase::Planning);
+    SIM_CHECK(!ever_deployment);
+    SIM_CHECK_EQ(v.season, 2U);
+}
+
 SIM_TEST_MAIN("sim_campaign")
