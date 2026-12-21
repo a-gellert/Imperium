@@ -179,6 +179,8 @@ function M.init(default_lang)
 	available = {}
 	for _, lang in ipairs(LOCALES) do
 		M.load_resource("/data/locales/" .. lang .. ".json", lang)
+		-- client interface texts (screens, buttons, errors) live next to the package texts
+		M.load_resource("/data/locales/client_" .. lang .. ".json", lang)
 	end
 	if default_lang and available[default_lang] then
 		current = default_lang

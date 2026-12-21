@@ -1,0 +1,168 @@
+images {
+  image: "/assets/ui/white.png"
+}
+images {
+  image: "/assets/ui/circle.png"
+}
+images {
+  image: "/assets/ui/ring.png"
+}
+images {
+  image: "/assets/ui/soft.png"
+}
+images {
+  image: "/assets/ui/shadow.png"
+}
+images {
+  image: "/assets/ui/panel.png"
+}
+images {
+  image: "/assets/ui/panel_dark.png"
+}
+images {
+  image: "/assets/ui/button.png"
+}
+images {
+  image: "/assets/ui/tab.png"
+}
+images {
+  image: "/assets/ui/bar.png"
+}
+images {
+  image: "/assets/ui/bar_frame.png"
+}
+images {
+  image: "/assets/ui/shield.png"
+}
+images {
+  image: "/assets/ui/arrow.png"
+}
+images {
+  image: "/assets/ui/dash.png"
+}
+images {
+  image: "/assets/ui/star.png"
+}
+images {
+  image: "/assets/ui/vignette.png"
+}
+images {
+  image: "/assets/ui/title_bg.png"
+}
+images {
+  image: "/assets/ui/icon_gold.png"
+}
+images {
+  image: "/assets/ui/icon_grain.png"
+}
+images {
+  image: "/assets/ui/icon_recruits.png"
+}
+images {
+  image: "/assets/ui/icon_influence.png"
+}
+images {
+  image: "/assets/ui/icon_glory.png"
+}
+images {
+  image: "/assets/ui/icon_capital.png"
+}
+images {
+  image: "/assets/ui/icon_fort.png"
+}
+images {
+  image: "/assets/ui/icon_walls.png"
+}
+images {
+  image: "/assets/ui/icon_siege.png"
+}
+images {
+  image: "/assets/ui/icon_famine.png"
+}
+images {
+  image: "/assets/ui/icon_occupied.png"
+}
+images {
+  image: "/assets/ui/icon_war.png"
+}
+images {
+  image: "/assets/ui/icon_peace.png"
+}
+images {
+  image: "/assets/ui/icon_alliance.png"
+}
+images {
+  image: "/assets/ui/icon_trade.png"
+}
+images {
+  image: "/assets/ui/icon_embassy.png"
+}
+images {
+  image: "/assets/ui/icon_claim.png"
+}
+images {
+  image: "/assets/ui/icon_farm.png"
+}
+images {
+  image: "/assets/ui/icon_market.png"
+}
+images {
+  image: "/assets/ui/icon_barracks.png"
+}
+images {
+  image: "/assets/ui/icon_temple.png"
+}
+images {
+  image: "/assets/ui/icon_militia.png"
+}
+images {
+  image: "/assets/ui/icon_spearmen.png"
+}
+images {
+  image: "/assets/ui/icon_swordsmen.png"
+}
+images {
+  image: "/assets/ui/icon_heavy_infantry.png"
+}
+images {
+  image: "/assets/ui/icon_slingers.png"
+}
+images {
+  image: "/assets/ui/icon_archers.png"
+}
+images {
+  image: "/assets/ui/icon_light_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_shock_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_march.png"
+}
+images {
+  image: "/assets/ui/icon_supplied.png"
+}
+images {
+  image: "/assets/ui/icon_hourglass.png"
+}
+images {
+  image: "/assets/ui/icon_check.png"
+}
+images {
+  image: "/assets/ui/icon_cross.png"
+}
+images {
+  image: "/assets/ui/icon_save.png"
+}
+images {
+  image: "/assets/ui/icon_menu.png"
+}
+images {
+  image: "/assets/ui/icon_globe.png"
+}
+images {
+  image: "/assets/ui/icon_battle.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

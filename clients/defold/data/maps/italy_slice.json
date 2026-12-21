@@ -1,0 +1,580 @@
+{
+ "map_version": 1,
+ "scenario": "italy_slice",
+ "width": 880,
+ "height": 648,
+ "cell": 120,
+ "provinces": [
+  {
+   "id": 1,
+   "key": "mediolanum",
+   "site": [
+    103.2,
+    74.3
+   ],
+   "center": [
+    109,
+    82
+   ],
+   "mask": {
+    "image": "italy_slice_p1",
+    "x": 18,
+    "y": 12,
+    "w": 166,
+    "h": 148
+   }
+  },
+  {
+   "id": 2,
+   "key": "pisae",
+   "site": [
+    255.7,
+    68.9
+   ],
+   "center": [
+    252,
+    79
+   ],
+   "mask": {
+    "image": "italy_slice_p2",
+    "x": 176,
+    "y": 14,
+    "w": 164,
+    "h": 132
+   }
+  },
+  {
+   "id": 3,
+   "key": "veii",
+   "site": [
+    393.5,
+    96.9
+   ],
+   "center": [
+    386,
+    94
+   ],
+   "mask": {
+    "image": "italy_slice_p3",
+    "x": 310,
+    "y": 18,
+    "w": 148,
+    "h": 154
+   }
+  },
+  {
+   "id": 4,
+   "key": "aesernia",
+   "site": [
+    494.2,
+    74.6
+   ],
+   "center": [
+    509,
+    77
+   ],
+   "mask": {
+    "image": "italy_slice_p4",
+    "x": 428,
+    "y": 18,
+    "w": 156,
+    "h": 124
+   }
+  },
+  {
+   "id": 5,
+   "key": "paestum",
+   "site": [
+    658.3,
+    89.3
+   ],
+   "center": [
+    646,
+    88
+   ],
+   "mask": {
+    "image": "italy_slice_p5",
+    "x": 570,
+    "y": 14,
+    "w": 154,
+    "h": 150
+   }
+  },
+  {
+   "id": 6,
+   "key": "brundisium",
+   "site": [
+    762.6,
+    73
+   ],
+   "center": [
+    772,
+    81
+   ],
+   "mask": {
+    "image": "italy_slice_p6",
+    "x": 698,
+    "y": 14,
+    "w": 152,
+    "h": 140
+   }
+  },
+  {
+   "id": 7,
+   "key": "laumellum",
+   "site": [
+    72.8,
+    199.4
+   ],
+   "center": [
+    85,
+    196
+   ],
+   "mask": {
+    "image": "italy_slice_p7",
+    "x": 14,
+    "y": 118,
+    "w": 158,
+    "h": 156
+   }
+  },
+  {
+   "id": 8,
+   "key": "volaterrae",
+   "site": [
+    256.9,
+    217.8
+   ],
+   "center": [
+    240,
+    209
+   ],
+   "mask": {
+    "image": "italy_slice_p8",
+    "x": 160,
+    "y": 140,
+    "w": 152,
+    "h": 148
+   }
+  },
+  {
+   "id": 9,
+   "key": "ostia",
+   "site": [
+    362.3,
+    215.9
+   ],
+   "center": [
+    368,
+    208
+   ],
+   "mask": {
+    "image": "italy_slice_p9",
+    "x": 306,
+    "y": 138,
+    "w": 134,
+    "h": 126
+   }
+  },
+  {
+   "id": 10,
+   "key": "bovianum",
+   "site": [
+    500.9,
+    199.5
+   ],
+   "center": [
+    501,
+    203
+   ],
+   "mask": {
+    "image": "italy_slice_p10",
+    "x": 424,
+    "y": 130,
+    "w": 154,
+    "h": 152
+   }
+  },
+  {
+   "id": 11,
+   "key": "volcei",
+   "site": [
+    637.1,
+    211.7
+   ],
+   "center": [
+    635,
+    207
+   ],
+   "mask": {
+    "image": "italy_slice_p11",
+    "x": 562,
+    "y": 136,
+    "w": 152,
+    "h": 146
+   }
+  },
+  {
+   "id": 12,
+   "key": "hydruntum",
+   "site": [
+    786.4,
+    212
+   ],
+   "center": [
+    786,
+    206
+   ],
+   "mask": {
+    "image": "italy_slice_p12",
+    "x": 710,
+    "y": 128,
+    "w": 150,
+    "h": 144
+   }
+  },
+  {
+   "id": 13,
+   "key": "senagallia",
+   "site": [
+    100.7,
+    311.2
+   ],
+   "center": [
+    98,
+    309
+   ],
+   "mask": {
+    "image": "italy_slice_p13",
+    "x": 16,
+    "y": 234,
+    "w": 162,
+    "h": 142
+   }
+  },
+  {
+   "id": 14,
+   "key": "tarquinii",
+   "site": [
+    230.2,
+    334.4
+   ],
+   "center": [
+    229,
+    332
+   ],
+   "mask": {
+    "image": "italy_slice_p14",
+    "x": 156,
+    "y": 258,
+    "w": 156,
+    "h": 136
+   }
+  },
+  {
+   "id": 15,
+   "key": "roma",
+   "site": [
+    361.8,
+    305
+   ],
+   "center": [
+    369,
+    316
+   ],
+   "mask": {
+    "image": "italy_slice_p15",
+    "x": 286,
+    "y": 258,
+    "w": 170,
+    "h": 132
+   }
+  },
+  {
+   "id": 16,
+   "key": "beneventum",
+   "site": [
+    527.5,
+    338.2
+   ],
+   "center": [
+    524,
+    330
+   ],
+   "mask": {
+    "image": "italy_slice_p16",
+    "x": 434,
+    "y": 256,
+    "w": 174,
+    "h": 146
+   }
+  },
+  {
+   "id": 17,
+   "key": "potentia",
+   "site": [
+    664.3,
+    311.7
+   ],
+   "center": [
+    664,
+    317
+   ],
+   "mask": {
+    "image": "italy_slice_p17",
+    "x": 584,
+    "y": 242,
+    "w": 150,
+    "h": 148
+   }
+  },
+  {
+   "id": 18,
+   "key": "tarentum",
+   "site": [
+    785.3,
+    327.2
+   ],
+   "center": [
+    786,
+    331
+   ],
+   "mask": {
+    "image": "italy_slice_p18",
+    "x": 714,
+    "y": 266,
+    "w": 146,
+    "h": 132
+   }
+  },
+  {
+   "id": 19,
+   "key": "ariminum",
+   "site": [
+    108.6,
+    424.4
+   ],
+   "center": [
+    104,
+    432
+   ],
+   "mask": {
+    "image": "italy_slice_p19",
+    "x": 20,
+    "y": 362,
+    "w": 162,
+    "h": 148
+   }
+  },
+  {
+   "id": 20,
+   "key": "caere",
+   "site": [
+    241.2,
+    437.5
+   ],
+   "center": [
+    245,
+    440
+   ],
+   "mask": {
+    "image": "italy_slice_p20",
+    "x": 166,
+    "y": 376,
+    "w": 154,
+    "h": 128
+   }
+  },
+  {
+   "id": 21,
+   "key": "tibur",
+   "site": [
+    393.1,
+    441.2
+   ],
+   "center": [
+    388,
+    437
+   ],
+   "mask": {
+    "image": "italy_slice_p21",
+    "x": 314,
+    "y": 358,
+    "w": 142,
+    "h": 154
+   }
+  },
+  {
+   "id": 22,
+   "key": "luceria",
+   "site": [
+    508.3,
+    436.1
+   ],
+   "center": [
+    510,
+    444
+   ],
+   "mask": {
+    "image": "italy_slice_p22",
+    "x": 446,
+    "y": 370,
+    "w": 134,
+    "h": 140
+   }
+  },
+  {
+   "id": 23,
+   "key": "grumentum",
+   "site": [
+    643.1,
+    445.2
+   ],
+   "center": [
+    645,
+    442
+   ],
+   "mask": {
+    "image": "italy_slice_p23",
+    "x": 568,
+    "y": 368,
+    "w": 156,
+    "h": 146
+   }
+  },
+  {
+   "id": 24,
+   "key": "metapontum",
+   "site": [
+    797.3,
+    450.4
+   ],
+   "center": [
+    793,
+    454
+   ],
+   "mask": {
+    "image": "italy_slice_p24",
+    "x": 716,
+    "y": 380,
+    "w": 148,
+    "h": 150
+   }
+  },
+  {
+   "id": 25,
+   "key": "ankona",
+   "site": [
+    81.3,
+    565.5
+   ],
+   "center": [
+    93,
+    561
+   ],
+   "mask": {
+    "image": "italy_slice_p25",
+    "x": 16,
+    "y": 478,
+    "w": 160,
+    "h": 156
+   }
+  },
+  {
+   "id": 26,
+   "key": "clusium",
+   "site": [
+    253.2,
+    549.6
+   ],
+   "center": [
+    243,
+    552
+   ],
+   "mask": {
+    "image": "italy_slice_p26",
+    "x": 160,
+    "y": 484,
+    "w": 164,
+    "h": 148
+   }
+  },
+  {
+   "id": 27,
+   "key": "capua",
+   "site": [
+    378.6,
+    561.8
+   ],
+   "center": [
+    380,
+    562
+   ],
+   "mask": {
+    "image": "italy_slice_p27",
+    "x": 308,
+    "y": 492,
+    "w": 146,
+    "h": 140
+   }
+  },
+  {
+   "id": 28,
+   "key": "caudium",
+   "site": [
+    513.9,
+    573.8
+   ],
+   "center": [
+    516,
+    567
+   ],
+   "mask": {
+    "image": "italy_slice_p28",
+    "x": 438,
+    "y": 500,
+    "w": 156,
+    "h": 134
+   }
+  },
+  {
+   "id": 29,
+   "key": "consilinum",
+   "site": [
+    657.2,
+    560.7
+   ],
+   "center": [
+    653,
+    562
+   ],
+   "mask": {
+    "image": "italy_slice_p29",
+    "x": 578,
+    "y": 492,
+    "w": 152,
+    "h": 140
+   }
+  },
+  {
+   "id": 30,
+   "key": "thourioi",
+   "site": [
+    772.4,
+    581.9
+   ],
+   "center": [
+    776,
+    574
+   ],
+   "mask": {
+    "image": "italy_slice_p30",
+    "x": 702,
+    "y": 502,
+    "w": 150,
+    "h": 134
+   }
+  }
+ ],
+ "reach": 72
+}

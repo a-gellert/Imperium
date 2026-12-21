@@ -3,4 +3,29 @@ fonts {
   name: "main"
   font: "/fonts/ui.font"
 }
+fonts {
+  name: "label"
+  font: "/fonts/label.font"
+}
+fonts {
+  name: "heading"
+  font: "/fonts/heading.font"
+}
+textures {
+  name: "ui"
+  texture: "/assets/ui.atlas"
+}
+textures {
+  name: "battle"
+  texture: "/assets/battle.atlas"
+}
+textures {
+  name: "map_italy"
+  texture: "/assets/map_italy.atlas"
+}
+textures {
+  name: "map_italy_slice"
+  texture: "/assets/map_italy_slice.atlas"
+}
 material: "/builtins/materials/gui.material"
+max_nodes: 4096

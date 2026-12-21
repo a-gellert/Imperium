@@ -1,0 +1,15 @@
+images {
+  image: "/assets/battle/field.png"
+}
+images {
+  image: "/assets/battle/water.png"
+}
+images {
+  image: "/assets/battle/ford.png"
+}
+images {
+  image: "/assets/battle/unit.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0
