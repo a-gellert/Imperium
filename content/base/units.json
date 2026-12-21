@@ -1,0 +1,55 @@
+{
+  "schema": "imperium.units/1",
+  "units": [
+    {
+      "id": "base:militia", "name_key": "unit.militia",
+      "men": 100, "cost_gold": 18, "upkeep_gold": 1, "grain": 1,
+      "attack": 6, "defense": 5, "morale": 45, "speed_mps": 1.4,
+      "traits": [], "tactics_role": ""
+    },
+    {
+      "id": "base:spearmen", "name_key": "unit.spearmen",
+      "men": 100, "cost_gold": 32, "upkeep_gold": 2, "grain": 1,
+      "attack": 8, "defense": 10, "morale": 60, "speed_mps": 1.3,
+      "traits": ["spearmen"], "tactics_role": "spearmen"
+    },
+    {
+      "id": "base:swordsmen", "name_key": "unit.swordsmen",
+      "men": 100, "cost_gold": 40, "upkeep_gold": 3, "grain": 1,
+      "attack": 11, "defense": 9, "morale": 65, "speed_mps": 1.5,
+      "traits": [], "tactics_role": "swordsmen"
+    },
+    {
+      "id": "base:heavy_infantry", "name_key": "unit.heavy_infantry",
+      "men": 100, "cost_gold": 60, "upkeep_gold": 5, "grain": 2,
+      "attack": 13, "defense": 14, "morale": 75, "speed_mps": 1.1,
+      "traits": [], "tactics_role": ""
+    },
+    {
+      "id": "base:slingers", "name_key": "unit.slingers",
+      "men": 80, "cost_gold": 24, "upkeep_gold": 2, "grain": 1,
+      "attack": 5, "defense": 4, "morale": 45, "speed_mps": 1.7,
+      "traits": ["ranged"], "tactics_role": "slingers",
+      "volley": {"range_m": 70, "power": 7, "volleys": 10, "interval_ticks": 100}
+    },
+    {
+      "id": "base:archers", "name_key": "unit.archers",
+      "men": 80, "cost_gold": 36, "upkeep_gold": 3, "grain": 1,
+      "attack": 6, "defense": 5, "morale": 50, "speed_mps": 1.6,
+      "traits": ["ranged"], "tactics_role": "",
+      "volley": {"range_m": 100, "power": 8, "volleys": 12, "interval_ticks": 100}
+    },
+    {
+      "id": "base:light_cavalry", "name_key": "unit.light_cavalry",
+      "men": 60, "cost_gold": 48, "upkeep_gold": 4, "grain": 2,
+      "attack": 9, "defense": 6, "morale": 60, "speed_mps": 3.2,
+      "traits": ["cavalry"], "tactics_role": "light_cavalry"
+    },
+    {
+      "id": "base:shock_cavalry", "name_key": "unit.shock_cavalry",
+      "men": 60, "cost_gold": 70, "upkeep_gold": 6, "grain": 2,
+      "attack": 14, "defense": 9, "morale": 70, "speed_mps": 2.7,
+      "traits": ["cavalry", "shock_cavalry"], "tactics_role": ""
+    }
+  ]
+}

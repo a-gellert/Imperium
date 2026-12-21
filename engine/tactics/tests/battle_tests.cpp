@@ -1,0 +1,392 @@
+#include <chrono>
+#include <cmath>
+#include <set>
+
+#include "foundation/test.hpp"
+#include "tactics/battle.hpp"
+
+using namespace sim::foundation;
+using namespace sim::math;
+using namespace sim::tactics;
+
+namespace {
+
+constexpr std::int64_t kM = 1000;
+
+RegimentSpec unit(std::uint64_t token, Side side, int type) {
+    RegimentSpec r;
+    r.token = token;
+    r.side = side;
+    switch (type) {
+        case 0:  // spearmen
+            r.men = 100; r.attack_milli = 8000; r.defense_milli = 10000; r.start_morale_milli = 60000;
+            r.speed_mm_per_tick = 65; r.traits = kTraitSpearmen;
+            break;
+        case 1:  // Roman swordsmen
+            r.men = 100; r.attack_milli = 11000; r.defense_milli = 9000; r.start_morale_milli = 65000;
+            r.speed_mm_per_tick = 75; r.traits = kTraitRomanReserveMorale | kTraitSamniteHillSpeed;
+            break;
+        case 2:  // slingers
+            r.men = 80; r.attack_milli = 5000; r.defense_milli = 4000; r.start_morale_milli = 45000;
+            r.speed_mm_per_tick = 85; r.traits = kTraitRanged;
+            r.volley = VolleySpec{true, 70000, 7000, 10, 100};
+            break;
+        default:  // light cavalry
+            r.men = 60; r.attack_milli = 9000; r.defense_milli = 6000; r.start_morale_milli = 60000;
+            r.speed_mm_per_tick = 160; r.traits = kTraitCavalry;
+            break;
+    }
+    return r;
+}
+
+OrderSpec hold_order() { return OrderSpec{}; }
+
+OrderSpec advance_order(std::int32_t delay = 0) {
+    OrderSpec o;
+    o.type = OrderType::Advance;
+    o.delay_ticks = delay;
+    return o;
+}
+
+OrderSpec advance_via(std::initializer_list<Vec2> pts, std::int32_t delay = 0, std::uint64_t focus = 0) {
+    OrderSpec o = advance_order(delay);
+    for (Vec2 p : pts) o.waypoints.push_back(p);
+    o.focus_token = focus;
+    return o;
+}
+
+struct TwoFords {
+    BattleSpec spec;
+    BattlePlan plan_a;
+    BattlePlan plan_b;
+};
+
+// GDD §18 control setup, IDs 1-6 Rome (side A), 7-12 enemy (side B).
+TwoFords make_two_fords(bool east_reserve) {
+    TwoFords f;
+    f.spec.field.width_mm = 360000;
+    f.spec.field.height_mm = 240000;
+    f.spec.field.deployment_depth_mm = 60000;
+    RiverBarrier river;
+    river.y_mm = 120000;
+    river.half_thickness_mm = 500;
+    river.fords = {Ford{80000, 130000}, Ford{245000, 295000}};
+    f.spec.field.rivers.push_back(river);
+    f.spec.max_ticks = 4800;
+    f.spec.defender_side = 1;
+    f.spec.seed = 42;
+
+    const int types[12] = {0, 0, 1, 1, 2, 2, 0, 0, 1, 1, 2, 3};
+    const Side sides[12] = {Side::A, Side::A, Side::A, Side::A, Side::A, Side::A,
+                            Side::B, Side::B, Side::B, Side::B, Side::B, Side::B};
+    for (int i = 0; i < 12; ++i) f.spec.regiments.push_back(unit(static_cast<std::uint64_t>(i + 1), sides[i], types[i]));
+
+    auto add = [&](BattlePlan& plan, std::uint64_t token, Vec2 pos, std::int32_t heading, OrderSpec order) {
+        RegimentPlan rp;
+        rp.token = token;
+        rp.pos = pos;
+        rp.heading_mdeg = heading;
+        rp.formation = Formation::Line;
+        rp.order = std::move(order);
+        plan.regiments.push_back(rp);
+    };
+    f.plan_a.side = Side::A;
+    f.plan_b.side = Side::B;
+    add(f.plan_a, 1, {82 * kM, 54 * kM}, 90000, hold_order());
+    add(f.plan_a, 2, {128 * kM, 54 * kM}, 90000, hold_order());
+    add(f.plan_a, 3, {165 * kM, 30 * kM}, 90000, advance_via({{105 * kM, 120 * kM}, {105 * kM, 186 * kM}}));
+    OrderSpec fourth = advance_via({{105 * kM, 120 * kM}, {105 * kM, 186 * kM}});
+    if (east_reserve) {
+        fourth = OrderSpec{};
+        fourth.type = OrderType::Reserve;
+        fourth.delay_ticks = 0;
+        fourth.reserve.has_line = true;
+        fourth.reserve.line_a = Vec2{245 * kM, 120 * kM};
+        fourth.reserve.line_b = Vec2{295 * kM, 120 * kM};
+        fourth.reserve.sector_heading_mdeg = 90000;
+    }
+    add(f.plan_a, 4, {270 * kM, 54 * kM}, 90000, fourth);
+    add(f.plan_a, 5, {60 * kM, 16 * kM}, 90000, hold_order());
+    add(f.plan_a, 6, {110 * kM, 16 * kM}, 90000, hold_order());
+
+    add(f.plan_b, 7, {82 * kM, 186 * kM}, 270000, advance_via({{105 * kM, 120 * kM}, {82 * kM, 54 * kM}}));
+    add(f.plan_b, 8, {128 * kM, 186 * kM}, 270000, advance_via({{105 * kM, 120 * kM}, {128 * kM, 54 * kM}}));
+    add(f.plan_b, 9, {82 * kM, 205 * kM}, 270000, advance_via({{105 * kM, 120 * kM}, {82 * kM, 54 * kM}}));
+    add(f.plan_b, 10, {128 * kM, 205 * kM}, 270000, advance_via({{105 * kM, 120 * kM}, {128 * kM, 54 * kM}}));
+    OrderSpec screen;
+    screen.type = OrderType::Screen;
+    screen.screen_token = 9;
+    add(f.plan_b, 11, {105 * kM, 227 * kM}, 270000, screen);
+    add(f.plan_b, 12, {270 * kM, 186 * kM}, 270000,
+        advance_via({{270 * kM, 120 * kM}, {270 * kM, 45 * kM}}, 200, 6));
+    return f;
+}
+
+Battle run_to_end(const TwoFords& f) {
+    auto created = Battle::create(f.spec, f.plan_a, f.plan_b);
+    SIM_CHECK(created.ok());
+    Battle b = std::move(created.value());
+    b.run();
+    return b;
+}
+
+const RegimentOutcome& outcome_of(const BattleResult& r, std::uint64_t token) {
+    for (const RegimentOutcome& o : r.outcomes) {
+        if (o.token == token) return o;
+    }
+    static RegimentOutcome dummy;
+    return dummy;
+}
+
+bool has_event(const BattleResult& r, std::int32_t tick, std::uint64_t token, const char* kind) {
+    for (const BattleEvent& e : r.events) {
+        if (e.tick == tick && e.token == token && e.kind == kind) return true;
+    }
+    return false;
+}
+
+const BattleEvent* first_rout_event(const BattleResult& r) {
+    const BattleEvent* best = nullptr;
+    for (const BattleEvent& e : r.events) {
+        if (e.kind == "rout" && (best == nullptr || e.tick < best->tick)) best = &e;
+    }
+    return best;
+}
+
+}  // namespace
+
+SIM_TEST(validation_rejects_bad_plans) {
+    // Overlapping deployment.
+    {
+        TwoFords f = make_two_fords(false);
+        f.plan_a.regiments[1].pos = f.plan_a.regiments[0].pos;  // token 2 on token 1
+        auto r = Battle::create(f.spec, f.plan_a, f.plan_b);
+        SIM_CHECK(!r.ok());
+        SIM_CHECK_EQ(r.error().key, std::string("overlapping_deployment"));
+    }
+    // Missing plan entry.
+    {
+        TwoFords f = make_two_fords(false);
+        f.plan_a.regiments.pop_back();
+        auto r = Battle::create(f.spec, f.plan_a, f.plan_b);
+        SIM_CHECK(!r.ok());
+        SIM_CHECK_EQ(r.error().key, std::string("missing_plan_entry"));
+    }
+    // Invalid delay (not one of 0/10/20/30 s).
+    {
+        TwoFords f = make_two_fords(false);
+        f.plan_a.regiments[0].order.delay_ticks = 123;
+        auto r = Battle::create(f.spec, f.plan_a, f.plan_b);
+        SIM_CHECK(!r.ok());
+        SIM_CHECK_EQ(r.error().key, std::string("invalid_delay"));
+    }
+    // Screen cycle 7 -> 8 -> 7.
+    {
+        TwoFords f = make_two_fords(false);
+        f.plan_b.regiments[1].order.type = OrderType::Screen;
+        f.plan_b.regiments[1].order.screen_token = 7;
+        f.plan_b.regiments[0].order.type = OrderType::Screen;
+        f.plan_b.regiments[0].order.screen_token = 8;
+        auto r = Battle::create(f.spec, f.plan_a, f.plan_b);
+        SIM_CHECK(!r.ok());
+        SIM_CHECK_EQ(r.error().key, std::string("screen_cycle"));
+    }
+    // Deployment outside the zone and on the river.
+    {
+        TwoFords f = make_two_fords(false);
+        f.plan_a.regiments[0].pos = Vec2{82 * kM, 100 * kM};
+        auto r = Battle::create(f.spec, f.plan_a, f.plan_b);
+        SIM_CHECK(!r.ok());
+    }
+    // Zero starting strength.
+    {
+        TwoFords f = make_two_fords(false);
+        f.spec.regiments[0].men = 0;
+        auto r = Battle::create(f.spec, f.plan_a, f.plan_b);
+        SIM_CHECK(!r.ok());
+        SIM_CHECK_EQ(r.error().key, std::string("zero_strength"));
+    }
+}
+
+SIM_TEST(two_fords_reserve_activation_and_tick_613) {
+    TwoFords f = make_two_fords(true);
+    auto created = Battle::create(f.spec, f.plan_a, f.plan_b);
+    SIM_CHECK(created.ok());
+    Battle b = std::move(created.value());
+
+    // IDs 1..12 map to indices 0..11.
+    while (b.tick() < 612) b.step();
+    SIM_CHECK_EQ(b.unit_view(11).y_mm, 120080);  // cavalry token 12 at tick 612
+    bool activation_before = false;
+    for (const BattleEvent& e : b.result().events) {
+        if (e.kind == "reserve_activated") activation_before = true;
+    }
+    SIM_CHECK(!activation_before);
+    b.step();  // tick 613
+    SIM_CHECK_EQ(b.tick(), 613);
+    SIM_CHECK_EQ(b.unit_view(11).y_mm, 119920);
+    SIM_CHECK_EQ(b.unit_view(3).morale_milli, 73000);  // 65 + 8 Roman reserve bonus, before any casualties
+    SIM_CHECK(b.unit_view(3).reserve_activated);
+    bool breakthrough = false, activated = false;
+    for (const BattleEvent& e : b.result().events) {
+        if (e.tick == 613 && e.token == 4 && e.kind == "breakthrough") breakthrough = true;
+        if (e.tick == 613 && e.token == 4 && e.kind == "reserve_activated") activated = true;
+    }
+    SIM_CHECK(breakthrough);
+    SIM_CHECK(activated);
+    SIM_CHECK_EQ(b.result().outcomes[3].reserve_activation_tick, 613);
+}
+
+SIM_TEST(two_fords_plan_b_observations) {
+    TwoFords f = make_two_fords(true);
+    Battle b = run_to_end(f);
+    const BattleResult& r = b.result();
+    SIM_CHECK(b.finished());
+    SIM_CHECK_EQ(r.ticks, 4800);
+    SIM_CHECK_EQ(r.winner, 1);
+    SIM_CHECK(r.reason == BattleEndReason::TimeoutDefender);
+
+    // First contact is the reserve intercepting the cavalry at tick 817.
+    SIM_CHECK(has_event(r, 613, 4, "reserve_activated"));
+    const BattleEvent* fr = first_rout_event(r);
+    SIM_CHECK(fr != nullptr);
+    SIM_CHECK_EQ(fr->tick, 1080);
+    SIM_CHECK_EQ(fr->token, 12ULL);
+    SIM_CHECK(fr->detail.find("casualties(-4000)") != std::string::npos);
+
+    const RegimentOutcome& cav = outcome_of(r, 12);
+    SIM_CHECK_EQ(cav.dead, 27);
+    SIM_CHECK_EQ(cav.remaining, 33);
+    SIM_CHECK(cav.status == UnitOutcome::Escaped);
+    SIM_CHECK_EQ(cav.first_rout_tick, 1080);
+
+    // Roman slingers were never reached and keep full strength.
+    for (std::uint64_t tok : {5ULL, 6ULL}) {
+        const RegimentOutcome& s = outcome_of(r, tok);
+        SIM_CHECK_EQ(s.initial_men, 80);
+        SIM_CHECK_EQ(s.dead, 0);
+        SIM_CHECK_EQ(s.remaining, 80);
+        SIM_CHECK(s.status == UnitOutcome::Active);
+        SIM_CHECK_EQ(s.volleys_fired, 0);
+    }
+    // The Roman centre (leading swordsmen, token 3) paid half its strength and routed late.
+    const RegimentOutcome& centre = outcome_of(r, 3);
+    SIM_CHECK_EQ(centre.dead, 50);
+    SIM_CHECK_EQ(centre.first_rout_tick, 3940);
+    SIM_CHECK(centre.status == UnitOutcome::Routed || centre.status == UnitOutcome::Escaped);
+    // Enemy spearmen routed and left the field; enemy swordsmen still hold the field.
+    const RegimentOutcome& e7 = outcome_of(r, 7);
+    SIM_CHECK_EQ(e7.first_rout_tick, 2080);
+    SIM_CHECK(e7.status == UnitOutcome::Escaped);
+    SIM_CHECK(outcome_of(r, 9).status == UnitOutcome::Active);
+    SIM_CHECK(outcome_of(r, 10).status == UnitOutcome::Active);
+    // Ally-rout shocks: enemy slingers lost morale on the ticks after allied routs.
+    bool slack_shock = false;
+    for (const MoraleChange& c : outcome_of(r, 11).morale_log) {
+        if (c.reason == "ally_routed" && c.delta_milli == -8000) slack_shock = true;
+    }
+    SIM_CHECK(slack_shock);
+    // Sanity of outcomes: dead + remaining == initial for every regiment.
+    for (const RegimentOutcome& o : r.outcomes) SIM_CHECK_EQ(o.dead + o.remaining, o.initial_men);
+}
+
+SIM_TEST(two_fords_plan_a_changes_outcome) {
+    TwoFords a = make_two_fords(false);
+    TwoFords b = make_two_fords(true);
+    Battle ra = run_to_end(a);
+    Battle rb = run_to_end(b);
+    const BattleResult& x = ra.result();
+    const BattleResult& y = rb.result();
+    SIM_CHECK(x.checksum != y.checksum);
+
+    // Plan A: no reserve exists; the same cavalry charge fights at the coast and routs later.
+    bool any_activation = false;
+    for (const BattleEvent& e : x.events) {
+        if (e.kind == "reserve_activated") any_activation = true;
+    }
+    SIM_CHECK(!any_activation);
+    const BattleEvent* fr = first_rout_event(x);
+    SIM_CHECK(fr != nullptr && fr->tick == 2080 && fr->token == 7);
+    const RegimentOutcome& cav = outcome_of(x, 12);
+    SIM_CHECK_EQ(cav.first_rout_tick, 2600);
+    SIM_CHECK_EQ(cav.dead, 29);
+    SIM_CHECK(fr->detail.find("casualties") != std::string::npos);
+    const RegimentOutcome& cav_rout = outcome_of(x, 12);
+    bool causes_5 = false;
+    for (const MoraleChange& c : cav_rout.morale_log) {
+        if (c.tick == 2600 && c.reason == "casualties" && c.delta_milli == -5000) causes_5 = true;
+    }
+    SIM_CHECK(causes_5);
+    SIM_CHECK(ra.finished());
+    SIM_CHECK_EQ(x.ticks, 4542);
+    SIM_CHECK_EQ(x.winner, 0);
+    SIM_CHECK(x.reason == BattleEndReason::Elimination);
+    // Slingers survive in plan A as well (the spearmen guard intercepted the raid).
+    SIM_CHECK_EQ(outcome_of(x, 6).dead, 0);
+    SIM_CHECK_EQ(outcome_of(x, 5).dead, 0);
+}
+
+SIM_TEST(determinism_and_step_equivalence) {
+    TwoFords f1 = make_two_fords(true);
+    TwoFords f2 = make_two_fords(true);
+    Battle b1 = run_to_end(f1);
+    auto created = Battle::create(f2.spec, f2.plan_a, f2.plan_b);
+    SIM_CHECK(created.ok());
+    Battle b2 = std::move(created.value());
+    int guard = 0;
+    while (!b2.finished() && guard < 6000) {
+        b2.step();
+        ++guard;
+    }
+    SIM_CHECK(b2.finished());
+    SIM_CHECK_EQ(b1.result().checksum, b2.result().checksum);
+    SIM_CHECK_EQ(b1.result().ticks, b2.result().ticks);
+    SIM_CHECK_EQ(b1.result().winner, b2.result().winner);
+    SIM_CHECK_EQ(b1.result().outcomes.size(), b2.result().outcomes.size());
+    for (std::size_t i = 0; i < b1.result().outcomes.size(); ++i) {
+        SIM_CHECK_EQ(b1.result().outcomes[i].dead, b2.result().outcomes[i].dead);
+        SIM_CHECK_EQ(b1.result().outcomes[i].remaining, b2.result().outcomes[i].remaining);
+        SIM_CHECK(b1.result().outcomes[i].status == b2.result().outcomes[i].status);
+        SIM_CHECK_EQ(b1.result().outcomes[i].morale_milli, b2.result().outcomes[i].morale_milli);
+    }
+    // Stepping after the end changes nothing.
+    const std::uint64_t before = b2.result().checksum;
+    b2.step();
+    SIM_CHECK_EQ(b2.result().checksum, before);
+}
+
+SIM_TEST(frame_output_at_613) {
+    TwoFords f = make_two_fords(true);
+    auto created = Battle::create(f.spec, f.plan_a, f.plan_b);
+    SIM_CHECK(created.ok());
+    Battle b = std::move(created.value());
+    while (b.tick() < 613) b.step();
+    Frame frame;
+    b.write_frame(frame);
+    SIM_CHECK_EQ(frame.tick, 613);
+    SIM_CHECK(!frame.finished);
+    SIM_CHECK_EQ(frame.items.size(), 12U);  // nobody destroyed or escaped yet at tick 613
+    bool found12 = false;
+    for (const FrameItem& it : frame.items) {
+        if (it.token == 12) {
+            found12 = true;
+            SIM_CHECK_EQ(it.y_mm, 119920);
+            SIM_CHECK_EQ(it.side, Side::B);
+            SIM_CHECK_EQ(it.men, 60);
+        }
+    }
+    SIM_CHECK(found12);
+}
+
+SIM_TEST(full_battle_runtime_is_bounded) {
+    TwoFords f = make_two_fords(true);
+    const auto t0 = std::chrono::steady_clock::now();
+    Battle b = run_to_end(f);
+    const auto t1 = std::chrono::steady_clock::now();
+    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(t1 - t0).count();
+    SIM_CHECK(b.finished());
+    // Generous bound for unoptimised CI machines; the game budget is many times smaller.
+    SIM_CHECK(ms < 10000);
+}
+
+SIM_TEST_MAIN("sim_tactics")

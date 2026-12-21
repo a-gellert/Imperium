@@ -1,0 +1,56 @@
+-- hud.gui_script — thin status screen of the client scaffold.
+-- Session ownership and screen changes belong to main/, rendering to gui/.
+
+local gateway = require("lua.gateway")
+local store = require("lua.store")
+local status_presenter = require("lua.presenters.status")
+
+local nodes = {}
+
+local COLORS = {
+	bg = { 0.93, 0.89, 0.80, 1.0 },     -- warm paper
+	ink = { 0.16, 0.13, 0.10, 1.0 },    -- ink
+	accent = { 0.55, 0.16, 0.11, 1.0 }, -- seal red
+}
+
+local function make_label(key, x, y, width, height, color)
+	local n = gui.new_text_node(vmath.vector3(x, y, 0), "", "main")
+	gui.set_size(n, vmath.vector3(width, height, 0))
+	gui.set_color(n, color)
+	gui.set_pivot(n, gui.PIVOT_WEST)
+	gui.set_text(0, n, "Нажмите, чтобы обновить")
+	nodes[key] = n
+	return n
+end
+
+function init(self)
+	self.store = store.new()
+	-- Set by main/ when the real session is wired to sim_ext; the scaffold has none yet.
+	self.gateway = gateway
+
+	make_label("title", 80, 640, 1120, 60, COLORS.accent)
+	make_label("subtitle", 80, 596, 1120, 40, COLORS.ink)
+	make_label("body", 80, 520, 1120, 360, COLORS.ink)
+	make_label("footer", 80, 60, 1120, 40, COLORS.ink)
+
+	gui.set_text(nodes.title, "IMPERIUM")
+	gui.set_text(nodes.subtitle, "Каркас клиента Defold 0.2 — тонкий слой над ядром C++")
+	gui.set_text(nodes.footer, "ЛКМ — обновить статус.  Правила игры в Lua не дублируются.")
+
+	self:refresh()
+end
+
+function refresh(self)
+	local lines = status_presenter.lines(self.gateway)
+	local text = table.concat(lines, "\n")
+	gui.set_text(nodes.body, text)
+end
+
+function on_input(self, action_id, action)
+	if action_id == "touch" and action.pressed then
+		gateway.close()
+		self.store:reset()
+		self:refresh()
+	end
+	return false
+end

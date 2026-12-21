@@ -1,0 +1,10 @@
+{
+  "id": "base",
+  "version": "1.0.0",
+  "mod_api": 1,
+  "kind": "base",
+  "requires": [],
+  "after": [],
+  "conflicts": [],
+  "files": ["units.json", "schools.json"]
+}

@@ -1,0 +1,17 @@
+[bootstrap]
+main_collection = /main/main.collectionc
+
+[display]
+width = 1280
+height = 720
+high_dpi = 1
+
+[project]
+title = Imperium
+version = 0.2.0
+
+[script]
+shared_state = 1
+
+[gui]
+max_pages = 4

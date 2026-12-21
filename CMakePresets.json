@@ -1,0 +1,56 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 24,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "dev",
+      "displayName": "Imperium dev (Ninja, single config)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/dev",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BUILD_IMPERIUM": "ON"
+      }
+    },
+    {
+      "name": "dev-no-imperium",
+      "displayName": "Core libraries and labs only (BUILD_IMPERIUM=OFF)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/dev-core",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BUILD_IMPERIUM": "OFF"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev"
+    },
+    {
+      "name": "dev-no-imperium",
+      "configurePreset": "dev-no-imperium"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "dev",
+      "configurePreset": "dev",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "dev-no-imperium",
+      "configurePreset": "dev-no-imperium",
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ]
+}
