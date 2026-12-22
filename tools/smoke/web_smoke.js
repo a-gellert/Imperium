@@ -6,7 +6,7 @@
 //        [--cfg=potato_war.cheats=1,potato_war.skip_onboarding=1]
 //        [--steps="wait:6;shot:menu;click:480,300;key:Escape;drag:300,300,200,350;hide;wait:1;show;js:window._isEngineLoopPaused"]
 //
-// Steps: wait:<s> | shot:<name> | click:<x>,<y> | drag:<x1>,<y1>,<x2>,<y2> | key:<Key> (Escape, Space, ArrowLeft, F10...)
+// Steps: wait:<s> | until:<log text>,<max s> | shot:<name> | click:<x>,<y> | rclick:<x>,<y> | keydown:<Key> | keyup:<Key> | drag:<x1>,<y1>,<x2>,<y2> | key:<Key> (Escape, Space, ArrowLeft, F10...)
 //        hold:<Key>,<s> | hide | show (simulated tab visibility change) | js:<expression> (prints the result)
 // Exit code is 1 when Lua/JS errors were seen, so it can gate a build.
 const fs = require('fs');
@@ -185,7 +185,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
   let ws;
   let lastList = null;
   let lastErr = null;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 160; i++) {  // up to 40 s: several browsers starting at once are slow
     await sleep(250);
     try {
       lastList = await (await fetch(`http://127.0.0.1:${DBG_PORT}/json`)).json();
@@ -212,6 +212,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
     ws.addEventListener('message', onMsg);
     ws.send(JSON.stringify({ id, method, params }));
   });
+  const seen = [];  // SMOKE: lines of the game log
   ws.addEventListener('message', ev => {
     const d = JSON.parse(ev.data);
     if (d.method === 'Page.screencastFrame') {
@@ -227,7 +228,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
       if (/ERROR:SCRIPT|ERROR:GAMEOBJECT|ERROR:GUI|ERROR:ENGINE|stack traceback|attempt to (index|call|perform|compare|concatenate)/.test(line)) {
         errors++;
         console.log('[lua-err]', line.trim());
-      } else if (/SMOKE:/.test(line)) console.log('[smoke]', line.trim());
+      } else if (/SMOKE:/.test(line)) { seen.push(line); console.log('[smoke]', line.trim()); }
       else if (process.env.SMOKE_VERBOSE) console.log('[console]', line.trim());
     } else if (d.method === 'Runtime.exceptionThrown') {
       errors++;
@@ -251,10 +252,10 @@ srv.listen(PORT, '127.0.0.1', async () => {
     const r = await cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
     return r && r.result ? r.result.value : undefined;
   };
-  const mouse = (type, x, y) => cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  const mouse = (type, x, y, button = 'left') => cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
   const KEYS = {
     Escape: 27, Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13,
-    F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyQ: 81, KeyA: 65, KeyD: 68, KeyW: 87, Digit1: 49, Digit2: 50, Backspace: 8,
+    F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyQ: 81, KeyA: 65, KeyD: 68, KeyW: 87, Digit1: 49, Digit2: 50, Backspace: 8, Tab: 9, ShiftLeft: 16,
   };
   const key = async (name, type) => {
     const code = KEYS[name] || name.toUpperCase().charCodeAt(0);
@@ -277,6 +278,11 @@ srv.listen(PORT, '127.0.0.1', async () => {
       const arg = idx < 0 ? '' : step.slice(idx + 1);
       const n = arg.split(',').map(Number);
       if (cmd === 'wait') await sleep(n[0] * 1000);
+      else if (cmd === 'until') {
+        const [text, secs] = arg.split(',');
+        const stop = Date.now() + Number(secs) * 1000;
+        while (!seen.some(l => l.includes(text)) && Date.now() < stop) await sleep(200);
+      }
       else if (cmd === 'shot') await shot(arg || 'step');
       else if (cmd === 'click') {
         await mouse('mouseMoved', n[0], n[1]);
@@ -284,6 +290,14 @@ srv.listen(PORT, '127.0.0.1', async () => {
         await sleep(90);
         await mouse('mouseReleased', n[0], n[1]);
         await sleep(150);
+      } else if (cmd === 'rclick') {
+        await mouse('mouseMoved', n[0], n[1]);
+        await mouse('mousePressed', n[0], n[1], 'right');
+        await sleep(90);
+        await mouse('mouseReleased', n[0], n[1], 'right');
+        await sleep(150);
+      } else if (cmd === 'keydown' || cmd === 'keyup') {
+        await key(arg, cmd === 'keydown' ? 'keyDown' : 'keyUp'); await sleep(120);
       } else if (cmd === 'drag') {
         await mouse('mouseMoved', n[0], n[1]);
         await mouse('mousePressed', n[0], n[1]);

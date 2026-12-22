@@ -1,0 +1,291 @@
+-- screens/diplomacy.lua — the diplomacy window: known powers on the left, what is known about the
+-- chosen one in the middle, what can be done about it on the right. The core decides what is
+-- possible: every action is asked through preview(), and its refusal is shown as the reason.
+
+local kit = require("lua.ui.kit")
+local theme = require("lua.ui.theme")
+local fmt = require("lua.ui.fmt")
+local politics_ui = require("lua.screens.politics")
+
+local M = {}
+local T, F = fmt.t, fmt.f
+local api
+
+function M.init(helpers) api = helpers end
+
+local W, H = 1090, 584
+local LIST_X, LIST_W = -W / 2 + 24, 246
+local INFO_X, INFO_W = LIST_X + LIST_W + 22, 396
+local ACT_X = INFO_X + INFO_W + 22
+local ACT_W = W / 2 - 24 - ACT_X
+local TOP = H / 2 - 74
+
+local function text(parent, x, y, w, str, o)
+	o = o or {}
+	local n = kit.text({ parent = parent, x = x, y = y, w = w, h = o.h or 18, text = str, color = o.color or theme.ink, font = o.font,
+		scale = o.scale or 1, pivot = o.pivot, wrap = o.wrap })
+	if o.wrap then
+		gui.set_pivot(n, gui.PIVOT_NW)
+	else
+		kit.fit_text(n, w, o.scale or 1, 0.5)
+	end
+	return n
+end
+
+local function section(parent, x, y, w, title)
+	text(parent, x, y, w, fmt.upper(title), { color = theme.ink_faint, scale = 0.85 })
+	kit.box({ parent = parent, x = x + w / 2, y = y - 11, w = w, h = 1, image = "white", color = theme.rule })
+end
+
+-- What binds us: caption, colour, icon.
+local function status_of(cv, me, c)
+	if c.eliminated then return T("cl.diplo.eliminated", "eliminated"), theme.ink_faint, "cross" end
+	if api.at_war(cv, me, c.id) then return T("cl.diplo.war", "at war"), theme.red, "war" end
+	if api.allied(cv, me, c.id) then return T("cl.diplo.ally", "ally"), theme.good, "alliance" end
+	local truce = api.truce_with(cv, me, c.id)
+	if truce then return F("cl.diplo.truce_until", "truce until season %d", truce.truce_until or 0), theme.gold, "peace" end
+	return T("cl.diplo.peace", "peace"), theme.ink_soft, "peace"
+end
+
+local function strength(S, cv, id)
+	local men, power = 0, 0
+	for _, a in ipairs(cv.armies or {}) do
+		if a.alive and a.country == id then
+			men = men + api.army_men(a)
+			power = power + api.army_power(S, cv, a)
+		end
+	end
+	return men, power
+end
+
+-- Names of the powers bound to `id` by the given list of pairs.
+local function partners(cv, id, pairs_list, a, b, active)
+	local names = {}
+	for _, p in ipairs(pairs_list or {}) do
+		if not active or p.active then
+			local other = p[a] == id and p[b] or (p[b] == id and p[a]) or nil
+			local c = other and api.country_by_id(cv, other)
+			if c then names[#names + 1] = fmt.country(c) end
+		end
+	end
+	return #names > 0 and table.concat(names, ", ") or nil
+end
+
+-- Attitude from -100 to +100 as a bar growing from the middle.
+local function relation_bar(parent, x, y, w, value)
+	kit.box({ parent = parent, x = x + w / 2, y = y, w = w, h = 12, image = "bar", slice = 6, color = theme.track })
+	local part = math.min(1, math.abs(value) / 100) * w / 2
+	if part >= 3 then
+		kit.box({ parent = parent, x = x + w / 2 + (value > 0 and part or -part) / 2, y = y, w = part, h = 10, image = "white", color = value > 0 and theme.green or theme.red })
+	end
+	kit.box({ parent = parent, x = x + w / 2, y = y, w = 2, h = 18, image = "white", color = theme.gold })
+end
+
+-- Everything that can be asked of country `c`, always in the same order: rows must not move after an
+-- action, or the next click would land on another one. Each is
+-- { icon, title, note, kind, payload, done }.
+local function actions(S, cv, c)
+	local me = cv.player_country
+	local id, name = tostring(c.id), fmt.country(c)
+	local list = {}
+	local function add(icon, title, note, kind, payload, done, style)
+		payload.enemy = id
+		list[#list + 1] = { icon = icon, title = title, note = note, kind = kind, payload = payload, done = done, style = style }
+	end
+	add("embassy", T("cl.diplo.embassy", "Embassy"), T("cl.diplo.embassy.note", "4 influence · relations +15 for 8 seasons"), "embassy", {}, F("ui.msg.embassy", "Embassy: %s", name))
+	add("trade", T("cl.diplo.trade", "Trade"), T("cl.diplo.trade.note", "3 gold a season to them · 8 seasons of shared goods"), "propose_trade", { gold = "3" }, F("ui.msg.trade", "Trade: %s", name))
+	if #(c.houses or {}) > 0 then
+		add("recruits", T("cl.diplo.marriage", "Marriage"), T("cl.diplo.marriage.note", "6 influence · relations +25 for 16 seasons"), "marriage", {}, F("cl.msg.marriage", "The houses are related now: %s", name))
+	end
+	add("alliance", T("cl.diplo.alliance", "Alliance"), T("cl.diplo.alliance.note", "6 influence · relations from +35"), "propose_alliance", {}, F("ui.msg.alliance", "Alliance: %s", name))
+	if api.at_war(cv, me, c.id) then
+		local cities = 0
+		for _, p in ipairs(cv.provinces or {}) do
+			if p.owner == c.id and p.controller == me and cities < 3 then
+				cities = cities + 1
+				add("claim", F("cl.diplo.cede", "Peace: %s is ours", fmt.province(p)), T("cl.diplo.cede.note", "The city joins us for good, the war ends"),
+					"propose_peace", { terms = "cede", province = tostring(p.id) }, F("cl.msg.demand", "Peace: %s is ours", fmt.province(p)), "good")
+			end
+		end
+		add("peace", T("cl.diplo.peace_offer", "Offer peace"), T("cl.diplo.peace.note", "Everybody keeps what they own"),
+			"propose_peace", { terms = "white" }, F("cl.msg.peace", "Peace offered to %s", name), "good")
+	else
+		local claim = false
+		for _, k in ipairs(cv.claims or {}) do
+			local p = api.province(cv, k.province)
+			if k.country == me and k.active_now and p and p.owner == c.id then claim = true end
+		end
+		add("war", T("cl.diplo.declare_war", "Declare war"), claim and T("cl.diplo.war.claim", "We have a claim: the cause is just") or T("cl.diplo.war.no_claim", "Without a claim: loyalty −5 in our cities"),
+			"declare_war", {}, F("ui.msg.war", "War: %s", name), "primary")
+		list[#list].confirm = true
+	end
+	return list
+end
+
+local function draw_list(S, cv, win, others, chosen)
+	local me = cv.player_country
+	section(win, LIST_X, TOP, LIST_W, T("cl.diplo.known", "Known powers"))
+	local y = TOP - 46
+	for _, c in ipairs(others) do
+		local _, _, icon = status_of(cv, me, c)
+		local b = kit.button({ parent = win, x = LIST_X + LIST_W / 2, y = y, w = LIST_W, h = 58, text = "", group = "modal", style = c.id == chosen.id and "active" or "normal",
+			on_click = function() M.open(S, c.id) end })
+		local dark = c.id == chosen.id
+		kit.standard(b.node, { x = -LIST_W / 2 + 28, y = 0, w = 34, country = c })
+		text(b.node, -LIST_W / 2 + 52, 10, 134, fmt.country(c), { font = "label", scale = 1, color = dark and theme.rgb(44, 20, 6) or theme.ink })
+		local rel = api.relation(cv, me, c.id)
+		text(b.node, -LIST_W / 2 + 52, -12, 134, F("cl.diplo.rel_short", "relations %s", fmt.signed(rel)),
+			{ scale = 0.88, color = dark and theme.rgb(84, 48, 16) or (rel < 0 and theme.red_dark or theme.ink_soft) })
+		kit.icon(b.node, LIST_W / 2 - 24, 0, 28, icon)
+		y = y - 66
+	end
+end
+
+local function draw_info(S, cv, win, c)
+	local me = cv.player_country
+	local x, w = INFO_X, INFO_W
+	local y = TOP - 8
+	kit.standard(win, { x = x + 34, y = y - 22, w = 68, country = c })
+	text(win, x + 80, y, w - 80, fmt.country(c), { font = "heading", scale = 0.86, color = theme.gold_soft })
+	local gov = T("pol.gov." .. tostring(c.government), "")
+	if gov ~= "" then text(win, x + 80, y - 26, w - 80, gov, { color = theme.ink_soft }) end
+	local capital = api.province(cv, c.capital ~= 0 and c.capital or c.original_capital)
+	if capital then text(win, x + 80, y - 47, w - 80, F("cl.diplo.capital", "Capital: %s", fmt.province(capital)), { color = theme.ink_soft }) end
+	y = y - 80
+	if (c.ai_style or "") ~= "" then
+		text(win, x, y, w, fmt.capitalize(T("cl.style." .. c.ai_style, c.ai_style)) .. ": " .. T("cl.style." .. c.ai_style .. ".desc", ""), { wrap = true, h = 40, scale = 0.96 })
+		y = y - 56
+	end
+
+	local caption, color, icon = status_of(cv, me, c)
+	section(win, x, y, w, T("cl.diplo.between", "Between us"))
+	y = y - 30
+	kit.icon(win, x + 11, y, 24, icon)
+	text(win, x + 30, y, 170, fmt.capitalize(caption), { color = color, scale = 1.08 })
+	local trade = api.trade_with(cv, me, c.id)
+	if trade then
+		kit.icon(win, x + 212, y, 24, "trade")
+		text(win, x + 230, y, w - 230, F("cl.diplo.trade_until", "Trade until season %d", trade.end_season or 0), { color = theme.good })
+	end
+	y = y - 28
+	local rel = api.relation(cv, me, c.id)
+	text(win, x, y, 100, T("cl.diplo.relations", "Relations"), { color = theme.ink_soft })
+	relation_bar(win, x + 104, y, w - 160, rel)
+	text(win, x + w, y, 46, fmt.signed(rel), { pivot = gui.PIVOT_E, scale = 1.1, color = rel < 0 and theme.red_dark or (rel > 0 and theme.good or theme.ink) })
+	y = y - 34
+
+	section(win, x, y, w, T("cl.diplo.state", "The state"))
+	y = y - 28
+	local cities = 0
+	for _, p in ipairs(cv.provinces or {}) do
+		if p.controller == c.id then cities = cities + 1 end
+	end
+	local men, power = strength(S, cv, c.id)
+	local _, mine = strength(S, cv, me)
+	local cells = {
+		{ "city", T("cl.diplo.cities", "Cities"), tostring(cities) }, { "glory", T("cl.diplo.glory", "Glory"), fmt.int(c.glory or 0) },
+		{ "recruits", T("cl.diplo.soldiers", "Soldiers"), fmt.int(men) }, { "gold", T("cl.diplo.treasury", "Treasury"), fmt.milli(c.gold_milli) },
+	}
+	for i, cell in ipairs(cells) do
+		local cx, cy = x + ((i - 1) % 2) * (w / 2 + 6), y - math.floor((i - 1) / 2) * 27
+		kit.icon(win, cx + 11, cy, 22, cell[1])
+		text(win, cx + 28, cy, 100, cell[2], { color = theme.ink_soft })
+		text(win, cx + w / 2 - 10, cy, 70, cell[3], { pivot = gui.PIVOT_E, scale = 1.05 })
+	end
+	y = y - 56
+	if not c.eliminated then
+		local verdict, tone = api.odds(mine, power)
+		kit.icon(win, x + 11, y, 22, "battle")
+		text(win, x + 28, y, w - 28, verdict, { color = tone })
+		y = y - 27
+	end
+	local ruler = politics_ui.holder(c, "ruler")
+	if ruler then
+		kit.icon(win, x + 11, y, 22, "capital")
+		text(win, x + 28, y, w - 28, F("cl.diplo.ruler", "Ruler: %s", politics_ui.person_name(S, cv, c, ruler.house, ruler.name)))
+		y = y - 27
+	end
+	local wars = partners(cv, c.id, cv.wars, "a", "b", true)
+	local allies = partners(cv, c.id, cv.alliances, "a", "b")
+	local trades = partners(cv, c.id, cv.trades, "buyer", "seller", true)
+	for _, row in ipairs({ { "war", wars, "cl.diplo.wars", "At war with: %s" }, { "alliance", allies, "cl.diplo.allies", "Allies: %s" }, { "trade", trades, "cl.diplo.trades", "Trades with: %s" } }) do
+		if row[2] then
+			kit.icon(win, x + 11, y, 22, row[1])
+			text(win, x + 28, y, w - 28, F(row[3], row[4], row[2]), { color = theme.ink_soft })
+			y = y - 25
+		end
+	end
+end
+
+local function draw_actions(S, cv, win, c)
+	local x, w = ACT_X, ACT_W
+	section(win, x, TOP, w, T("cl.diplo.actions", "What we can do"))
+	local y = TOP - 44
+	if c.eliminated or not api.planning(S) then
+		text(win, x, y + 14, w, c.eliminated and T("cl.err.eliminated_country", "This power is gone") or T("cl.msg.not_planning", "Orders are given during planning"), { color = theme.ink_faint, wrap = true, h = 40 })
+		return
+	end
+	for _, a in ipairs(actions(S, cv, c)) do
+		local ok, err = api.preview_ok(S, a.kind, a.payload)
+		local x0 = -w / 2 + 54
+		if ok then
+			local asking = a.confirm and S.diplo_confirm == c.id
+			local b = kit.button({ parent = win, x = x + w / 2, y = y, w = w, h = 50, text = "", style = a.style or "normal", group = "modal", on_click = function()
+				if a.confirm and not asking then
+					S.diplo_confirm = c.id
+					M.open(S, c.id)
+				else
+					S.diplo_confirm = nil
+					if api.campaign.command(S, a.kind, a.payload, a.done) then M.open(S, c.id) end
+				end
+			end })
+			kit.icon(b.node, -w / 2 + 28, 0, 30, a.icon)
+			text(b.node, x0, 9, w - 66, asking and T("cl.diplo.war.sure", "Click again: it means war") or a.title, { font = "label", scale = 0.94 })
+			text(b.node, x0, -12, w - 66, a.note, { scale = 0.84, color = theme.ink_soft })
+		else
+			-- the plate is translucent and nodes inherit that, so the text lies beside it, not in it
+			kit.box({ parent = win, x = x + w / 2, y = y, w = w - 6, h = 44, image = "bar", slice = 7, color = theme.card })
+			kit.icon(win, x + 28, y, 26, a.icon, vmath.vector4(1, 1, 1, 0.4))
+			text(win, x + 54, y + 9, w - 66, a.title, { color = theme.ink_faint })
+			text(win, x + 54, y - 10, w - 66, fmt.error_text(err), { color = theme.red_dark, scale = 0.84 })
+		end
+		y = y - 56
+	end
+end
+
+-- Opens the window on `focus_id`, on the power looked at last, or on an enemy.
+function M.open(S, focus_id)
+	local cv = api.cv_of(S)
+	if not cv then return end
+	local me = cv.player_country
+	local others = {}
+	for _, c in ipairs(cv.countries or {}) do
+		if c.id ~= me then others[#others + 1] = c end
+	end
+	local chosen = api.country_by_id(cv, focus_id or S.diplo_focus or 0)
+	if not chosen or chosen.id == me then
+		chosen = others[1]
+		for _, c in ipairs(others) do
+			if api.at_war(cv, me, c.id) then chosen = c break end
+		end
+	end
+	if not chosen then return end
+	local quiet = S.diplo_open == S.modal_node and S.modal_node ~= nil
+	if not quiet or S.diplo_focus ~= chosen.id then S.diplo_confirm = nil end
+	S.diplo_focus = chosen.id
+	local win = api.modal(S, W, H, T("cl.diplo.title", "Diplomacy"), "embassy", quiet)
+	S.diplo_open = S.modal_node
+	local mine = api.player(cv)
+	kit.icon(win, W / 2 - 220, H / 2 - 36, 26, "influence")
+	text(win, W / 2 - 202, H / 2 - 36, 180, F("cl.diplo.influence", "Influence: %d", mine and mine.influence or 0), { scale = 1.1 })
+	for _, x in ipairs({ INFO_X - 11, ACT_X - 11 }) do
+		kit.box({ parent = win, x = x, y = -6, w = 1, h = H - 130, image = "white", color = theme.rule })
+	end
+	draw_list(S, cv, win, others, chosen)
+	draw_info(S, cv, win, chosen)
+	draw_actions(S, cv, win, chosen)
+	kit.button({ parent = win, x = LIST_X + LIST_W / 2, y = -H / 2 + 40, w = LIST_W, h = 44, text = T("cl.btn.close", "Close"), style = "dark", group = "modal", scale = 1.1,
+		on_click = function() api.close(S) end })
+end
+
+return M

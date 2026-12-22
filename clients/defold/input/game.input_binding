@@ -2,6 +2,22 @@ mouse_trigger {
   input: MOUSE_BUTTON_1
   action: "touch"
 }
+mouse_trigger {
+  input: MOUSE_BUTTON_RIGHT
+  action: "route"
+}
+key_trigger {
+  input: KEY_LSHIFT
+  action: "shift"
+}
+key_trigger {
+  input: KEY_RSHIFT
+  action: "shift"
+}
+key_trigger {
+  input: KEY_TAB
+  action: "next_army"
+}
 key_trigger {
   input: KEY_ESC
   action: "back"

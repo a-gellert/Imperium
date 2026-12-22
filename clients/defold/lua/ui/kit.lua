@@ -95,11 +95,64 @@ function M.panel(parent, x, y, w, h, dark)
 	return p, sh
 end
 
+-- A panel whose height is known only after its content was placed: call fit(top, bottom).
+function M.card(parent, x, w)
+	local p, sh = M.panel(parent, x, 0, w, 10)
+	return function(top, bottom)
+		local h, y = top - bottom, (top + bottom) / 2
+		gui.set_size(p, v3(w, h))
+		gui.set_position(p, v3(x, y))
+		gui.set_size(sh, v3(w + 18, h + 18))
+		gui.set_position(sh, v3(x + 3, y - 5))
+	end
+end
+
+-- Value bar on a panel.
+function M.bar(parent, x, y, w, frac, color, h)
+	h = h or 12
+	M.box({ parent = parent, x = x + w / 2, y = y, w = w, h = h, image = "bar", slice = h / 2, color = theme.track })
+	frac = math.max(0, math.min(1, frac))
+	if frac > 0 then
+		M.box({ parent = parent, x = x + w * frac / 2, y = y, w = math.max(h, w * frac), h = h, image = "bar", slice = h / 2, color = color })
+	end
+end
+
+-- Golden signs of experience: none for recruits, one to three chevrons, a wreath for the elite.
+function M.rank(parent, x, y, experience, scale)
+	scale = scale or 1
+	if experience >= 100 then return M.icon(parent, x, y, 26 * scale, "glory") end
+	local n = math.min(3, math.floor(experience / 25))
+	for i = 1, n do
+		M.box({ parent = parent, x = x, y = y + (i - (n + 1) / 2) * 7 * scale, w = 22 * scale, h = 11 * scale, image = "chevron" })
+	end
+end
+
+-- Standard of a country: tinted cloth in a bronze frame with the emblem; o = { x, y, w, country }.
+-- `parent` gets a group scaled to the width; returns the group and the cloth node.
+function M.standard(parent, o)
+	local g = M.group(parent, o.x, o.y)
+	local s = (o.w or 48) / 48
+	gui.set_scale(g, vmath.vector3(s, s, 1))
+	local cloth = M.box({ parent = g, x = 0, y = 0, w = 48, h = 60, image = "token", color = theme.country_color(o.country) })
+	M.box({ parent = g, x = 0, y = 0, w = 48, h = 60, image = "token_rim" })
+	M.box({ parent = g, x = 0, y = 9, w = 34, h = 34, image = theme.emblem(o.country), color = theme.rgb(255, 238, 200) })
+	return g, cloth
+end
+
 local function apply_style(b)
-	local st = theme.button[b.enabled and b.style or "disabled"] or theme.button.normal
-	local fill = st.fill
-	if b == hovered and b.enabled then fill = theme.lighten(fill, 0.14) end
-	gui.set_color(b.node, fill)
+	local name = b.enabled and b.style or "disabled"
+	local st = theme.button[name] or theme.button.normal
+	local hot = b == hovered and b.enabled
+	if b.plate then
+		if b.shown ~= name then
+			b.shown = name
+			gui.play_flipbook(b.node, "btn_" .. name)
+		end
+		local v = (hot or name == "active") and 1 or 0.9
+		gui.set_color(b.node, vmath.vector4(v, v, v, 1))
+	else
+		gui.set_color(b.node, hot and theme.lighten(st.low, 0.16) or st.low)
+	end
 	if b.label then gui.set_color(b.label, st.text) end
 	if b.icon_node then gui.set_color(b.icon_node, b.enabled and theme.white or vmath.vector4(1, 1, 1, 0.45)) end
 end
@@ -109,7 +162,8 @@ function M.button(o)
 	local b = { style = o.style or "normal", enabled = o.enabled ~= false, on_click = o.on_click, group = o.group, w = o.w, h = o.h }
 	-- the framed texture needs some height; low rows use the plain rounded bar
 	local low = o.h < 28 and not o.image
-	b.node = M.box({ parent = o.parent, x = o.x, y = o.y, w = o.w, h = o.h, image = o.image or (low and "bar" or "button"), slice = low and 8 or 14 })
+	b.plate = not low and not o.image
+	b.node = M.box({ parent = o.parent, x = o.x, y = o.y, w = o.w, h = o.h, image = o.image or (low and "bar" or "btn_normal"), slice = low and 8 or 14 })
 	local text_x = 0
 	if o.icon then
 		local isz = math.min(o.h - 8, 26)

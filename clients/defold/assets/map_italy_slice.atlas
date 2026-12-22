@@ -91,6 +91,270 @@ images {
 images {
   image: "/assets/maps/italy_slice_p30.png"
 }
+images {
+  image: "/assets/maps/italy_slice_b1_2.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b1_19.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b1_7.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b11_16.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b11_17.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b11_22.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b11_23.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b11_28.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b13_19.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b13_25.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b13_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b14_20.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b14_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b15_20.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b15_21.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b16_22.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b16_27.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b16_28.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b17_22.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b17_23.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b17_24.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b18_24.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b19_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b20_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b2_19.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b2_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b2_7.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b2_8.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b21_25.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b21_27.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b23_24.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b23_29.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b24_29.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b27_28.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b29_30.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b3_13.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b3_15.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b3_20.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b3_21.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b3_25.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b3_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b4_21.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b4_25.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b4_27.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b4_10.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b5_11.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b5_23.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b5_28.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b6_12.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b6_18.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b8_14.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b8_26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b9_15.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b9_21.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b9_27.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b10_16.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b10_22.png"
+}
+images {
+  image: "/assets/maps/italy_slice_b10_27.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o1.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o2.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o3.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o4.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o5.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o6.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o7.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o8.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o9.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o10.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o11.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o12.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o13.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o14.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o15.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o16.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o17.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o18.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o19.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o20.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o21.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o22.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o23.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o24.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o25.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o26.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o27.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o28.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o29.png"
+}
+images {
+  image: "/assets/maps/italy_slice_o30.png"
+}
 margin: 2
 extrude_borders: 2
 inner_padding: 0

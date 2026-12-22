@@ -78,16 +78,16 @@ local function text(parent, x, y, w, str, o)
 end
 
 local function heading(parent, x, y, w, str)
-	text(parent, x, y, w, string.upper(str), { color = theme.ink_faint, scale = 0.85 })
-	kit.box({ parent = parent, x = x + w / 2, y = y - 11, w = w, h = 1, image = "white", color = theme.rgb(140, 110, 70, 0.45) })
+	text(parent, x, y, w, fmt.upper(str), { color = theme.ink_faint, scale = 0.85 })
+	kit.box({ parent = parent, x = x + w / 2, y = y - 11, w = w, h = 1, image = "white", color = theme.rule })
 end
 
 local function card(parent, x, y, w, h, color)
-	return kit.box({ parent = parent, x = x, y = y, w = w, h = h, image = "bar", slice = 7, color = color or theme.rgb(255, 250, 232, 0.55) })
+	return kit.box({ parent = parent, x = x, y = y, w = w, h = h, image = "bar", slice = 7, color = color or theme.card })
 end
 
 local function bar(parent, x, y, w, frac, color)
-	kit.box({ parent = parent, x = x + w / 2, y = y, w = w, h = 12, image = "bar", slice = 6, color = theme.rgb(120, 100, 76, 0.35) })
+	kit.box({ parent = parent, x = x + w / 2, y = y, w = w, h = 12, image = "bar", slice = 6, color = theme.track })
 	if frac > 0 then
 		kit.box({ parent = parent, x = x + w * frac / 2, y = y, w = math.max(12, w * frac), h = 12, image = "bar", slice = 6, color = color })
 	end
@@ -105,7 +105,7 @@ local function tile(parent, x, y, size, icon, level, max_level, selected, dimmed
 	if level then
 		for i = 1, max_level do
 			kit.box({ parent = b.node, x = (i - (max_level + 1) / 2) * 13, y = -size / 2 + 11, w = 9, h = 9, image = "circle",
-				color = i <= level and theme.gold or theme.rgb(120, 100, 76, 0.4) })
+				color = i <= level and theme.gold or theme.track })
 		end
 	end
 	return b
@@ -153,9 +153,9 @@ local function city_status(S, cv, realm, p, win, mine)
 	row("recruits", T("cl.stat.population", "Population"), fmt.int(p.population))
 	local up = (p.prosperity_target or 0) >= (p.prosperity or 0)
 	row("prosperity", T("cl.stat.prosperity", "Prosperity"), string.format("%d%% → %d%%", p.prosperity or 0, p.prosperity_target or 0),
-		up and theme.rgb(60, 110, 40) or theme.red_dark)
-	row("gold", T("cl.stat.city_gold", "Treasury gets"), fmt.signed((p.gold_milli or 0) / 1000), (p.gold_milli or 0) >= 0 and theme.rgb(60, 110, 40) or theme.red_dark)
-	row("grain", T("cl.stat.city_grain", "Grain balance"), fmt.signed((p.grain_milli or 0) / 1000), (p.grain_milli or 0) >= 0 and theme.rgb(60, 110, 40) or theme.red_dark)
+		up and theme.good or theme.red_dark)
+	row("gold", T("cl.stat.city_gold", "Treasury gets"), fmt.signed((p.gold_milli or 0) / 1000), (p.gold_milli or 0) >= 0 and theme.good or theme.red_dark)
+	row("grain", T("cl.stat.city_grain", "Grain balance"), fmt.signed((p.grain_milli or 0) / 1000), (p.grain_milli or 0) >= 0 and theme.good or theme.red_dark)
 	if (p.goods or "") ~= "" then
 		local g = find(realm.goods, p.goods)
 		row("trade", fmt.goods(p.goods) or p.goods, g and next(g.effects or {}) and effects_text(g.effects) or "")
@@ -170,7 +170,7 @@ local function city_status(S, cv, realm, p, win, mine)
 	for i, part in ipairs(p.loyalty_parts or {}) do
 		local px = x + ((i - 1) % 2) * (w / 2 + 4)
 		text(win, px, y, 122, T("cl.loyalty." .. part.key, part.key), { scale = 0.86, color = theme.ink_soft })
-		text(win, px + w / 2 - 8, y, 30, signed(part.value), { scale = 0.9, pivot = gui.PIVOT_E, color = part.value > 0 and theme.rgb(60, 110, 40) or theme.red_dark })
+		text(win, px + w / 2 - 8, y, 30, signed(part.value), { scale = 0.9, pivot = gui.PIVOT_E, color = part.value > 0 and theme.good or theme.red_dark })
 		if i % 2 == 0 then y = y - 17 end
 	end
 	if #(p.loyalty_parts or {}) % 2 == 1 then y = y - 17 end
@@ -238,7 +238,7 @@ function M.open_city(S, pid, sel, quiet)
 			local t = tile(win, tx, 170, step - 8, key, p.levels and p.levels[i] or 1, chain and #chain.levels or 1, sel == key, false, function() M.open_city(S, pid, key, true) end)
 			if p.build_queued == key then kit.icon(t.node, step / 2 - 18, step / 2 - 18, 20, "hourglass") end
 		else
-			kit.box({ parent = win, x = tx, y = 170, w = step - 8, h = step - 8, image = "bar", slice = 7, color = theme.rgb(120, 100, 76, 0.18) })
+			kit.box({ parent = win, x = tx, y = 170, w = step - 8, h = step - 8, image = "bar", slice = 7, color = theme.card })
 			if p.build_queued ~= "" and level_of(p, p.build_queued) == 0 and i == #p.buildings + 1 then
 				kit.icon(win, tx, 170, 40, p.build_queued)
 				kit.icon(win, tx + 22, 192, 20, "hourglass")
@@ -314,7 +314,7 @@ local function economy(S, cv, realm, me, win)
 		y = y - 23
 		text(win, x, y, 220, label, { color = strong and theme.ink or theme.ink_soft, scale = strong and 1.05 or 0.95 })
 		text(win, x + w, y, 100, (v > 0 and "+" or "") .. string.format("%.1f", v / 1000), { pivot = gui.PIVOT_E, scale = strong and 1.1 or 0.98,
-			color = v >= 0 and theme.rgb(60, 110, 40) or theme.red_dark })
+			color = v >= 0 and theme.good or theme.red_dark })
 	end
 	line(T("cl.budget.taxes", "Taxes"), b.taxes or 0)
 	line(T("cl.budget.industry", "Markets, workshops, ports"), b.industry or 0)
@@ -417,7 +417,7 @@ local function reforms(S, cv, realm, me, win)
 				text(b.node, -122, 1, 282, effects_text(r.effects), { scale = 0.84, color = theme.ink_soft })
 				if current then
 					local got = math.min(me.reform_points or 0, cost)
-					bar(b.node, -122, -20, 200, got / cost, theme.rgb(120, 70, 20))
+					bar(b.node, -122, -20, 200, got / cost, theme.gold)
 					text(b.node, 158, -20, 70, string.format("%d / %d", got, cost), { pivot = gui.PIVOT_E, scale = 0.86 })
 				elseif not done then
 					text(b.node, 158, 20, 60, tostring(cost), { pivot = gui.PIVOT_E, scale = 1 })
@@ -466,7 +466,7 @@ local function religion(S, cv, realm, me, win)
 		text(win, cx, -70, 186, F("cl.rel.temples", "Temples: %d", temples), { pivot = gui.PIVOT_CENTER, scale = 0.88, color = theme.ink_soft })
 		text(win, cx - 92, -86, 184, F("cl.rel.rite", "Rite: %s", effects_text(g.rite)), { scale = 0.84, wrap = true, h = 48 })
 		if me.rite == g.key then
-			text(win, cx, -184, 186, F("cl.rel.active", "In force for %d more", math.max(0, (me.rite_until or 0) - cv.season)), { pivot = gui.PIVOT_CENTER, color = theme.rgb(60, 110, 40) })
+			text(win, cx, -184, 186, F("cl.rel.active", "In force for %d more", math.max(0, (me.rite_until or 0) - cv.season)), { pivot = gui.PIVOT_CENTER, color = theme.good })
 		else
 			local ok, err = api.preview_ok(S, "hold_rite", { god = g.key })
 			if not ok then text(win, cx, -152, 186, fmt.error_text(err), { pivot = gui.PIVOT_CENTER, scale = 0.78, color = theme.red_dark }) end

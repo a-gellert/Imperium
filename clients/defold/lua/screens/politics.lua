@@ -13,7 +13,7 @@ local api, ui -- helpers of campaign.lua and of realm.lua
 
 function M.init(campaign_api, realm_ui) api, ui = campaign_api, realm_ui end
 
-local GOOD, BAD = theme.rgb(60, 110, 40), theme.red_dark
+local GOOD, BAD = theme.good, theme.red_dark
 local HOUSE_COLOR = { theme.rgb(170, 60, 44), theme.rgb(58, 104, 150), theme.rgb(196, 146, 52), theme.rgb(96, 128, 62), theme.rgb(120, 80, 150), theme.rgb(110, 90, 70) }
 local INTEREST_ICON = { land = "farm", war = "war", trade = "trade", faith = "piety" }
 local SKILL_ICON = { "battle", "gold", "piety", "embassy" }
@@ -135,13 +135,13 @@ function M.houses(S, cv, realm, me, win)
 	for i, h in ipairs(me.houses or {}) do
 		local x = -526 + (i - 1) * (w + 12)
 		local index = i - 1
-		ui.card(win, x + w / 2, 38, w, 236, (h.plot or 0) > 0 and theme.rgb(236, 190, 170, 0.8) or nil)
+		ui.card(win, x + w / 2, 38, w, 236, (h.plot or 0) > 0 and theme.rgb(200, 60, 40, 0.3) or nil)
 		kit.box({ parent = win, x = x + 22, y = 130, w = 26, h = 30, image = "shield", color = HOUSE_COLOR[i] })
 		ui.text(win, x + 42, 138, w - 90, M.house_name(S, cv, me, index), { font = "heading", scale = 0.62 })
 		ui.text(win, x + 42, 118, w - 90, T("pol.interest." .. h.interest, h.interest), { color = theme.ink_soft, scale = 0.86 })
 		kit.icon(win, x + w - 24, 128, 28, INTEREST_ICON[h.interest] or "influence")
 		ui.text(win, x + 14, 94, 100, T("cl.pol.influence", "Influence"), { color = theme.ink_soft, scale = 0.88 })
-		ui.bar(win, x + 116, 94, w - 162, h.influence / 100, theme.rgb(110, 90, 130))
+		ui.bar(win, x + 116, 94, w - 162, h.influence / 100, theme.rgb(150, 126, 190))
 		ui.text(win, x + w - 12, 94, 34, tostring(h.influence), { pivot = gui.PIVOT_E })
 		ui.text(win, x + 14, 72, 100, T("cl.pol.favour", "Favour"), { color = theme.ink_soft, scale = 0.88 })
 		ui.bar(win, x + 116, 72, w - 162, h.favour / 100, h.favour >= 60 and theme.green or (h.favour >= 30 and theme.gold or theme.red))

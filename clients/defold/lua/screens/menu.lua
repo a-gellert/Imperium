@@ -35,14 +35,14 @@ local function pick_country(S, G)
 	local ok, t = pcall(json.decode, sys.load_resource("/data/" .. S.picking .. ".json") or "{}")
 	local data = {}
 	for _, c in ipairs(ok and t.countries or {}) do data[c.key] = c end
-	kit.text({ parent = G, x = 640, y = 668, w = 900, h = 50, font = "heading", scale = 1.3, pivot = gui.PIVOT_CENTER, color = theme.gold_soft,
-		outline = theme.rgb(60, 24, 10), text = T("cl.pick.title", "Whom will you lead?") })
+	kit.text({ parent = G, x = 640, y = 668, w = 900, h = 50, font = "heading", scale = 1.3, pivot = gui.PIVOT_CENTER, color = theme.gold_soft, shadow = theme.rgb(40, 22, 8), outline = theme.rgb(58, 32, 12),
+		text = T("cl.pick.title", "Whom will you lead?") })
 	for i, st in ipairs(START) do
 		local key, hard = st[1], st[2]
 		local c = data[key] or {}
 		local x, y = 226 + ((i - 1) % 3) * 414, 476 - math.floor((i - 1) / 3) * 284
 		kit.panel(G, x, y, 398, 270)
-		kit.box({ parent = G, x = x - 164, y = y + 98, w = 40, h = 46, image = "shield", color = theme.country_color({ key = key }) })
+		kit.standard(G, { x = x - 164, y = y + 98, w = 40, country = { key = key } })
 		kit.text({ parent = G, x = x - 136, y = y + 108, w = 300, h = 28, font = "heading", scale = 0.8, text = fmt.country({ key = key, name_key = c.name_key }) })
 		local gov = kit.text({ parent = G, x = x - 136, y = y + 84, w = 310, h = 18, scale = 0.86, color = theme.ink_soft, text = T("pol.gov." .. tostring(c.government), "") })
 		kit.fit_text(gov, 310, 0.86, 0.6)
@@ -52,7 +52,7 @@ local function pick_country(S, G)
 		for _, h in ipairs(c.houses or {}) do names[#names + 1] = h.name and (h.name[l10n.lang()] or h.name.en) or h.key end
 		local houses = kit.text({ parent = G, x = x - 182, y = y - 32, w = 366, h = 18, scale = 0.86, color = theme.ink_soft, text = F("cl.pick.houses", "Houses: %s", table.concat(names, ", ")) })
 		kit.fit_text(houses, 366, 0.86, 0.55)
-		kit.text({ parent = G, x = x - 182, y = y - 54, w = 366, h = 18, scale = 0.86, color = hard == 1 and theme.rgb(60, 110, 40) or (hard == 3 and theme.red_dark or theme.ink_soft),
+		kit.text({ parent = G, x = x - 182, y = y - 54, w = 366, h = 18, scale = 0.86, color = hard == 1 and theme.good or (hard == 3 and theme.red_dark or theme.ink_soft),
 			text = T("cl.pick.level" .. hard, "") })
 		kit.button({ parent = G, x = x, y = y - 98, w = 360, h = 40, style = "primary", icon = "glory", text = T("cl.pick.play", "Play"), on_click = function()
 			local scenario = S.picking
@@ -72,11 +72,11 @@ function M.refresh(S)
 	local G = S.group
 	local app = S.app
 	if S.picking then return pick_country(S, G) end
-	local title = kit.text({ parent = G, x = 96, y = 610, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM",
-		color = theme.gold_soft, outline = theme.rgb(60, 24, 10) })
+	kit.text({ parent = G, x = 99, y = 606, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM", color = theme.rgb(50, 16, 8, 0.85) })
+	local title = kit.text({ parent = G, x = 96, y = 610, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM", color = theme.gold_soft })
 	kit.fade_in(title, 0.5)
-	kit.text({ parent = G, x = 100, y = 540, w = 640, h = 26, scale = 1.35, color = theme.cream, outline = theme.rgb(40, 20, 10),
-		font = "label", text = T("cl.menu.tagline", "Italy, 4th century BC. Lead Rome to glory.") })
+	kit.text({ parent = G, x = 100, y = 540, w = 640, h = 26, scale = 0.72, color = theme.rgb(62, 22, 12),
+		font = "heading", text = T("cl.menu.tagline", "Italy, 4th century BC. Lead Rome to glory.") })
 
 	local x, y, w = 300, 440, 420
 	local save = app:saved_campaign_info()
@@ -105,7 +105,7 @@ function M.refresh(S)
 
 	-- how to play
 	local hx, hy = 960, 300
-	kit.panel(G, hx, hy, 470, 400)
+	kit.panel(G, hx, hy - 8, 470, 424)
 	kit.text({ parent = G, x = hx - 205, y = hy + 165, w = 400, h = 30, font = "heading", scale = 0.85, text = T("cl.help.title", "How to play") })
 	local items = {
 		{ "march", T("cl.help.march", "Click your army, then a province: the legion marches there when the season ends.") },

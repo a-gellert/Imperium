@@ -20,10 +20,43 @@ images {
   image: "/assets/ui/panel_dark.png"
 }
 images {
-  image: "/assets/ui/button.png"
+  image: "/assets/ui/btn_normal.png"
+}
+images {
+  image: "/assets/ui/btn_dark.png"
+}
+images {
+  image: "/assets/ui/btn_primary.png"
+}
+images {
+  image: "/assets/ui/btn_active.png"
+}
+images {
+  image: "/assets/ui/btn_good.png"
+}
+images {
+  image: "/assets/ui/btn_disabled.png"
+}
+images {
+  image: "/assets/ui/meander.png"
 }
 images {
   image: "/assets/ui/tab.png"
+}
+images {
+  image: "/assets/ui/token.png"
+}
+images {
+  image: "/assets/ui/token_rim.png"
+}
+images {
+  image: "/assets/ui/banner.png"
+}
+images {
+  image: "/assets/ui/banner_rim.png"
+}
+images {
+  image: "/assets/ui/chevron.png"
 }
 images {
   image: "/assets/ui/bar.png"
@@ -44,10 +77,82 @@ images {
   image: "/assets/ui/star.png"
 }
 images {
+  image: "/assets/ui/emblem_rome.png"
+}
+images {
+  image: "/assets/ui/emblem_etruria.png"
+}
+images {
+  image: "/assets/ui/emblem_samnium.png"
+}
+images {
+  image: "/assets/ui/emblem_lucania.png"
+}
+images {
+  image: "/assets/ui/emblem_tarentum.png"
+}
+images {
+  image: "/assets/ui/emblem_senones.png"
+}
+images {
+  image: "/assets/ui/emblem_other.png"
+}
+images {
+  image: "/assets/ui/troop_militia.png"
+}
+images {
+  image: "/assets/ui/troop_spearmen.png"
+}
+images {
+  image: "/assets/ui/troop_swordsmen.png"
+}
+images {
+  image: "/assets/ui/troop_heavy_infantry.png"
+}
+images {
+  image: "/assets/ui/troop_slingers.png"
+}
+images {
+  image: "/assets/ui/troop_archers.png"
+}
+images {
+  image: "/assets/ui/troop_light_cavalry.png"
+}
+images {
+  image: "/assets/ui/troop_shock_cavalry.png"
+}
+images {
+  image: "/assets/ui/coin_1.png"
+}
+images {
+  image: "/assets/ui/coin_2.png"
+}
+images {
+  image: "/assets/ui/coin_3.png"
+}
+images {
+  image: "/assets/ui/coin_4.png"
+}
+images {
+  image: "/assets/ui/coin_5.png"
+}
+images {
+  image: "/assets/ui/coin_6.png"
+}
+images {
+  image: "/assets/ui/coin_7.png"
+}
+images {
+  image: "/assets/ui/coin_8.png"
+}
+images {
   image: "/assets/ui/vignette.png"
 }
 images {
   image: "/assets/ui/title_bg.png"
+}
+images {
+  image: "/assets/ui/icon_city.png"
 }
 images {
   image: "/assets/ui/icon_workshop.png"

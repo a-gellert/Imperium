@@ -1,7 +1,9 @@
 -- screens/battle.lua — tactical battle viewer: the "Two Fords" skirmish and campaign battles.
 -- The core runs the battle (TacticsCore inside the session); this screen sends the plan and
--- phase commands, advances ticks in real time and draws the frame: formation blocks, unit-type
--- banners with strength and morale, both sides' totals, and the result window.
+-- phase commands, advances ticks in real time and draws the frame. A regiment is drawn as
+-- separate soldiers around the position the core gives: the line bends and breaks up in contact,
+-- the fallen stay on the field, a routed regiment runs away man by man. All of that is only a
+-- picture: nothing here changes the battle.
 
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
@@ -14,17 +16,32 @@ local function v3(x, y) return vmath.vector3(x, y, 0) end
 
 local FIELD_W_MM, FIELD_H_MM = 360000, 240000
 local FW, FH = 880, 587
-local FX0 = theme.MAP_X
-local FY0 = theme.MAP_Y + math.floor((theme.MAP_H - FH) / 2)
+local FX0, FY0 = 8, 38
 local PX_PER_MM = FW / FIELD_W_MM
+-- side panel
+local PX, PY, PW, PH = 896, 8, 376, 640
+local LEFT = PX + 20
 
 local FORMATION_EXTENT = {
 	[0] = { hw = 20000, hd = 4000 },  -- line 40x8 m
 	[1] = { hw = 8000, hd = 10000 },  -- column 16x20 m
 	[2] = { hw = 18000, hd = 5000 },  -- phalanx 36x10 m
 }
+local WEAPON = {
+	militia = "spear", spearmen = "spear", swordsmen = "sword", heavy_infantry = "sword", slingers = "bow", archers = "bow",
+	light_cavalry = "horse", shock_cavalry = "horse",
+}
+-- range in millimetres and how long the missiles last, in ticks (content of the unit types)
+local MISSILES = { slingers = { range = 70000, ticks = 1000 }, archers = { range = 100000, ticks = 1200 } }
 
-local function mm_to_px(x, y) return FX0 + x * PX_PER_MM, FY0 + y * PX_PER_MM end
+local rnd = math.random
+
+-- Field coordinates of the core to the screen; the camera (S.cam) is set when a battle opens.
+local function mm_to_px(S, x, y)
+	local c = S.cam
+	return FX0 + FW / 2 + (x - c.x) * PX_PER_MM * c.zoom, FY0 + FH / 2 + (y - c.y) * PX_PER_MM * c.zoom
+end
+local FULL_VIEW = { x = FIELD_W_MM / 2, y = FIELD_H_MM / 2, zoom = 1 }
 
 function M.new(app)
 	local S = { app = app, gateway = app.gateway }
@@ -36,13 +53,15 @@ function M.new(app)
 	S.panel_dyn = kit.layer(S.root)
 	S.modal_root = kit.layer(S.root)
 
-	kit.box({ parent = S.field_root, x = FX0 + FW / 2, y = FY0 + FH / 2, w = FW + 8, h = FH + 8, image = "panel_dark", slice = 18 })
-	kit.box({ parent = S.field_root, x = FX0 + FW / 2, y = FY0 + FH / 2, w = FW, h = FH, image = "field", texture = "battle" })
+	kit.box({ parent = S.field_root, x = 640, y = 332, w = 1300, h = 690, image = "panel_dark", slice = 18 })
+	-- the picture runs a little past the field of the core, up to the bars
+	S.field = kit.box({ parent = S.field_root, x = FX0 + FW / 2, y = 332, w = FW + 4, h = 640, image = "field_meadow", texture = "fields" })
 	S.river_root = kit.group(S.field_root, 0, 0)
 
-	kit.panel(S.chrome_root, theme.PANEL_X + theme.PANEL_W / 2, theme.PANEL_Y + theme.PANEL_H / 2, theme.PANEL_W, theme.PANEL_H)
+	kit.panel(S.chrome_root, PX + PW / 2, PY + PH / 2, PW, PH)
 	local top_y = theme.TOP_Y + theme.TOP_H / 2
-	kit.box({ parent = S.chrome_root, x = 640, y = top_y, w = 1272, h = theme.TOP_H - 4, image = "panel_dark", slice = 18 })
+	kit.box({ parent = S.chrome_root, x = 640, y = top_y + 3, w = 1296, h = theme.TOP_H + 10, image = "panel_dark", slice = 18 })
+	kit.box({ parent = S.chrome_root, x = 640, y = theme.TOP_Y - 2, w = 1280, h = 12, image = "meander" })
 	kit.icon(S.chrome_root, 30, top_y, 34, "battle")
 	S.title = kit.text({ parent = S.chrome_root, x = 54, y = top_y + 1, w = 700, h = 30, font = "heading", scale = 0.75, color = theme.gold_soft })
 	S.clock = kit.text({ parent = S.chrome_root, x = 980, y = top_y, w = 160, h = 22, scale = 1.15, color = theme.cream, pivot = gui.PIVOT_E })
@@ -52,18 +71,18 @@ function M.new(app)
 	S.menu_btn = kit.button({ parent = S.chrome_root, x = 1184, y = top_y, w = 160, h = 40, icon = "menu", text = T("cl.btn.menu", "Menu"), style = "dark",
 		on_click = function() app:open_menu() end })
 
-	local px = theme.PANEL_X + theme.PANEL_W / 2
-	S.primary = kit.button({ parent = S.chrome_root, x = px, y = theme.PANEL_Y + 34, w = theme.PANEL_W - 28, h = 50, style = "primary", scale = 1.2,
+	local px = PX + PW / 2
+	S.primary = kit.button({ parent = S.chrome_root, x = px, y = PY + 34, w = PW - 28, h = 50, style = "primary", scale = 1.2,
 		icon = "battle", text = "", on_click = function() M.primary(S) end })
 	S.speed_btns = {}
 	for i, sp in ipairs({ 1, 2, 4 }) do
-		S.speed_btns[i] = kit.button({ parent = S.chrome_root, x = theme.PANEL_X + 30 + (i - 1) * 76 + 36, y = theme.PANEL_Y + 92, w = 70, h = 32,
+		S.speed_btns[i] = kit.button({ parent = S.chrome_root, x = PX + 30 + (i - 1) * 76 + 36, y = PY + 92, w = 70, h = 32,
 			text = "x" .. sp, on_click = function()
 				S.speed = sp
 				M.refresh_panel(S)
 			end })
 	end
-	S.skip_btn = kit.button({ parent = S.chrome_root, x = theme.PANEL_X + theme.PANEL_W - 70, y = theme.PANEL_Y + 92, w = 110, h = 32,
+	S.skip_btn = kit.button({ parent = S.chrome_root, x = PX + PW - 70, y = PY + 92, w = 110, h = 32,
 		text = T("cl.battle.skip", "Skip"), on_click = function()
 			S.skipping = true
 			M.refresh_panel(S)
@@ -78,22 +97,45 @@ local function clear_units(S)
 	kit.delete(S.units_group)
 	kit.delete(S.labels_group)
 	S.units_group = kit.group(S.unit_root, 0, 0)
+	S.ground = kit.group(S.units_group, 0, 0)   -- the fallen
+	S.men = kit.group(S.units_group, 0, 0)
+	S.air = kit.group(S.units_group, 0, 0)      -- dust and missiles
 	S.labels_group = kit.group(S.label_root, 0, 0)
-	S.units = {}
+	S.units, S.order = {}, {}
+	S.fleeing, S.fallen = {}, {}
+	S.fx = 0
+	S.time = 0
 end
 
 local function draw_rivers(S, rivers)
 	kit.delete(S.river_root)
 	S.river_root = kit.group(S.field_root, 0, 0)
 	for _, r in ipairs(rivers or {}) do
-		local _, y = mm_to_px(0, r.y_mm)
+		local _, y = mm_to_px(S, 0, r.y_mm)
 		kit.box({ parent = S.river_root, x = FX0 + FW / 2, y = y, w = FW, h = 18, image = "water", texture = "battle" })
 		for _, fd in ipairs(r.fords or {}) do
-			local x0 = mm_to_px(fd.x_min_mm, 0)
-			local x1 = mm_to_px(fd.x_max_mm, 0)
+			local x0 = mm_to_px(S, fd.x_min_mm, 0)
+			local x1 = mm_to_px(S, fd.x_max_mm, 0)
 			kit.box({ parent = S.river_root, x = (x0 + x1) / 2, y = y, w = x1 - x0, h = 22, image = "ford", texture = "battle" })
 		end
 	end
+end
+
+local LAND = { plains = "plains", forest = "forest", hills = "hills", mountains = "mountains" }
+
+-- The ground of the province where the armies met: its terrain, the sea for a coastal plain, snow in
+-- winter, yellowed grass in autumn. Half of the provinces see the picture mirrored.
+local function set_landscape(S, p, season)
+	local name = "meadow"
+	if p then
+		name = LAND[p.terrain] or "plains"
+		if p.coast and name == "plains" then name = "coast" end
+		if season == "winter" then name = name .. "_winter" end
+	end
+	gui.play_flipbook(S.field, "field_" .. name)
+	gui.set_color(S.field, season == "autumn" and theme.rgb(255, 238, 206) or theme.white)
+	gui.set_scale(S.field, vmath.vector3(p and p.id % 2 == 1 and -1 or 1, 1, 1))
+	print("SMOKE:FIELD " .. name)
 end
 
 -- Common reset; `ctx` = { kind = "skirmish"|"campaign", title, sides = {[0]={name,color},[1]=...}, types = {token=unit}, colors = {token=color}, on_done }
@@ -106,7 +148,7 @@ local function reset(S, ctx)
 	S.totals = { [0] = { men = 0, start = 0, morale = 0, n = 0 }, [1] = { men = 0, start = 0, morale = 0, n = 0 } }
 	S.report_shown = false
 	S.stance = "standard"
-	S.cam_dx = 0
+	S.cam = FULL_VIEW
 	clear_units(S)
 	M.close_modal(S)
 end
@@ -122,12 +164,15 @@ function M.open_skirmish(S)
 		kind = "skirmish",
 		title = T("cl.skirmish.title", "Two Fords"),
 		sides = {
-			[0] = { name = fmt.country({ key = "rome", name_key = "country.rome" }), color = theme.COUNTRY.rome },
-			[1] = { name = fmt.country({ key = "samnium", name_key = "country.samnium" }), color = theme.COUNTRY.samnium },
+			[0] = { name = fmt.country({ key = "rome", name_key = "country.rome" }), color = theme.COUNTRY.rome, key = "rome" },
+			[1] = { name = fmt.country({ key = "samnium", name_key = "country.samnium" }), color = theme.COUNTRY.samnium, key = "samnium" },
 		},
 		types = types,
 		colors = {},
+		keys = {},
+		exp = {},
 	})
+	set_landscape(S, nil)
 	draw_rivers(S, scenario.field and scenario.field.rivers)
 	if not g:is_available() or not data then
 		S.view = nil
@@ -149,11 +194,12 @@ end
 
 -- Campaign battle: the session is in Deployment; `cv` is the campaign view before the battle.
 function M.open_campaign(S, cv, on_done)
-	local reg_country, reg_type = {}, {}
+	local reg_country, reg_type, reg_exp = {}, {}, {}
 	for _, a in ipairs(cv.armies or {}) do
 		for _, r in ipairs(a.regiments or {}) do
 			reg_country[r.id] = a.country
 			reg_type[r.id] = fmt.unit_suffix(r.unit_key)
+			reg_exp[r.id] = r.experience
 		end
 	end
 	local countries = {}
@@ -163,31 +209,37 @@ function M.open_campaign(S, cv, on_done)
 	for _, a in ipairs(cv.armies or {}) do
 		for _, r in ipairs(a.regiments or {}) do men_before[r.id] = r.men end
 	end
-	reset(S, { kind = "campaign", types = reg_type, colors = {}, on_done = on_done, sides = { [0] = {}, [1] = {} } })
+	reset(S, { kind = "campaign", types = reg_type, colors = {}, keys = {}, exp = reg_exp, on_done = on_done, sides = { [0] = {}, [1] = {} } })
 	S.initial = men_before
 	draw_rivers(S, nil)
 	S.view = S.gateway:query()
+	local defender
 	-- side identities from the first frame: the lead country of each side
 	local flat = S.gateway:frame()
 	if flat then
-		-- campaign armies deploy from the left edge; centre the camera on them horizontally
-		local minx, maxx = nil, nil
+		-- campaign armies take a part of the field: bring the camera to them
+		local x0, x1, y0, y1
 		local j = 4
 		for _ = 1, flat[3] do
-			local x = flat[j + 1]
-			minx = math.min(minx or x, x)
-			maxx = math.max(maxx or x, x)
+			local x, y = flat[j + 1], flat[j + 2]
+			x0, x1 = math.min(x0 or x, x), math.max(x1 or x, x)
+			y0, y1 = math.min(y0 or y, y), math.max(y1 or y, y)
 			j = j + 10
 		end
-		if minx then S.cam_dx = math.floor(FIELD_W_MM / 2 - (minx + maxx) / 2) end
+		if x0 then
+			local w, h = x1 - x0 + 90000, y1 - y0 + 62000  -- room for the ranks and the banners
+			S.cam = { x = (x0 + x1) / 2, y = (y0 + y1) / 2, zoom = math.max(1, math.min(1.6, FIELD_W_MM / w, FIELD_H_MM / h)) }
+		end
 		local idx = 4
 		for _ = 1, flat[3] do
 			local token, side = flat[idx], flat[idx + 5]
+			if side == 1 then defender = defender or token end
 			local c = countries[reg_country[token]]
 			if c then
 				S.ctx.colors[token] = theme.country_color(c)
+				S.ctx.keys[token] = c.key
 				if not S.ctx.sides[side].name then
-					S.ctx.sides[side] = { name = fmt.country(c), color = theme.country_color(c), country = c.id }
+					S.ctx.sides[side] = { name = fmt.country(c), color = theme.country_color(c), country = c.id, key = c.key }
 				end
 			end
 			idx = idx + 10
@@ -200,6 +252,15 @@ function M.open_campaign(S, cv, on_done)
 		end
 	end
 	S.ctx.title = F("cl.battle.vs", "%s vs %s", S.ctx.sides[0].name, S.ctx.sides[1].name)
+	-- the defender's army stands in the province the battle is about
+	local where
+	for _, a in ipairs(cv.armies or {}) do
+		for _, r in ipairs(a.regiments or {}) do
+			if flat and not where and r.id == defender then where = (cv.provinces or {})[a.province] end
+		end
+	end
+	if where then S.ctx.title = S.ctx.title .. " · " .. fmt.province(where) .. ", " .. fmt.terrain(where.terrain) end
+	set_landscape(S, where, cv.season_name)
 	M.refresh_frame(S)
 	M.refresh_panel(S)
 	if S.view and S.view.phase == "report" then M.open_report(S) end
@@ -272,61 +333,71 @@ end
 
 -- ---------------------------------------------------------------------- frame
 
+local function sprite_of(S, u, routed)
+	local key = routed and "routed" or (theme.COUNTRY[u.key] and u.key or "other")
+	return "soldier_" .. key .. "_" .. (WEAPON[u.type] or "spear")
+end
+
+local function new_unit(S, token, side, men)
+	local info = S.ctx.sides[side] or {}
+	local u = { token = token, side = side, type = S.ctx.types[token] or "spearmen", key = S.ctx.keys[token] or info.key,
+		exp = S.ctx.exp[token] or 0, color = S.ctx.colors[token] or info.color or theme.COUNTRY.rome, start = math.max(1, men),
+		phase = rnd() * 6.28, soldiers = {}, dust = rnd(), volley = rnd() * 1.5 }
+	u.horse = WEAPON[u.type] == "horse"
+	u.rows = u.horse and 2 or 3
+	local cap = math.floor(1000 / math.max(1, S.count))
+	u.full = math.min(u.horse and 18 or 36, math.max(9, cap))
+	u.cols = math.ceil(u.full / u.rows)
+	-- banner: emblem of the state, arm, experience, morale
+	local g = kit.group(S.labels_group, 0, 0)
+	u.tag = g
+	gui.set_scale(g, vmath.vector3(0.56, 0.56, 1))
+	kit.box({ parent = g, x = 0, y = 0, w = 64, h = 96, image = "banner", color = u.color })
+	kit.box({ parent = g, x = 0, y = 0, w = 64, h = 96, image = "banner_rim" })
+	kit.box({ parent = g, x = 0, y = 27, w = 26, h = 26, image = theme.emblem({ key = u.key }), color = theme.gold_soft })
+	kit.box({ parent = g, x = 0, y = 1, w = 34, h = 34, image = "troop_" .. u.type })
+	kit.rank(g, 0, -25, u.exp, 1)
+	kit.box({ parent = g, x = 0, y = -57, w = 60, h = 10, image = "white", color = theme.rgb(24, 14, 8, 0.85) })
+	u.morale = kit.box({ parent = g, x = -28, y = -57, w = 56, h = 6, image = "white", color = theme.gold, pivot = gui.PIVOT_W })
+	return u
+end
+
+-- Reads the frame of the core: where every regiment stands and how it holds.
 function M.refresh_frame(S)
 	local flat = S.gateway:frame()
 	if not flat then return end
 	local tick, finished, count = flat[1], flat[2], flat[3]
-	S.tick = tick
+	S.tick, S.count = tick, count
 	local totals = { [0] = { men = 0, start = 0, morale = 0, n = 0 }, [1] = { men = 0, start = 0, morale = 0, n = 0 } }
 	local idx = 4
 	for _ = 1, count do
 		local token = flat[idx]
-		local x, y, heading = flat[idx + 1], flat[idx + 2], flat[idx + 3]
-		local formation, side, status = flat[idx + 4], flat[idx + 5], flat[idx + 6]
-		local men, morale, flags = flat[idx + 7], flat[idx + 8], flat[idx + 9]
-		idx = idx + 10
+		local side, status, men, flags = flat[idx + 5], flat[idx + 6], flat[idx + 7], flat[idx + 9]
 		if S.initial[token] == nil then S.initial[token] = men end
 		local u = S.units[token]
-		local side_info = S.ctx.sides[side] or {}
-		local base = S.ctx.colors[token] or side_info.color or theme.COUNTRY.rome
 		if not u then
-			u = {}
-			u.block = kit.box({ parent = S.units_group, x = 0, y = 0, w = 10, h = 10, image = "unit", texture = "battle", color = base })
-			u.tag = kit.group(S.labels_group, 0, 0)
-			u.tag_bg = kit.box({ parent = u.tag, x = 0, y = 0, w = 58, h = 20, image = "bar", slice = 8, color = theme.rgb(30, 20, 12, 0.72) })
-			u.icon = kit.icon(u.tag, -17, 0, 18, S.ctx.types[token] or "spearmen")
-			u.men = kit.text({ parent = u.tag, x = -6, y = 1, w = 40, h = 14, text = "", scale = 0.8, color = theme.cream })
-			u.morale_bg = kit.box({ parent = u.tag, x = 0, y = -13, w = 48, h = 5, image = "white", color = theme.rgb(30, 20, 12, 0.7) })
-			u.morale = kit.box({ parent = u.tag, x = -24, y = -13, w = 48, h = 5, image = "white", color = theme.gold, pivot = gui.PIVOT_W })
+			u = new_unit(S, token, side, S.initial[token])
 			S.units[token] = u
+			S.order[#S.order + 1] = u
 		end
-		local ext = FORMATION_EXTENT[formation] or FORMATION_EXTENT[0]
-		local px, py = mm_to_px(x + (S.cam_dx or 0), y)
-		px = math.max(FX0 + 16, math.min(FX0 + FW - 16, px))
-		gui.set_position(u.block, v3(px, py))
-		gui.set_size(u.block, v3(math.max(10, ext.hw * 2 * PX_PER_MM), math.max(8, ext.hd * 2 * PX_PER_MM)))
-		gui.set_rotation(u.block, vmath.vector3(0, 0, heading / 1000 - 90))
-		local in_contact = (flags % 2) == 1
-		local color = base
-		if status == 1 then
-			color = theme.rgb(140, 132, 120, 0.55)
-		elseif in_contact then
-			color = theme.lighten(base, 0.25)
-		end
-		gui.set_color(u.block, color)
-		local tag_y = py + (side == 0 and -22 or 22)
-		gui.set_position(u.tag, v3(px, tag_y))
-		gui.set_text(u.men, tostring(men))
-		local morale_pct = math.max(0, math.min(100, math.floor((morale + 500) / 1000)))
-		gui.set_size(u.morale, v3(48 * morale_pct / 100, 5))
-		gui.set_color(u.morale, morale_pct >= 50 and theme.rgb(120, 200, 90) or (morale_pct >= 25 and theme.gold or theme.rgb(230, 90, 60)))
-		gui.set_color(u.tag_bg, status == 1 and theme.rgb(60, 60, 60, 0.5) or theme.rgb(30, 20, 12, 0.72))
+		local ext = FORMATION_EXTENT[flat[idx + 4]] or FORMATION_EXTENT[0]
+		local x, y = mm_to_px(S, flat[idx + 1], flat[idx + 2])
+		u.mx, u.my = flat[idx + 1], flat[idx + 2]
+		u.x = math.max(FX0 + 20, math.min(FX0 + FW - 20, x))
+		u.y = math.max(FY0 + 20, math.min(FY0 + FH - 20, y))
+		u.heading = math.rad(flat[idx + 3] / 1000)
+		u.hw, u.hd = ext.hw * PX_PER_MM * S.cam.zoom, ext.hd * PX_PER_MM * S.cam.zoom * 1.35
+		u.contact, u.moved = flags % 2 == 1, flags >= 2
+		u.routed = status == 1
+		u.men = men
+		u.pct = math.max(0, math.min(100, math.floor((flat[idx + 8] + 500) / 1000)))
+		idx = idx + 10
 		local t = totals[side]
 		if t then
 			t.start = t.start + (S.initial[token] or men)
 			if status == 0 then
 				t.men = t.men + men
-				t.morale = t.morale + morale_pct
+				t.morale = t.morale + u.pct
 				t.n = t.n + 1
 			end
 		end
@@ -334,6 +405,218 @@ function M.refresh_frame(S)
 	S.totals = totals
 	S.finished_frame = finished == 1
 	M.refresh_clock(S)
+end
+
+-- ---------------------------------------------------------------------- soldiers
+
+local function turn(node, rad)
+	gui.set_rotation(node, vmath.vector3(0, 0, math.deg(rad) - 90))
+end
+
+local function drop_fx(S)
+	return function(_, node)
+		S.fx = S.fx - 1
+		gui.delete_node(node)
+	end
+end
+
+local function dust(S, x, y, size, alpha, life)
+	if S.fx >= 110 then return end
+	S.fx = S.fx + 1
+	local n = kit.box({ parent = S.air, x = x, y = y, w = size, h = size, image = "dust", texture = "battle", color = vmath.vector4(0.88, 0.92, 0.94, alpha * 0.85) })
+	gui.set_rotation(n, vmath.vector3(0, 0, rnd(360)))
+	gui.animate(n, "scale", v3(1.9, 1.9), gui.EASING_OUTQUAD, life)
+	gui.animate(n, "color.w", 0, gui.EASING_INQUAD, life, 0, drop_fx(S))
+end
+
+local function missile(S, x0, y0, x1, y1, stone)
+	if S.fx >= 110 then return end
+	S.fx = S.fx + 1
+	local z = S.cam.zoom
+	local n
+	if stone then
+		n = kit.box({ parent = S.air, x = x0, y = y0, w = 4 * z, h = 4 * z, image = "circle", color = theme.rgb(60, 52, 44) })
+	else
+		n = kit.box({ parent = S.air, x = x0, y = y0, w = 5 * z, h = 18 * z, image = "arrow_shaft", texture = "battle" })
+		turn(n, math.atan2(y1 - y0, x1 - x0))
+	end
+	local far = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
+	gui.animate(n, "position", v3(x1, y1), gui.EASING_LINEAR, 0.25 + far / 420, rnd() * 0.35, drop_fx(S))
+end
+
+-- A soldier who fell stays on the ground; the oldest marks disappear first.
+local function lay_down(S, x, y)
+	local z = S.cam.zoom
+	local n = kit.box({ parent = S.ground, x = x, y = y, w = 14 * z, h = 14 * z, image = "fallen", texture = "battle", color = vmath.vector4(1, 1, 1, 0.8) })
+	gui.set_rotation(n, vmath.vector3(0, 0, rnd(360)))
+	S.fallen[#S.fallen + 1] = n
+	if #S.fallen > 260 then gui.delete_node(table.remove(S.fallen, 1)) end
+end
+
+local function muster(S, u)
+	local k = S.cam.zoom * (u.horse and 0.78 or 0.6)
+	local image = sprite_of(S, u)
+	local n = math.max(1, math.ceil(u.full * math.min(1, u.men / u.start)))
+	for i = 1, n do
+		local col, row = (i - 1) % u.cols, math.floor((i - 1) / u.cols)
+		u.soldiers[i] = {
+			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = rnd() * 6.28, jx = (rnd() - 0.5) * 3, jy = (rnd() - 0.5) * 3,
+			node = kit.box({ parent = S.men, x = u.x, y = u.y, w = 20 * k, h = 28 * k, image = image, texture = "battle" }),
+		}
+	end
+end
+
+-- The regiment breaks: every man throws himself back on his own.
+local function scatter(S, u)
+	local image = sprite_of(S, u, true)
+	local back = u.side == 0 and -math.pi / 2 or math.pi / 2
+	for _, m in ipairs(u.soldiers) do
+		local ang = back + (rnd() - 0.5) * 1.9
+		local v = (u.horse and 62 or 34) * (0.7 + rnd() * 0.6) * S.cam.zoom
+		gui.play_flipbook(m.node, image)
+		turn(m.node, ang)
+		S.fleeing[#S.fleeing + 1] = { node = m.node, x = m.x or u.x, y = m.y or u.y, vx = math.cos(ang) * v, vy = math.sin(ang) * v, life = 4 + rnd() * 4, wait = rnd() * 0.6 }
+	end
+	u.soldiers = {}
+	gui.animate(u.tag, "euler.z", u.side == 0 and -80 or 80, gui.EASING_INQUAD, 0.8)
+	gui.animate(u.tag, "scale", vmath.vector3(0.01, 0.01, 1), gui.EASING_INQUAD, 0.6, 0.7, function(_, node) gui.set_enabled(node, false) end)
+end
+
+local pos = vmath.vector3()
+
+local function animate_unit(S, u, dt, active)
+	if u.routed then
+		if not u.fled then
+			u.fled = true
+			if not u.ready then muster(S, u) end
+			scatter(S, u)
+		end
+		return
+	end
+	local fresh = not u.ready
+	if fresh then
+		u.ready = true
+		muster(S, u)
+	end
+	local z, t = S.cam.zoom, S.time
+	-- losses: somebody in the first rank more often than at the back
+	local want = math.max(1, math.ceil(u.full * math.min(1, u.men / u.start)))
+	while #u.soldiers > want do
+		local i = rnd(#u.soldiers)
+		if u.soldiers[i].row > 0 then i = math.min(i, rnd(#u.soldiers)) end
+		local m = table.remove(u.soldiers, i)
+		lay_down(S, m.x or u.x, m.y or u.y)
+		gui.delete_node(m.node)
+	end
+	local ch, sh = math.cos(u.heading), math.sin(u.heading)
+	local turned = fresh or math.abs(u.heading - (u.shown or 0)) > 0.03
+	if turned then u.shown = u.heading end
+	local loose = (100 - u.pct) / 100
+	local follow = fresh and 1 or 1 - math.exp(-dt * (u.contact and 4 or 8))
+	local step = 2 * u.hd / u.rows
+	for _, m in ipairs(u.soldiers) do
+		local along = m.fx * u.hw + m.jx * z
+		local depth = u.hd - (m.row + 0.5) * step + m.jy * z
+		if u.contact then
+			-- the front bends, thins out where the regiment wavers, and the first rank lunges
+			depth = depth + (math.sin(m.fx * 2.3 + u.phase) * 6 + math.sin(m.fx * 5.3 - u.phase + t * 0.5) * 3) * z
+			along = along + math.sin(m.fx * 8 + u.phase * 2) * 10 * loose * z
+			depth = depth - (math.cos(m.fx * 7 + u.phase) > 0.55 and 9 * loose * z or 0)
+			if m.row == 0 and active then depth = depth + math.max(0, math.sin(t * 6 + m.seed)) * 5 * z end
+		elseif u.moved and active then
+			depth = depth + math.sin(t * 9 + m.seed) * 1.1 * z
+			along = along + math.sin(m.fx * 4 + u.phase + t * 0.6) * 1.5 * z
+		end
+		local tx = u.x + ch * depth + sh * along
+		local ty = u.y + sh * depth - ch * along
+		m.x = m.x and m.x + (tx - m.x) * follow or tx
+		m.y = m.y and m.y + (ty - m.y) * follow or ty
+		pos.x, pos.y = m.x, m.y
+		gui.set_position(m.node, pos)
+		if turned then turn(m.node, u.heading) end
+	end
+	-- the banner stands behind the regiment
+	local by = u.y + (u.side == 0 and -1 or 1) * (u.hd + 36)
+	by = math.max(FY0 + 34, math.min(FY0 + FH - 30, by))
+	local bx = u.x + (u.aside or 0)
+	u.bx = u.bx and u.bx + (bx - u.bx) * follow or bx
+	u.by = u.by and u.by + (by - u.by) * follow or by
+	gui.set_position(u.tag, v3(u.bx, u.by))
+	gui.set_size(u.morale, v3(56 * u.pct / 100, 6))
+	gui.set_color(u.morale, u.pct >= 50 and theme.rgb(134, 206, 96) or (u.pct >= 25 and theme.gold or theme.rgb(236, 90, 60)))
+	if not active then return end
+
+	u.dust = u.dust - dt
+	if u.dust <= 0 then
+		local side = (rnd() * 2 - 1) * u.hw
+		if u.contact then
+			u.dust = 0.13 + rnd() * 0.12
+			dust(S, u.x + ch * u.hd + sh * side, u.y + sh * u.hd - ch * side, (30 + rnd(22)) * z, 0.95, 1.6)
+		elseif u.moved then
+			u.dust = u.horse and 0.09 or 0.5
+			dust(S, u.x - ch * u.hd * 1.3 + sh * side, u.y - sh * u.hd * 1.3 - ch * side, (u.horse and 30 or 18) * z, u.horse and 0.95 or 0.5, u.horse and 1.5 or 1)
+		else
+			u.dust = 0.3
+		end
+	end
+	local shot = MISSILES[u.type]
+	if shot and not u.contact then
+		u.volley = u.volley - dt
+		if u.volley <= 0 then
+			u.volley = 1.1 + rnd() * 0.5
+			local best, foe
+			for _, e in ipairs(S.order) do
+				if e.side ~= u.side and not e.routed then
+					local d = math.sqrt((e.mx - u.mx) ^ 2 + (e.my - u.my) ^ 2)
+					if d <= shot.range and (not best or d < best) then best, foe = d, e end
+				end
+			end
+			if foe then u.first_shot = u.first_shot or S.tick end
+			if foe and S.tick - u.first_shot < shot.ticks then
+				for _ = 1, 6 do
+					local m = u.soldiers[rnd(#u.soldiers)]
+					missile(S, m.x, m.y, foe.x + (rnd() * 2 - 1) * foe.hw * 0.9, foe.y + (rnd() * 2 - 1) * foe.hd, u.type == "slingers")
+				end
+			end
+		end
+	end
+end
+
+local function animate(S, dt)
+	if not S.units then return end
+	local fighting = S.view and S.view.phase == "fighting" and not S.skipping
+	local quick = fighting and math.min(2, 0.6 + 0.4 * S.speed) or 1
+	dt = math.min(dt, 0.05) * quick
+	S.time = S.time + dt
+	-- banners of neighbours step aside from each other
+	for i, u in ipairs(S.order) do
+		local push = 0
+		for j, e in ipairs(S.order) do
+			if i ~= j and e.side == u.side and not e.routed and u.bx and e.bx and math.abs(u.by - e.by) < 50 then
+				local d = u.bx - e.bx
+				if math.abs(d) < 40 then push = push + ((d > 0 or (d == 0 and i > j)) and 1 or -1) * (40 - math.abs(d)) end
+			end
+		end
+		u.aside = math.max(-70, math.min(70, (u.aside or 0) * 0.94 + push * 0.06))
+	end
+	for _, u in ipairs(S.order) do animate_unit(S, u, dt, fighting) end
+	for i = #S.fleeing, 1, -1 do
+		local m = S.fleeing[i]
+		m.wait = m.wait - dt
+		if m.wait <= 0 then
+			m.life = m.life - dt
+			m.x, m.y = m.x + m.vx * dt, m.y + m.vy * dt
+		end
+		local out = m.x < FX0 + 6 or m.x > FX0 + FW - 6 or m.y < FY0 + 8 or m.y > FY0 + FH - 8
+		if m.life <= 0 or out then
+			gui.delete_node(m.node)
+			table.remove(S.fleeing, i)
+		else
+			pos.x, pos.y = m.x, m.y
+			gui.set_position(m.node, pos)
+			if m.life < 1.2 then gui.set_color(m.node, vmath.vector4(1, 1, 1, m.life / 1.2)) end
+		end
+	end
 end
 
 function M.refresh_clock(S)
@@ -348,9 +631,6 @@ end
 
 -- ---------------------------------------------------------------------- panel
 
-local PX, PW = theme.PANEL_X, theme.PANEL_W
-local LEFT = PX + 20
-
 function M.refresh_panel(S)
 	kit.delete(S.panel_group)
 	S.panel_group = kit.group(S.panel_dyn, 0, 0)
@@ -360,7 +640,7 @@ function M.refresh_panel(S)
 	gui.set_text(S.title, ctx.title or "")
 	kit.set_button(S.menu_btn, { text = T("cl.btn.menu", "Menu") })
 	kit.set_button(S.lang_btn, { text = string.upper(require("lua.l10n").lang()) })
-	local top = theme.PANEL_Y + theme.PANEL_H - 28
+	local top = PY + PH - 28
 	local phase = v and v.phase or "closed"
 	kit.text({ parent = P, x = LEFT, y = top, w = PW - 40, h = 26, font = "heading", scale = 0.72,
 		text = T("cl.phase." .. phase, phase) })
@@ -368,13 +648,13 @@ function M.refresh_panel(S)
 	for side = 0, 1 do
 		local info = ctx.sides[side] or {}
 		local t = S.totals[side] or { men = 0, start = 0, morale = 0, n = 0 }
-		kit.box({ parent = P, x = LEFT + 12, y = y, w = 24, h = 28, image = "shield", color = info.color or theme.white })
+		kit.standard(P, { x = LEFT + 13, y = y - 6, w = 34, country = { key = info.key } })
 		local nt = kit.text({ parent = P, x = LEFT + 32, y = y + 6, w = 200, h = 20, text = info.name or "-", scale = 1.15 })
 		kit.fit_text(nt, 190, 1.15, 0.6)
 		kit.text({ parent = P, x = PX + PW - 20, y = y + 6, w = 120, h = 20, pivot = gui.PIVOT_E, scale = 1.1,
 			text = string.format("%s / %s", fmt.int(t.men), fmt.int(t.start)) })
 		local frac = t.start > 0 and t.men / t.start or 0
-		kit.box({ parent = P, x = LEFT + 32 + (PW - 72) / 2, y = y - 14, w = PW - 72, h = 10, image = "bar", slice = 5, color = theme.rgb(120, 100, 76, 0.35) })
+		kit.box({ parent = P, x = LEFT + 32 + (PW - 72) / 2, y = y - 14, w = PW - 72, h = 10, image = "bar", slice = 5, color = theme.track })
 		if frac > 0 then
 			kit.box({ parent = P, x = LEFT + 32 + (PW - 72) * frac / 2, y = y - 14, w = math.max(10, (PW - 72) * frac), h = 10, image = "bar", slice = 5, color = info.color or theme.gold })
 		end
@@ -385,7 +665,7 @@ function M.refresh_panel(S)
 		y = y - 70
 	end
 	if ctx.kind == "skirmish" and v and v.phase == "planning" then
-		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = string.upper(T("cl.battle.plan", "Battle plan")), color = theme.ink_faint, scale = 0.85 })
+		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = fmt.upper(T("cl.battle.plan", "Battle plan")), color = theme.ink_faint, scale = 0.85 })
 		y = y - 30
 		for _, variant in ipairs({ "west_advance", "east_reserve" }) do
 			local active = v.variant == variant
@@ -399,7 +679,7 @@ function M.refresh_panel(S)
 			y = y - 40
 		end
 	elseif v and v.phase == "deployment" and ctx.kind == "campaign" then
-		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = string.upper(T("cl.stance.title", "Tactic")), color = theme.ink_faint, scale = 0.85 })
+		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = fmt.upper(T("cl.stance.title", "Tactic")), color = theme.ink_faint, scale = 0.85 })
 		y = y - 30
 		local bw = (PW - 50) / 2
 		for i, st in ipairs(STANCES) do
@@ -423,8 +703,31 @@ function M.refresh_panel(S)
 		local wtext = (winner == 0 or winner == 1) and F("cl.battle.winner", "Victory: %s", (ctx.sides[winner] or {}).name or "?") or T("cl.battle.draw", "Draw")
 		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 26, text = wtext, scale = 1.3, color = theme.red_dark })
 	end
+	if v and (v.phase == "fighting" or v.phase == "report") then
+		-- every regiment: arm, men, morale, experience
+		if v.phase == "report" then y = y - 34 end
+		local rows = { [0] = 0, [1] = 0 }
+		local cw = (PW - 48) / 2
+		for _, u in ipairs(S.order or {}) do
+			local n = rows[u.side]
+			if n < 13 then
+				rows[u.side] = n + 1
+				local x, ry = LEFT + u.side * (cw + 8), y - n * 24
+				local dim = u.routed and 0.4 or 1
+				kit.box({ parent = P, x = x + cw / 2, y = ry, w = cw, h = 22, image = "bar", slice = 7, color = theme.card })
+				kit.box({ parent = P, x = x + 13, y = ry, w = 18, h = 18, image = "troop_" .. u.type, color = theme.with_alpha(theme.lighten(u.color, 0.45), dim) })
+				kit.text({ parent = P, x = x + 28, y = ry, w = 40, h = 16, scale = 0.92, text = tostring(u.men or 0), color = u.routed and theme.ink_faint or theme.ink })
+				if u.routed then
+					kit.text({ parent = P, x = x + cw - 8, y = ry, w = 80, h = 16, scale = 0.82, pivot = gui.PIVOT_E, text = T("cl.battle.fled", "fled"), color = theme.red })
+				else
+					kit.bar(P, x + 62, ry, cw - 90, u.pct / 100, u.pct >= 50 and theme.green or (u.pct >= 25 and theme.gold or theme.red), 8)
+					kit.rank(P, x + cw - 14, ry, u.exp, 0.6)
+				end
+			end
+		end
+	end
 	if S.error then
-		local e = kit.text({ parent = P, x = LEFT, y = theme.PANEL_Y + 150, w = PW - 40, h = 40, wrap = true, text = S.error, color = theme.red })
+		local e = kit.text({ parent = P, x = LEFT, y = PY + 150, w = PW - 40, h = 40, wrap = true, text = S.error, color = theme.red })
 		gui.set_pivot(e, gui.PIVOT_NW)
 	end
 	-- primary button caption
@@ -487,7 +790,7 @@ function M.open_report(S)
 	for side = 0, 1 do
 		local t = S.totals[side]
 		local info = ctx.sides[side]
-		kit.box({ parent = win, x = -236, y = y, w = 24, h = 28, image = "shield", color = info.color })
+		kit.standard(win, { x = -236, y = y, w = 30, country = { key = info.key } })
 		kit.text({ parent = win, x = -216, y = y, w = 220, h = 20, text = info.name, scale = 1.15 })
 		kit.text({ parent = win, x = 250, y = y, w = 240, h = 20, pivot = gui.PIVOT_E,
 			text = F("cl.battle.losses", "lost %s of %s", fmt.int(t.start - t.men), fmt.int(t.start)), color = theme.red_dark })
@@ -520,7 +823,7 @@ end
 
 -- ---------------------------------------------------------------------- update
 
-function M.update(S, dt)
+local function advance(S, dt)
 	local v = S.view
 	if not v then return end
 	if v.phase == "resolving" then
@@ -566,6 +869,11 @@ function M.update(S, dt)
 			M.refresh_panel(S)
 		end
 	end
+end
+
+function M.update(S, dt)
+	advance(S, dt)
+	if S.view then animate(S, dt) end
 end
 
 return M

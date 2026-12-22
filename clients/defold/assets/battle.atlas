@@ -1,14 +1,116 @@
 images {
-  image: "/assets/battle/field.png"
-}
-images {
   image: "/assets/battle/water.png"
 }
 images {
   image: "/assets/battle/ford.png"
 }
 images {
-  image: "/assets/battle/unit.png"
+  image: "/assets/battle/dust.png"
+}
+images {
+  image: "/assets/battle/grains.png"
+}
+images {
+  image: "/assets/battle/arrow_shaft.png"
+}
+images {
+  image: "/assets/battle/fallen.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_other_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_other_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_other_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_other_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_horse.png"
 }
 margin: 2
 extrude_borders: 2

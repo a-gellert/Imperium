@@ -1,0 +1,36 @@
+images {
+  image: "/assets/fields/field_meadow.png"
+}
+images {
+  image: "/assets/fields/field_plains.png"
+}
+images {
+  image: "/assets/fields/field_plains_winter.png"
+}
+images {
+  image: "/assets/fields/field_forest.png"
+}
+images {
+  image: "/assets/fields/field_forest_winter.png"
+}
+images {
+  image: "/assets/fields/field_hills.png"
+}
+images {
+  image: "/assets/fields/field_hills_winter.png"
+}
+images {
+  image: "/assets/fields/field_mountains.png"
+}
+images {
+  image: "/assets/fields/field_mountains_winter.png"
+}
+images {
+  image: "/assets/fields/field_coast.png"
+}
+images {
+  image: "/assets/fields/field_coast_winter.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

@@ -105,7 +105,8 @@ function App:save_campaign()
 	local blob = self.gateway:save()
 	if not blob then return false end
 	local data = { scenario = c.scenario, season = c.view.campaign.season, blob = to_hex(blob), finished = c.view.campaign.finished,
-		before = c.prev_cv }
+		before = c.prev_cv, routes = {} }
+	for id, r in pairs(c.routes or {}) do data.routes[#data.routes + 1] = { army = id, path = r.path, fight = r.fight } end
 	local ok, res = pcall(sys.save, self:save_path(), data)
 	ok = ok and res ~= false
 	print(string.format("SMOKE:SAVE ok=%s bytes=%d", tostring(ok), #data.blob))
@@ -136,7 +137,9 @@ function App:continue_campaign()
 	end
 	view = self.gateway:query() or view
 	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season) .. " phase=" .. tostring(view.phase))
-	campaign.open(self.campaign, t.scenario, view, { before = t.before })
+	local routes = {}
+	for _, r in ipairs(t.routes or {}) do routes[r.army] = { path = r.path, fight = r.fight } end
+	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes })
 end
 
 function init(self)
@@ -161,6 +164,9 @@ end
 
 local A = {
 	touch = hash("touch"),
+	route = hash("route"),
+	shift = hash("shift"),
+	next_army = hash("next_army"),
 	back = hash("back"),
 	plan_a = hash("plan_a"),
 	plan_b = hash("plan_b"),
@@ -191,7 +197,15 @@ function on_input(self, action_id, action)
 		end
 		return false
 	end
+	if action_id == A.shift then
+		if app.screen == "campaign" and (action.pressed or action.released) then campaign.set_shift(app.campaign, not action.released) end
+		return true
+	end
 	if not action.pressed then return false end
+	if action_id == A.route then
+		if app.screen == "campaign" and not kit.modal_open() then return campaign.route_click(app.campaign, action.x, action.y) end
+		return false
+	end
 	-- keyboard shortcuts (also used by the headless smoke test)
 	if action_id == A.language then app:toggle_language() return true end
 	if action_id == A.campaign then app:open_skirmish() return true end
@@ -203,8 +217,8 @@ function on_input(self, action_id, action)
 			menu.refresh(app.menu)
 		elseif app.screen == "campaign" and kit.modal_open() then
 			campaign.modal_key(app.campaign, false)
-		elseif app.screen == "campaign" and app.campaign.sel_army then
-			campaign.select_army(app.campaign, nil)
+		elseif app.screen == "campaign" and campaign.escape(app.campaign) then
+			return true
 		elseif app.screen ~= "menu" then
 			app:open_menu()
 		end
@@ -212,11 +226,17 @@ function on_input(self, action_id, action)
 	end
 	if app.screen == "campaign" then
 		local c = app.campaign
+		if action_id == A.next_army then
+			if not kit.modal_open() then campaign.next_army(c) end
+			return true
+		end
 		if action_id == A.run_season then campaign.scripted_season(c) return true end
 		if action_id == A.finish_campaign then campaign.scripted_finish(c) return true end
 		if action_id == A.restart then app:start_campaign(c.scenario or "italy") return true end
 		if action_id == A.primary then
-			if kit.modal_open() then campaign.modal_key(c, true) else campaign.end_season(c) end
+			if kit.modal_open() then campaign.modal_key(c, true)
+			elseif c.march then campaign.confirm_march(c)
+			else campaign.end_season(c) end
 			return true
 		end
 	elseif app.screen == "battle" then

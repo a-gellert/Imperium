@@ -20,6 +20,10 @@ textures {
   texture: "/assets/battle.atlas"
 }
 textures {
+  name: "fields"
+  texture: "/assets/fields.atlas"
+}
+textures {
   name: "map_italy"
   texture: "/assets/map_italy.atlas"
 }
@@ -28,4 +32,4 @@ textures {
   texture: "/assets/map_italy_slice.atlas"
 }
 material: "/builtins/materials/gui.material"
-max_nodes: 4096
+max_nodes: 6144

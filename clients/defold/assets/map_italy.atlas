@@ -25,6 +25,72 @@ images {
 images {
   image: "/assets/maps/italy_p8.png"
 }
+images {
+  image: "/assets/maps/italy_b1_2.png"
+}
+images {
+  image: "/assets/maps/italy_b1_3.png"
+}
+images {
+  image: "/assets/maps/italy_b2_3.png"
+}
+images {
+  image: "/assets/maps/italy_b2_4.png"
+}
+images {
+  image: "/assets/maps/italy_b3_4.png"
+}
+images {
+  image: "/assets/maps/italy_b3_6.png"
+}
+images {
+  image: "/assets/maps/italy_b3_8.png"
+}
+images {
+  image: "/assets/maps/italy_b4_5.png"
+}
+images {
+  image: "/assets/maps/italy_b4_6.png"
+}
+images {
+  image: "/assets/maps/italy_b5_6.png"
+}
+images {
+  image: "/assets/maps/italy_b5_7.png"
+}
+images {
+  image: "/assets/maps/italy_b6_7.png"
+}
+images {
+  image: "/assets/maps/italy_b6_8.png"
+}
+images {
+  image: "/assets/maps/italy_b7_8.png"
+}
+images {
+  image: "/assets/maps/italy_o1.png"
+}
+images {
+  image: "/assets/maps/italy_o2.png"
+}
+images {
+  image: "/assets/maps/italy_o3.png"
+}
+images {
+  image: "/assets/maps/italy_o4.png"
+}
+images {
+  image: "/assets/maps/italy_o5.png"
+}
+images {
+  image: "/assets/maps/italy_o6.png"
+}
+images {
+  image: "/assets/maps/italy_o7.png"
+}
+images {
+  image: "/assets/maps/italy_o8.png"
+}
 margin: 2
 extrude_borders: 2
 inner_padding: 0
