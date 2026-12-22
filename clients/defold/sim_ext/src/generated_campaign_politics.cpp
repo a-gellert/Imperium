@@ -103,8 +103,12 @@ const CampaignPerson* Campaign::Impl::holder(u32 country_id, Office office, u32 
 }
 
 std::int32_t Campaign::Impl::skill(const CampaignPerson& p, int which) const {
-    const PolTrait* t = politics.trait(p.trait);
-    return clamp32(p.skills[static_cast<std::size_t>(which)] + (t ? t->skills[static_cast<std::size_t>(which)] : 0), 0, 7);
+    std::int32_t v = p.skills[static_cast<std::size_t>(which)];
+    if (const PolTrait* t = politics.trait(p.trait)) v += t->skills[static_cast<std::size_t>(which)];
+    for (const std::string& key : p.earned) {
+        if (const PolTrait* t = politics.trait(key)) v += t->skills[static_cast<std::size_t>(which)];
+    }
+    return clamp32(v, 0, 7);
 }
 
 void Campaign::Impl::add_person(u32 country_id, u32 house, std::int32_t age, Rng& rng) {
@@ -120,7 +124,11 @@ void Campaign::Impl::add_person(u32 country_id, u32 house, std::int32_t age, Rng
         if (rng.bounded(5) == 0) s += 1;
     }
     p.skills[rng.bounded(4)] += 1;
-    if (!politics.traits.empty()) p.trait = politics.traits[rng.bounded(static_cast<u32>(politics.traits.size()))].key;
+    std::vector<const PolTrait*> born;
+    for (const PolTrait& t : politics.traits) {
+        if (t.on.empty()) born.push_back(&t);
+    }
+    if (!born.empty()) p.trait = born[rng.bounded(static_cast<u32>(born.size()))]->key;
     people.push_back(std::move(p));
 }
 
@@ -170,7 +178,7 @@ RealmEffects Campaign::Impl::politics_effects(const CampaignCountryState& c) con
     for (const CampaignPerson& p : people) {
         if (p.country != c.id) continue;
         if (p.office == Office::Ruler || council(p.office)) {
-            if (const PolTrait* t = politics.trait(p.trait)) sum += t->effects;
+            for (const PolTrait* t : traits_of(p)) sum += t->effects;
         }
         const std::int32_t s = skill(p, skill_for(p.office));
         if (p.office == Office::Treasurer) at(RealmEffect::TaxPct) += 2 * s;
@@ -179,8 +187,9 @@ RealmEffects Campaign::Impl::politics_effects(const CampaignCountryState& c) con
             at(RealmEffect::Research) += s / 2;
         }
         if (p.office == Office::Envoy) at(RealmEffect::Influence) += s / 2;
-        if (p.office == Office::Ruler) at(RealmEffect::Loyalty) += s >= 5 ? 1 : 0;
+        if (p.office == Office::Ruler && !politics.leaders.enabled) at(RealmEffect::Loyalty) += s >= 5 ? 1 : 0;
     }
+    sum += ruler_effects(c);
     for (const CampaignHouse& h : c.houses) {
         const RealmEffects& e = politics.interest_effects[static_cast<std::size_t>(h.interest)];
         const int sign = h.favour >= 60 ? 1 : h.favour < 30 ? -1 : 0;
@@ -193,11 +202,6 @@ RealmEffects Campaign::Impl::politics_effects(const CampaignCountryState& c) con
     return sum;
 }
 
-std::int32_t Campaign::Impl::general_morale(u32 army_id, u32 country_id) const {
-    const CampaignPerson* g = politics.enabled ? holder(country_id, Office::General, army_id) : nullptr;
-    return g ? 2 * skill(*g, kCommand) : 0;
-}
-
 // --- rulers ---
 
 // Elections weigh the houses by influence, favour of the state and chance; the player may back one.
@@ -206,6 +210,7 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death) {
     const PolGovernment* gov = politics.government(c.government);
     const CampaignPerson* old = holder(c.id, Office::Ruler, 0);
     const u32 old_house = old ? old->house : c.ruling_house;
+    const u32 old_id = old ? old->id : 0;
     Rng rng = Rng::derive(seed, RngTask::Ai, season, kPeopleStream + 100 * c.id + (after_death ? 1 : 0));
     u32 winner = 0;
     if (gov && gov->hereditary && c.has_ruler) {
@@ -253,6 +258,8 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death) {
         }
         c.ruling_house = chosen->house;
         c.has_ruler = true;
+        if (chosen->id != old_id) new_ruler_authority(c);
+        else change_authority(c.id, 6, "elected");
     }
     c.backed_house = -1;
     c.next_election = gov && gov->term > 0 ? season + gov->term : 0;
@@ -264,11 +271,11 @@ void Campaign::Impl::fill_offices(u32 cid, bool all) {
     auto appoint = [&](Office office, u32 target) {
         if (holder(cid, office, target)) return;
         CampaignPerson* best = nullptr;
-        i64 best_score = -1;
+        i64 best_score = -1000;
         for (CampaignPerson& p : people) {
             if (p.country != cid || p.office != Office::None) continue;
             const CampaignHouse& h = c.houses[p.house];
-            const i64 score = 10 * skill(p, skill_for(office)) + std::max(0, 55 - h.favour) / 2 - std::max(0, h.influence - 45) / 2;
+            const i64 score = (office == Office::General ? command_worth(p) : 10 * skill(p, skill_for(office))) + std::max(0, 55 - h.favour) / 2 - std::max(0, h.influence - 45) / 2;
             if (score > best_score) {
                 best_score = score;
                 best = &p;
@@ -288,7 +295,9 @@ void Campaign::Impl::fill_offices(u32 cid, bool all) {
         const i64 sx = army_strength(*x), sy = army_strength(*y);
         return sx != sy ? sx > sy : x->id < y->id;
     });
-    for (std::size_t i = 0; i < own.size() && i < 3; ++i) appoint(Office::General, own[i]->id);
+    for (std::size_t i = 0; i < own.size() && i < 3; ++i) {
+        if (c.ruler_army != own[i]->id) appoint(Office::General, own[i]->id);
+    }
     if (!all) return;
     const u32 capital = effective_capital(cid);
     int governors = 0;
@@ -604,7 +613,10 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
     // Concord follows the mood of the houses, wars wear it down, a wide state is hard to hold together.
     int cities = 0;
     for (const CampaignProvinceState& p : provinces) cities += p.owner == c.id ? 1 : 0;
-    const i64 harmony = 50 + (mood - 50) * 3 / 4 - 3 * c.war_exhaustion - 2 * std::max(0, cities - 7) + (c.piety - 40) / 8;
+    run_traits(c);
+    run_authority(c);
+    const i64 harmony = 50 + (mood - 50) * 3 / 4 - 3 * c.war_exhaustion - 2 * std::max(0, cities - 7) + (c.piety - 40) / 8 +
+                        (politics.leaders.enabled ? (c.authority - 50) / 8 : 0);
     c.concord = step(c.concord, std::max<i64>(0, std::min<i64>(100, harmony)), 3);
 
     run_demand(c, rng);
@@ -616,6 +628,7 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
         }
         if (g) {
             add_log("ambition:" + c.key + ":" + g->key);
+            change_authority(c.id, 8, "ambition");
             apply_outcome(c, g->reward, c.ruling_house, 0, effective_capital(c.id));
         }
         c.ambitions_done.push_back(c.ambitions[i]);
@@ -626,7 +639,9 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
     // Plots: a strong house without favour. Three seasons of plotting end in strife.
     for (std::size_t h = 0; h < c.houses.size(); ++h) {
         CampaignHouse& house = c.houses[h];
-        if (house.favour < 28 && house.influence >= 32) {
+        // Fewer dare against a ruler of authority.
+        const std::int32_t dares = 28 - (politics.leaders.enabled ? (c.authority - 50) / 8 : 0);
+        if (house.favour < dares && house.influence >= 32) {
             house.plot += 1;
             if (house.plot >= 4) civil_strife(c, static_cast<u32>(h));
             else add_house_log(c.id, "plot:" + c.key + ":" + std::to_string(h) + ":" + std::to_string(4 - house.plot));
@@ -654,6 +669,7 @@ void Campaign::Impl::run_demand(CampaignCountryState& c, Rng& rng) {
         } else if (season >= c.demand_until) {
             add_house_log(c.id, "demand_failed:" + c.key + ":" + std::to_string(c.demand_house) + ":" + g->key);
             house.favour = std::max(0, house.favour - 15);
+            change_authority(c.id, -3, "demand");
             c.demand.clear();
             c.demand_until = season + 2 + rng.bounded(4);
         }
@@ -695,6 +711,7 @@ void Campaign::Impl::civil_strife(CampaignCountryState& c, u32 h) {
     CampaignHouse& house = c.houses[h];
     add_log("civil_strife:" + c.key + ":" + std::to_string(h));
     c.concord = std::max(0, c.concord - 30);
+    change_authority(c.id, -12, "strife");
     const i64 loot = std::max<i64>(0, ledger.balance(c.gold_account)) / 3;
     if (loot > 0) {
         (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold), loot, "civil_strife", season);
@@ -726,29 +743,39 @@ void Campaign::Impl::civil_strife(CampaignCountryState& c, u32 h) {
 }
 
 // A victory makes the general and his house famous; a lost battle may cost him his life.
-void Campaign::Impl::politics_after_battle(const std::vector<u32>& winners, const std::vector<u32>& losers, u32 encounter) {
+void Campaign::Impl::politics_after_battle(const std::vector<u32>& winners, const std::vector<u32>& losers, u32 encounter,
+                                           bool outnumbered, u32 battle_province) {
     if (!politics.enabled) return;
     Rng rng = Rng::derive(seed, RngTask::Ai, season, kBattleStream + encounter);
     for (u32 id : winners) {
         const CampaignArmyState* a = army(id);
         if (!a) continue;
         if (id == winners.front()) country(a->country).victories += 1;
-        for (CampaignPerson& p : people) {
-            if (p.office != Office::General || p.target != id || p.country != a->country) continue;
-            p.victories += 1;
-            if (p.victories % 2 == 0) p.skills[kCommand] = std::min(6, p.skills[kCommand] + 1);
-            CampaignHouse& h = country(a->country).houses[p.house];
-            h.influence = std::min(100, h.influence + 3);
-            h.favour = std::min(100, h.favour + 2);
-        }
+        const CampaignPerson* leader = commander(id, a->country);
+        if (id == winners.front()) change_authority(a->country, leader && leader->office == Office::Ruler ? 6 : 2, "victory");
+        if (!leader) continue;
+        CampaignPerson& p = *person(leader->id);
+        p.victories += 1;
+        if (p.victories % 2 == 0) p.skills[kCommand] = std::min(6, p.skills[kCommand] + 1);
+        CampaignHouse& h = country(a->country).houses[p.house];
+        h.influence = std::min(100, h.influence + 3);
+        h.favour = std::min(100, h.favour + 2);
+        // The rarest deed is remembered first.
+        if (outnumbered) earn_trait(p.id, "outnumbered");
+        if (army_cavalry_share_bp(*a) >= 3000) earn_trait(p.id, "cavalry");
+        if (province(battle_province).terrain != "plains") earn_trait(p.id, "rough");
+        earn_trait(p.id, "victory");
     }
     std::vector<u32> fallen;
     for (u32 id : losers) {
         const CampaignArmyState* a = army(id);
         if (!a) continue;
-        for (const CampaignPerson& p : people) {
-            if (p.office == Office::General && p.target == id && p.country == a->country && rng.bounded(100) < 20) fallen.push_back(p.id);
-        }
+        const CampaignPerson* leader = commander(id, a->country);
+        const bool ruler = leader && leader->office == Office::Ruler;
+        if (id == losers.front()) change_authority(a->country, ruler ? -8 : -3, "defeat");
+        if (!leader) continue;
+        if (rng.bounded(100) < (ruler ? 12U : 20U)) fallen.push_back(leader->id);
+        else earn_trait(leader->id, "defeat");
     }
     for (u32 id : fallen) remove_person(id, "battle");
 }
@@ -763,7 +790,27 @@ Status Campaign::Impl::exec_appoint(u32 actor, u32 person_id, const std::string&
     if (!office_from(office_key, office) || office == Office::Ruler) {
         return Status::err(perr(ErrorCode::InvalidArgument, "office", "unknown_office", office_key));
     }
-    if (p->office == Office::Ruler) return Status::err(perr(ErrorCode::InvalidArgument, "person", "ruler_is_busy", std::to_string(person_id)));
+    if (p->office == Office::Ruler) {
+        // The ruler may take one army himself, or come home.
+        CampaignCountryState& c = country(actor);
+        if (!politics.leaders.enabled || (office != Office::General && office != Office::None)) {
+            return Status::err(perr(ErrorCode::InvalidArgument, "person", "ruler_is_busy", std::to_string(person_id)));
+        }
+        if (office == Office::None) {
+            c.ruler_army = 0;
+            return Status::success();
+        }
+        const CampaignArmyState* a = army(target);
+        if (!a || a->country != actor || !army_alive_check(*a)) {
+            return Status::err(perr(ErrorCode::InvalidReference, "target", "unknown_or_dead_army", std::to_string(target)));
+        }
+        c.ruler_army = target;
+        // The general steps aside without offence.
+        for (CampaignPerson& other : people) {
+            if (other.country == actor && other.office == Office::General && other.target == target) other.office = Office::None, other.target = 0;
+        }
+        return Status::success();
+    }
     if (office == Office::General) {
         const CampaignArmyState* a = army(target);
         if (!a || a->country != actor || !army_alive_check(*a)) {
@@ -846,6 +893,7 @@ Status Campaign::Impl::exec_hold_games(u32 actor) {
     if (ledger.balance(c.gold_account) < cost) return Status::err(perr(ErrorCode::InsufficientResource, "gold", "insufficient_gold", "games"));
     (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold), cost, "games", season);
     c.games_season = season;
+    change_authority(c.id, 3, "games");
     c.concord = std::min(100, c.concord + 10);
     return Status::success();
 }
@@ -884,6 +932,19 @@ Status Campaign::Impl::exec_marriage(u32 actor, u32 other) {
 void Campaign::Impl::run_ai_politics(u32 cid, const CampaignAiStyle& style) {
     CampaignCountryState& c = country(cid);
     if (!c.event.key.empty()) ai_political_event(c);
+    if (const CampaignPerson* r = politics.leaders.enabled ? holder(cid, Office::Ruler, 0) : nullptr) {
+        // A soldier on the throne goes to war himself and comes home with the peace.
+        const bool war = !enemies_of(cid).empty();
+        if (!war) {
+            c.ruler_army = 0;
+        } else if (c.ruler_army == 0 && skill(*r, kCommand) >= 4) {
+            const CampaignArmyState* best = nullptr;
+            for (const CampaignArmyState& a : armies) {
+                if (a.country == cid && army_alive_check(a) && (!best || army_strength(a) > army_strength(*best))) best = &a;
+            }
+            if (best) (void)exec_appoint(cid, r->id, "general", best->id);
+        }
+    }
     fill_offices(cid, true);
     run_ai_laws(cid, style);
     // Buy off the most dangerous house, take a useless privilege back when all is calm.

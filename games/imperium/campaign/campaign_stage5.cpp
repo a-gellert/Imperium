@@ -71,6 +71,7 @@ std::int32_t Campaign::Impl::relation_value(std::uint32_t a, std::uint32_t b) co
     }
     const CampaignTradeState* tr = find_trade(lo, hi);
     if (tr && tr->active) v += 10;
+    v += (ruler_fame(lo) + ruler_fame(hi)) / 2;
     return std::max<std::int32_t>(-100, std::min<std::int32_t>(100, v));
 }
 
@@ -687,7 +688,9 @@ Status Campaign::Impl::exec_order_recruit(std::uint32_t actor, std::uint32_t pro
     }
     // Prerequisites (GDD §06, §09): militia and slingers anywhere; the rest need barracks;
     // heavy infantry also needs a forge and iron (the forge is not in the slice); cavalry needs horses.
-    if (unit_key == "base:heavy_infantry" && s.realm.enabled) {
+    if (u->needs) {
+        if (Status can = s.can_raise(actor, p, *u); !can.ok()) return can;
+    } else if (unit_key == "base:heavy_infantry" && s.realm.enabled) {
         if (!s.has_building(p, "workshop")) {
             return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "workshop"));
         }
@@ -697,20 +700,20 @@ Status Campaign::Impl::exec_order_recruit(std::uint32_t actor, std::uint32_t pro
     } else if (unit_key == "base:heavy_infantry") {
         return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "forge"));
     }
-    const bool needs_barracks = unit_key != "base:militia" && unit_key != "base:slingers";
+    const bool needs_barracks = !u->needs && unit_key != "base:militia" && unit_key != "base:slingers";
     if (needs_barracks && !s.has_building(p, "barracks")) {
         return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "barracks"));
     }
-    if (is_cavalry_unit(*u) && !s.has_good_access(actor, "horses")) {
+    if (!u->needs && is_cavalry_unit(*u) && !s.has_good_access(actor, "horses")) {
         return Status::err(s5err(ErrorCode::InsufficientResource, "unit", "resource_required", "horses"));
     }
-    if (c.recruits < u->men) {
+    if (c.recruits < u->levy()) {
         return Status::err(s5err(ErrorCode::InsufficientResource, "recruits", "insufficient_recruits", unit_key));
     }
     // Spring recruitment discount: 10% off gold (GDD §03).
     std::int64_t cost_gold = u->cost_gold_milli;
     if (s.is_spring()) cost_gold = cost_gold * 9 / 10;
-    if (s.realm.enabled) {
+    if (s.realm.enabled && !u->mercenary) {
         cost_gold = cost_gold * (100 - std::min(50, s.city_effect(p, RealmEffect::RecruitDiscount))) / 100;
     }
     if (s.ledger.balance(c.gold_account) < cost_gold) {
@@ -725,11 +728,12 @@ Status Campaign::Impl::exec_order_recruit(std::uint32_t actor, std::uint32_t pro
                         "recruit_order:" + p.key + ":" + unit_key, s.season);
     (void)s.ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, u->grain_milli,
                         "recruit_ration:" + p.key + ":" + unit_key, s.season);
-    c.recruits -= u->men;
+    c.recruits -= u->levy();
+    if (u->mercenary) s.merc_ready[s.country(actor).key + ":" + unit_key] = s.season + 10;
     p.recruit_unit = unit_key;
     p.recruit_country = actor;
     p.recruit_cost_gold_milli = cost_gold;
-    p.recruit_left = (is_cavalry_unit(*u) || unit_key == "base:heavy_infantry") ? 2u : 1u;
+    p.recruit_left = u->needs ? u->seasons : (is_cavalry_unit(*u) || unit_key == "base:heavy_infantry") ? 2u : 1u;
     s.add_house_log(actor, "recruit_order:" + p.key + ":" + unit_key);
     return Status::success();
 }
@@ -761,7 +765,8 @@ Status Campaign::Impl::exec_cancel_recruit(std::uint32_t province_id) {
             (void)s.ledger.post(strategy::Currency::Grain, sys_grain, c.grain_account, u->grain_milli,
                                 "recruit_cancel:" + p.key, s.season);
         }
-        c.recruits += u->men;
+        c.recruits += u->levy();
+        if (u->mercenary) s.merc_ready.erase(c.key + ":" + u->key);
     }
     s.add_log("recruit_cancel:" + p.key + ":" + p.recruit_unit);
     p.recruit_unit.clear();
@@ -1152,7 +1157,7 @@ void Campaign::Impl::run_queues() {
         nr.army = host ? host->id : 0;
         nr.unit_key = unit_key;
         nr.men = u->men;
-        nr.experience = realm.enabled ? std::max(0, std::min(100, city_effect(p, RealmEffect::RecruitXp))) : 0;
+        nr.experience = realm.enabled && !u->mercenary ? std::max(0, std::min(100, u->experience + city_effect(p, RealmEffect::RecruitXp))) : u->experience;
         nr.hunger_remainder_milli = 0;
         regiments.push_back(nr);
         std::sort(regiments.begin(), regiments.end(), [](const CampaignRegimentState& x, const CampaignRegimentState& y) {

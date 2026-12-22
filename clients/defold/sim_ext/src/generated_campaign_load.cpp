@@ -44,7 +44,14 @@ bool parse_traits(const Json& arr, std::uint32_t& out, std::string& bad) {
         else if (t == "ranged") out |= tactics::kTraitRanged;
         else if (t == "roman_reserve_morale") out |= tactics::kTraitRomanReserveMorale;
         else if (t == "samnite_hill_speed") out |= tactics::kTraitSamniteHillSpeed;
-        else if (t == "shock_cavalry") { /* reserved: not modelled by TacticsCore v1 */ }
+        else if (t == "shock_cavalry") { /* a name only: the charge is a number of the unit */ }
+        else if (t == "pike") out |= tactics::kTraitPike;
+        else if (t == "skirmisher") out |= tactics::kTraitSkirmisher;
+        else if (t == "elephant") out |= tactics::kTraitElephant;
+        else if (t == "chariot") out |= tactics::kTraitChariot;
+        else if (t == "dogs") out |= tactics::kTraitDogs;
+        else if (t == "guard") out |= tactics::kTraitGuard;
+        else if (t == "artillery") out |= tactics::kTraitArtillery;
         else { bad = t; return false; }
     }
     return true;
@@ -103,7 +110,9 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         t.grain_milli = v;
         if (!u["tactics_role"].is_string()) return err(ptr + "/tactics_role", "expected_string", "");
         t.tactics_role = u["tactics_role"].as_string();
-        static const char* const kRoles[] = {"", "spearmen", "swordsmen", "slingers", "light_cavalry"};
+        static const char* const kRoles[] = {"", "spearmen", "swordsmen", "slingers", "light_cavalry", "light_infantry", "heavy_infantry", "pikemen",
+                                             "archers", "javelins", "heavy_cavalry", "horse_archers", "elephants", "chariots", "dogs", "guard",
+                                             "engineers", "ballista"};
         bool role_ok = false;
         for (const char* r : kRoles) role_ok = role_ok || t.tactics_role == r;
         if (!role_ok) return err(ptr + "/tactics_role", "unknown_tactics_role", t.tactics_role);
@@ -121,6 +130,41 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             t.volley.power_milli = power;
             t.volley.volleys = static_cast<std::int32_t>(volleys);
             t.volley.interval_ticks = static_cast<std::int32_t>(interval);
+        }
+        const auto quality = [&](const char* name, std::int64_t lo, std::int64_t hi, auto& out) {
+            std::int64_t x = 0;
+            if (!u.contains(name)) return true;
+            if (!read_int(u, name, lo, hi, x)) return false;
+            out = static_cast<std::remove_reference_t<decltype(out)>>(x);
+            return true;
+        };
+        for (const auto& [name, ok] : {std::pair<const char*, bool>{"armour_milli", quality("armour_milli", 0, 100000, t.armour_milli)},
+                                       {"pierce_milli", quality("pierce_milli", 0, 100000, t.pierce_milli)},
+                                       {"charge_pct", quality("charge_pct", 0, 300, t.charge_pct)},
+                                       {"mass", quality("mass", 0, 1000, t.mass)},
+                                       {"discipline", quality("discipline", 0, 100, t.discipline)},
+                                       {"stamina", quality("stamina", 50, 200, t.stamina)},
+                                       {"agility", quality("agility", 50, 200, t.agility)},
+                                       {"rough_pct", quality("rough_pct", -50, 50, t.rough_pct)},
+                                       {"siege", quality("siege", 0, 5, t.siege)},
+                                       {"seasons", quality("seasons", 1, 8, t.seasons)},
+                                       {"experience", quality("experience", 0, 100, t.experience)}}) {
+            if (!ok) return err(ptr + "/" + name, "out_of_range", "");
+        }
+        if (u.contains("needs")) {
+            const Json& nj = u["needs"];
+            if (!nj.is_object()) return err(ptr + "/needs", "expected_object", "");
+            t.needs = true;
+            const auto text = [](const Json& v) { return v.is_string() ? v.as_string() : std::string(); };
+            for (std::size_t i = 0; i < nj["cultures"].size(); ++i) t.cultures.push_back(nj["cultures"][i].as_string());
+            for (std::size_t i = 0; i < nj["regions"].size(); ++i) t.regions.push_back(nj["regions"][i].as_string());
+            t.need_building = text(nj["building"]);
+            t.need_level = static_cast<std::int32_t>(nj["level"].as_int(1));
+            t.need_reform = text(nj["reform"]);
+            t.need_goods = text(nj["goods"]);
+            t.via = text(nj["via"]);
+            t.replaces = text(u["replaces"]);
+            t.mercenary = u["mercenary"].as_bool(false);
         }
         impl->unit_types.push_back(std::move(t));
     }
@@ -315,7 +359,28 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 t.key = o["key"].as_string();
                 for (std::size_t k = 0; k < t.skills.size(); ++k) t.skills[k] = static_cast<std::int32_t>(o["skills"][k].as_int(0));
                 if (Error e = read_effects(o["effects"], "/politics/traits/" + std::to_string(i), t.effects); failed(e)) return e;
+                int known = 0;
+                for (int k = 0; k < kWarEffectCount; ++k) {
+                    if (!o["war"].contains(war_effect_name(k))) continue;
+                    t.war[static_cast<std::size_t>(k)] = num(o["war"], war_effect_name(k), 0);
+                    ++known;
+                }
+                if (o["war"].is_object() && known != static_cast<int>(o["war"].size())) {
+                    return err("/politics/traits/" + std::to_string(i) + "/war", "unknown_effect", "");
+                }
+                t.on = o["on"].is_string() ? o["on"].as_string() : "";
+                t.chance = num(o, "chance", 0);
+                t.bars = strings(o["bars"]);
+                t.authority = num(o, "authority", 0);
+                t.relations = num(o, "relations", 0);
+                t.boldness = num(o, "boldness", 0);
                 pol.traits.push_back(std::move(t));
+            }
+            if (pj.contains("leaders")) {
+                pol.leaders.enabled = true;
+                pol.leaders.authority_base = num(pj["leaders"], "authority_base", 25);
+                pol.leaders.authority_start = num(pj["leaders"], "authority_start", 30);
+                pol.leaders.ruler_morale = num(pj["leaders"], "ruler_morale", 4);
             }
             for (std::size_t i = 0; i < pj["governments"].size(); ++i) {
                 const Json& o = pj["governments"][i];

@@ -21,6 +21,7 @@ local realm_ui = require("lua.screens.realm")
 local politics_ui = require("lua.screens.politics")
 local laws_ui = require("lua.screens.laws")
 local diplomacy_ui = require("lua.screens.diplomacy")
+local army_ui = require("lua.screens.army")
 
 local M = {}
 
@@ -893,15 +894,16 @@ local function plan_route(S, cv, a, pid, append)
 end
 
 -- Seasons and movement points a route takes: four points a season, a step is never split.
-local function route_time(S, cv, from, path)
+local function route_time(S, cv, army, path)
 	local rivers = scenario_info(S, cv).rivers
-	local cost, seasons, left = 0, 1, 4
-	local cur = from
+	local points = planning(S) and math.max(3, army.march_points or 4) or 4  -- the commander may be a quick or a slow marcher
+	local cost, seasons, left = 0, 1, points
+	local cur = army.province
 	for _, id in ipairs(path) do
 		local p = province(cv, id)
 		local c = TERRAIN_COST[p and p.terrain] or 2
 		if rivers[math.min(cur, id) .. "-" .. math.max(cur, id)] then c = c + 1 end
-		if c > left then seasons, left = seasons + 1, 4 end
+		if c > left then seasons, left = seasons + 1, points end
 		left = left - c
 		cost = cost + c
 		cur = id
@@ -1190,13 +1192,27 @@ local function army_panel(S, cv, P)
 	local y = top - 72
 	-- the general, struck on a coin
 	if #(c.houses or {}) > 0 then
-		local general = politics_ui.holder(c, "general", a.id)
+		local general = army_ui.commander(c, a)
+		local pol = scenario_info(S, cv).politics
+		local war = general and army_ui.war_text(army_ui.person_war(pol, general)) or ""
 		y = y - 22
 		if general then
 			kit.box({ parent = P, x = LEFT + 27, y = y, w = 58, h = 58, image = "coin_" .. ((general.id or 1) % 8 + 1) })
 			local gt = kit.text({ parent = P, x = LEFT + 64, y = y + 11, w = PW - 104, h = 18, text = politics_ui.person_name(S, cv, c, general.house, general.name), scale = 1.05 })
 			kit.fit_text(gt, PW - 104, 1.05, 0.6)
-			kit.text({ parent = P, x = LEFT + 64, y = y - 10, w = PW - 104, h = 18, color = theme.ink_soft, text = F("cl.army.command", "Command %d", general.skills[1]) })
+			kit.text({ parent = P, x = LEFT + 64, y = y - 10, w = PW - 104, h = 18, scale = 0.94, color = theme.ink_soft, text = (general.office == "ruler" and T("cl.army.ruler_leads", "The ruler himself") .. " · " or "") .. F("cl.army.command", "Command %d", general.skills[1]) })
+			local tt = kit.text({ parent = P, x = LEFT, y = y - 38, w = PW - 36, h = 18, color = theme.gold_soft, text = army_ui.trait_names(general) })
+			kit.fit_text(tt, PW - 36, 1, 0.55)
+			if pol and pol.leaders then
+				local wt = kit.text({ parent = P, x = LEFT, y = y - 48, w = PW - 36, h = 32, color = theme.ink_soft, text = war, wrap = true, scale = 0.84 })
+				gui.set_pivot(wt, gui.PIVOT_NW)
+				gui.set_position(wt, v3(LEFT, y - 48))
+				y = y - 56
+			end
+			if own then
+				kit.button({ parent = P, x = PX + PW - 34, y = general and y + (pol and pol.leaders and 56 or 0), w = 34, h = 30, text = "", icon = "influence", style = "dark",
+					on_click = function() S.pol_person = general.id realm_ui.open(S, "people") end })
+			end
 		else
 			kit.box({ parent = P, x = LEFT + 27, y = y, w = 58, h = 58, image = "coin_1", color = vmath.vector4(0.4, 0.4, 0.4, 0.6) })
 			kit.text({ parent = P, x = LEFT + 64, y = y, w = PW - 104, h = 18, color = theme.ink_faint, text = T("cl.army.no_general", "Nobody leads this army") })
@@ -1210,7 +1226,8 @@ local function army_panel(S, cv, P)
 	y = y - 28
 	section(P, y, T("cl.sec.regiments", "Regiments"))
 	y = y - 26
-	local shown = #(a.regiments or {}) > 10 and 9 or 10
+	local most = own and #(c.houses or {}) > 0 and 8 or 10
+	local shown = #(a.regiments or {}) > most and most - 1 or most
 	for i, r in ipairs(a.regiments or {}) do
 		if i > shown then
 			kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 16, text = F("cl.army.more", "... and %d more", #a.regiments - shown), color = theme.ink_soft })
@@ -1237,7 +1254,7 @@ local function army_panel(S, cv, P)
 			for _, id in ipairs(route and route.path or a.path) do names[#names + 1] = fmt.province(province(cv, id)) end
 			order = F("cl.army.order_march", "March: %s", table.concat(names, " → "))
 			if route then
-				local seasons = route_time(S, cv, a.province, route.path)
+				local seasons = route_time(S, cv, a, route.path)
 				order = order .. " · " .. F("cl.march.seasons", "seasons: %d", seasons)
 			end
 		else
@@ -1287,7 +1304,7 @@ local function march_popover(S, cv, P)
 	kit.fit_text(tt, 244, 0.6, 0.4)
 	kit.button({ parent = g, x = 136, y = 54, w = 30, h = 30, text = "×", style = "dark", scale = 1.2, on_click = function() M.cancel_march(S) end })
 	local hostile = hostile_to(cv, cv.player_country, mr.target)
-	local seasons, cost = route_time(S, cv, a.province, mr.path)
+	local seasons, cost = route_time(S, cv, a, mr.path)
 	kit.standard(g, { x = -120, y = 13, w = 30, country = player(cv) })
 	kit.text({ parent = g, x = -98, y = 13, w = 90, h = 22, font = "label", scale = 1.05, text = fmt.int(own.men) })
 	local fc = foe.country or target.controller
@@ -1443,7 +1460,7 @@ local function refresh_tip(S, cv)
 			if not path then
 				add(T("cl.err.no_path", "There is no road there"), theme.red_dark)
 			else
-				local seasons, cost = route_time(S, cv, sel.province, path)
+				local seasons, cost = route_time(S, cv, sel, path)
 				add(F("cl.tip.cost", "Movement %d · seasons: %d", cost, seasons), theme.ink_soft)
 				if not supply_area(cv, cv.player_country)[p.id] then add(T("cl.tip.no_supply", "Beyond our supply"), theme.red_dark) end
 				if kit.view.touch then  -- a long press only tells
@@ -1609,7 +1626,7 @@ function M.march(S, a, path)
 		M.toast(S, fmt.error_text(err), true)
 		return false
 	end
-	local seasons = route_time(S, cv, a.province, path)
+	local seasons = route_time(S, cv, a, path)
 	local text
 	if #leg < #path then
 		S.routes[a.id] = { path = path, fight = hostile_to(cv, cv.player_country, path[#path]) }
@@ -1927,6 +1944,8 @@ local helpers = {
 }
 realm_ui.init(helpers)
 diplomacy_ui.init(helpers)
+army_ui.init(helpers, realm_ui)
+politics_ui.army = army_ui
 
 local function modal_button(win, x, y, w, text, style, on_click, icon, enabled, id)
 	return kit.button({ id = id, parent = win, x = x, y = y, w = w, h = 44, text = text, style = style or "normal", icon = icon,
@@ -2132,6 +2151,7 @@ end
 function M.open_recruit(S, pid)
 	local cv = cv_of(S)
 	local p = province(cv, pid)
+	if #(p.troops or {}) > 0 then return army_ui.open_recruit(S, pid) end
 	local costs = S.app:unit_costs(S.scenario)
 	local items = {}
 	for _, u in ipairs(RECRUITS) do

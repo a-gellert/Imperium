@@ -72,8 +72,9 @@ CampaignAiStyle Campaign::Impl::tempered(const CampaignAiStyle& style, u32 count
     foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, 0, country_id);
     const std::int32_t boldness = 85 + static_cast<std::int32_t>(rng.bounded(31));
     CampaignAiStyle out = style;
-    out.attack_ratio = out.attack_ratio * boldness / 100;
-    out.war_ratio = out.war_ratio * boldness / 100;
+    const std::int32_t ruler = 100 - ruler_boldness(country_id);
+    out.attack_ratio = out.attack_ratio * boldness / 100 * ruler / 100;
+    out.war_ratio = out.war_ratio * boldness / 100 * ruler / 100;
     return out;
 }
 
@@ -192,6 +193,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
         rt.cost.assign(n + 1, kUnreachable);
         rt.prev.assign(n + 1, 0);
         rt.cost[a.province] = 0;
+        const std::int32_t reach = march_points(a);
         std::set<std::pair<std::int32_t, u32>> open{{0, a.province}};
         while (!open.empty()) {
             const auto [d, cur] = *open.begin();
@@ -200,7 +202,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
             for (u32 nb : province(cur).neighbors) {
                 if (is_winter() && province(nb).terrain == "mountains") continue;
                 const std::int32_t step = move_cost(cur, nb);
-                if (step > kSeasonMove || d + step >= rt.cost[nb]) continue;
+                if (step > reach || d + step >= rt.cost[nb]) continue;
                 rt.cost[nb] = d + step;
                 rt.prev[nb] = cur;
                 open.insert({d + step, nb});
@@ -211,7 +213,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
 
     // This season's part of a march; `stop_before` keeps the army out of the target itself.
     auto march = [&](AiArmy& u, u32 to, bool stop_before) {
-        std::int32_t budget = kSeasonMove;
+        std::int32_t budget = march_points(*u.army);
         u32 cur = u.army->province;
         u.army->path.clear();
         for (u32 next : path_to(u.routes, cur, to)) {
@@ -318,7 +320,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
         i64 now = 0;
         int fit = 0;
         for (const AiArmy* u : best_group) {
-            if (u->routes.cost[best->province] > kSeasonMove) continue;
+            if (u->routes.cost[best->province] > march_points(*u->army)) continue;
             now += u->strength;
             fit += u->fit;
         }
@@ -326,7 +328,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
         const bool go = now * 100 >= ratio * best->defence && fit >= std::min(2, best->regiments);
         for (AiArmy* u : best_group) {
             u->assigned = true;
-            march(*u, best->province, !(go && u->routes.cost[best->province] <= kSeasonMove));
+            march(*u, best->province, !(go && u->routes.cost[best->province] <= march_points(*u->army)));
         }
         const u32 taken = best->province;
         for (AiTarget& t : targets) {
@@ -602,16 +604,38 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
     const int wanted = owned * style.regiments_per_province / 100 + (fighting ? 2 : 0) + rich;
     const int orders_max = 2 + rich / 4;
     std::stable_sort(cities.begin(), cities.end(), [&](u32 x, u32 y) {
-        return has_building(province(x), "barracks") && !has_building(province(y), "barracks");
+        return building_level(province(x), "barracks") > building_level(province(y), "barracks");  // the best troops first
     });
     const i64 income = gold_net_milli(cid);
     i64 upkeep = 0, rations = 0;
     int ordered = 0;
+    // A rich state raises its best troops, one regiment a season.
+    if (count < wanted && gold() >= 150000 + reserve) {
+        std::vector<const CampaignUnitType*> best;
+        for (const CampaignUnitType& u : unit_types) {
+            if (u.needs && !u.mercenary && u.siege == 0 && u.cost_gold_milli >= 50000) best.push_back(&u);
+        }
+        for (std::size_t i = 0; i < best.size() && ordered == 0; ++i) {
+            const CampaignUnitType& u = *best[(i + season + cid) % best.size()];
+            if (income < u.upkeep_gold_milli || (grain_price_milli == 0 && grain_net < u.grain_milli)) continue;
+            for (u32 pid : cities) {
+                if (!exec_order_recruit(cid, pid, u.key).ok()) continue;
+                upkeep += u.upkeep_gold_milli;
+                rations += u.grain_milli;
+                ++count;
+                ++ordered;
+                break;
+            }
+        }
+    }
     for (u32 pid : cities) {
         if (count >= wanted || ordered >= orders_max) break;
+        if (!province(pid).recruit_unit.empty()) continue;
         for (std::size_t i = 0; i < style.units.size(); ++i) {
             // Rotate the list so that armies are mixed.
-            const std::string& key = style.units[(i + static_cast<std::size_t>(count)) % style.units.size()];
+            const std::string& common = style.units[(i + static_cast<std::size_t>(count)) % style.units.size()];
+            const std::string own = national_unit(cid, common);
+            const std::string& key = own.empty() ? common : own;
             const CampaignUnitType* u = unit(key);
             if (!u || gold() - u->cost_gold_milli < reserve) continue;
             // Missing grain is bought when the scenario has a market, otherwise the granary must last.
@@ -626,6 +650,19 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
             ++count;
             ++ordered;
             break;
+        }
+    }
+
+    // At war a full treasury hires whoever is on offer, one band a season.
+    if (fighting && ordered < orders_max && income - upkeep > 0) {
+        bool hired = false;
+        for (std::size_t i = 0; i < unit_types.size() && !hired; ++i) {
+            const CampaignUnitType& u = unit_types[(i + season + cid) % unit_types.size()];
+            if (!u.mercenary || gold() - u.cost_gold_milli < reserve + 120000) continue;
+            for (u32 pid : cities) {
+                hired = exec_order_recruit(cid, pid, u.key).ok();
+                if (hired) break;
+            }
         }
     }
 

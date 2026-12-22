@@ -284,6 +284,22 @@ void print_text(const Summary& s) {
         std::printf("  laws %s: government=%s%s debt=%.1f\n", k.key.c_str(), k.government.c_str(), laws.c_str(), debt / 1000.0);
     }
     for (const auto& k : c.countries) {
+        if (k.authority_parts.empty() || k.eliminated) continue;  // no leaders in this scenario
+        std::string traits, troops;
+        int earned = 0;
+        for (const auto& p : k.people) {
+            earned += static_cast<int>(p.traits.size()) - 1;
+            for (std::size_t i = 1; i < p.traits.size(); ++i) traits += (traits.empty() ? "" : ",") + p.traits[i];
+        }
+        std::map<std::string, int> kinds;
+        for (const auto& a : c.armies) {
+            for (const auto& r : a.regiments) kinds[r.unit_key] += a.alive && a.country == k.id && r.men > 0 ? 1 : 0;
+        }
+        for (const auto& kv : kinds) troops += kv.second > 0 ? " " + kv.first.substr(kv.first.find(':') + 1) + "=" + std::to_string(kv.second) : "";
+        std::printf("  leaders %s: authority=%d leads=%d fame=%d earned=%d traits=%s\n", k.key.c_str(), k.authority, k.ruler_army != 0 ? 1 : 0, k.ruler_fame, earned, traits.c_str());
+        std::printf("  troops %s:%s\n", k.key.c_str(), troops.c_str());
+    }
+    for (const auto& k : c.countries) {
         if (!c.diplomacy || k.eliminated) continue;
         std::printf("  diplomacy %s: overlord=%u coalition=%u tribute=%.1f fears_us=%d feared=%d\n", k.key.c_str(), k.overlord, k.coalition,
                     k.budget.tribute / 1000.0, k.fears_us, k.feared);

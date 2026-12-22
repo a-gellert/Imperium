@@ -341,7 +341,7 @@ void Campaign::Impl::open_season() {
         a.priority = 0;
         a.path.clear();
         a.path_index = 0;
-        a.move_points_left = 4;
+        a.move_points_left = march_points(a);
         a.order_done = true;
     }
     for (CampaignProvinceState& p : provinces) {
@@ -426,9 +426,10 @@ Status Campaign::set_order(std::uint32_t army_id, const std::vector<std::uint32_
         return Status::err(make_err(ErrorCode::InvalidArgument, "path", "march_ends_on_hostile",
                                     std::to_string(first_hostile + 1) + " of " + std::to_string(path.size())));
     }
-    if (total_cost > 4) {
+    const std::int32_t points = c.march_points(*a);
+    if (total_cost > points) {
         return Status::err(make_err(ErrorCode::InvalidArgument, "path", "insufficient_movement_points",
-                                    std::to_string(total_cost) + " > 4"));
+                                    std::to_string(total_cost) + " > " + std::to_string(points)));
     }
     CampaignArmyState* real = s.army(army_id);
     if (!real) return Status::err(make_err(ErrorCode::InvalidReference, "army", "unknown_or_dead_army", std::to_string(army_id)));
@@ -547,7 +548,7 @@ Status Campaign::commit_orders() {
             a.priority = 0;
         }
         a.path_index = 0;
-        a.move_points_left = 4;
+        a.move_points_left = s.march_points(a);
         a.order_done = a.path.empty();
     }
     s.stage = SeasonStage::Diplomacy;
@@ -694,7 +695,7 @@ void Campaign::Impl::transfer_city(CampaignProvinceState& p, std::uint32_t to) {
     if (!p.recruit_unit.empty()) {
         const std::uint32_t payer = p.recruit_country != 0 ? p.recruit_country : from;
         const CampaignUnitType* u = unit(p.recruit_unit);
-        if (u && payer >= 1 && payer <= countries.size()) country(payer).recruits += u->men;
+        if (u && payer >= 1 && payer <= countries.size()) country(payer).recruits += u->levy();
         add_log("recruit_cancelled_by_cession:" + p.key + ":" + p.recruit_unit);
         p.recruit_unit.clear();
         p.recruit_left = 0;
@@ -1062,6 +1063,7 @@ CampaignView Campaign::Impl::build_view() const {
                 pv.victories = p.victories;
                 for (int k = 0; k < kSkillCount; ++k) pv.skills.push_back(skill(p, k));
                 pv.trait = p.trait;
+                for (const PolTrait* t : traits_of(p)) pv.traits.push_back(t->key);
                 pv.office = office_name(p.office);
                 cv.people.push_back(std::move(pv));
             }
@@ -1075,6 +1077,16 @@ CampaignView Campaign::Impl::build_view() const {
                 if (g) cv.ambitions.push_back(CampaignGoalView{key, goal_progress(c, *g), g->count});
             }
             cv.ambitions_done = c.ambitions_done;
+            if (politics.leaders.enabled) {
+                cv.authority = c.authority;
+                cv.authority_parts = authority_parts(c);
+                cv.ruler_army = c.ruler_army;
+                cv.ruler_fame = ruler_fame(c.id);
+                const RealmEffects given = ruler_effects(c);
+                for (int k = 0; k < kRealmEffectCount; ++k) {
+                    if (given[static_cast<std::size_t>(k)] != 0) cv.ruler_effects.emplace_back(realm_effect_name(k), given[static_cast<std::size_t>(k)]);
+                }
+            }
         }
         v.countries.push_back(std::move(cv));
     }
@@ -1118,6 +1130,16 @@ CampaignView Campaign::Impl::build_view() const {
             pv.loyalty_parts = loyalty_parts(p, effects[p.owner - 1]);
             pv.gold_milli = budgets[p.owner - 1].city_gold[p.id];
             pv.grain_milli = budgets[p.owner - 1].city_grain[p.id];
+            if (p.owner == player_country && p.controller == player_country) {
+                for (const CampaignUnitType& u : unit_types) {
+                    if (!u.needs) continue;
+                    const Status can = can_raise(player_country, p, u);
+                    if (can.ok()) pv.troops.push_back(u.key);
+                    else if (can.error().key != "foreign_troops" && can.error().key != "replaced_by") {
+                        pv.troops.push_back(u.key + "|" + can.error().key + "|" + can.error().detail);
+                    }
+                }
+            }
         }
         v.provinces.push_back(std::move(pv));
     }
@@ -1137,7 +1159,8 @@ CampaignView Campaign::Impl::build_view() const {
         av.priority = a.priority;
         av.path = a.path;
         av.path_index = a.path_index;
-        av.move_points_left = a.move_points_left;
+        av.move_points_left = stage == SeasonStage::Planning && av.alive ? march_points(a) : a.move_points_left;
+        if (const CampaignPerson* leader = politics.leaders.enabled && av.alive ? commander(a.id, a.country) : nullptr) av.commander = leader->id;
         av.baggage_grain_milli = ledger.balance(a.baggage_account);
         for (const CampaignRegimentState& r : regiments) {
             if (r.army != a.id) continue;
@@ -1488,6 +1511,15 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             u32(p.target);
             i32(p.victories);
         }
+    }
+    if (politics.leaders.enabled) {
+        u32(0x4c454144U);
+        for (const CampaignCountryState& c : countries) { i32(c.authority); u32(c.ruler_army); }
+        for (const CampaignPerson& p : people) {
+            u32(static_cast<std::uint32_t>(p.earned.size()));
+            for (const std::string& t : p.earned) str(t);
+        }
+        for (const auto& kv : merc_ready) { str(kv.first); u32(kv.second); }
     }
     for (const CampaignWarState& w : wars) {
         if (w.demand_season == 0) continue;

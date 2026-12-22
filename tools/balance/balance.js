@@ -18,7 +18,7 @@ const flag = (name, def) => (args.includes(name) ? args[args.indexOf(name) + 1] 
 const seeds = Number(flag('--seeds', 24));
 const rome = flag('--rome', 'passive');
 const name = flag('--scenario', 'italy_slice');
-const exe = [path.join(ROOT, 'out/dev/simulator.exe'), path.join(ROOT, 'out/dev/simulator')].find((p) => fs.existsSync(p));
+const exe = [flag('--exe', ''), path.join(ROOT, 'out/dev/simulator.exe'), path.join(ROOT, 'out/dev/simulator')].find((p) => p && fs.existsSync(p));
 if (!exe) throw new Error('simulator is not built (out/dev)');
 
 const scenario = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/scenarios', name, `${name}.json`), 'utf8'));
@@ -38,6 +38,7 @@ const play = (seed) => new Promise((resolve, reject) => {
   const keys = scenario.countries.map((c) => c.key);
   const stat = Object.fromEntries(keys.map((k) => [k, { wins: 0, glory: 0, best: 0, land: 0, gold: 0, out: 0, levels: 0, reforms: 0, prosperity: 0, concord: 0, ambitions: 0 }]));
   const events = {};
+  const authority = {}, traits = {}, troops = {};
   const reasons = {}, governments = {}, laws = {};
   let ties = 0;
   let next = 1;
@@ -60,6 +61,11 @@ const play = (seed) => new Promise((resolve, reject) => {
         stat[m[1]].concord += Number(m[2]);
         stat[m[1]].ambitions += m[3] ? m[3].split(',').length : 0;
       }
+      for (const m of text.matchAll(/leaders (\w+): authority=(\d+) .*traits=(\S*)/g)) {
+        authority[m[1]] = (authority[m[1]] || 0) + Number(m[2]);
+        for (const t of m[3].split(',').filter(Boolean)) traits[t] = (traits[t] || 0) + 1;
+      }
+      for (const m of text.matchAll(/troops \w+:(.*)/g)) for (const t of m[1].matchAll(/(\w+)=(\d+)/g)) troops[t[1]] = (troops[t[1]] || 0) + Number(t[2]);
       for (const m of text.matchAll(/  laws (\w+): government=(\w+) (.*) debt=([\d.]+)/g)) {
         governments[m[2]] = (governments[m[2]] || 0) + 1;
         for (const l of m[3].split(' ')) if (!l.startsWith('constitution')) laws[l] = (laws[l] || 0) + 1;
@@ -81,6 +87,12 @@ const play = (seed) => new Promise((resolve, reject) => {
     console.log(`${k.padEnd(12)}${String(s.wins).padStart(4)}  ${avg(s.glory)} ${String(s.best).padStart(5)} ${avg(s.land)} ${avg(s.gold)}  ${avg(s.levels)}    ${avg(s.reforms)}       ${avg(s.prosperity)}    ${avg(s.concord)}      ${avg(s.ambitions)} ${String(s.out).padStart(5)}`);
   }
   if (Object.keys(governments).length) console.log('governments: ' + JSON.stringify(governments) + '; laws (option) at the end: ' + JSON.stringify(laws));
+  const listed = (o, by) => Object.entries(o).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${(v / by).toFixed(1)}`).join(', ');
+  if (Object.keys(troops).length) {
+    console.log('authority: ' + listed(authority, seeds));
+    console.log('regiments at the end, per game: ' + listed(troops, seeds));
+    console.log('earned traits at the end, per game: ' + listed(traits, seeds));
+  }
   const show = ['battle', 'capture', 'surrender', 'war_declared', 'treaty', 'treaty_white', 'peace_demand', 'peace_sought', 'trade_by', 'alliance_by', 'embassy_by', 'claim_by', 'glory', 'hunger', 'recruit_done', 'rite', 'unrest', 'uprising', 'uprising_crushed', 'civil_strife', 'ambition', 'marriage', 'law_passed', 'loan_repudiated', 'market', 'coalition', 'coalition_joined', 'vassal', 'vassal_released', 'freedom_war', 'pact', 'guarantee', 'gift', 'peace_gold', 'call_to_arms'];
   console.log('per game: ' + show.map((k) => `${k} ${((events[k] || 0) / seeds).toFixed(1)}`).join(', '));
 })().catch((e) => { console.error(e.message); process.exit(1); });

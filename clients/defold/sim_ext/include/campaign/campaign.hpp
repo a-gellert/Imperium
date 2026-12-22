@@ -92,6 +92,7 @@ struct CampaignPersonView {
     std::int32_t years = 0, victories = 0;
     std::vector<std::int32_t> skills;  // command, stewardship, zeal, charm (with the trait)
     std::string trait, office;
+    std::vector<std::string> traits;  // born with, then earned
 };
 struct CampaignGoalView {
     std::string key;
@@ -142,6 +143,12 @@ struct CampaignCountryView {
     std::vector<std::string> ambitions_done;
     std::vector<CampaignLawView> laws;
     CampaignBillView bill;
+    // leaders
+    std::int32_t authority = 0;         // of the ruler
+    std::vector<std::pair<std::string, std::int32_t>> authority_parts;  // where it is heading: the sum
+    std::vector<std::pair<std::string, std::int32_t>> ruler_effects;    // on the state
+    std::int32_t ruler_fame = 0;        // among the neighbours
+    std::uint32_t ruler_army = 0;       // led by the ruler himself
     std::int64_t trade_value_milli = 0;  // what the player earns (or would earn) a season by trading with it
     // diplomacy
     std::uint32_t overlord = 0;          // 0 = independent
@@ -191,6 +198,7 @@ struct CampaignProvinceView {
     std::vector<std::pair<std::string, std::int32_t>> loyalty_parts;  // change per season
     std::int64_t gold_milli = 0;       // the city's own balance per season
     std::int64_t grain_milli = 0;
+    std::vector<std::string> troops;   // player's cities: "unit" that can be raised or "unit|reason|detail"
 };
 
 // Pure P6 population rules (GDD §05), shared by the campaign and its acceptance tests:
@@ -232,6 +240,7 @@ struct CampaignArmyView {
     std::uint32_t path_index = 0;
     std::int32_t move_points_left = 4;
     std::int64_t baggage_grain_milli = 0;
+    std::uint32_t commander = 0;       // person, 0 = nobody
     std::vector<CampaignRegimentView> regiments;
 };
 

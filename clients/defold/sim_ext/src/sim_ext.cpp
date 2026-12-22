@@ -319,6 +319,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             push_int_field(L, "years", p.years);
             push_int_field(L, "victories", p.victories);
             push_string_field(L, "trait", p.trait);
+            push_string_list(L, "traits", p.traits);
             push_string_field(L, "office", p.office);
             lua_newtable(L);
             for (std::size_t s = 0; s < p.skills.size(); ++s) {
@@ -329,6 +330,20 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             lua_rawseti(L, -2, static_cast<int>(k + 1));
         }
         lua_setfield(L, -2, "people");
+        push_int_field(L, "authority", c.authority);
+        push_int_field(L, "ruler_army", c.ruler_army);
+        push_int_field(L, "ruler_fame", c.ruler_fame);
+        lua_newtable(L);
+        for (const auto& e : c.ruler_effects) push_int_field(L, e.first.c_str(), e.second);
+        lua_setfield(L, -2, "ruler_effects");
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.authority_parts.size(); ++k) {
+            lua_newtable(L);
+            push_string_field(L, "key", c.authority_parts[k].first);
+            push_int_field(L, "value", c.authority_parts[k].second);
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "authority_parts");
         lua_newtable(L);
         const std::pair<const char*, std::int64_t> budget[] = {
             {"taxes", c.budget.taxes},       {"industry", c.budget.industry},   {"trade", c.budget.trade},
@@ -443,6 +458,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             lua_rawseti(L, -2, static_cast<int>(k + 1));
         }
         lua_setfield(L, -2, "loyalty_parts");
+        push_string_list(L, "troops", p.troops);
         lua_newtable(L);
         for (std::size_t n = 0; n < p.neighbors.size(); ++n) {
             lua_pushinteger(L, static_cast<lua_Integer>(p.neighbors[n]));
@@ -491,6 +507,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_setfield(L, -2, "move_points_left");
         lua_pushinteger(L, static_cast<lua_Integer>(a.baggage_grain_milli));
         lua_setfield(L, -2, "baggage_grain_milli");
+        push_int_field(L, "commander", a.commander);
+        push_int_field(L, "march_points", a.move_points_left);
         lua_newtable(L);
         for (std::size_t r = 0; r < a.regiments.size(); ++r) {
             const sim::imperium::CampaignRegimentView& rr = a.regiments[r];

@@ -120,7 +120,9 @@ function M.houses(S, cv, realm, me, win)
 	local ruler = M.holder(me, "ruler")
 	ui.text(win, -526, 206, 520, T("pol.gov." .. (me.government or ""), me.government or ""), { scale = 1.05 })
 	local when = (me.next_election or 0) > 0 and F("cl.pol.election_in", "elections in %d season(s)", math.max(0, me.next_election - cv.season)) or T("cl.pol.for_life", "rules for life")
-	ui.text(win, -526, 184, 520, ruler and F("cl.pol.ruler", "%s rules, %s", M.person_name(S, cv, me, ruler.house, ruler.name), when) or when, { color = theme.ink_soft })
+	local leaders = pol.leaders ~= nil
+	ui.text(win, -526, 184, 520, (ruler and F("cl.pol.ruler", "%s rules, %s", M.person_name(S, cv, me, ruler.house, ruler.name), when) or when) ..
+		(leaders and " · " .. F("cl.pol.authority_short", "authority %d", me.authority or 0) or ""), { color = theme.ink_soft })
 	local concord = me.concord or 0
 	ui.text(win, 20, 206, 300, F("cl.pol.concord", "Concord %d of 100", concord), { scale = 1.05, color = concord < 30 and BAD or nil })
 	ui.bar(win, 20, 184, 300, concord / 100, concord >= 75 and theme.green or (concord >= 30 and theme.gold or theme.red))
@@ -205,7 +207,14 @@ end
 
 -- ---------------------------------------------------------------------- people
 
+local traits_card, ruler_card -- below
+
 local function office_text(S, cv, p)
+	if p.office == "ruler" then
+		for _, a in ipairs(cv.armies or {}) do
+			if a.id == p.lead then return F("cl.office.ruler_leads", "Ruler, leads: %s", fmt.army(a, a.id)) end
+		end
+	end
 	if p.office == "general" then
 		for _, a in ipairs(cv.armies or {}) do
 			if a.id == p.target then return F("cl.office.general_of", "General: %s", fmt.army(a, a.id)) end
@@ -217,9 +226,72 @@ local function office_text(S, cv, p)
 	return T("cl.office." .. p.office, p.office)
 end
 
+local function signed(v) return (v > 0 and "+" or "") .. tostring(v) end
+
+-- What every trait of a man gives: to the army he leads and to the state while he is in power.
+function traits_card(pol, p, win, x, y, w)
+	for _, key in ipairs(M.army.traits(p)) do
+		local t = M.army.trait_data(pol, key)
+		local parts = {}
+		local skills = {}
+		for i, v in ipairs(t.skills or {}) do
+			if v ~= 0 then skills[#skills + 1] = signed(v) .. " " .. string.lower(T("cl.skill.short." .. i, tostring(i))) end
+		end
+		if #skills > 0 then parts[#parts + 1] = table.concat(skills, ", ") end
+		local war = M.army.war_text(t.war)
+		if war ~= "" then parts[#parts + 1] = F("cl.trait.war", "in war: %s", war) end
+		if t.effects and next(t.effects) then parts[#parts + 1] = F("cl.trait.state", "in power: %s", ui.effects_text(t.effects)) end
+		if p.office == "ruler" and (t.authority or 0) ~= 0 then parts[#parts + 1] = F("cl.trait.authority", "authority %s", signed(t.authority)) end
+		ui.text(win, x, y, w, T("pol.trait." .. key, key), { scale = 0.94, color = theme.gold_soft })
+		ui.text(win, x, y - 9, w, table.concat(parts, " · "), { color = theme.ink_soft, scale = 0.8, wrap = true, h = 30 })
+		y = y - 54
+	end
+	return y
+end
+
+-- The ruler: his authority, what he gives to the state right now, and the army he may lead himself.
+function ruler_card(S, cv, me, p, win, x, y, w)
+	if not politics(S, cv).leaders then
+		ui.text(win, x, y, w, T("cl.people.ruler_hint", "The ruler takes no other office."), { color = theme.ink_soft, wrap = true, h = 40 })
+		return
+	end
+	local v, target, parts = me.authority or 0, 0, {}
+	for _, e in ipairs(me.authority_parts or {}) do
+		target = target + e.value
+		if e.key ~= "base" then parts[#parts + 1] = T("cl.auth." .. e.key, e.key) .. " " .. signed(e.value) end
+	end
+	target = math.max(0, math.min(100, target))
+	ui.text(win, x, y, 190, v == target and F("cl.auth.title", "Authority %d", v) or F("cl.auth.moving", "Authority %d, moving to %d", v, target), { scale = 0.98 })
+	ui.bar(win, x + 200, y, w - 200, v / 100, v >= 60 and theme.green or (v >= 30 and theme.gold or theme.red))
+	ui.text(win, x, y - 10, w, table.concat(parts, ", "), { color = theme.ink_faint, scale = 0.8, wrap = true, h = 30 })
+	y = y - 46
+	ui.text(win, x, y, w, F("cl.auth.gives", "He gives the state: %s", ui.effects_text(me.ruler_effects)), { scale = 0.84, wrap = true, h = 46, color = theme.ink_soft })
+	y = y - 48
+	local lead = me.ruler_army or 0
+	ui.heading(win, x, y, w, T("cl.people.lead", "Lead an army himself (taxes are worse meanwhile)"))
+	y = y - 26
+	local list = { { 0, T("cl.people.at_home", "Rule from the capital") } }
+	for _, a in ipairs(cv.armies or {}) do
+		if a.alive and a.country == me.id then list[#list + 1] = { a.id, fmt.army(a, a.id) } end
+	end
+	for i, o in ipairs(list) do
+		local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+		local by = y - row * 27
+		if by < -238 then break end
+		ui.button(win, x + w * (0.25 + 0.5 * col), by, w / 2 - 6, 24, o[2], lead == o[1] and "active" or "normal", api.planning(S), function()
+			if lead == o[1] then return end
+			local payload = { person = tostring(p.id), office = o[1] == 0 and "none" or "general", target = tostring(o[1]) }
+			if api.campaign.command(S, "appoint", payload) then ui.open(S, "people", true) end
+		end)
+	end
+end
+
 function M.people(S, cv, realm, me, win)
 	local list = {}
-	for _, p in ipairs(me.people or {}) do list[#list + 1] = p end
+	for _, p in ipairs(me.people or {}) do
+		list[#list + 1] = p
+		if p.office == "ruler" and (me.ruler_army or 0) ~= 0 then p.lead = me.ruler_army end
+	end
 	table.sort(list, function(a, b)
 		if a.house ~= b.house then return a.house < b.house end
 		return a.id < b.id
@@ -233,33 +305,40 @@ function M.people(S, cv, realm, me, win)
 	local step = math.min(25, 440 / math.max(1, #list))
 	local y = 188
 	for _, p in ipairs(list) do
+		local dark = p.id == sel.id and theme.rgb(44, 20, 6) or nil  -- on the golden row
 		local b = kit.button({ parent = win, x = x0 + 330, y = y, w = 664, h = step - 2, text = "", group = "modal", style = p.id == sel.id and "active" or "normal", on_click = function()
 			S.pol_person = p.id
 			ui.open(S, "people", true)
 		end })
 		kit.box({ parent = b.node, x = -318, y = 0, w = 13, h = 15, image = "shield", color = HOUSE_COLOR[p.house + 1] })
-		ui.text(b.node, -304, 0, 190, M.person_name(S, cv, me, p.house, p.name), { scale = 0.88 })
-		ui.text(b.node, -80, 0, 30, tostring(p.years), { scale = 0.88, pivot = gui.PIVOT_E, color = p.years >= 60 and BAD or theme.ink_soft })
+		ui.text(b.node, -304, 0, 190, M.person_name(S, cv, me, p.house, p.name), { scale = 0.88, color = dark })
+		for i = 2, #(p.traits or {}) do kit.box({ parent = b.node, x = -112 + (i - 2) * 9, y = 0, w = 6, h = 6, image = "circle", color = dark or theme.gold }) end
+		ui.text(b.node, -80, 0, 30, tostring(p.years), { scale = 0.88, pivot = gui.PIVOT_E, color = dark or (p.years >= 60 and BAD or theme.ink_soft) })
 		for i, v in ipairs(p.skills or {}) do
-			ui.text(b.node, 22 + (i - 1) * 34, 0, 20, tostring(v), { scale = 0.92, pivot = gui.PIVOT_CENTER, color = v >= 5 and GOOD or (v <= 1 and theme.ink_faint or theme.ink) })
+			ui.text(b.node, 22 + (i - 1) * 34, 0, 20, tostring(v), { scale = 0.92, pivot = gui.PIVOT_CENTER, color = dark or (v >= 5 and GOOD or (v <= 1 and theme.ink_faint or theme.ink)) })
 		end
-		ui.text(b.node, 150, 0, 176, office_text(S, cv, p), { scale = 0.82, color = p.office == "none" and theme.ink_faint or theme.ink_soft })
+		ui.text(b.node, 150, 0, 176, office_text(S, cv, p), { scale = 0.82, color = dark or (p.office == "none" and theme.ink_faint or theme.ink_soft) })
 		y = y - step
 	end
 
 	-- the chosen one
 	local x, w = 158, 368
+	local pol = politics(S, cv)
 	ui.card(win, x + w / 2, -14, w, 470)
-	ui.text(win, x + 14, 200, w - 28, M.person_name(S, cv, me, sel.house, sel.name), { font = "heading", scale = 0.66 })
-	ui.text(win, x + 14, 178, w - 28, F("cl.people.about", "%s · age %d · victories %d", T("pol.trait." .. sel.trait, sel.trait), sel.years, sel.victories or 0), { color = theme.ink_soft })
+	kit.box({ parent = win, x = x + 38, y = 190, w = 58, h = 58, image = "coin_" .. ((sel.id or 1) % 8 + 1) })
+	ui.text(win, x + 74, 204, w - 86, M.person_name(S, cv, me, sel.house, sel.name), { font = "heading", scale = 0.62 })
+	ui.text(win, x + 74, 184, w - 86, office_text(S, cv, sel) .. " · " .. F("cl.people.age", "age %d · victories %d", sel.years, sel.victories or 0), { color = theme.ink_soft, scale = 0.92 })
 	local house = me.houses[sel.house + 1]
-	ui.text(win, x + 14, 158, w - 28, F("cl.people.house", "House: influence %d, favour %d", house.influence, house.favour), { color = theme.ink_soft, scale = 0.88 })
-	ui.text(win, x + 14, 138, w - 28, office_text(S, cv, sel), { scale = 0.98 })
-	if sel.office == "ruler" then
-		ui.text(win, x + 14, 110, w - 28, T("cl.people.ruler_hint", "The ruler takes no other office."), { color = theme.ink_soft, wrap = true, h = 40 })
-		return
+	ui.text(win, x + 74, 167, w - 86, F("cl.people.house", "House: influence %d, favour %d", house.influence, house.favour), { color = theme.ink_soft, scale = 0.84 })
+	for i, icon in ipairs(SKILL_ICON) do
+		local sx = x + 14 + ((i - 1) % 2) * 176
+		local sy = 142 - math.floor((i - 1) / 2) * 20
+		kit.icon(win, sx + 8, sy, 17, icon)
+		ui.text(win, sx + 22, sy, 150, string.format("%s %d", T("cl.skill." .. i, icon), sel.skills[i] or 0), { scale = 0.9 })
 	end
-	ui.heading(win, x + 14, 112, w - 28, T("cl.people.appoint", "Appoint (whoever leaves an office is offended)"))
+	local oy = traits_card(pol, sel, win, x + 14, 98, w - 28)
+	if sel.office == "ruler" then return ruler_card(S, cv, me, sel, win, x + 14, oy, w - 28) end
+	ui.heading(win, x + 14, oy, w - 28, T("cl.people.appoint", "Appoint (whoever leaves an office is offended)"))
 	local options = { { "treasurer" }, { "priest" }, { "envoy" } }
 	for _, a in ipairs(cv.armies or {}) do
 		if a.alive and a.country == me.id then options[#options + 1] = { "general", a.id, fmt.army(a, a.id) } end
@@ -267,7 +346,8 @@ function M.people(S, cv, realm, me, win)
 	for _, p in ipairs(cv.provinces or {}) do
 		if p.owner == me.id and p.controller == me.id then options[#options + 1] = { "governor", p.id, fmt.province(p) } end
 	end
-	local oy, shown, most = 86, 0, 13
+	oy = oy - 25
+	local shown, most = 0, math.max(4, math.floor((oy + 232) / 25))
 	local page = S.pol_page or 0
 	if page * most >= #options then page = 0 end
 	for i = page * most + 1, math.min(#options, (page + 1) * most) do

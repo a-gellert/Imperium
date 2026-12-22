@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -141,6 +142,8 @@ Result<CampaignBattle> Campaign::build_battle() const {
 
     constexpr std::int32_t kNoMorale = -1000000;
     std::vector<std::int32_t> realm_morale(s.countries.size() + 1, kNoMorale);  // by country, computed once
+    std::map<std::uint32_t, WarEffects> war;  // what the commanders give, by army
+    const bool rough = s.province(req.area + 1).terrain != "plains";
     const std::int64_t xs[6] = {60000, 110000, 160000, 210000, 260000, 310000};
     auto fill_side = [&](const std::vector<Slot>& slots, Side side, BattlePlan& plan) {
         plan.side = side;
@@ -175,6 +178,27 @@ Result<CampaignBattle> Campaign::build_battle() const {
             rs.speed_mm_per_tick = u->speed_mm_per_tick;
             rs.traits = u->traits;
             rs.volley = u->volley;
+            rs.armour_milli = u->armour_milli;
+            rs.pierce_milli = u->pierce_milli;
+            rs.charge_pct = u->charge_pct;
+            rs.mass = u->mass;
+            rs.discipline = u->discipline;
+            rs.stamina = u->stamina;
+            rs.agility = u->agility;
+            if (s.politics.leaders.enabled) {
+                if (war.count(sl.army->id) == 0) war[sl.army->id] = s.army_war(*sl.army);
+                const WarEffects& w = war[sl.army->id];
+                const auto gives = [&](WarEffect e) { return static_cast<std::int64_t>(w[static_cast<int>(e)]); };
+                const std::int64_t ground = rough ? u->rough_pct + gives(WarEffect::Rough) : 0;
+                const std::int64_t arm = gives(sl.group == 1 ? WarEffect::Missiles : (u->traits & kTraitCavalry) != 0 ? WarEffect::Cavalry : WarEffect::Infantry);
+                rs.attack_milli = rs.attack_milli * (100 + arm + ground) / 100;
+                rs.volley.power_milli = rs.volley.power_milli * (100 + (sl.group == 1 ? arm : 0)) / 100;
+                rs.defense_milli = rs.defense_milli * (100 + gives(WarEffect::Defence) + ground) / 100;
+                if (rs.charge_pct > 0) rs.charge_pct = static_cast<std::int32_t>(std::max<std::int64_t>(0, rs.charge_pct + gives(WarEffect::Charge)));
+                rs.speed_mm_per_tick = static_cast<std::int32_t>(rs.speed_mm_per_tick * (100 + gives(WarEffect::Speed)) / 100);
+                rs.discipline = static_cast<std::int32_t>(std::max<std::int64_t>(0, std::min<std::int64_t>(100, rs.discipline + sl.reg->experience / 10 + gives(WarEffect::Discipline))));
+                rs.stamina = static_cast<std::int32_t>(std::max<std::int64_t>(50, rs.stamina + gives(WarEffect::Stamina)));
+            }
             // School features become tactical traits for the matching roles.
             if (c.sword_reserve_morale && u->tactics_role == "swordsmen") rs.traits |= kTraitRomanReserveMorale;
             if (c.hill_infantry_speed && (u->tactics_role == "spearmen" || u->tactics_role == "swordsmen")) {
@@ -187,8 +211,8 @@ Result<CampaignBattle> Campaign::build_battle() const {
             if (c.crisis) morale -= 15000;
             if (s.realm.enabled) {
                 if (realm_morale[c.id] == kNoMorale) realm_morale[c.id] = s.country_effects(c.id)[static_cast<int>(RealmEffect::Morale)];
-                morale += static_cast<std::int64_t>(realm_morale[c.id] +
-                                                    s.general_morale(sl.army->id, c.id)) * 1000;
+                const CampaignPerson* leader = s.commander(sl.army->id, c.id);
+                morale += static_cast<std::int64_t>(realm_morale[c.id] + (leader ? s.person_war(*leader)[static_cast<int>(WarEffect::Morale)] : 0)) * 1000;
             }
             rs.start_morale_milli = morale;
             out.spec.regiments.push_back(rs);
@@ -197,8 +221,9 @@ Result<CampaignBattle> Campaign::build_battle() const {
             rp.token = sl.reg->id;
             rp.pos = Vec2{xs[x_index], front ? (side == Side::A ? 54000 : 186000) : (side == Side::A ? 24000 : 216000)};
             rp.heading_mdeg = side == Side::A ? 90000 : 270000;
-            rp.formation = Formation::Line;
-            if (side == Side::A && sl.group == 0) {
+            rp.formation = (u->traits & kTraitPike) != 0 ? Formation::Phalanx : Formation::Line;
+            const bool forward = sl.group == 0 || (u->traits & kTraitSkirmisher) != 0;  // skirmishers go with the line
+            if (side == Side::A && forward) {
                 rp.order.type = OrderType::Advance;  // chases the nearest enemy; ranged and cavalry hold
             } else {
                 rp.order.type = OrderType::Hold;
@@ -219,7 +244,7 @@ Result<CampaignBattle> Campaign::build_battle() const {
                         const std::int64_t enemy_y = side == Side::A ? 200000 : 40000;
                         rp.order.type = OrderType::Flank;
                         rp.order.waypoints = {Vec2{wing_x, rp.pos.y}, Vec2{wing_x, enemy_y}};
-                    } else if (sl.group == 0) {
+                    } else if (forward) {
                         rp.order.type = OrderType::Advance;
                     } else {
                         rp.order.type = OrderType::Hold;
@@ -332,14 +357,21 @@ Status Campaign::accept_battle(const BattleResult& result) {
             side_men[static_cast<int>(o.side)] += old;
             side_power[static_cast<int>(o.side)] += static_cast<std::int64_t>(old) * (u->attack_milli + u->defense_milli);
         }
-        const std::int32_t remaining = std::max<std::int32_t>(0, std::min<std::int32_t>(old, o.remaining));
-        r->men = remaining;
+        std::int32_t remaining = std::max<std::int32_t>(0, std::min<std::int32_t>(old, o.remaining));
         CampaignArmyState* a = s.army(r->army);
+        WarEffects led{};
+        if (a && s.politics.leaders.enabled) led = s.army_war(*a);
+        // A caring commander gathers the wounded.
+        const std::int32_t saved = std::max(0, std::min(60, led[static_cast<int>(WarEffect::Losses)]));
+        if (remaining > 0) remaining += (old - remaining) * saved / 100;
+        r->men = remaining;
         if (!a) continue;
         const std::int32_t dead = old - remaining;
-        if (dead > 0) s.country(a->country).pending_military_deaths += dead;
+        const CampaignUnitType* kind = s.unit(r->unit_key);
+        if (dead > 0 && !(kind && kind->mercenary)) s.country(a->country).pending_military_deaths += dead;
         if (remaining > 0) {
-            const std::int32_t gain = 10 + ((winning_side >= 0 && static_cast<int>(o.side) == winning_side) ? 5 : 0);
+            const std::int32_t gain = 10 + ((winning_side >= 0 && static_cast<int>(o.side) == winning_side) ? 5 : 0) +
+                                      std::max(-5, led[static_cast<int>(WarEffect::Experience)]);
             r->experience = std::min<std::int32_t>(100, r->experience + gain);
         }
     }
@@ -386,12 +418,12 @@ Status Campaign::accept_battle(const BattleResult& result) {
     }
 
     // 3. War score: field victory +5, net battle balance capped at +-20 for the pair.
+    const bool outnumbered = winning_side >= 0 && side_power[1 - winning_side] * 4 >= side_power[winning_side] * 5;
     if (winning_side >= 0) {
         const std::uint32_t winner_country = winning_side == 0 ? ac : dc;
         s.apply_war_points(ac, dc, winner_country, 5, true);
         const int beaten = 1 - winning_side;
         if (side_men[beaten] >= s.glory.battle_min_men) {
-            const bool outnumbered = side_power[beaten] * 4 >= side_power[winning_side] * 5;
             s.award_glory(winner_country, s.glory.battle + (outnumbered ? s.glory.outnumbered : 0),
                           outnumbered ? "outnumbered" : "battle", battle_province);
         }
@@ -399,7 +431,7 @@ Status Campaign::accept_battle(const BattleResult& result) {
 
     if (winning_side >= 0) {
         s.politics_after_battle(winning_side == 0 ? attackers : defenders, winning_side == 0 ? defenders : attackers,
-                                static_cast<std::uint32_t>(req.encounter_id));
+                                static_cast<std::uint32_t>(req.encounter_id), outnumbered, battle_province);
     }
 
     // 4. Mirror the outcome in StrategyCore (the campaign remains the authority for control).

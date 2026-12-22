@@ -134,6 +134,13 @@ struct Unit {
     std::int64_t speed_mm = 0;
     std::uint32_t traits = 0;
     VolleySpec volley;
+    std::int64_t armour_milli = 0;
+    std::int64_t pierce_milli = 0;
+    std::int32_t charge_pct = 0;
+    std::int32_t mass = 0;
+    std::int32_t discipline = 50;
+    std::int32_t stamina = 100;
+    std::int32_t agility = 100;
     Formation formation = Formation::Line;
     OrderSpec order;
     int32_t focus_index = -1;
@@ -177,6 +184,11 @@ struct Unit {
     // Per-tick flags.
     bool moved = false;
     bool fought = false;
+    bool pushed = false;
+
+    // Charge: how far it has run since the last contact, and until when the impact lasts.
+    std::int64_t run_mm = 0;
+    std::int32_t charge_until = 0;
 
     std::vector<MoraleChange> morale_log;
 };
@@ -310,7 +322,7 @@ struct Battle::Impl {
     // Rotates in place if the swept position stays clear. Returns true when reached.
     bool turn_in_place(int i, std::int32_t desired) {
         Unit& u = units[i];
-        const std::int32_t turn_step = (u.formation == Formation::Phalanx) ? 1125 : 2250;
+        const std::int32_t turn_step = ((u.formation == Formation::Phalanx) ? 1125 : 2250) * u.agility / 100;
         bool reached = false;
         const std::int32_t next = rotate_toward(u.rect.heading_mdeg, desired, turn_step, reached);
         if (!can_rotate(i, next)) return false;
@@ -320,6 +332,18 @@ struct Battle::Impl {
     void record_breakthroughs(int mover, Vec2 prev);
     void accumulate_combat();
     void exhaust_ammo(int i);
+    void push_back();
+    bool skirmish(int i);
+    void trample(int i);
+    // Does `target` stand in front of `u` (within 60 degrees of where it looks)?
+    static bool faces(const Unit& u, const Unit& target) { return position_multiplier_milli(target.rect, u.rect) == 1000; }
+    static std::int64_t defence_against(const Unit& t, std::int64_t pierce_milli) {
+        return t.defense_milli + std::max<std::int64_t>(0, t.armour_milli - pierce_milli);
+    }
+    // Losses of morale are felt the more the worse the discipline.
+    static std::int64_t shaken(const Unit& u, std::int64_t delta) { return u.discipline == 50 ? delta : delta * (150 - u.discipline) / 100; }
+    std::int64_t melee_attack(const Unit& u, const Unit& t, std::int64_t pos_milli) const;
+    bool guarded(int i) const;
     void update_fatigue();
     void apply_damage();
     void add_morale(Unit& u, std::int64_t delta, const char* reason, const std::string& source);
@@ -405,7 +429,7 @@ void Battle::Impl::select_targets() {
         const bool running = order_running(i);
 
         // Ranged Hold: nearest visible enemy in range with an open line of fire.
-        if ((u.traits & kTraitRanged) && u.order.type == OrderType::Hold && running && u.volleys_left > 0 &&
+        if ((u.traits & kTraitRanged) && (u.order.type == OrderType::Hold || (u.traits & kTraitSkirmisher)) && running && u.volleys_left > 0 &&
             !u.ammo_exhausted && !any_enemy_in_contact(i)) {
             int best = -1;
             std::int64_t best_d2 = LLONG_MAX;
@@ -414,7 +438,7 @@ void Battle::Impl::select_targets() {
                 if (units[j].side == u.side || !effective(j)) continue;
                 const std::int64_t d2 = center_dist2(u.rect.center, units[j].rect.center);
                 if (d2 > range2) continue;
-                if (!los_clear(i, j)) continue;
+                if (!(u.traits & kTraitArtillery) && !los_clear(i, j)) continue;
                 if (d2 < best_d2 || (d2 == best_d2 && (best < 0 || j < best))) {
                     best_d2 = d2;
                     best = j;
@@ -538,6 +562,7 @@ void Battle::Impl::move_units() {
         }
         if (u.status != UnitOutcome::Active) continue;
         const bool can_act = order_running(i);
+        if (can_act && (u.traits & kTraitSkirmisher) && skirmish(i)) continue;
 
         switch (u.order.type) {
             case OrderType::Hold: {
@@ -619,6 +644,36 @@ void Battle::Impl::move_units() {
     }
 }
 
+// Skirmishers: draw back from a slower enemy that comes close, stand and shoot while there is a target.
+// Returns true when the regiment is busy with it and does not follow its order this tick.
+bool Battle::Impl::skirmish(int i) {
+    Unit& u = units[i];
+    if (u.volleys_left <= 0 || u.ammo_exhausted) return false;
+    const int foe = nearest_effective_enemy(i);
+    if (foe < 0) return false;
+    const Unit& e = units[foe];
+    const std::int64_t gap = rect_gap_mm(u.rect, e.rect);
+    if (gap <= kContactRangeMm) return false;  // caught: it has to fight
+    if (gap < kSkirmishGapMm && u.speed_mm > e.speed_mm) {
+        // Without turning: riders shoot over the shoulder.
+        std::int64_t len = 0;
+        const Vec2 away = unit_dir(u.rect.center - e.rect.center, len);
+        const std::int64_t step = speed_of(u);
+        const Vec2 options[3] = {away, Vec2{away.x, 0}, Vec2{0, away.y}};
+        for (const Vec2& dir : options) {
+            const Vec2 cand{u.rect.center.x + (dir.x * step) / kDirS, u.rect.center.y + (dir.y * step) / kDirS};
+            if ((cand.x == u.rect.center.x && cand.y == u.rect.center.y) || !can_place(i, cand)) continue;
+            const Vec2 prev = u.rect.center;
+            u.rect.center = cand;
+            u.moved = true;
+            record_breakthroughs(i, prev);
+            break;
+        }
+        return true;
+    }
+    return u.fire_target >= 0 && effective(u.fire_target);
+}
+
 void Battle::Impl::exhaust_ammo(int i) {
     Unit& u = units[i];
     u.ammo_exhausted = true;
@@ -649,6 +704,84 @@ void Battle::Impl::exhaust_ammo(int i) {
     u.has_fallback = true;
 }
 
+std::int64_t Battle::Impl::melee_attack(const Unit& u, const Unit& t, std::int64_t pos_milli) const {
+    std::int64_t atk = u.attack_milli;
+    if ((u.traits & kTraitSpearmen) && (t.traits & kTraitCavalry)) {
+        atk = (atk * 1500) / 1000;  // spearmen holding front get x1.5 attack vs cavalry
+    }
+    const bool wall = pos_milli == 1000 && (t.traits & (kTraitPike | kTraitSpearmen)) != 0;  // runs into spears
+    if (u.charge_pct > 0 && u.charge_until > tick && !(wall && (u.traits & (kTraitCavalry | kTraitChariot)))) {
+        atk += atk * u.charge_pct * (u.charge_until - tick) / (100 * kChargeTicks);
+    }
+    if ((u.traits & kTraitPike) && faces(u, t)) atk = atk * 130 / 100;
+    if (t.traits & kTraitPike) atk = pos_milli == 1000 ? atk * 65 / 100 : atk * 125 / 100;
+    if ((t.traits & kTraitElephant) && (u.traits & kTraitCavalry)) atk = atk * 65 / 100;
+    const bool rides_down = (u.traits & (kTraitChariot | kTraitDogs)) != 0 || ((u.traits & kTraitCavalry) && u.charge_pct > 0);
+    if (rides_down && (t.traits & kTraitRanged)) atk = atk * 150 / 100;
+    if ((u.traits & kTraitChariot) && wall) atk = atk * 60 / 100;
+    return atk;
+}
+
+bool Battle::Impl::guarded(int i) const {
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        if (j == i || units[j].side != units[i].side || !(units[j].traits & kTraitGuard) || !effective(j)) continue;
+        if (rect_gap_mm(units[i].rect, units[j].rect) <= kGuardRadiusMm) return true;
+    }
+    return false;
+}
+
+// Once a second the heavier side of a melee gains ground, up to a metre.
+void Battle::Impl::push_back() {
+    const int n = static_cast<int>(units.size());
+    std::vector<Vec2> shift(units.size(), Vec2{0, 0});
+    auto weight = [&](const Unit& u) {
+        const std::int64_t w = static_cast<std::int64_t>(u.men) * u.mass * (200000 - clamp_i64(u.fatigue_milli, 0, 100000)) / 200000;
+        return u.charge_until > tick ? w * 3 / 2 : w;
+    };
+    for (int i = 0; i < n; ++i) {
+        const Unit& u = units[i];
+        if (u.mass <= 0 || !effective(i)) continue;
+        std::int64_t against = 0, strongest = 0;
+        int by = -1;
+        for (int j = 0; j < n; ++j) {
+            const Unit& e = units[j];
+            if (e.side == u.side || e.mass <= 0 || !effective(j) || rect_gap_mm(u.rect, e.rect) > kContactRangeMm) continue;
+            if (!faces(e, u)) continue;
+            const std::int64_t w = weight(e);
+            against += w;
+            if (w > strongest) strongest = w, by = j;
+        }
+        const std::int64_t own = std::max<std::int64_t>(1, weight(u));
+        if (by < 0 || against * 100 < own * 130) continue;
+        std::int64_t len = 0;
+        const Vec2 dir = unit_dir(u.rect.center - units[by].rect.center, len);
+        const std::int64_t step = std::min<std::int64_t>(1000, 1000 * (against - own) / own);
+        shift[static_cast<std::size_t>(i)] = Vec2{(dir.x * step) / kDirS, (dir.y * step) / kDirS};
+    }
+    for (int i = 0; i < n; ++i) {
+        const Vec2 s = shift[static_cast<std::size_t>(i)];
+        if (s.x == 0 && s.y == 0) continue;
+        Unit& u = units[i];
+        u.pushed = true;
+        add_morale(u, shaken(u, -300), "pushed", "");
+        const Vec2 cand{u.rect.center.x + s.x, u.rect.center.y + s.y};
+        if (!can_place(i, cand)) continue;
+        const Vec2 prev = u.rect.center;
+        u.rect.center = cand;
+        record_breakthroughs(i, prev);
+    }
+}
+
+// Maddened elephants run through everybody around them.
+void Battle::Impl::trample(int i) {
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        if (j == i || !effective(j) || rect_gap_mm(units[i].rect, units[j].rect) > kAllyRoutRadiusMm) continue;
+        units[j].pending_damage_micro += 6000000ULL;
+        add_morale(units[j], shaken(units[j], -7000), "trampled", token_text(units[i].token));
+    }
+    events.push_back(BattleEvent{tick, units[i].token, "trample", "", 0});
+}
+
 void Battle::Impl::accumulate_combat() {
     struct Engaged {
         int j;
@@ -676,15 +809,16 @@ void Battle::Impl::accumulate_combat() {
         }
         if (engaged.empty()) continue;
         u.fought = true;
+        if (u.charge_pct > 0) {
+            if (u.run_mm >= kChargeRunMm) u.charge_until = tick + kChargeTicks;
+            u.run_mm = 0;
+        }
         for (const Engaged& e : engaged) {
             Unit& t = units[e.j];
             const std::int64_t share = sum_share > 10000 ? (e.share_bp * 10000) / sum_share : e.share_bp;
             if (share <= 0) continue;
-            std::int64_t atk = u.attack_milli;
-            if ((u.traits & kTraitSpearmen) && (t.traits & kTraitCavalry)) {
-                atk = (atk * 1500) / 1000;  // spearmen holding front get x1.5 attack vs cavalry
-            }
-            const std::uint64_t micro = melee_damage_micro(u.men, atk, t.defense_milli, e.pos_milli, u.fatigue_milli, share);
+            const std::int64_t atk = melee_attack(u, t, e.pos_milli);
+            const std::uint64_t micro = melee_damage_micro(u.men, atk, defence_against(t, u.pierce_milli), e.pos_milli, u.fatigue_milli, share);
             if (micro > 0) {
                 t.pending_damage_micro += micro;
                 if (e.pos_milli == 1300) t.pending_flank = true;
@@ -699,16 +833,19 @@ void Battle::Impl::accumulate_combat() {
             Unit& u = units[i];
             if (u.status != UnitOutcome::Active || u.men <= 0) continue;
             if ((u.traits & kTraitRanged) == 0 || u.volleys_left <= 0 || u.ammo_exhausted) continue;
-            if (u.order.type != OrderType::Hold || tick <= u.order.delay_ticks) continue;
+            if ((u.order.type != OrderType::Hold && !(u.traits & kTraitSkirmisher)) || tick <= u.order.delay_ticks) continue;
             if (tick < u.next_volley_tick) continue;
             if (u.fire_target < 0) continue;
-            const Unit& t = units[u.fire_target];
+            Unit& t = units[u.fire_target];
             if (t.status != UnitOutcome::Active) continue;
             if (any_enemy_in_contact(i)) continue;  // in contact marksmen fight in melee
             if (center_dist2(u.rect.center, t.rect.center) > u.volley.range_mm * u.volley.range_mm) continue;
-            if (!los_clear(i, u.fire_target)) continue;
-            const std::uint64_t micro = volley_damage_micro(u.men, u.volley.power_milli, t.defense_milli, u.fatigue_milli);
-            if (micro > 0) units[u.fire_target].pending_damage_micro += micro;
+            if (!(u.traits & kTraitArtillery) && !los_clear(i, u.fire_target)) continue;
+            std::int64_t power = u.volley.power_milli;
+            if ((u.traits & kTraitArtillery) && (t.formation != Formation::Line || (t.traits & (kTraitPike | kTraitElephant)))) power = power * 3 / 2;
+            const std::uint64_t micro = volley_damage_micro(u.men, power, defence_against(t, u.pierce_milli), u.fatigue_milli);
+            if (micro > 0) t.pending_damage_micro += micro;
+            if (t.traits & kTraitElephant) add_morale(t, -1500, "missiles", token_text(u.token));
             u.volleys_left -= 1;
             u.volleys_fired += 1;
             u.next_volley_tick = tick + u.volley.interval_ticks;
@@ -721,8 +858,8 @@ void Battle::Impl::accumulate_combat() {
 void Battle::Impl::update_fatigue() {
     for (Unit& u : units) {
         if (u.status != UnitOutcome::Active) continue;
-        if (u.fought) u.fatigue_milli += 50;        // fighting: +1 per second
-        else if (u.moved) u.fatigue_milli += 15;    // marching: +0.3 per second
+        if (u.fought) u.fatigue_milli += 5000 / u.stamina;        // fighting: +1 per second
+        else if (u.moved) u.fatigue_milli += 1500 / u.stamina;    // marching: +0.3 per second
         else u.fatigue_milli -= 50;                 // resting: -1 per second
         u.fatigue_milli = clamp_i64(u.fatigue_milli, 0, 100000);
     }
@@ -757,12 +894,12 @@ void Battle::Impl::apply_damage() {
         if (t.pending_flank && !t.flank_hit_taken) {
             t.flank_hit_taken = true;
             t.first_flank_tick = tick;
-            add_morale(t, -10000, "flank_hit", "");
+            add_morale(t, shaken(t, -10000), "flank_hit", "");
         }
         if (t.pending_rear && !t.rear_hit_taken) {
             t.rear_hit_taken = true;
             t.first_rear_tick = tick;
-            add_morale(t, -20000, "rear_hit", "");
+            add_morale(t, shaken(t, -20000), "rear_hit", "");
         }
         t.pending_flank = false;
         t.pending_rear = false;
@@ -780,7 +917,7 @@ void Battle::Impl::apply_ally_rout_shocks() {
             if (ally_shock_done.count(std::make_pair(rec.routed, a)) != 0) continue;
             if (rect_gap_mm(al.rect, r.rect) > kAllyRoutRadiusMm) continue;
             ally_shock_done.insert(std::make_pair(rec.routed, a));
-            add_morale(al, -8000, "ally_routed", token_text(r.token));
+            add_morale(al, shaken(al, (r.traits & kTraitGuard) ? -14000 : -8000), "ally_routed", token_text(r.token));
         }
     }
     shock_queue.erase(std::remove_if(shock_queue.begin(), shock_queue.end(),
@@ -798,7 +935,9 @@ void Battle::Impl::check_routs() {
             events.push_back(BattleEvent{tick, u.token, "destroyed", "", 0});
             continue;
         }
-        if (u.morale_milli <= 15000) {
+        std::int64_t breaks_at = (u.traits & kTraitElephant) ? 30000 : 15000;
+        if (u.morale_milli <= breaks_at && guarded(i)) breaks_at -= 7000;
+        if (u.morale_milli <= breaks_at) {
             u.status = UnitOutcome::Routed;
             u.first_rout_tick = tick;
             // Record the morale changes that led to the rout in this tick.
@@ -813,6 +952,7 @@ void Battle::Impl::check_routs() {
             if (causes.empty()) causes = "unknown";
             events.push_back(BattleEvent{tick, u.token, "rout", causes, u.morale_milli});
             shock_queue.push_back(ShockRecord{i, tick + 1});
+            if (u.traits & kTraitElephant) trample(i);
         }
     }
 }
@@ -953,6 +1093,7 @@ void Battle::Impl::step() {
     for (Unit& u : units) {
         u.moved = false;
         u.fought = false;
+        if (tick % kTicksPerSecond == 1) u.pushed = false;
     }
 
     // 1. Delayed orders become active implicitly through tick > delay (checked in steps below).
@@ -960,10 +1101,17 @@ void Battle::Impl::step() {
     if (tick == 1 || tick % 10 == 0) select_targets();
     // 3. Movement, rotation, breakthrough recording.
     move_units();
+    for (Unit& u : units) {
+        if (u.charge_pct > 0 && u.moved) u.run_mm += u.speed_mm;
+        else if (u.charge_pct > 0 && !u.fought && tick % kTicksPerSecond == 0) u.run_mm = 0;  // stood still: no run
+    }
     // 4. Fatigue and losses (damage is applied simultaneously once per second).
     accumulate_combat();
     update_fatigue();
-    if (tick % kTicksPerSecond == 0) apply_damage();
+    if (tick % kTicksPerSecond == 0) {
+        apply_damage();
+        push_back();
+    }
     // 5. Ally-rout influence (from the previous tick), rout checks, reserve activation at end of tick.
     apply_ally_rout_shocks();
     check_routs();
@@ -1030,6 +1178,11 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
             r.attack_milli > kMaxStatMilli || r.defense_milli > kMaxStatMilli ||
             r.speed_mm_per_tick > kMaxSpeedMmPerTick) {
             return fail(ErrorCode::ValidationFailed, ptr, "invalid_stats", "attack, defense and speed out of range");
+        }
+        if (r.armour_milli < 0 || r.armour_milli > kMaxStatMilli || r.pierce_milli < 0 || r.pierce_milli > kMaxStatMilli ||
+            r.charge_pct < 0 || r.charge_pct > 1000 || r.mass < 0 || r.mass > 10000 || r.discipline < 0 || r.discipline > 100 ||
+            r.stamina < 25 || r.stamina > 400 || r.agility < 25 || r.agility > 400) {
+            return fail(ErrorCode::ValidationFailed, ptr, "invalid_stats", "armour, charge, mass, discipline, stamina and agility out of range");
         }
         if (r.volley.enabled) {
             if (r.volley.range_mm <= 0 || r.volley.power_milli <= 0 || r.volley.volleys <= 0 ||
@@ -1202,6 +1355,13 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
         u.speed_mm = rs.speed_mm_per_tick;
         u.traits = rs.traits;
         u.volley = rs.volley;
+        u.armour_milli = rs.armour_milli;
+        u.pierce_milli = rs.pierce_milli;
+        u.charge_pct = rs.charge_pct;
+        u.mass = rs.mass;
+        u.discipline = rs.discipline;
+        u.stamina = rs.stamina;
+        u.agility = rs.agility;
         u.formation = rp.formation;
         u.rect = rect;
         u.order = rp.order;
@@ -1255,7 +1415,8 @@ void Battle::write_frame(Frame& out) const {
         it.status = u.status;
         it.men = u.men;
         it.morale_milli = static_cast<std::int32_t>(u.morale_milli);
-        it.flags = (impl_->any_enemy_in_contact(i) ? 1u : 0u) | (u.moved ? 2u : 0u);
+        it.flags = (impl_->any_enemy_in_contact(i) ? 1u : 0u) | (u.moved ? 2u : 0u) |
+                   (u.charge_until > impl_->tick ? 4u : 0u) | (u.pushed ? 8u : 0u);
         out.items.push_back(it);
     }
 }

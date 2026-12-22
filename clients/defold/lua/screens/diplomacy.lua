@@ -261,7 +261,11 @@ local function draw_info(S, cv, win, c)
 	if ruler then
 		kit.icon(win, x + 11, y, 22, "capital")
 		text(win, x + 28, y, w - 28, F("cl.diplo.ruler", "Ruler: %s", politics_ui.person_name(S, cv, c, ruler.house, ruler.name)))
-		y = y - 27
+		y = y - 21
+		local about = politics_ui.army.trait_names(ruler)
+		if (c.ruler_fame or 0) ~= 0 then about = about .. " · " .. F("cl.diplo.fame", "%s to relations", (c.ruler_fame > 0 and "+" or "") .. c.ruler_fame) end
+		text(win, x + 28, y, w - 28, about, { color = theme.ink_soft, scale = 0.86 })
+		y = y - 25
 	end
 	local wars = partners(cv, c.id, cv.wars, "a", "b", true)
 	local allies = partners(cv, c.id, cv.alliances, "a", "b")

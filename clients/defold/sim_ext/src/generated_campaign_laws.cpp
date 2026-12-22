@@ -82,9 +82,10 @@ CampaignVote Campaign::Impl::law_vote(const CampaignCountryState& c, std::int32_
         std::int32_t score = house.favour - 50 + kStand * stand(next, house.interest) - kStand / 2 * stand(now, house.interest);
         i64 weight = house.influence;
         if (c.has_ruler && h == c.ruling_house) {
-            score += 15;  // the ruler speaks for the bill
+            score += politics.leaders.enabled ? 5 + c.authority / 5 : 15;  // the ruler speaks for the bill
             if (gov) weight = weight * gov->ruler_voice / 100;
         }
+        else if (politics.leaders.enabled) score += (c.authority - 50) / 5;
         if (l.constitution) score -= kOldOrder;
         if (h < persuaded.size() && persuaded[h] != 0) score += kPersuaded;
         v.scores.push_back(score);
@@ -131,6 +132,7 @@ void Campaign::Impl::run_bill(CampaignCountryState& c) {
         c.concord = std::max(0, c.concord - 2);
         c.law_ready[at] = season + 1 + politics.law_lost_cooldown;
         add_house_log(c.id, "law_failed:" + what);
+        change_authority(c.id, -4, "law_failed");
         return;
     }
     c.laws[at] = bill.option;
@@ -143,6 +145,7 @@ void Campaign::Impl::run_bill(CampaignCountryState& c) {
         c.next_election = gov && gov->term > 0 ? season + gov->term : 0;
         c.backed_house = -1;
     }
+    change_authority(c.id, 2, "law");
     add_log("law_passed:" + what);
 }
 
@@ -241,6 +244,7 @@ Status Campaign::Impl::exec_repay_loan(u32 actor, u32 house, bool repudiate) {
             if (i != house) c.houses[i].favour = std::max(0, c.houses[i].favour - 6);
         }
         c.concord = std::max(0, c.concord - 12);
+        change_authority(c.id, -8, "debt");
         add_log("loan_repudiated:" + c.key + ":" + std::to_string(house));
     } else {
         if (ledger.balance(c.gold_account) < h.loan_milli) return Status::err(lerr(ErrorCode::InsufficientResource, "gold", "insufficient_gold", "loan"));

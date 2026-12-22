@@ -30,9 +30,26 @@ local FORMATION_EXTENT = {
 local WEAPON = {
 	militia = "spear", spearmen = "spear", swordsmen = "sword", heavy_infantry = "sword", slingers = "bow", archers = "bow",
 	light_cavalry = "horse", shock_cavalry = "horse",
+	light_infantry = "spear", pikemen = "pike", javelineers = "javelin", horse_archers = "horsebow", war_elephants = "elephant", chariots = "chariot",
+	war_dogs = "dog", bodyguard = "guard", engineers = "sword", ballista = "ballista", hastati = "sword", principes = "sword", triarii = "spear",
+	velites = "javelin", samnite_warriors = "sword", mountain_infantry = "spear", hoplites = "spear", peltasts = "javelin", gaesatae = "sword",
+	noble_cavalry = "horse", cretan_archers = "bow", balearic_slingers = "bow", numidian_cavalry = "horsebow", iberian_swordsmen = "sword",
+	scythian_archers = "horsebow",
 }
+-- how many figures a regiment has at most, their rows and size, when it is not ordinary foot
+local FIGURES = {
+	horse = { 18, 2, 20, 28 }, horsebow = { 18, 2, 20, 28 }, elephant = { 6, 1, 40, 52 }, chariot = { 8, 1, 34, 44 }, ballista = { 5, 1, 38, 50 },
+	dog = { 24, 2, 20, 28 },
+}
+local FAST = { horse = true, horsebow = true, chariot = true, elephant = true }
 -- range in millimetres and how long the missiles last, in ticks (content of the unit types)
-local MISSILES = { slingers = { range = 70000, ticks = 1000 }, archers = { range = 100000, ticks = 1200 } }
+local MISSILES = {
+	slingers = { range = 70000, ticks = 1000, stone = true }, archers = { range = 100000, ticks = 1200 },
+	javelineers = { range = 45000, ticks = 500 }, velites = { range = 45000, ticks = 600 }, peltasts = { range = 48000, ticks = 600 },
+	horse_archers = { range = 75000, ticks = 1400 }, scythian_archers = { range = 85000, ticks = 1600 }, numidian_cavalry = { range = 48000, ticks = 800 },
+	cretan_archers = { range = 115000, ticks = 1300 }, balearic_slingers = { range = 88000, ticks = 1200, stone = true },
+	ballista = { range = 130000, ticks = 2400, shots = 2 },
+}
 
 local rnd = math.random
 
@@ -376,10 +393,11 @@ local function new_unit(S, token, side, men)
 	local u = { token = token, side = side, type = S.ctx.types[token] or "spearmen", key = S.ctx.keys[token] or info.key,
 		exp = S.ctx.exp[token] or 0, color = S.ctx.colors[token] or info.color or theme.COUNTRY.rome, start = math.max(1, men),
 		phase = rnd() * 6.28, soldiers = {}, dust = rnd(), volley = rnd() * 1.5 }
-	u.horse = WEAPON[u.type] == "horse"
-	u.rows = u.horse and 2 or 3
+	local figure = FIGURES[WEAPON[u.type]] or { 36, 3, 20, 28 }
+	u.horse = FAST[WEAPON[u.type]] == true
+	u.rows, u.fw, u.fh = figure[2], figure[3], figure[4]
 	local cap = math.floor(1000 / math.max(1, S.count))
-	u.full = math.min(u.horse and 18 or 36, math.max(9, cap))
+	u.full = math.min(figure[1], math.max(9, cap))
 	u.cols = math.ceil(u.full / u.rows)
 	-- banner: emblem of the state, arm, experience, morale
 	local g = kit.group(S.labels_group, 0, 0)
@@ -420,7 +438,8 @@ function M.refresh_frame(S)
 		u.y = math.max(FY0 + 20, math.min(FY0 + FH - 20, y))
 		u.heading = math.rad(flat[idx + 3] / 1000)
 		u.hw, u.hd = ext.hw * PX_PER_MM * S.cam.zoom, ext.hd * PX_PER_MM * S.cam.zoom * 1.35
-		u.contact, u.moved = flags % 2 == 1, flags >= 2
+		u.contact, u.moved = flags % 2 == 1, math.floor(flags / 2) % 2 == 1
+		u.charging, u.pushed = math.floor(flags / 4) % 2 == 1, math.floor(flags / 8) % 2 == 1
 		u.routed = status == 1
 		u.men = men
 		u.pct = math.max(0, math.min(100, math.floor((flat[idx + 8] + 500) / 1000)))
@@ -487,14 +506,14 @@ local function lay_down(S, x, y)
 end
 
 local function muster(S, u)
-	local k = S.cam.zoom * (u.horse and 0.78 or 0.6)
+	local k = S.cam.zoom * (u.horse and 0.78 or u.fw > 20 and 0.72 or 0.6)
 	local image = sprite_of(S, u)
 	local n = math.max(1, math.ceil(u.full * math.min(1, u.men / u.start)))
 	for i = 1, n do
 		local col, row = (i - 1) % u.cols, math.floor((i - 1) / u.cols)
 		u.soldiers[i] = {
 			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = rnd() * 6.28, jx = (rnd() - 0.5) * 3, jy = (rnd() - 0.5) * 3,
-			node = kit.box({ parent = S.men, x = u.x, y = u.y, w = 20 * k, h = 28 * k, image = image, texture = "battle" }),
+			node = kit.box({ parent = S.men, x = u.x, y = u.y, w = u.fw * k, h = u.fh * k, image = image, texture = "battle" }),
 		}
 	end
 end
@@ -506,7 +525,7 @@ local function scatter(S, u)
 	for _, m in ipairs(u.soldiers) do
 		local ang = back + (rnd() - 0.5) * 1.9
 		local v = (u.horse and 62 or 34) * (0.7 + rnd() * 0.6) * S.cam.zoom
-		gui.play_flipbook(m.node, image)
+		if u.fw == 20 then gui.play_flipbook(m.node, image) end  -- beasts and engines keep their looks
 		turn(m.node, ang)
 		S.fleeing[#S.fleeing + 1] = { node = m.node, x = m.x or u.x, y = m.y or u.y, vx = math.cos(ang) * v, vy = math.sin(ang) * v, life = 4 + rnd() * 4, wait = rnd() * 0.6 }
 	end
@@ -586,7 +605,7 @@ local function animate_unit(S, u, dt, active)
 			u.dust = 0.13 + rnd() * 0.12
 			dust(S, u.x + ch * u.hd + sh * side, u.y + sh * u.hd - ch * side, (30 + rnd(22)) * z, 0.95, 1.6)
 		elseif u.moved then
-			u.dust = u.horse and 0.09 or 0.5
+			u.dust = u.charging and 0.05 or u.horse and 0.09 or 0.5
 			dust(S, u.x - ch * u.hd * 1.3 + sh * side, u.y - sh * u.hd * 1.3 - ch * side, (u.horse and 30 or 18) * z, u.horse and 0.95 or 0.5, u.horse and 1.5 or 1)
 		else
 			u.dust = 0.3
@@ -606,9 +625,9 @@ local function animate_unit(S, u, dt, active)
 			end
 			if foe then u.first_shot = u.first_shot or S.tick end
 			if foe and S.tick - u.first_shot < shot.ticks then
-				for _ = 1, 6 do
+				for _ = 1, shot.shots or 6 do
 					local m = u.soldiers[rnd(#u.soldiers)]
-					missile(S, m.x, m.y, foe.x + (rnd() * 2 - 1) * foe.hw * 0.9, foe.y + (rnd() * 2 - 1) * foe.hd, u.type == "slingers")
+					missile(S, m.x, m.y, foe.x + (rnd() * 2 - 1) * foe.hw * 0.9, foe.y + (rnd() * 2 - 1) * foe.hd, shot.stone)
 				end
 			end
 		end

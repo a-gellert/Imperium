@@ -178,6 +178,13 @@ function M.season_lines(cv, opts)
 			add("glory", "good", fmt.f("cl.chr.ruler", "New ruler: %s", person(p[3], p[4])))
 		elseif kind == "succession" and p[2] == my_key then
 			add("influence", "bad", fmt.t("cl.chr.succession", "The strong houses contest the succession: concord −15"))
+		elseif kind == "trait" and p[2] == my_key then
+			add("influence", "info", fmt.f("cl.chr.trait", "%s: new trait, %s", person(p[3], p[4]), fmt.t("pol.trait." .. tostring(p[5]), tostring(p[5]))))
+		elseif kind == "authority" and p[2] == my_key then
+			local up = (tonumber(p[3]) or 0) > 0
+			add("capital", up and "good" or "bad", fmt.f("cl.chr.authority", "Authority of the ruler %s: %s", (up and "+" or "") .. tostring(p[3]), fmt.t("cl.auth.why." .. tostring(p[4]), tostring(p[4]))))
+		elseif kind == "mercenaries_left" then
+			if p[2] == my_key then add("recruits", "bad", fmt.f("cl.chr.mercenaries_left", "Mercenaries go home unpaid, regiments: %s", tostring(p[3]))) end
 		elseif kind == "died" and p[2] == my_key then
 			add("cross", "bad", fmt.f("cl.chr.died_" .. tostring(p[5]), "%s is dead", person(p[3], p[4])))
 		elseif kind == "came_of_age" and p[2] == my_key then

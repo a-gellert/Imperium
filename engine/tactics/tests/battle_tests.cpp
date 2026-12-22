@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <set>
@@ -376,6 +377,133 @@ SIM_TEST(frame_output_at_613) {
         }
     }
     SIM_CHECK(found12);
+}
+
+// --- extended qualities: charge, pikes, elephants, skirmishers, pushing, bodyguards ---
+
+namespace {
+// Two regiments (or more) face to face; the caller changes what it wants to see.
+struct Duel {
+    BattleSpec spec;
+    BattlePlan a, b;
+    Duel() {
+        spec.max_ticks = 4800;
+        spec.field.deployment_depth_mm = 120000;  // half of the field: they may start close
+        spec.defender_side = 1;
+        spec.seed = 7;
+        a.side = Side::A;
+        b.side = Side::B;
+    }
+    RegimentSpec& add(Side side, int type, Vec2 pos, OrderSpec order, std::int32_t heading = -1) {
+        const std::uint64_t token = spec.regiments.size() + 1;
+        spec.regiments.push_back(unit(token, side, type));
+        RegimentPlan rp;
+        rp.token = token;
+        rp.pos = pos;
+        rp.heading_mdeg = heading >= 0 ? heading : side == Side::A ? 90000 : 270000;
+        rp.formation = Formation::Line;
+        rp.order = std::move(order);
+        (side == Side::A ? a : b).regiments.push_back(rp);
+        return spec.regiments.back();
+    }
+    Battle start() const {
+        auto created = Battle::create(spec, a, b);
+        SIM_CHECK(created.ok());
+        return std::move(created.value());
+    }
+    // Men lost by regiment `index` after `ticks`.
+    std::int32_t losses(std::size_t index, int ticks) const {
+        Battle battle = start();
+        for (int i = 0; i < ticks && !battle.finished(); ++i) battle.step();
+        return spec.regiments[index].men - battle.unit_view(index).men;
+    }
+};
+}  // namespace
+
+SIM_TEST(charge_hits_harder_and_spears_blunt_it) {
+    auto lost = [](int target, std::int32_t charge) {
+        Duel d;
+        d.add(Side::A, 3, {150 * kM, 80 * kM}, advance_order()).charge_pct = charge;
+        d.add(Side::B, target, {150 * kM, 140 * kM}, hold_order());
+        return d.losses(1, 700);
+    };
+    SIM_CHECK(lost(1, 100) > lost(1, 0));
+    SIM_CHECK_EQ(lost(0, 100), lost(0, 0));  // horses do not run into spears
+}
+
+SIM_TEST(pikes_are_strong_in_front_and_weak_behind) {
+    auto lost = [](std::int32_t heading) {
+        Duel d;
+        d.add(Side::A, 1, {150 * kM, 100 * kM}, advance_order());
+        RegimentSpec& pikes = d.add(Side::B, 0, {150 * kM, 140 * kM}, hold_order(), heading);
+        pikes.traits = kTraitPike;
+        pikes.agility = 25;
+        d.b.regiments.back().formation = Formation::Phalanx;
+        return d.losses(1, 1000);
+    };
+    SIM_CHECK(lost(90000) > lost(270000));
+}
+
+SIM_TEST(maddened_elephants_trample_their_own) {
+    Duel d;
+    RegimentSpec& beasts = d.add(Side::A, 1, {150 * kM, 100 * kM}, advance_order());
+    beasts.men = 30;
+    beasts.traits = kTraitElephant;
+    beasts.start_morale_milli = 40000;
+    d.add(Side::A, 1, {150 * kM, 78 * kM}, advance_order());
+    d.add(Side::B, 1, {150 * kM, 140 * kM}, advance_order());
+    d.add(Side::B, 2, {110 * kM, 160 * kM}, hold_order());
+    Battle battle = d.start();
+    battle.run();
+    bool trampled = false;
+    for (const BattleEvent& e : battle.result().events) trampled = trampled || (e.kind == "trample" && e.token == 1);
+    SIM_CHECK(trampled);
+}
+
+SIM_TEST(skirmishers_draw_back_and_shoot) {
+    Duel d;
+    RegimentSpec& light = d.add(Side::A, 2, {150 * kM, 105 * kM}, advance_order());
+    light.traits |= kTraitSkirmisher;
+    d.add(Side::B, 0, {150 * kM, 160 * kM}, advance_order());
+    Battle battle = d.start();
+    std::int32_t back = 100000;
+    bool caught = false;
+    while (!battle.finished() && battle.unit_view(0).volleys_left > 4) {
+        battle.step();
+        back = std::min(back, battle.unit_view(0).y_mm);
+        caught = caught || battle.unit_view(0).in_contact;
+    }
+    SIM_CHECK(!caught);
+    SIM_CHECK(back < 95000);
+    SIM_CHECK(battle.unit_view(1).men < 100);
+    SIM_CHECK_EQ(battle.unit_view(0).men, 80);
+}
+
+SIM_TEST(heavy_regiments_push_the_light_back) {
+    auto place = [](std::int32_t mass) {
+        Duel d;
+        d.add(Side::A, 0, {150 * kM, 100 * kM}, advance_order()).mass = mass;
+        d.add(Side::B, 0, {150 * kM, 135 * kM}, hold_order()).mass = 50;
+        Battle battle = d.start();
+        for (int i = 0; i < 900; ++i) battle.step();
+        return battle.unit_view(1).y_mm;
+    };
+    SIM_CHECK_EQ(place(50), 135000);
+    SIM_CHECK(place(150) > 136000);
+}
+
+SIM_TEST(bodyguard_keeps_neighbours_in_line) {
+    auto routed_at = [](bool guard) {
+        Duel d;
+        d.add(Side::A, 0, {150 * kM, 100 * kM}, hold_order()).start_morale_milli = 40000;
+        RegimentSpec& g = d.add(Side::A, 0, {200 * kM, 100 * kM}, hold_order());
+        if (guard) g.traits |= kTraitGuard;
+        d.add(Side::B, 1, {150 * kM, 140 * kM}, advance_order());
+        Battle battle = d.start();
+        while (!battle.finished() && battle.unit_view(0).status == UnitOutcome::Active) battle.step();
+        return battle.tick();
+    };
+    SIM_CHECK(routed_at(true) > routed_at(false));
 }
 
 SIM_TEST(full_battle_runtime_is_bounded) {

@@ -122,7 +122,7 @@ $runs.stance = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;click:$endSeason;wa
     "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Space;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
-$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:600,213;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
+$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
 
 # 30-province Italy: all 60 seasons.
 $runs.full = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:14_slice_finished"
@@ -146,7 +146,12 @@ $runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click
 
 # Politics: a privilege, games, a new treasurer; then a few seasons to meet events and reports.
 $runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:30_houses;click:1068,166;wait:0.6;click:183,418;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;" +
-    "click:1068,76;wait:0.6;click:444,196;wait:0.5;shot:33_people;click:898,274;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
+    "click:1068,76;wait:0.6;click:444,196;wait:0.5;shot:33_people;click:898,341;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
+
+# Leaders and troops: the ruler takes the first legion himself, the army shows its new commander; a city with a port
+# shows its troops and mercenaries.
+$runs.leaders = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:1068,76;wait:0.6;click:1066,434;wait:0.6;shot:40_ruler_leads;key:Escape;wait:0.4;" +
+    "key:Tab;wait:0.6;shot:41_commander;key:Escape;wait:0.4;key:E;wait:4;click:$(Spot italy_slice ostia);wait:0.6;click:$recruit;wait:0.8;shot:42_troops_of_a_port;click:224,166;wait:0.5;shot:43_light_infantry;click:156,166;wait:0.5;click:930,532;wait:0.8;shot:44_recruited"
 
 # The market and the laws: borrow from a house, propose a law, win two houses over by a gift and by pressure; the bill
 # survives Menu and Continue and is voted on at the end of the second season.
@@ -184,6 +189,8 @@ Expect $logs.stance 'SMOKE:BATTLE_DONE phase=report' 1 "CAMPAIGN BATTLE"
 if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }
 Expect $logs.slice 'SMOKE:ORDER recruit' 1 "RECRUIT ORDER"
 Expect $logs.slice 'SMOKE:CONTINUE season=2' 1 "CONTINUE FROM SAVE"
+Expect $logs.leaders 'SMOKE:ORDER appoint ok' 1 "RULER LEADS"
+Expect $logs.leaders 'SMOKE:ORDER recruit' 1 "RECRUIT IN A PORT"
 if (-not (Check-Parity $logs.full 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 60" "SLICE FULL")) { $failed = $true }
 foreach ($order in 'set_tax', 'set_reform', 'hold_rite', 'build') { Expect $logs.realm "SMOKE:ORDER $order ok" 1 "REALM ORDER $order" }
 Expect $logs.realm 'SMOKE:CONTINUE season=1 phase=planning' 1 "REALM CONTINUE"

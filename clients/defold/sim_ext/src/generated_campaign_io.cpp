@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 10;
+constexpr std::uint32_t kStateVersion = 11;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -427,6 +427,23 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
             w.u32(g.until_season);
         }
     }
+    // Version 11: authority of the rulers, earned traits, hired bands.
+    w.b(politics.leaders.enabled);
+    if (politics.leaders.enabled) {
+        for (const CampaignCountryState& c : countries) {
+            w.i32(c.authority);
+            w.u32(c.ruler_army);
+        }
+        for (const CampaignPerson& p : people) {
+            w.u32(static_cast<std::uint32_t>(p.earned.size()));
+            for (const std::string& t : p.earned) w.str(t);
+        }
+        w.u32(static_cast<std::uint32_t>(merc_ready.size()));
+        for (const auto& kv : merc_ready) {
+            w.str(kv.first);
+            w.u32(kv.second);
+        }
+    }
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -573,7 +590,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         a.order_done = r.b();
         if (!r.ok || a.id == 0 || a.country < 1 || a.country > s.countries.size() || a.province < 1 ||
             a.province > s.provinces.size() || a.key.empty() || a.path_index > a.path.size() ||
-            a.move_points_left < 0 || a.move_points_left > 4 || a.priority < -100 || a.priority > 100) {
+            a.move_points_left < 0 || a.move_points_left > 6 || a.priority < -100 || a.priority > 100) {
             return io_error("invalid_army_state", a.key);
         }
         for (std::uint32_t pid : a.path) {
@@ -1127,6 +1144,35 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 s.guarantees.push_back(g);
             }
         }
+    }
+    s.merc_ready.clear();
+    if (version >= 11) {
+        if (r.b() != s.politics.leaders.enabled) return io_error("leaders_mismatch");
+        if (s.politics.leaders.enabled) {
+            for (CampaignCountryState& c : s.countries) {
+                c.authority = r.i32();
+                c.ruler_army = r.u32();
+                if (!r.ok || c.authority < 0 || c.authority > 100 || (c.ruler_army != 0 && !s.army(c.ruler_army))) return io_error("invalid_authority", c.key);
+            }
+            for (CampaignPerson& p : s.people) {
+                const std::uint32_t count = r.u32();
+                if (!r.ok || count > 8) return io_error("invalid_person", std::to_string(p.id));
+                for (std::uint32_t i = 0; i < count; ++i) {
+                    p.earned.push_back(r.str());
+                    if (!s.politics.trait(p.earned.back())) return io_error("invalid_person", std::to_string(p.id));
+                }
+            }
+            const std::uint32_t bands = r.u32();
+            if (!r.ok || bands > s.unit_types.size()) return io_error("invalid_mercenaries");
+            for (std::uint32_t i = 0; i < bands; ++i) {
+                const std::string key = r.str();
+                const std::size_t colon = key.find(':');
+                if (!r.ok || colon == std::string::npos || !s.unit(key.substr(colon + 1))) return io_error("invalid_mercenaries", key);
+                s.merc_ready[key] = r.u32();
+            }
+        }
+    } else {
+        for (CampaignCountryState& c : s.countries) s.new_ruler_authority(c);  // an older campaign: as if just elected
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

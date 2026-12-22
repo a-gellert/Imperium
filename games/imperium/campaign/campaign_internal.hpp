@@ -32,6 +32,24 @@ struct CampaignUnitType {
     std::int64_t cost_gold_milli = 0;
     std::int64_t upkeep_gold_milli = 0;
     std::int64_t grain_milli = 0;
+    // Qualities in battle; the defaults are neutral (engine/tactics RegimentSpec).
+    std::int64_t armour_milli = 0, pierce_milli = 0;
+    std::int32_t charge_pct = 0, mass = 0, discipline = 50, stamina = 100, agility = 100;
+    std::int32_t rough_pct = 0;   // attack and defence in hills, mountains and forests
+    std::int32_t siege = 0;       // counts as so many more regiments under the walls
+    // Who can raise it and where; without "needs" the rules of the short scenarios apply.
+    bool needs = false;
+    std::vector<std::string> cultures;  // own culture of the state, empty = any
+    std::vector<std::string> regions;   // culture of the city
+    std::string need_building;
+    std::int32_t need_level = 1;
+    std::string need_reform, need_goods;
+    std::uint32_t seasons = 1;
+    std::string replaces;               // the common troops these cultures have it instead of
+    bool mercenary = false;             // no recruits, not replenished, leaves a bankrupt state
+    std::string via;                    // mercenaries: culture through which they are hired, besides any port
+    std::int32_t experience = 0;
+    std::int32_t levy() const { return mercenary ? 0 : men; }  // recruits it takes
 };
 
 // --- realm layer (scenario "realm", campaign_realm.cpp) ---
@@ -134,10 +152,30 @@ constexpr int kPolOutcomeCount = 17;
 using PolOutcome = std::array<std::int32_t, kPolOutcomeCount>;
 const char* pol_outcome_name(int index);
 
+// What a commander gives to his army (campaign_leaders.cpp); all but Morale, Discipline, Siege and March in %.
+enum class WarEffect : int {
+    Morale = 0, Infantry, Cavalry, Missiles, Defence, Charge, Discipline, Speed, Stamina, Rough, Siege, March, Supply, Losses, Experience,
+};
+constexpr int kWarEffectCount = 15;
+using WarEffects = std::array<std::int32_t, kWarEffectCount>;
+WarEffects& operator+=(WarEffects& a, const WarEffects& b);
+const char* war_effect_name(int index);
+
 struct PolTrait {
     std::string key;
     std::array<std::int32_t, kSkillCount> skills{};
     RealmEffects effects{};  // while ruling or sitting in the council
+    WarEffects war{};        // while leading an army
+    std::string on;          // the deed that may earn it, "" = born with
+    std::int32_t chance = 0;
+    std::vector<std::string> bars;  // traits it does not go with
+    // Of a ruler: weight of his word, how neighbours like him, how readily he attacks (%).
+    std::int32_t authority = 0, relations = 0, boldness = 0;
+};
+struct PolLeaders {  // scenario "politics.leaders"
+    bool enabled = false;
+    std::int32_t authority_base = 25, authority_start = 30;
+    std::int32_t ruler_morale = 4;  // of the army the ruler leads himself
 };
 struct PolGovernment {
     std::string key;
@@ -207,6 +245,7 @@ struct CampaignPolitics {
     std::uint32_t loan_seasons = 8;
     std::int32_t concord_start = 55, event_chance = 40, ambition_count = 3;
     std::uint32_t event_cooldown = 14, demand_seasons = 6;
+    PolLeaders leaders;
 
     const PolTrait* trait(const std::string& key) const;
     const PolGovernment* government(const std::string& key) const;
@@ -249,7 +288,8 @@ struct CampaignPerson {
     std::uint32_t name = 0;   // index into the culture's list of names (modulo its length)
     std::int32_t age = 0;     // seasons
     std::array<std::int32_t, kSkillCount> skills{};
-    std::string trait;
+    std::string trait;                // born with
+    std::vector<std::string> earned;  // in order
     Office office = Office::None;
     std::uint32_t target = 0;  // army of a general, province of a governor
     std::int32_t victories = 0;
@@ -324,6 +364,8 @@ struct CampaignCountryState {
     std::int32_t backed_house = -1;
     std::int32_t victories = 0;
     std::uint32_t games_season = 0;
+    std::int32_t authority = 0;        // of the ruler, 0..100
+    std::uint32_t ruler_army = 0;      // the army he leads himself, 0 = none
     std::string demand;                // "" = no house demands anything
     std::uint32_t demand_house = 0;
     std::int32_t demand_goal = 0;
@@ -595,6 +637,7 @@ struct Campaign::Impl {
     std::vector<std::int32_t> prices;    // % of the usual price, by good (market)
     std::vector<CampaignPerson> people;  // in order of appearance
     std::uint32_t next_person_id = 1;
+    std::map<std::string, std::uint32_t> merc_ready;  // "rome:base:cretan_archers" -> season from which the band serves this country again
     std::vector<CampaignAiStyle> ai_styles;
     std::uint32_t truce_seasons = 8;     // after a peace treaty (GDD §08); short scenarios may use less
     std::int64_t grain_price_milli = 0;  // gold per grain bought when the granary runs dry, 0 = no market
@@ -727,7 +770,27 @@ struct Campaign::Impl {
     void remove_person(std::uint32_t id, const std::string& why);
     void setup_politics();
     RealmEffects politics_effects(const CampaignCountryState& c) const;
-    std::int32_t general_morale(std::uint32_t army_id, std::uint32_t country_id) const;
+    // Leaders and troops (campaign_leaders.cpp).
+    std::vector<const PolTrait*> traits_of(const CampaignPerson& p) const;
+    void earn_trait(std::uint32_t person_id, const std::string& moment);
+    void run_traits(const CampaignCountryState& c);
+    const CampaignPerson* commander(std::uint32_t army_id, std::uint32_t country_id) const;
+    WarEffects person_war(const CampaignPerson& p) const;
+    WarEffects army_war(const CampaignArmyState& a) const;
+    std::int32_t march_points(const CampaignArmyState& a) const;
+    std::int64_t ration(const CampaignArmyState& a, const CampaignUnitType& u) const;
+    std::int64_t command_worth(const CampaignPerson& p) const;
+    RealmEffects ruler_effects(const CampaignCountryState& c) const;
+    std::vector<std::pair<std::string, std::int32_t>> authority_parts(const CampaignCountryState& c) const;
+    void change_authority(std::uint32_t country_id, std::int32_t delta, const char* why);
+    void new_ruler_authority(CampaignCountryState& c);
+    void run_authority(CampaignCountryState& c);
+    std::int32_t ruler_fame(std::uint32_t country_id) const;
+    std::int32_t ruler_boldness(std::uint32_t country_id) const;
+    std::string national_unit(std::uint32_t country_id, const std::string& unit_key) const;
+    bool mercenary_offer(std::uint32_t actor, const CampaignUnitType& u) const;
+    foundation::Status can_raise(std::uint32_t actor, const CampaignProvinceState& p, const CampaignUnitType& u) const;
+    void dismiss_mercenaries(const CampaignCountryState& c);
     void choose_ruler(CampaignCountryState& c, bool after_death);
     void fill_offices(std::uint32_t cid, bool all);
     std::int32_t goal_progress(const CampaignCountryState& c, const PolGoal& g) const;
@@ -741,7 +804,8 @@ struct Campaign::Impl {
     void run_political_season(CampaignCountryState& c);
     void run_demand(CampaignCountryState& c, foundation::Rng& rng);
     void civil_strife(CampaignCountryState& c, std::uint32_t h);
-    void politics_after_battle(const std::vector<std::uint32_t>& winners, const std::vector<std::uint32_t>& losers, std::uint32_t encounter);
+    void politics_after_battle(const std::vector<std::uint32_t>& winners, const std::vector<std::uint32_t>& losers, std::uint32_t encounter,
+                               bool outnumbered, std::uint32_t battle_province);
     std::int64_t games_cost(const CampaignCountryState& c) const;
     foundation::Status exec_appoint(std::uint32_t actor, std::uint32_t person_id, const std::string& office, std::uint32_t target);
     foundation::Status exec_privilege(std::uint32_t actor, std::uint32_t house, const std::string& key, bool grant);

@@ -99,7 +99,7 @@ local STEPS = {
 	{ key = "end", target = function() return button("end_season") end, done = function(C) return (cv_of(C).season or 1) >= 2 end },
 	-- the levy of the first season is too small for a regiment, so this comes second
 	{ key = "recruit", window = { recruit = true }, target = function(C)
-			if C.window == "recruit" then return button("pick") or button("close") end
+			if C.window == "recruit" then return button("recruit_go") or button("pick") or button("close") end
 			return button("recruit") or capital(C)
 		end, done = function(C) return own_province(C, "recruit_queued") ~= nil end },
 	{ key = "realm", target = function() return button("realm") end, done = function(C) return REALM[C.window] == true end },

@@ -498,6 +498,44 @@ const ICONS = {
   ],
   light_cavalry: () => horseHead(false),
   shock_cavalry: () => horseHead(true),
+  // troops of the big campaign
+  light_infantry: () => [P(S.line(12, 60, 50, 8, 3), WOOD), P(S.poly([[46, 10], [54, 2], [53, 14]]), STEEL), P(S.circle(28, 38, 14), GREEN), D(S.circle(28, 38, 10), '#6f8f4a'), D(S.circle(28, 38, 3.4), GOLD)],
+  pikemen: () => [...[14, 26, 38].map((x) => P(S.line(x, 62, x + 14, 6, 2.6), WOOD)), ...[28, 40, 52].map((x) => P(S.poly([[x - 3, 9], [x + 1, 0], [x + 3, 10]]), STEEL)), P(S.circle(24, 44, 13), BRONZE), D(S.circle(24, 44, 8.5), GOLD), D(S.circle(24, 44, 3), BRONZE)],
+  javelineers: () => [P(S.line(10, 56, 48, 10, 2.8), WOOD), P(S.line(22, 60, 58, 18, 2.8), WOOD), P(S.poly([[45, 12], [52, 4], [51, 15]]), STEEL), P(S.poly([[55, 20], [62, 12], [61, 23]]), STEEL), P(S.sub(S.circle(24, 40, 14), S.circle(18, 28, 9)), '#b06a34')],
+  horse_archers: () => [...horseHead(false), P(S.arc(16, 24, 17, 3.4, -0.4 * Math.PI, 0.4 * Math.PI), RED), P(S.line(21, 8, 21, 40, 1.4), WHITE)],
+  war_elephants: () => [
+    P(S.ellipse(34, 26, 19, 18), '#8d8f94'),
+    P(S.union(S.line(18, 32, 12, 46, 9), S.line(12, 46, 16, 58, 6)), '#8d8f94'),
+    P(S.line(24, 40, 8, 38, 3.4), WHITE),
+    D(S.ellipse(42, 27, 9, 13), '#74767c'),
+    D(S.circle(24, 24, 2.2), '#1e1a18'),
+    P(S.rect(40, 6, 12, 5, 1), RED),
+  ],
+  chariots: () => [P(S.poly([[10, 18], [40, 14], [44, 36], [14, 38]]), RED), D(S.line(13, 24, 41, 21, 2), GOLD), P(S.line(40, 34, 62, 28, 3.4), WOOD), P(S.ring(26, 46, 13, 4), BRONZE), P(S.union(S.line(26, 34, 26, 58, 2), S.line(14, 46, 38, 46, 2)), BRONZE), P(S.circle(26, 46, 3.4), GOLD)],
+  war_dogs: () => [
+    P(S.poly([[8, 58], [12, 30], [20, 16], [18, 4], [30, 14], [42, 18], [58, 28], [56, 36], [42, 38], [38, 58]]), '#5c4a3a'),
+    D(S.poly([[40, 32], [56, 31], [55, 35], [42, 37]]), WHITE),
+    D(S.circle(34, 23, 2.4), '#f0c040'),
+    D(S.line(14, 46, 38, 48, 5), RED),
+  ],
+  bodyguard: () => [P(S.line(50, 60, 50, 8, 3.4), WOOD), P(S.poly([[46, 10], [50, 0], [54, 10]]), GOLD), P(S.ellipse(28, 34, 20, 25), '#4b3a78'), D(S.ring(28, 34, 13, 2.4), GOLD), D(S.poly([[28, 22], [32, 31], [41, 31], [34, 37], [37, 46], [28, 40], [19, 46], [22, 37], [15, 31], [24, 31]]), GOLD)],
+  engineers: () => [P(S.line(14, 58, 42, 20, 5), WOOD), P(S.poly([[30, 12], [44, 4], [58, 22], [48, 30]]), STEEL), P(S.ring(20, 22, 10, 5), BRONZE), ...[0, 1, 2, 3, 4, 5].map((i) => P(S.circle(20 + Math.cos(i * 1.047) * 13, 22 + Math.sin(i * 1.047) * 13, 2.6), BRONZE))],
+  ballista: () => [P(S.poly([[24, 40], [40, 40], [50, 60], [14, 60]]), WOOD), P(S.arc(32, 34, 25, 4.4, -0.88 * Math.PI, -0.12 * Math.PI), WOOD), P(S.line(9, 26, 55, 26, 1.6), WHITE), P(S.line(32, 48, 32, 8, 3.6), STEEL), P(S.poly([[27, 12], [32, 0], [37, 12]]), STEEL)],
+  hastati: () => [P(S.line(8, 58, 52, 8, 2.8), WOOD), P(S.poly([[48, 10], [58, 2], [54, 14]]), STEEL), P(S.rect(34, 38, 13, 20, 7), RED), D(S.ellipse(34, 38, 4, 5), GOLD), D(S.line(34, 21, 34, 55, 1.8), GOLD)],
+  principes: () => [P(S.rect(28, 32, 15, 24, 7), '#8f2a20'), D(S.ellipse(28, 32, 5, 6), GOLD), D(S.line(28, 11, 28, 53, 2), GOLD), P(S.line(52, 52, 52, 12, 5), STEEL), P(S.poly([[48.5, 14], [52, 3], [55.5, 14]]), STEEL), P(S.rect(52, 50, 8, 2.6, 1), GOLD), P(S.circle(52, 59, 3), GOLD)],
+  triarii: () => [P(S.line(52, 62, 52, 8, 3.4), WOOD), P(S.poly([[47, 12], [52, 0], [57, 12]]), STEEL), P(S.rect(28, 34, 16, 25, 8), GOLD_D), D(S.rect(28, 34, 11, 20, 6), RED), D(S.ellipse(28, 34, 5, 6), GOLD), P(S.union(S.line(20, 4, 24, 14, 3), S.line(28, 2, 28, 14, 3), S.line(36, 4, 32, 14, 3)), WHITE)],
+  velites: () => [P(S.line(10, 58, 46, 8, 2.6), WOOD), P(S.line(24, 60, 58, 14, 2.6), WOOD), P(S.poly([[43, 10], [50, 2], [49, 13]]), STEEL), P(S.poly([[55, 16], [62, 8], [61, 19]]), STEEL), P(S.circle(26, 40, 14), RED), D(S.ring(26, 40, 9, 2), WHITE), D(S.circle(26, 40, 3.4), GOLD)],
+  samnite_warriors: () => [P(S.poly([[12, 8], [44, 8], [40, 46], [28, 60], [16, 46]]), BLUE), D(S.line(28, 12, 28, 54, 2), WHITE), D(S.line(15, 26, 41, 26, 2), WHITE), P(S.line(54, 54, 54, 14, 5), STEEL), P(S.rect(54, 50, 7, 2.4, 1), GOLD), P(S.poly([[50.5, 16], [54, 5], [57.5, 16]]), STEEL)],
+  mountain_infantry: () => [P(S.poly([[2, 58], [22, 22], [32, 38], [42, 26], [62, 58]]), '#8a8476'), D(S.poly([[22, 24], [29, 36], [22, 34], [16, 37]]), WHITE), P(S.line(18, 60, 52, 8, 3.2), WOOD), P(S.poly([[48, 10], [57, 1], [55, 14]]), STEEL)],
+  hoplites: () => [P(S.line(56, 62, 44, 4, 3.2), WOOD), P(S.poly([[40, 8], [43, 0], [49, 7]]), STEEL), P(S.circle(28, 36, 21), BRONZE), D(S.circle(28, 36, 16.5), '#24496e'), D(S.union(S.line(28, 24, 18, 48, 4), S.line(28, 24, 38, 48, 4)), GOLD)],
+  peltasts: () => [P(S.line(12, 60, 54, 10, 2.8), WOOD), P(S.poly([[50, 12], [60, 3], [57, 16]]), STEEL), P(S.sub(S.circle(28, 38, 17), S.circle(28, 20, 9)), '#c78a3a'), D(S.circle(22, 40, 2.6), RED), D(S.circle(34, 40, 2.6), RED), D(S.arc(28, 42, 6, 2, 0.15 * Math.PI, 0.85 * Math.PI), RED)],
+  gaesatae: () => [P(S.ellipse(24, 34, 14, 26), GREEN), D(S.line(24, 10, 24, 58, 2.4), GOLD), D(S.ellipse(24, 34, 4, 9), GOLD), P(S.line(50, 50, 50, 8, 6), STEEL), P(S.poly([[46, 10], [50, 1], [54, 10]]), STEEL), P(S.rect(50, 48, 8, 2.4, 1), GOLD), P(S.circle(50, 58, 3.2), GOLD)],
+  noble_cavalry: () => [...horseHead(true), D(S.line(24, 34, 42, 30, 3), GOLD), D(S.line(30, 20, 26, 42, 2.4), GOLD)],
+  cretan_archers: () => [P(S.arc(16, 32, 27, 5, -0.4 * Math.PI, 0.4 * Math.PI), BRONZE), P(S.line(25, 8, 25, 56, 1.6), WHITE), P(S.line(6, 28, 54, 24, 2.4), WOOD), P(S.line(6, 36, 54, 40, 2.4), WOOD), P(S.poly([[51, 18], [62, 23], [52, 30]]), STEEL), P(S.poly([[52, 34], [62, 41], [51, 46]]), STEEL)],
+  balearic_slingers: () => [P(S.arc(32, 20, 17, 3, 0.1 * Math.PI, 0.9 * Math.PI), RED), P(S.line(16, 20, 10, 58, 2.6), RED), P(S.line(48, 20, 56, 56, 2.6), RED), P(S.circle(32, 40, 9), '#b9b4aa'), P(S.circle(24, 56, 5), '#9c9284'), P(S.circle(38, 57, 4.4), '#9c9284')],
+  numidian_cavalry: () => [P(S.line(4, 44, 56, 6, 2.6), WOOD), P(S.poly([[52, 6], [62, 1], [58, 12]]), STEEL), ...horseHead(false)],
+  iberian_swordsmen: () => [P(S.poly([[20, 4], [34, 12], [40, 26], [38, 42], [31, 42], [32, 28], [24, 16]]), STEEL), P(S.rect(35, 45, 9, 3, 1.5), GOLD), P(S.line(35, 48, 32, 60, 5), WOOD), P(S.circle(18, 44, 12), '#b5533c'), D(S.circle(18, 44, 4), GOLD)],
+  scythian_archers: () => [...horseHead(false), P(S.union(S.arc(18, 17, 10, 3.4, -0.6 * Math.PI, 0.4 * Math.PI), S.arc(18, 37, 10, 3.4, -0.4 * Math.PI, 0.6 * Math.PI)), GOLD), P(S.line(14, 6, 14, 48, 1.4), WHITE)],
   march: () => [P(S.poly([[6, 24], [38, 24], [38, 10], [60, 32], [38, 54], [38, 40], [6, 40]]), '#e0c070')],
   supplied: () => [P(S.ellipse(32, 38, 22, 16), '#c9a467'), D(S.ellipse(32, 30, 18, 6), '#e5c88a'), P(S.rect(32, 20, 8, 6, 2), '#a8844a')],
   hourglass: () => [
@@ -730,6 +768,37 @@ const TROOPS = {
   light_cavalry: () => S.sub(horse, S.circle(40, 24, 2.4)),
   shock_cavalry: () => S.union(S.sub(horse, S.circle(40, 24, 2.4)), spear(4, 60, 62, 4)),
 };
+// Banner marks of the other troops, from the same signs.
+const TROOP_HORSE = () => S.sub(horse, S.circle(40, 24, 2.4));
+const TROOP_JAVELINS = () => S.union(spear(6, 54, 48, 6), spear(20, 60, 60, 14), S.circle(22, 44, 8));
+const TROOP_TOWER = () => S.sub(S.rect(24, 34, 14, 24, 8), S.ring(24, 34, 6, 3));
+Object.assign(TROOPS, {
+  light_infantry: () => S.union(spear(14, 60, 52, 4), S.sub(S.circle(26, 36, 13), S.circle(26, 36, 5))),
+  pikemen: () => S.union(spear(10, 62, 22, 2), spear(26, 62, 38, 2), spear(42, 62, 54, 2)),
+  javelineers: TROOP_JAVELINS,
+  horse_archers: () => S.union(TROOP_HORSE(), S.arc(8, 24, 17, 3.6, -0.4 * Math.PI, 0.4 * Math.PI)),
+  war_elephants: () => S.union(S.ellipse(38, 26, 20, 17), S.line(20, 32, 12, 46, 9), S.line(12, 46, 16, 60, 6), S.line(26, 42, 6, 38, 3.4), S.rect(30, 48, 5, 12), S.rect(50, 48, 5, 12)),
+  chariots: () => S.union(S.poly([[8, 14], [42, 10], [46, 32], [12, 34]]), S.line(42, 30, 62, 24, 4), S.ring(28, 44, 15, 5), S.circle(28, 44, 4)),
+  war_dogs: () => S.sub(S.poly([[6, 60], [10, 30], [20, 16], [17, 3], [31, 13], [44, 18], [61, 28], [58, 37], [43, 40], [38, 60]]), S.circle(35, 23, 2.4)),
+  bodyguard: () => S.sub(S.ellipse(32, 32, 22, 28), S.poly([[32, 14], [37, 27], [50, 27], [40, 35], [44, 48], [32, 40], [20, 48], [24, 35], [14, 27], [27, 27]])),
+  engineers: () => S.union(S.line(12, 60, 40, 22, 6), S.poly([[28, 12], [44, 2], [60, 22], [48, 32]])),
+  ballista: () => S.union(S.poly([[24, 40], [40, 40], [52, 62], [12, 62]]), S.arc(32, 34, 26, 5, -0.88 * Math.PI, -0.12 * Math.PI), spear(32, 48, 32, 2)),
+  hastati: () => S.union(TROOP_TOWER(), spear(50, 62, 50, 2)),
+  principes: () => S.union(TROOP_TOWER(), sword(52, 62, 52, 4)),
+  triarii: () => S.union(TROOP_TOWER(), spear(44, 62, 44, 2), spear(56, 62, 56, 2)),
+  velites: TROOP_JAVELINS,
+  samnite_warriors: () => S.union(S.poly([[6, 8], [42, 8], [37, 46], [24, 61], [11, 46]]), sword(54, 60, 54, 6)),
+  mountain_infantry: () => S.union(S.poly([[1, 60], [20, 24], [31, 40], [43, 28], [63, 60]]), spear(30, 34, 52, 2)),
+  hoplites: () => S.union(S.sub(S.circle(27, 34, 22), S.union(S.line(27, 22, 17, 46, 4), S.line(27, 22, 37, 46, 4))), spear(56, 62, 56, 2)),
+  peltasts: () => S.union(S.sub(S.circle(24, 42, 17), S.circle(24, 22, 9)), spear(14, 60, 58, 6)),
+  gaesatae: () => S.union(S.sub(S.ellipse(22, 32, 15, 27), S.line(22, 12, 22, 52, 3)), sword(50, 62, 50, 2)),
+  noble_cavalry: () => TROOPS.shock_cavalry(),
+  cretan_archers: () => TROOPS.archers(),
+  balearic_slingers: () => TROOPS.slingers(),
+  numidian_cavalry: () => S.union(TROOP_HORSE(), spear(2, 40, 26, 4)),
+  iberian_swordsmen: () => S.union(S.poly([[34, 2], [50, 12], [56, 28], [52, 44], [44, 44], [46, 30], [38, 16]]), S.line(48, 46, 44, 60, 6), S.circle(20, 42, 13)),
+  scythian_archers: () => TROOPS.horse_archers(),
+});
 for (const [key, shape] of Object.entries(TROOPS)) UI['troop_' + key] = () => mark(64, shape());
 
 // Portraits of the great men: a struck bronze coin with a profile. Eight faces.
@@ -1563,8 +1632,49 @@ function soldier(color, weapon) {
     img.paint(cov1(S.ellipse(10, 15, 4.4, 10.6)), hex('#5b4330'));
     img.paint(cov1(S.ellipse(10, 4.6, 2.4, 3.6)), hex('#4a3524'));
   }
-  img.paint(cov1(S.circle(10, 15.5, 6.4)), [252, 250, 244]);
+  if (weapon === 'pike') img.paint(cov1(S.union(S.line(13.5, 26, 13.5, 3, 1.3), S.poly([[13.5, 0], [15, 4], [12, 4]]), S.line(6.5, 18, 6.5, 6, 1.1))), ink);
+  if (weapon === 'javelin') img.paint(cov1(S.union(S.line(15.5, 19, 15.5, 6, 1.3), S.line(17.6, 20, 17.6, 8, 1.2))), ink);
+  if (weapon === 'horsebow') {
+    img.paint(cov1((x, y) => S.ellipse(10, 15, 4.6, 11)(x, y) - 1), [250, 248, 240]);
+    img.paint(cov1(S.ellipse(10, 15, 4.4, 10.6)), hex('#7a5a3a'));
+    img.paint(cov1(S.ellipse(10, 4.6, 2.4, 3.6)), hex('#5e4430'));
+    img.paint(cov1(S.arc(12, 11, 7.4, 1.4, -0.7 * Math.PI, 0.05 * Math.PI)), ink);
+  }
+  if (weapon === 'dog') {
+    img.paint(cov1((x, y) => S.union(S.ellipse(10, 16, 3, 7.4), S.ellipse(10, 6.6, 2.4, 3.6))(x, y) - 0.9), [250, 248, 240]);
+    img.paint(cov1(S.union(S.ellipse(10, 16, 3, 7.4), S.ellipse(10, 6.6, 2.4, 3.6), S.line(10, 22, 12, 27, 1.2))), hex('#4e4034'));
+    img.paint(cov1(S.rect(10, 11, 2.6, 1.2)), hex(color));
+    return img;
+  }
+  img.paint(cov1(S.circle(10, 15.5, 6.4)), weapon === 'guard' ? [240, 190, 80] : [252, 250, 244]);
   img.paint(cov1(S.circle(10, 15.5, 5)), (x, y) => mix(mix(hex(color), [255, 255, 255], 0.14), hex(color), y / 28));
+  return img;
+}
+// Elephants, chariots and engines: bigger than a man, seen from above, facing up.
+function beastOfWar(color, kind) {
+  const img = new Img(40, 52);
+  const rim = [250, 248, 240];
+  const paint = (shape, c) => img.paint(cov1(shape), c);
+  const rimmed = (shape, c) => { paint((x, y) => shape(x, y) - 1.4, rim); paint(shape, c); };
+  if (kind === 'elephant') {
+    rimmed(S.union(S.ellipse(20, 30, 11, 17), S.ellipse(20, 13, 7, 8), S.ellipse(11.5, 14, 5, 6), S.ellipse(28.5, 14, 5, 6), S.line(20, 6, 21, 1.5, 3)), hex('#85878c'));
+    paint(S.union(S.line(15.5, 8, 14, 2, 1.8), S.line(24.5, 8, 26, 2, 1.8)), [252, 250, 240]);
+    paint(S.rect(20, 30, 7, 8, 2), hex('#5a3a22'));
+    paint(S.circle(20, 30, 5), hex(color));
+  } else if (kind === 'chariot') {
+    rimmed(S.union(S.ellipse(14, 14, 4, 11), S.ellipse(26, 14, 4, 11)), hex('#5b4330'));
+    paint(S.line(20, 22, 20, 34, 2), hex('#3c2a1a'));
+    rimmed(S.rect(20, 39, 9, 7, 2), hex(color));
+    paint(S.union(S.rect(8.5, 39, 1.6, 7), S.rect(31.5, 39, 1.6, 7)), hex('#3c2a1a'));
+    paint(S.circle(20, 38, 4), [240, 220, 180]);
+  } else {
+    rimmed(S.union(S.rect(20, 28, 3, 18, 1), S.rect(20, 40, 9, 2.4, 1)), hex('#7a5230'));
+    paint(S.arc(20, 26, 15, 3, -0.88 * Math.PI, -0.12 * Math.PI), hex('#4c3018'));
+    paint(S.line(6, 20.5, 34, 20.5, 1), rim);
+    paint(S.union(S.line(20, 34, 20, 6, 1.8), S.poly([[20, 1], [23, 8], [17, 8]])), [44, 36, 28]);
+    paint(S.circle(12, 42, 4), hex(color));
+    paint(S.circle(28, 42, 4), hex(color));
+  }
   return img;
 }
 const dustPuff = () => new Img(64, 64).fill((x, y) => {
@@ -1623,7 +1733,8 @@ function main() {
   const bDir = path.join(ASSETS, 'battle');
   const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), fallen: fallen() };
   for (const [side, color] of Object.entries(SIDE_COLORS)) {
-    for (const weapon of ['spear', 'sword', 'bow', 'horse']) battle[`soldier_${side}_${weapon}`] = soldier(color, weapon);
+    for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${side}_${weapon}`] = soldier(color, weapon);
+    for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${side}_${kind}`] = beastOfWar(color, kind);
   }
   for (const [name, img] of Object.entries(battle)) {
     img.save(path.join(bDir, `${name}.png`));

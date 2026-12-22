@@ -125,6 +125,81 @@ images {
   image: "/assets/ui/troop_shock_cavalry.png"
 }
 images {
+  image: "/assets/ui/troop_light_infantry.png"
+}
+images {
+  image: "/assets/ui/troop_pikemen.png"
+}
+images {
+  image: "/assets/ui/troop_javelineers.png"
+}
+images {
+  image: "/assets/ui/troop_horse_archers.png"
+}
+images {
+  image: "/assets/ui/troop_war_elephants.png"
+}
+images {
+  image: "/assets/ui/troop_chariots.png"
+}
+images {
+  image: "/assets/ui/troop_war_dogs.png"
+}
+images {
+  image: "/assets/ui/troop_bodyguard.png"
+}
+images {
+  image: "/assets/ui/troop_engineers.png"
+}
+images {
+  image: "/assets/ui/troop_ballista.png"
+}
+images {
+  image: "/assets/ui/troop_hastati.png"
+}
+images {
+  image: "/assets/ui/troop_principes.png"
+}
+images {
+  image: "/assets/ui/troop_triarii.png"
+}
+images {
+  image: "/assets/ui/troop_velites.png"
+}
+images {
+  image: "/assets/ui/troop_samnite_warriors.png"
+}
+images {
+  image: "/assets/ui/troop_mountain_infantry.png"
+}
+images {
+  image: "/assets/ui/troop_hoplites.png"
+}
+images {
+  image: "/assets/ui/troop_peltasts.png"
+}
+images {
+  image: "/assets/ui/troop_gaesatae.png"
+}
+images {
+  image: "/assets/ui/troop_noble_cavalry.png"
+}
+images {
+  image: "/assets/ui/troop_cretan_archers.png"
+}
+images {
+  image: "/assets/ui/troop_balearic_slingers.png"
+}
+images {
+  image: "/assets/ui/troop_numidian_cavalry.png"
+}
+images {
+  image: "/assets/ui/troop_iberian_swordsmen.png"
+}
+images {
+  image: "/assets/ui/troop_scythian_archers.png"
+}
+images {
   image: "/assets/ui/coin_1.png"
 }
 images {
@@ -294,6 +369,81 @@ images {
 }
 images {
   image: "/assets/ui/icon_shock_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_light_infantry.png"
+}
+images {
+  image: "/assets/ui/icon_pikemen.png"
+}
+images {
+  image: "/assets/ui/icon_javelineers.png"
+}
+images {
+  image: "/assets/ui/icon_horse_archers.png"
+}
+images {
+  image: "/assets/ui/icon_war_elephants.png"
+}
+images {
+  image: "/assets/ui/icon_chariots.png"
+}
+images {
+  image: "/assets/ui/icon_war_dogs.png"
+}
+images {
+  image: "/assets/ui/icon_bodyguard.png"
+}
+images {
+  image: "/assets/ui/icon_engineers.png"
+}
+images {
+  image: "/assets/ui/icon_ballista.png"
+}
+images {
+  image: "/assets/ui/icon_hastati.png"
+}
+images {
+  image: "/assets/ui/icon_principes.png"
+}
+images {
+  image: "/assets/ui/icon_triarii.png"
+}
+images {
+  image: "/assets/ui/icon_velites.png"
+}
+images {
+  image: "/assets/ui/icon_samnite_warriors.png"
+}
+images {
+  image: "/assets/ui/icon_mountain_infantry.png"
+}
+images {
+  image: "/assets/ui/icon_hoplites.png"
+}
+images {
+  image: "/assets/ui/icon_peltasts.png"
+}
+images {
+  image: "/assets/ui/icon_gaesatae.png"
+}
+images {
+  image: "/assets/ui/icon_noble_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_cretan_archers.png"
+}
+images {
+  image: "/assets/ui/icon_balearic_slingers.png"
+}
+images {
+  image: "/assets/ui/icon_numidian_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_iberian_swordsmen.png"
+}
+images {
+  image: "/assets/ui/icon_scythian_archers.png"
 }
 images {
   image: "/assets/ui/icon_march.png"

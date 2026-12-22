@@ -977,7 +977,13 @@
         ],
         "effects": {
           "morale": 1
-        }
+        },
+        "war": {
+          "charge": 15,
+          "morale": 2
+        },
+        "boldness": 8,
+        "authority": 2
       },
       {
         "key": "prudent",
@@ -989,7 +995,12 @@
         ],
         "effects": {
           "upkeep_discount": 2
-        }
+        },
+        "war": {
+          "supply": 15,
+          "defence": 4
+        },
+        "boldness": -6
       },
       {
         "key": "devout",
@@ -1001,7 +1012,11 @@
         ],
         "effects": {
           "piety": 1
-        }
+        },
+        "war": {
+          "morale": 3
+        },
+        "authority": 2
       },
       {
         "key": "eloquent",
@@ -1013,7 +1028,12 @@
         ],
         "effects": {
           "influence": 1
-        }
+        },
+        "war": {
+          "morale": 4
+        },
+        "relations": 3,
+        "authority": 4
       },
       {
         "key": "greedy",
@@ -1026,7 +1046,12 @@
         "effects": {
           "tax_pct": 4,
           "loyalty": -1
-        }
+        },
+        "war": {
+          "supply": -10
+        },
+        "relations": -3,
+        "authority": -3
       },
       {
         "key": "just",
@@ -1038,7 +1063,12 @@
         ],
         "effects": {
           "loyalty": 1
-        }
+        },
+        "war": {
+          "losses": 10
+        },
+        "relations": 4,
+        "authority": 4
       },
       {
         "key": "cruel",
@@ -1051,7 +1081,13 @@
         "effects": {
           "morale": 2,
           "loyalty": -1
-        }
+        },
+        "war": {
+          "infantry": 6
+        },
+        "relations": -6,
+        "authority": 2,
+        "boldness": 5
       },
       {
         "key": "learned",
@@ -1063,6 +1099,10 @@
         ],
         "effects": {
           "research": 1
+        },
+        "war": {
+          "siege": 1,
+          "missiles": 6
         }
       },
       {
@@ -1073,7 +1113,12 @@
           0,
           1
         ],
-        "effects": {}
+        "effects": {},
+        "war": {
+          "march": -1
+        },
+        "authority": -5,
+        "boldness": -8
       },
       {
         "key": "ambitious",
@@ -1085,7 +1130,12 @@
         ],
         "effects": {
           "influence": -1
-        }
+        },
+        "war": {
+          "experience": 3
+        },
+        "relations": -2,
+        "boldness": 6
       },
       {
         "key": "generous",
@@ -1098,7 +1148,12 @@
         "effects": {
           "tax_pct": -3,
           "loyalty": 1
-        }
+        },
+        "war": {
+          "losses": 15
+        },
+        "relations": 3,
+        "authority": 3
       },
       {
         "key": "builder",
@@ -1110,6 +1165,243 @@
         ],
         "effects": {
           "build_discount": 8
+        },
+        "war": {
+          "siege": 1,
+          "stamina": 5
+        }
+      },
+      {
+        "key": "victor",
+        "on": "victory",
+        "chance": 25,
+        "war": {
+          "infantry": 5,
+          "morale": 3
+        },
+        "authority": 6,
+        "boldness": 5,
+        "bars": [
+          "timid"
+        ]
+      },
+      {
+        "key": "tactician",
+        "on": "outnumbered",
+        "chance": 50,
+        "war": {
+          "defence": 8,
+          "infantry": 5
+        },
+        "authority": 5
+      },
+      {
+        "key": "horseman",
+        "on": "cavalry",
+        "chance": 35,
+        "war": {
+          "cavalry": 15,
+          "charge": 15
+        }
+      },
+      {
+        "key": "highlander",
+        "on": "rough",
+        "chance": 35,
+        "war": {
+          "rough": 12,
+          "speed": 5
+        }
+      },
+      {
+        "key": "scarred",
+        "on": "defeat",
+        "chance": 25,
+        "war": {
+          "losses": 20,
+          "defence": 4
+        }
+      },
+      {
+        "key": "timid",
+        "on": "defeat",
+        "chance": 25,
+        "war": {
+          "morale": -5
+        },
+        "authority": -6,
+        "boldness": -12,
+        "bars": [
+          "brave",
+          "victor",
+          "tactician"
+        ]
+      },
+      {
+        "key": "stormer",
+        "on": "storm",
+        "chance": 35,
+        "war": {
+          "siege": 2
+        }
+      },
+      {
+        "key": "hardy",
+        "on": "hunger",
+        "chance": 25,
+        "war": {
+          "supply": 30,
+          "stamina": 15
+        }
+      },
+      {
+        "key": "drillmaster",
+        "on": "camp",
+        "chance": 5,
+        "war": {
+          "discipline": 10,
+          "experience": 5
+        },
+        "bars": [
+          "drunkard"
+        ]
+      },
+      {
+        "key": "marcher",
+        "on": "camp",
+        "chance": 4,
+        "war": {
+          "march": 1,
+          "stamina": 10
+        },
+        "bars": [
+          "lazy"
+        ]
+      },
+      {
+        "key": "drunkard",
+        "on": "camp",
+        "chance": 2,
+        "skills": [
+          -1,
+          0,
+          0,
+          0
+        ],
+        "war": {
+          "discipline": -10,
+          "morale": -2
+        },
+        "authority": -4,
+        "bars": [
+          "drillmaster",
+          "devout"
+        ]
+      },
+      {
+        "key": "statesman",
+        "on": "ruler",
+        "chance": 4,
+        "skills": [
+          0,
+          1,
+          0,
+          1
+        ],
+        "effects": {
+          "tax_pct": 3
+        },
+        "authority": 8,
+        "bars": [
+          "lazy"
+        ]
+      },
+      {
+        "key": "tyrant",
+        "on": "ruler",
+        "chance": 3,
+        "effects": {
+          "morale": 2,
+          "loyalty": -1
+        },
+        "authority": 5,
+        "relations": -6,
+        "bars": [
+          "just",
+          "generous"
+        ]
+      },
+      {
+        "key": "financier",
+        "on": "treasurer",
+        "chance": 5,
+        "skills": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "effects": {
+          "tax_pct": 4
+        },
+        "bars": [
+          "embezzler"
+        ]
+      },
+      {
+        "key": "embezzler",
+        "on": "treasurer",
+        "chance": 3,
+        "effects": {
+          "tax_pct": -6
+        },
+        "authority": -4,
+        "bars": [
+          "just",
+          "financier"
+        ]
+      },
+      {
+        "key": "seer",
+        "on": "priest",
+        "chance": 5,
+        "skills": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "effects": {
+          "piety": 1
+        }
+      },
+      {
+        "key": "diplomat",
+        "on": "envoy",
+        "chance": 5,
+        "skills": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "effects": {
+          "influence": 1
+        },
+        "relations": 5
+      },
+      {
+        "key": "administrator",
+        "on": "governor",
+        "chance": 5,
+        "skills": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "effects": {
+          "build_discount": 4
         }
       }
     ],
@@ -3129,6 +3421,11 @@
           "Белловез"
         ]
       }
+    },
+    "leaders": {
+      "authority_base": 25,
+      "authority_start": 30,
+      "ruler_morale": 4
     }
   },
   "diplomacy": {
@@ -3171,7 +3468,7 @@
   "ai_styles": [
     {
       "key": "conqueror",
-      "attack_ratio": 125,
+      "attack_ratio": 118,
       "war_ratio": 115,
       "war_relation": 25,
       "max_wars": 2,
@@ -3198,9 +3495,12 @@
         "base:swordsmen",
         "base:spearmen",
         "base:light_cavalry",
+        "base:light_infantry",
+        "base:javelineers",
+        "base:swordsmen",
+        "base:heavy_infantry",
         "base:spearmen",
-        "base:slingers",
-        "base:militia"
+        "base:slingers"
       ],
       "god": "mars",
       "reforms": [
@@ -3222,8 +3522,8 @@
     },
     {
       "key": "raider",
-      "attack_ratio": 120,
-      "war_ratio": 105,
+      "attack_ratio": 112,
+      "war_ratio": 98,
       "war_relation": 40,
       "max_wars": 1,
       "war_exhaustion_limit": 4,
@@ -3232,7 +3532,7 @@
       "garrison": 20,
       "capital_value": 10,
       "weak_value": 16,
-      "regiments_per_province": 210,
+      "regiments_per_province": 235,
       "gold_reserve": 4,
       "battle": "attack",
       "build": [
@@ -3245,9 +3545,13 @@
         "theatre"
       ],
       "units": [
+        "base:gaesatae",
         "base:swordsmen",
-        "base:militia",
+        "base:shock_cavalry",
         "base:light_cavalry",
+        "base:gaesatae",
+        "base:chariots",
+        "base:javelineers",
         "base:militia"
       ],
       "god": "jupiter",
@@ -3278,9 +3582,9 @@
       "garrison": 30,
       "capital_value": 30,
       "weak_value": 0,
-      "regiments_per_province": 190,
+      "regiments_per_province": 180,
       "gold_reserve": 12,
-      "trades": 3,
+      "trades": 2,
       "alliances": 1,
       "embassies": true,
       "battle": "flank",
@@ -3296,10 +3600,13 @@
         "walls"
       ],
       "units": [
-        "base:swordsmen",
-        "base:light_cavalry",
         "base:spearmen",
-        "base:slingers"
+        "base:light_cavalry",
+        "base:javelineers",
+        "base:pikemen",
+        "base:spearmen",
+        "base:shock_cavalry",
+        "base:archers"
       ],
       "god": "mercury",
       "reforms": [
@@ -3351,9 +3658,12 @@
       ],
       "units": [
         "base:spearmen",
-        "base:slingers",
+        "base:archers",
+        "base:heavy_infantry",
         "base:spearmen",
-        "base:militia"
+        "base:slingers",
+        "base:war_dogs",
+        "base:javelineers"
       ],
       "god": "minerva",
       "reforms": [
@@ -3377,7 +3687,7 @@
     },
     {
       "key": "schemer",
-      "attack_ratio": 130,
+      "attack_ratio": 120,
       "war_ratio": 95,
       "war_relation": 35,
       "max_wars": 2,
@@ -3387,8 +3697,8 @@
       "garrison": 20,
       "capital_value": 25,
       "weak_value": 8,
-      "regiments_per_province": 210,
-      "gold_reserve": 15,
+      "regiments_per_province": 230,
+      "gold_reserve": 8,
       "trades": 2,
       "alliances": 2,
       "embassies": true,
@@ -3406,10 +3716,11 @@
         "walls"
       ],
       "units": [
-        "base:spearmen",
         "base:swordsmen",
+        "base:light_infantry",
         "base:light_cavalry",
-        "base:slingers",
+        "base:spearmen",
+        "base:javelineers",
         "base:militia"
       ],
       "god": "ceres",
@@ -3442,7 +3753,7 @@
       "garrison": 25,
       "capital_value": 30,
       "weak_value": 4,
-      "regiments_per_province": 170,
+      "regiments_per_province": 160,
       "gold_reserve": 12,
       "trades": 2,
       "claims": true,
@@ -3460,11 +3771,13 @@
       ],
       "units": [
         "base:swordsmen",
+        "base:heavy_infantry",
         "base:spearmen",
+        "base:javelineers",
         "base:light_cavalry",
-        "base:spearmen",
-        "base:slingers",
-        "base:militia"
+        "base:triarii",
+        "base:swordsmen",
+        "base:slingers"
       ],
       "god": "jupiter",
       "reforms": [
@@ -3499,47 +3812,141 @@
       "speed_mm_per_tick": 70,
       "traits": [],
       "tactics_role": "",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 60,
+      "discipline": 25,
+      "stamina": 90,
+      "agility": 100,
       "cost_gold_milli": 18000,
       "upkeep_gold_milli": 1000,
-      "grain_milli": 1000
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {}
+    },
+    "base:light_infantry": {
+      "men": 100,
+      "attack_milli": 8000,
+      "defense_milli": 7000,
+      "start_morale_milli": 58000,
+      "speed_mm_per_tick": 90,
+      "traits": [],
+      "tactics_role": "light_infantry",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 15,
+      "mass": 70,
+      "discipline": 50,
+      "stamina": 130,
+      "agility": 130,
+      "rough_pct": 20,
+      "cost_gold_milli": 28000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:swordsmen": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 7000,
+      "start_morale_milli": 65000,
+      "speed_mm_per_tick": 75,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 2000,
+      "pierce_milli": 2000,
+      "charge_pct": 10,
+      "mass": 90,
+      "discipline": 60,
+      "stamina": 110,
+      "agility": 100,
+      "cost_gold_milli": 40000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
     },
     "base:spearmen": {
       "men": 100,
       "attack_milli": 8000,
-      "defense_milli": 10000,
+      "defense_milli": 9000,
       "start_morale_milli": 60000,
       "speed_mm_per_tick": 65,
       "traits": [
         "spearmen"
       ],
       "tactics_role": "spearmen",
+      "armour_milli": 1000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 100,
+      "discipline": 60,
+      "stamina": 100,
+      "agility": 90,
       "cost_gold_milli": 32000,
       "upkeep_gold_milli": 2000,
-      "grain_milli": 1000
-    },
-    "base:swordsmen": {
-      "men": 100,
-      "attack_milli": 11000,
-      "defense_milli": 9000,
-      "start_morale_milli": 65000,
-      "speed_mm_per_tick": 75,
-      "traits": [],
-      "tactics_role": "swordsmen",
-      "cost_gold_milli": 40000,
-      "upkeep_gold_milli": 3000,
-      "grain_milli": 1000
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
     },
     "base:heavy_infantry": {
       "men": 100,
       "attack_milli": 13000,
-      "defense_milli": 14000,
+      "defense_milli": 9000,
       "start_morale_milli": 75000,
       "speed_mm_per_tick": 55,
       "traits": [],
-      "tactics_role": "",
+      "tactics_role": "heavy_infantry",
+      "armour_milli": 5000,
+      "pierce_milli": 3000,
+      "charge_pct": 0,
+      "mass": 130,
+      "discipline": 75,
+      "stamina": 85,
+      "agility": 80,
       "cost_gold_milli": 60000,
       "upkeep_gold_milli": 5000,
-      "grain_milli": 2000
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "workshop",
+        "goods": "iron"
+      }
+    },
+    "base:pikemen": {
+      "men": 100,
+      "attack_milli": 10000,
+      "defense_milli": 9000,
+      "start_morale_milli": 68000,
+      "speed_mm_per_tick": 50,
+      "traits": [
+        "pike"
+      ],
+      "tactics_role": "pikemen",
+      "armour_milli": 2000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 150,
+      "discipline": 70,
+      "stamina": 85,
+      "agility": 60,
+      "cost_gold_milli": 52000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "reform": "drill"
+      }
     },
     "base:slingers": {
       "men": 80,
@@ -3557,9 +3964,18 @@
         "volleys": 10,
         "interval_ticks": 100
       },
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 40,
+      "discipline": 35,
+      "stamina": 100,
+      "agility": 110,
       "cost_gold_milli": 24000,
       "upkeep_gold_milli": 2000,
-      "grain_milli": 1000
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {}
     },
     "base:archers": {
       "men": 80,
@@ -3570,45 +3986,784 @@
       "traits": [
         "ranged"
       ],
-      "tactics_role": "",
+      "tactics_role": "archers",
       "volley": {
         "range_mm": 100000,
         "power_milli": 8000,
         "volleys": 12,
         "interval_ticks": 100
       },
+      "armour_milli": 0,
+      "pierce_milli": 1000,
+      "charge_pct": 0,
+      "mass": 45,
+      "discipline": 45,
+      "stamina": 100,
+      "agility": 100,
       "cost_gold_milli": 36000,
       "upkeep_gold_milli": 3000,
-      "grain_milli": 1000
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:javelineers": {
+      "men": 80,
+      "attack_milli": 7000,
+      "defense_milli": 5000,
+      "start_morale_milli": 52000,
+      "speed_mm_per_tick": 92,
+      "traits": [
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "javelins",
+      "volley": {
+        "range_mm": 45000,
+        "power_milli": 13000,
+        "volleys": 5,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 5000,
+      "charge_pct": 0,
+      "mass": 50,
+      "discipline": 45,
+      "stamina": 120,
+      "agility": 130,
+      "cost_gold_milli": 30000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
     },
     "base:light_cavalry": {
       "men": 60,
-      "attack_milli": 9000,
-      "defense_milli": 6000,
-      "start_morale_milli": 60000,
+      "attack_milli": 10000,
+      "defense_milli": 7000,
+      "start_morale_milli": 62000,
       "speed_mm_per_tick": 160,
       "traits": [
         "cavalry"
       ],
       "tactics_role": "light_cavalry",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 60,
+      "mass": 90,
+      "discipline": 50,
+      "stamina": 120,
+      "agility": 130,
       "cost_gold_milli": 48000,
       "upkeep_gold_milli": 4000,
-      "grain_milli": 2000
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "goods": "horses"
+      }
     },
     "base:shock_cavalry": {
       "men": 60,
-      "attack_milli": 14000,
-      "defense_milli": 9000,
-      "start_morale_milli": 70000,
+      "attack_milli": 17000,
+      "defense_milli": 8000,
+      "start_morale_milli": 74000,
       "speed_mm_per_tick": 135,
       "traits": [
         "cavalry",
         "shock_cavalry"
       ],
-      "tactics_role": "",
+      "tactics_role": "heavy_cavalry",
+      "armour_milli": 2000,
+      "pierce_milli": 3000,
+      "charge_pct": 120,
+      "mass": 150,
+      "discipline": 65,
+      "stamina": 90,
+      "agility": 80,
       "cost_gold_milli": 70000,
       "upkeep_gold_milli": 6000,
-      "grain_milli": 2000
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "goods": "horses"
+      }
+    },
+    "base:horse_archers": {
+      "men": 60,
+      "attack_milli": 6000,
+      "defense_milli": 4000,
+      "start_morale_milli": 55000,
+      "speed_mm_per_tick": 165,
+      "traits": [
+        "cavalry",
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "horse_archers",
+      "volley": {
+        "range_mm": 75000,
+        "power_milli": 9000,
+        "volleys": 14,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 80,
+      "discipline": 45,
+      "stamina": 130,
+      "agility": 150,
+      "cost_gold_milli": 60000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 3,
+        "goods": "horses"
+      }
+    },
+    "base:war_elephants": {
+      "men": 30,
+      "attack_milli": 40000,
+      "defense_milli": 24000,
+      "start_morale_milli": 65000,
+      "speed_mm_per_tick": 85,
+      "traits": [
+        "elephant"
+      ],
+      "tactics_role": "elephants",
+      "armour_milli": 6000,
+      "pierce_milli": 6000,
+      "charge_pct": 60,
+      "mass": 500,
+      "discipline": 30,
+      "stamina": 90,
+      "agility": 50,
+      "cost_gold_milli": 120000,
+      "upkeep_gold_milli": 9000,
+      "grain_milli": 5000,
+      "seasons": 2,
+      "experience": 20,
+      "mercenary": true,
+      "needs": {
+        "via": "greek"
+      }
+    },
+    "base:chariots": {
+      "men": 40,
+      "attack_milli": 24000,
+      "defense_milli": 10000,
+      "start_morale_milli": 68000,
+      "speed_mm_per_tick": 140,
+      "traits": [
+        "cavalry",
+        "chariot"
+      ],
+      "tactics_role": "chariots",
+      "armour_milli": 1000,
+      "pierce_milli": 2000,
+      "charge_pct": 140,
+      "mass": 150,
+      "discipline": 40,
+      "stamina": 90,
+      "agility": 60,
+      "cost_gold_milli": 60000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "goods": "horses",
+        "cultures": [
+          "gallic"
+        ]
+      }
+    },
+    "base:war_dogs": {
+      "men": 60,
+      "attack_milli": 11000,
+      "defense_milli": 5000,
+      "start_morale_milli": 62000,
+      "speed_mm_per_tick": 140,
+      "traits": [
+        "dogs"
+      ],
+      "tactics_role": "dogs",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 90,
+      "mass": 50,
+      "discipline": 20,
+      "stamina": 110,
+      "agility": 150,
+      "cost_gold_milli": 28000,
+      "upkeep_gold_milli": 1000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "greek",
+          "etruscan"
+        ]
+      }
+    },
+    "base:bodyguard": {
+      "men": 60,
+      "attack_milli": 18000,
+      "defense_milli": 13000,
+      "start_morale_milli": 92000,
+      "speed_mm_per_tick": 70,
+      "traits": [
+        "guard"
+      ],
+      "tactics_role": "guard",
+      "armour_milli": 5000,
+      "pierce_milli": 4000,
+      "charge_pct": 20,
+      "mass": 120,
+      "discipline": 95,
+      "stamina": 110,
+      "agility": 90,
+      "cost_gold_milli": 80000,
+      "upkeep_gold_milli": 7000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "experience": 25,
+      "needs": {
+        "building": "barracks",
+        "level": 3
+      }
+    },
+    "base:engineers": {
+      "men": 50,
+      "attack_milli": 5000,
+      "defense_milli": 5000,
+      "start_morale_milli": 50000,
+      "speed_mm_per_tick": 60,
+      "traits": [],
+      "tactics_role": "engineers",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 50,
+      "discipline": 50,
+      "stamina": 100,
+      "agility": 80,
+      "siege": 2,
+      "cost_gold_milli": 45000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "workshop",
+        "reform": "siegecraft"
+      }
+    },
+    "base:ballista": {
+      "men": 30,
+      "attack_milli": 2000,
+      "defense_milli": 3000,
+      "start_morale_milli": 50000,
+      "speed_mm_per_tick": 30,
+      "traits": [
+        "ranged",
+        "artillery"
+      ],
+      "tactics_role": "ballista",
+      "volley": {
+        "range_mm": 130000,
+        "power_milli": 38000,
+        "volleys": 15,
+        "interval_ticks": 160
+      },
+      "armour_milli": 0,
+      "pierce_milli": 8000,
+      "charge_pct": 0,
+      "mass": 60,
+      "discipline": 50,
+      "stamina": 100,
+      "agility": 50,
+      "siege": 1,
+      "cost_gold_milli": 75000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 1000,
+      "seasons": 2,
+      "needs": {
+        "building": "workshop",
+        "level": 2,
+        "reform": "siegecraft"
+      }
+    },
+    "base:hastati": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 7000,
+      "start_morale_milli": 66000,
+      "speed_mm_per_tick": 75,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 2000,
+      "pierce_milli": 3000,
+      "charge_pct": 25,
+      "mass": 95,
+      "discipline": 65,
+      "stamina": 110,
+      "agility": 100,
+      "cost_gold_milli": 40000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:swordsmen",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "latin"
+        ]
+      }
+    },
+    "base:principes": {
+      "men": 100,
+      "attack_milli": 13000,
+      "defense_milli": 9000,
+      "start_morale_milli": 76000,
+      "speed_mm_per_tick": 60,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 5000,
+      "pierce_milli": 4000,
+      "charge_pct": 20,
+      "mass": 125,
+      "discipline": 80,
+      "stamina": 95,
+      "agility": 85,
+      "cost_gold_milli": 62000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "replaces": "base:heavy_infantry",
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "goods": "iron",
+        "cultures": [
+          "latin"
+        ]
+      }
+    },
+    "base:triarii": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 12000,
+      "start_morale_milli": 85000,
+      "speed_mm_per_tick": 55,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 5000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 130,
+      "discipline": 90,
+      "stamina": 90,
+      "agility": 75,
+      "cost_gold_milli": 70000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "experience": 25,
+      "needs": {
+        "building": "barracks",
+        "level": 3,
+        "cultures": [
+          "latin"
+        ]
+      }
+    },
+    "base:velites": {
+      "men": 80,
+      "attack_milli": 8000,
+      "defense_milli": 5000,
+      "start_morale_milli": 54000,
+      "speed_mm_per_tick": 95,
+      "traits": [
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "javelins",
+      "volley": {
+        "range_mm": 45000,
+        "power_milli": 13000,
+        "volleys": 6,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 5000,
+      "charge_pct": 0,
+      "mass": 55,
+      "discipline": 50,
+      "stamina": 120,
+      "agility": 140,
+      "cost_gold_milli": 28000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:javelineers",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "latin"
+        ]
+      }
+    },
+    "base:samnite_warriors": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 8000,
+      "start_morale_milli": 67000,
+      "speed_mm_per_tick": 78,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 1000,
+      "pierce_milli": 3000,
+      "charge_pct": 20,
+      "mass": 88,
+      "discipline": 62,
+      "stamina": 115,
+      "agility": 105,
+      "rough_pct": 12,
+      "cost_gold_milli": 41000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:swordsmen",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "samnite",
+          "lucanian"
+        ]
+      }
+    },
+    "base:mountain_infantry": {
+      "men": 100,
+      "attack_milli": 9000,
+      "defense_milli": 7000,
+      "start_morale_milli": 61000,
+      "speed_mm_per_tick": 92,
+      "traits": [],
+      "tactics_role": "light_infantry",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 20,
+      "mass": 70,
+      "discipline": 55,
+      "stamina": 135,
+      "agility": 130,
+      "rough_pct": 30,
+      "cost_gold_milli": 30000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:light_infantry",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "samnite",
+          "lucanian"
+        ]
+      }
+    },
+    "base:hoplites": {
+      "men": 100,
+      "attack_milli": 9000,
+      "defense_milli": 9000,
+      "start_morale_milli": 64000,
+      "speed_mm_per_tick": 62,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 3000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 120,
+      "discipline": 70,
+      "stamina": 95,
+      "agility": 80,
+      "cost_gold_milli": 37000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:spearmen",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "greek",
+          "etruscan"
+        ]
+      }
+    },
+    "base:peltasts": {
+      "men": 80,
+      "attack_milli": 8000,
+      "defense_milli": 6000,
+      "start_morale_milli": 56000,
+      "speed_mm_per_tick": 92,
+      "traits": [
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "javelins",
+      "volley": {
+        "range_mm": 48000,
+        "power_milli": 13000,
+        "volleys": 6,
+        "interval_ticks": 100
+      },
+      "armour_milli": 1000,
+      "pierce_milli": 5000,
+      "charge_pct": 0,
+      "mass": 55,
+      "discipline": 50,
+      "stamina": 120,
+      "agility": 130,
+      "cost_gold_milli": 32000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:javelineers",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "greek"
+        ]
+      }
+    },
+    "base:gaesatae": {
+      "men": 100,
+      "attack_milli": 15000,
+      "defense_milli": 5000,
+      "start_morale_milli": 78000,
+      "speed_mm_per_tick": 85,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 0,
+      "pierce_milli": 2000,
+      "charge_pct": 60,
+      "mass": 95,
+      "discipline": 25,
+      "stamina": 100,
+      "agility": 100,
+      "cost_gold_milli": 44000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "cultures": [
+          "gallic"
+        ]
+      }
+    },
+    "base:noble_cavalry": {
+      "men": 60,
+      "attack_milli": 18000,
+      "defense_milli": 8000,
+      "start_morale_milli": 78000,
+      "speed_mm_per_tick": 140,
+      "traits": [
+        "cavalry",
+        "shock_cavalry"
+      ],
+      "tactics_role": "heavy_cavalry",
+      "armour_milli": 2000,
+      "pierce_milli": 3000,
+      "charge_pct": 140,
+      "mass": 150,
+      "discipline": 55,
+      "stamina": 95,
+      "agility": 85,
+      "cost_gold_milli": 68000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "replaces": "base:shock_cavalry",
+      "needs": {
+        "building": "barracks",
+        "goods": "horses",
+        "cultures": [
+          "gallic"
+        ]
+      }
+    },
+    "base:cretan_archers": {
+      "men": 80,
+      "attack_milli": 6000,
+      "defense_milli": 5000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 82,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "archers",
+      "volley": {
+        "range_mm": 115000,
+        "power_milli": 9000,
+        "volleys": 13,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 2000,
+      "charge_pct": 0,
+      "mass": 45,
+      "discipline": 60,
+      "stamina": 110,
+      "agility": 110,
+      "cost_gold_milli": 55000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "experience": 40,
+      "mercenary": true,
+      "needs": {
+        "via": "greek"
+      }
+    },
+    "base:balearic_slingers": {
+      "men": 80,
+      "attack_milli": 5000,
+      "defense_milli": 4000,
+      "start_morale_milli": 56000,
+      "speed_mm_per_tick": 88,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "slingers",
+      "volley": {
+        "range_mm": 88000,
+        "power_milli": 9000,
+        "volleys": 12,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 2000,
+      "charge_pct": 0,
+      "mass": 40,
+      "discipline": 50,
+      "stamina": 115,
+      "agility": 120,
+      "cost_gold_milli": 42000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "experience": 35,
+      "mercenary": true,
+      "needs": {
+        "via": "greek"
+      }
+    },
+    "base:numidian_cavalry": {
+      "men": 60,
+      "attack_milli": 10000,
+      "defense_milli": 6000,
+      "start_morale_milli": 64000,
+      "speed_mm_per_tick": 180,
+      "traits": [
+        "cavalry",
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "horse_archers",
+      "volley": {
+        "range_mm": 48000,
+        "power_milli": 13000,
+        "volleys": 8,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 3000,
+      "charge_pct": 40,
+      "mass": 80,
+      "discipline": 50,
+      "stamina": 140,
+      "agility": 160,
+      "cost_gold_milli": 62000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 1,
+      "experience": 35,
+      "mercenary": true,
+      "needs": {
+        "via": "greek"
+      }
+    },
+    "base:iberian_swordsmen": {
+      "men": 100,
+      "attack_milli": 13000,
+      "defense_milli": 7000,
+      "start_morale_milli": 68000,
+      "speed_mm_per_tick": 80,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 1000,
+      "pierce_milli": 5000,
+      "charge_pct": 30,
+      "mass": 90,
+      "discipline": 60,
+      "stamina": 115,
+      "agility": 110,
+      "cost_gold_milli": 56000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "experience": 35,
+      "mercenary": true,
+      "needs": {
+        "via": "gallic"
+      }
+    },
+    "base:scythian_archers": {
+      "men": 60,
+      "attack_milli": 7000,
+      "defense_milli": 4000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 170,
+      "traits": [
+        "cavalry",
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "horse_archers",
+      "volley": {
+        "range_mm": 85000,
+        "power_milli": 10000,
+        "volleys": 16,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 1000,
+      "charge_pct": 0,
+      "mass": 80,
+      "discipline": 55,
+      "stamina": 135,
+      "agility": 160,
+      "cost_gold_milli": 70000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 1,
+      "experience": 40,
+      "mercenary": true,
+      "needs": {
+        "via": "greek"
+      }
     }
   },
   "countries": [
@@ -3619,7 +4774,7 @@
       "culture": "latin",
       "capital": "roma",
       "player": true,
-      "gold": 100,
+      "gold": 90,
       "grain": 40,
       "recruits": 20,
       "influence": 10,
@@ -3725,9 +4880,9 @@
       "culture": "samnite",
       "capital": "beneventum",
       "player": false,
-      "gold": 150,
+      "gold": 180,
       "grain": 60,
-      "recruits": 120,
+      "recruits": 140,
       "influence": 8,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
@@ -3771,9 +4926,9 @@
       "culture": "lucanian",
       "capital": "potentia",
       "player": false,
-      "gold": 120,
+      "gold": 160,
       "grain": 50,
-      "recruits": 15,
+      "recruits": 80,
       "influence": 6,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
@@ -3817,7 +4972,7 @@
       "culture": "greek",
       "capital": "tarentum",
       "player": false,
-      "gold": 110,
+      "gold": 90,
       "grain": 30,
       "recruits": 15,
       "influence": 8,
@@ -3871,9 +5026,9 @@
       "culture": "gallic",
       "capital": "senagallia",
       "player": false,
-      "gold": 170,
+      "gold": 230,
       "grain": 60,
-      "recruits": 120,
+      "recruits": 170,
       "influence": 7,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
@@ -4641,7 +5796,7 @@
         },
         {
           "id": 3,
-          "unit": "base:swordsmen",
+          "unit": "base:hastati",
           "men": 100,
           "experience": 0
         }
@@ -4685,13 +5840,13 @@
       "regiments": [
         {
           "id": 11,
-          "unit": "base:spearmen",
+          "unit": "base:hoplites",
           "men": 100,
           "experience": 0
         },
         {
           "id": 12,
-          "unit": "base:spearmen",
+          "unit": "base:hoplites",
           "men": 100,
           "experience": 0
         },
@@ -4713,7 +5868,7 @@
       "regiments": [
         {
           "id": 14,
-          "unit": "base:spearmen",
+          "unit": "base:hoplites",
           "men": 100,
           "experience": 0
         },
@@ -4753,7 +5908,7 @@
         },
         {
           "id": 23,
-          "unit": "base:swordsmen",
+          "unit": "base:samnite_warriors",
           "men": 100,
           "experience": 0
         }
@@ -4809,7 +5964,7 @@
         },
         {
           "id": 33,
-          "unit": "base:swordsmen",
+          "unit": "base:samnite_warriors",
           "men": 100,
           "experience": 0
         }
@@ -4853,13 +6008,13 @@
       "regiments": [
         {
           "id": 41,
-          "unit": "base:spearmen",
+          "unit": "base:hoplites",
           "men": 100,
           "experience": 0
         },
         {
           "id": 42,
-          "unit": "base:spearmen",
+          "unit": "base:hoplites",
           "men": 100,
           "experience": 0
         },
@@ -4881,7 +6036,7 @@
       "regiments": [
         {
           "id": 44,
-          "unit": "base:spearmen",
+          "unit": "base:hoplites",
           "men": 100,
           "experience": 0
         },

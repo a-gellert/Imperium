@@ -225,7 +225,7 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
         const CampaignUnitType* u = a && a->country == c.id ? unit(r.unit_key) : nullptr;
         if (!u) continue;
         pay.emplace_back(u->upkeep_gold_milli, r.id);
-        b.rations += is_winter() ? u->grain_milli * 5 / 4 : u->grain_milli;
+        b.rations += ration(*a, *u);
     }
     std::sort(pay.begin(), pay.end(), [](const auto& x, const auto& y) {
         return x.first != y.first ? x.first > y.first : x.second < y.second;

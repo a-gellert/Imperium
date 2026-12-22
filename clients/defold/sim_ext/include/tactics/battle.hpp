@@ -27,6 +27,10 @@ constexpr std::int64_t kContactRangeMm = 10000;   // contact radius 10 m
 constexpr std::int64_t kHoldPursuitLimitMm = 15000;
 constexpr std::int64_t kScreenDistanceMm = 15000; // 15 m behind the covered regiment
 constexpr std::int64_t kAllyRoutRadiusMm = 30000; // 30 m
+constexpr std::int64_t kChargeRunMm = 20000;      // run needed before a charge
+constexpr std::int32_t kChargeTicks = 160;        // 8 s
+constexpr std::int64_t kSkirmishGapMm = 28000;    // skirmishers keep this far from the enemy
+constexpr std::int64_t kGuardRadiusMm = 45000;
 
 enum class Side : std::uint8_t { A = 0, B = 1 };
 
@@ -49,6 +53,19 @@ enum TraitFlags : std::uint32_t {
     kTraitRomanReserveMorale = 1u << 3,
     // Samnite infantry keeps its speed on hills (no hills in the reference field).
     kTraitSamniteHillSpeed = 1u << 4,
+    // Dense front of long pikes: hard to beat from the front, helpless from the flank.
+    kTraitPike = 1u << 5,
+    // Shoots on any order, also on the move, and draws back from a slower enemy while it has missiles.
+    kTraitSkirmisher = 1u << 6,
+    // Frightens horses; breaks early and then tramples friend and foe around.
+    kTraitElephant = 1u << 7,
+    // Rides down marksmen, stops at spears.
+    kTraitChariot = 1u << 8,
+    kTraitDogs = 1u << 9,
+    // Bodyguards: regiments nearby stand longer; their rout is a heavier blow.
+    kTraitGuard = 1u << 10,
+    // Shoots over the heads of its own; deadly to dense formations.
+    kTraitArtillery = 1u << 11,
 };
 
 struct Ford {
@@ -91,6 +108,15 @@ struct RegimentSpec {
     std::int64_t speed_mm_per_tick = 0;
     std::uint32_t traits = 0;
     VolleySpec volley;
+    // Extended qualities. The defaults are neutral: a battle that does not set them is fought by the
+    // rules of the reference set.
+    std::int64_t armour_milli = 0;    // added to the defence, less the attacker's piercing
+    std::int64_t pierce_milli = 0;
+    std::int32_t charge_pct = 0;      // extra attack at the first impact after a run, fades in 8 s
+    std::int32_t mass = 0;            // pushing in melee; 0 = the regiment takes no part in it
+    std::int32_t discipline = 50;     // 0..100: how well it bears flank attacks, pushing and routs nearby
+    std::int32_t stamina = 100;       // %: 200 tires half as fast
+    std::int32_t agility = 100;       // % of the usual turning speed
 };
 
 enum class OrderType : std::uint8_t { Hold = 0, Advance = 1, Flank = 2, Screen = 3, Reserve = 4 };
@@ -207,7 +233,7 @@ struct FrameItem {
     UnitOutcome status = UnitOutcome::Active;
     std::int32_t men = 0;
     std::int32_t morale_milli = 0;
-    std::uint32_t flags = 0;  // bit 0: in contact, bit 1: moved this tick
+    std::uint32_t flags = 0;  // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back
 };
 
 struct Frame {

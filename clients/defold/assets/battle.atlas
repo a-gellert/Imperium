@@ -29,6 +29,30 @@ images {
   image: "/assets/battle/soldier_rome_horse.png"
 }
 images {
+  image: "/assets/battle/soldier_rome_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_rome_ballista.png"
+}
+images {
   image: "/assets/battle/soldier_samnium_spear.png"
 }
 images {
@@ -39,6 +63,30 @@ images {
 }
 images {
   image: "/assets/battle/soldier_samnium_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_samnium_ballista.png"
 }
 images {
   image: "/assets/battle/soldier_etruria_spear.png"
@@ -53,6 +101,30 @@ images {
   image: "/assets/battle/soldier_etruria_horse.png"
 }
 images {
+  image: "/assets/battle/soldier_etruria_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_etruria_ballista.png"
+}
+images {
   image: "/assets/battle/soldier_lucania_spear.png"
 }
 images {
@@ -63,6 +135,30 @@ images {
 }
 images {
   image: "/assets/battle/soldier_lucania_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_lucania_ballista.png"
 }
 images {
   image: "/assets/battle/soldier_tarentum_spear.png"
@@ -77,6 +173,30 @@ images {
   image: "/assets/battle/soldier_tarentum_horse.png"
 }
 images {
+  image: "/assets/battle/soldier_tarentum_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_tarentum_ballista.png"
+}
+images {
   image: "/assets/battle/soldier_senones_spear.png"
 }
 images {
@@ -87,6 +207,30 @@ images {
 }
 images {
   image: "/assets/battle/soldier_senones_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_senones_ballista.png"
 }
 images {
   image: "/assets/battle/soldier_other_spear.png"
@@ -101,6 +245,30 @@ images {
   image: "/assets/battle/soldier_other_horse.png"
 }
 images {
+  image: "/assets/battle/soldier_other_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_other_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_other_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_other_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_other_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_other_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_other_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_other_ballista.png"
+}
+images {
   image: "/assets/battle/soldier_routed_spear.png"
 }
 images {
@@ -111,6 +279,30 @@ images {
 }
 images {
   image: "/assets/battle/soldier_routed_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_routed_ballista.png"
 }
 margin: 2
 extrude_borders: 2

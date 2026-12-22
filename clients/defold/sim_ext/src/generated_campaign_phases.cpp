@@ -79,8 +79,9 @@ void Campaign::Impl::run_siege() {
                     if (r.army != a.id || r.men <= 0) continue;
                     const CampaignUnitType* u = unit(r.unit_key);
                     if (!u) continue;
-                    if (static_cast<i64>(r.men) * 2 >= u->men) ++count;
+                    if (static_cast<i64>(r.men) * 2 >= u->men) count += 1 + u->siege;
                 }
+                if (politics.leaders.enabled) count += std::max(0, std::min(3, army_war(a)[static_cast<int>(WarEffect::Siege)]));
             }
             if (count > qualifying) {
                 qualifying = count;
@@ -100,6 +101,14 @@ void Campaign::Impl::run_siege() {
             p.resilience = p.max_resilience;
             p.besieged = false;
             add_log("capture:" + p.key + ":" + country(besieger).key);
+            change_authority(besieger, 3, "city");
+            change_authority(old_ctrl, p.id == country(old_ctrl).original_capital ? -10 : -4, "lost_city");
+            if (politics.leaders.enabled) {
+                for (const CampaignArmyState& a : armies) {
+                    if (a.country != besieger || a.province != p.id || !a.siege || !army_alive_check(a)) continue;
+                    if (const CampaignPerson* leader = commander(a.id, besieger)) earn_trait(leader->id, "storm");
+                }
+            }
             if (p.owner != besieger) {
                 const bool capital = p.id == country(p.owner).original_capital;
                 const std::int32_t pts = capital ? 25 : 10;
@@ -337,8 +346,7 @@ void Campaign::Impl::run_supply() {
             if (r.army != a->id || r.men <= 0) continue;
             const CampaignUnitType* u = unit(r.unit_key);
             if (!u) continue;
-            i64 need = u->grain_milli;
-            if (is_winter()) need = need * 5 / 4;
+            const i64 need = ration(*a, *u);
             const i64 treasury = net ? std::max<i64>(0, ledger.balance(c.grain_account)) : 0;
             const i64 baggage = std::max<i64>(0, ledger.balance(a->baggage_account));
             if (treasury + baggage >= need) {
@@ -449,7 +457,7 @@ void Campaign::Impl::run_recovery() {
             for (CampaignRegimentState& r : regiments) {
                 if (r.army != a.id || r.men <= 0) continue;
                 const CampaignUnitType* u = unit(r.unit_key);
-                if (!u) continue;
+                if (!u || u->mercenary) continue;  // hired men are not replaced
                 const std::int32_t desired = std::min(u->men - r.men, u->men * 10 / 100);
                 if (desired <= 0) continue;
                 std::int32_t add = std::min(desired, c.recruits);
@@ -532,6 +540,7 @@ void Campaign::Impl::run_politics() {
         if (gold < 0) {
             c.negative_streak += 1;
             c.next_crisis = c.crisis || c.negative_streak >= 2;
+            if (c.next_crisis) dismiss_mercenaries(c);
         } else {
             c.negative_streak = 0;
             c.next_crisis = false;
