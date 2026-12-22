@@ -50,6 +50,10 @@ bool is_cavalry_unit(const CampaignUnitType& u) { return (u.traits & tactics::kT
 }  // namespace
 
 std::int64_t Campaign::Impl::building_cost_milli(const std::string& building) const {
+    if (realm.enabled) {
+        const RealmChain* chain = realm.chain(building);
+        return chain ? chain->levels.front().cost_milli : 0;
+    }
     const BuildInfo* info = build_info(building);
     return info ? info->cost_milli : 0;
 }
@@ -166,10 +170,12 @@ bool Campaign::Impl::has_good_access(std::uint32_t country_id, const std::string
     // Imported goods are available only to the buyer after a successful payment and only
     // while the last payment is recent (a blockade stops both payment and access); never re-exported.
     for (const CampaignTradeState& t : trades) {
-        if (!t.active || !t.paid || t.buyer != country_id) continue;
+        // In the realm layer an agreement is an exchange: both sides get each other's goods.
+        if (!t.active || !t.paid || (t.buyer != country_id && !(realm.enabled && t.seller == country_id))) continue;
         if (t.last_paid_season == 0 || season > t.last_paid_season + 1) continue;
+        const std::uint32_t partner = t.buyer == country_id ? t.seller : t.buyer;
         for (const CampaignProvinceState& p : provinces) {
-            if (p.owner == t.seller && p.controller == t.seller && p.goods == good) return true;
+            if (p.owner == partner && p.controller == partner && p.goods == good) return true;
         }
     }
     return false;
@@ -240,6 +246,16 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
         case CampaignPendingOrder::Kind::ProposePeace:
             return "propose_peace:" + country_key(draft.enemy) +
                    (draft.cede ? ":cede:" + prov_key(draft.province) : ":white");
+        case CampaignPendingOrder::Kind::SetTax:
+            return "set_tax:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::SetPolicy:
+            return "set_policy:" + prov_key(draft.province) + ":" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::SetReform:
+            return "set_reform:" + draft.text;
+        case CampaignPendingOrder::Kind::HoldRite:
+            return "hold_rite:" + draft.text;
+        case CampaignPendingOrder::Kind::Raze:
+            return "raze:" + prov_key(draft.province) + ":" + draft.text;
     }
     return "unknown";
 }
@@ -273,6 +289,16 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
             return exec_propose_alliance(player_country, draft.enemy);
         case CampaignPendingOrder::Kind::ProposePeace:
             return exec_propose_peace(draft.enemy, draft.cede, draft.province);
+        case CampaignPendingOrder::Kind::SetTax:
+            return exec_set_tax(player_country, draft.number);
+        case CampaignPendingOrder::Kind::SetPolicy:
+            return exec_set_policy(player_country, draft.province, draft.number);
+        case CampaignPendingOrder::Kind::SetReform:
+            return exec_set_reform(player_country, draft.text);
+        case CampaignPendingOrder::Kind::HoldRite:
+            return exec_hold_rite(player_country, draft.text);
+        case CampaignPendingOrder::Kind::Raze:
+            return exec_raze(player_country, draft.province, draft.text);
     }
     return Status::err(s5err(ErrorCode::InvariantFailed, "draft", "unknown_draft_kind",
                              std::to_string(static_cast<int>(draft.kind))));
@@ -299,9 +325,17 @@ Status Campaign::Impl::stage_pending_order(const CampaignPendingOrder& draft) {
     // Validate on a deep copy with all earlier drafts already applied, then record the draft
     // without touching the real campaign state (charging and effects happen at P2).
     std::unique_ptr<Impl> scratch(new Impl(*this));
+    // Changing one's mind about the tax or the reform replaces the earlier draft.
+    const bool replaces = draft.kind == CampaignPendingOrder::Kind::SetTax || draft.kind == CampaignPendingOrder::Kind::SetReform;
+    auto drop_same = [&](std::vector<CampaignPendingOrder>& list) {
+        list.erase(std::remove_if(list.begin(), list.end(), [&](const CampaignPendingOrder& d) { return d.kind == draft.kind; }),
+                   list.end());
+    };
+    if (replaces) drop_same(scratch->pending_orders);
     scratch->replay_pending_drafts();
     Status st = scratch->execute_pending_order(draft);
     if (!st.ok()) return st;
+    if (replaces) drop_same(pending_orders);
     pending_orders.push_back(draft);
     return Status::success();
 }
@@ -400,10 +434,48 @@ Status Campaign::propose_alliance(std::uint32_t enemy_id) {
     return impl_->stage_pending_order(draft);
 }
 
+Status Campaign::set_tax(std::int32_t rate_bp) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::SetTax;
+    draft.number = rate_bp;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::set_policy(std::uint32_t province_id, std::int32_t policy) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::SetPolicy;
+    draft.province = province_id;
+    draft.number = policy;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::set_reform(const std::string& reform) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::SetReform;
+    draft.text = reform;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::hold_rite(const std::string& god) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::HoldRite;
+    draft.text = god;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::raze_building(std::uint32_t province_id, const std::string& building) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Raze;
+    draft.province = province_id;
+    draft.text = building;
+    return impl_->stage_pending_order(draft);
+}
+
 // --- Stage 5 immediate command workers (no Planning stage check) ---
 
 Status Campaign::Impl::exec_order_build(std::uint32_t actor, std::uint32_t province_id, const std::string& building) {
     Impl& s = *this;
+    if (realm.enabled) return exec_realm_build(actor, province_id, building);
     if (province_id == 0 || province_id > s.provinces.size()) {
         return Status::err(s5err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
     }
@@ -447,14 +519,15 @@ Status Campaign::Impl::exec_cancel_build(std::uint32_t province_id) {
     }
     if (p.build_type.empty()) return Status::err(s5err(ErrorCode::InvalidArgument, "building", "no_build_order", p.key));
     const BuildInfo* info = build_info(p.build_type);
-    if (info) {
-        const std::int64_t refund = info->cost_milli / 2;
+    if (info || s.realm.enabled) {
+        const std::int64_t refund = (s.realm.enabled ? p.build_cost_milli : info->cost_milli) / 2;
         if (refund > 0) {
             (void)s.ledger.post(strategy::Currency::Gold, s.ledger.system_account(strategy::Currency::Gold),
                                 s.country(s.player_country).gold_account, refund, "build_cancel:" + p.key, s.season);
         }
     }
     s.add_log("build_cancel:" + p.key + ":" + p.build_type);
+    p.build_cost_milli = 0;
     p.build_type.clear();
     p.build_left = 0;
     return Status::success();
@@ -482,7 +555,14 @@ Status Campaign::Impl::exec_order_recruit(std::uint32_t actor, std::uint32_t pro
     }
     // Prerequisites (GDD §06, §09): militia and slingers anywhere; the rest need barracks;
     // heavy infantry also needs a forge and iron (the forge is not in the slice); cavalry needs horses.
-    if (unit_key == "base:heavy_infantry") {
+    if (unit_key == "base:heavy_infantry" && s.realm.enabled) {
+        if (!s.has_building(p, "workshop")) {
+            return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "workshop"));
+        }
+        if (!s.has_good_access(actor, "iron")) {
+            return Status::err(s5err(ErrorCode::InsufficientResource, "unit", "resource_required", "iron"));
+        }
+    } else if (unit_key == "base:heavy_infantry") {
         return Status::err(s5err(ErrorCode::InvalidArgument, "unit", "building_required", "forge"));
     }
     const bool needs_barracks = unit_key != "base:militia" && unit_key != "base:slingers";
@@ -498,6 +578,9 @@ Status Campaign::Impl::exec_order_recruit(std::uint32_t actor, std::uint32_t pro
     // Spring recruitment discount: 10% off gold (GDD §03).
     std::int64_t cost_gold = u->cost_gold_milli;
     if (s.is_spring()) cost_gold = cost_gold * 9 / 10;
+    if (s.realm.enabled) {
+        cost_gold = cost_gold * (100 - std::min(50, s.city_effect(p, RealmEffect::RecruitDiscount))) / 100;
+    }
     if (s.ledger.balance(c.gold_account) < cost_gold) {
         return Status::err(s5err(ErrorCode::InsufficientResource, "gold", "insufficient_gold", unit_key));
     }
@@ -839,6 +922,10 @@ void Campaign::Impl::run_queues() {
         const std::string building = p.build_type;
         p.build_type.clear();
         p.build_left = 0;
+        if (realm.enabled) {
+            finish_realm_building(p, building);
+            continue;
+        }
         if (!has_building(p, building.c_str())) {
             p.buildings.push_back(building);
             std::sort(p.buildings.begin(), p.buildings.end());
@@ -916,7 +1003,7 @@ void Campaign::Impl::run_queues() {
         nr.army = host ? host->id : 0;
         nr.unit_key = unit_key;
         nr.men = u->men;
-        nr.experience = 0;
+        nr.experience = realm.enabled ? std::max(0, std::min(100, city_effect(p, RealmEffect::RecruitXp))) : 0;
         nr.hunger_remainder_milli = 0;
         regiments.push_back(nr);
         std::sort(regiments.begin(), regiments.end(), [](const CampaignRegimentState& x, const CampaignRegimentState& y) {

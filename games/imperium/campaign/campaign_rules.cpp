@@ -620,8 +620,7 @@ Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std
     return Status::success();
 }
 
-void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) {
-    CampaignProvinceState& p = province(province_id);
+void Campaign::Impl::transfer_city(CampaignProvinceState& p, std::uint32_t to) {
     const std::uint32_t from = p.owner;
     // Ownership changes: the old owner's queues are cancelled. Construction gold is not
     // refunded; reserved recruits return to the country that had paid for them (GDD §08).
@@ -640,10 +639,21 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
         p.recruit_country = 0;
         p.recruit_cost_gold_milli = 0;
     }
-    bool regional_capital = false;
-    for (const CampaignCountryState& c : countries) regional_capital = regional_capital || c.original_capital == p.id;
+    p.build_cost_milli = 0;
     p.owner = to;
     p.controller = to;
+    p.policy = 0;
+    p.policy_season = 0;
+    p.unrest = 0;
+    refresh_defence(p);
+    p.resilience = p.max_resilience;
+}
+
+void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) {
+    CampaignProvinceState& p = province(province_id);
+    bool regional_capital = false;
+    for (const CampaignCountryState& c : countries) regional_capital = regional_capital || c.original_capital == p.id;
+    transfer_city(p, to);
     p.loyalty = 35;
     p.autonomy = 40;
     p.conquered_season = season;
@@ -855,6 +865,8 @@ CampaignView Campaign::Impl::build_view() const {
             }
         }
     }
+    std::vector<RealmBudget> budgets;  // realm layer, by country
+    std::vector<RealmEffects> effects;
     for (const CampaignCountryState& c : countries) {
         CampaignCountryView cv;
         cv.id = c.id;
@@ -876,6 +888,31 @@ CampaignView Campaign::Impl::build_view() const {
         cv.tax_rate_bp = c.tax_rate_bp;
         cv.war_exhaustion = c.war_exhaustion;
         cv.negative_streak = c.negative_streak;
+        if (realm.enabled) {
+            cv.reform = c.reform;
+            cv.reform_points = c.reform_points;
+            cv.reforms = c.reforms;
+            cv.piety = c.piety;
+            cv.rite = c.rite;
+            cv.rite_until = c.rite_until;
+            const RealmBudget& b = budgets.emplace_back(realm_budget(c.id));
+            effects.push_back(country_effects(c.id));
+            cv.build_discount = std::min(50, effects.back()[static_cast<int>(RealmEffect::BuildDiscount)]);
+            cv.budget.taxes = b.taxes;
+            cv.budget.industry = b.industry;
+            cv.budget.trade = b.trade;
+            cv.budget.administration = b.administration;
+            cv.budget.buildings = b.buildings;
+            cv.budget.army = b.army;
+            cv.budget.gold = b.gold();
+            cv.budget.harvest = b.harvest;
+            cv.budget.cities = b.cities;
+            cv.budget.rations = b.rations;
+            cv.budget.grain = b.grain();
+            cv.budget.research = b.research;
+            cv.budget.influence = b.influence;
+            cv.budget.piety = b.piety;
+        }
         v.countries.push_back(std::move(cv));
     }
     for (const CampaignProvinceState& p : provinces) {
@@ -906,6 +943,19 @@ CampaignView Campaign::Impl::build_view() const {
         pv.recruit_left = static_cast<std::int32_t>(p.recruit_left);
         pv.buildings = p.buildings;
         pv.neighbors = p.neighbors;
+        if (realm.enabled) {
+            for (const std::string& b : p.buildings) pv.levels.push_back(building_level(p, b));
+            pv.slots = city_slots(p);
+            pv.coast = p.coast;
+            pv.prosperity = p.prosperity;
+            pv.policy = p.policy;
+            pv.policy_season = p.policy_season;
+            pv.faith = p.faith;
+            pv.prosperity_target = prosperity_target(p, effects[p.owner - 1]);
+            pv.loyalty_parts = loyalty_parts(p, effects[p.owner - 1]);
+            pv.gold_milli = budgets[p.owner - 1].city_gold[p.id];
+            pv.grain_milli = budgets[p.owner - 1].city_grain[p.id];
+        }
         v.provinces.push_back(std::move(pv));
     }
     for (const CampaignArmyState& a : armies) {
@@ -1181,6 +1231,27 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
     if (battle_stance != 0) {
         u32(0x5354414eU);
         u32(battle_stance);
+    }
+    if (realm.enabled) {
+        u32(0x5245414cU);
+        for (const CampaignCountryState& c : countries) {
+            str(c.reform);
+            i32(c.reform_points);
+            u32(static_cast<std::uint32_t>(c.reforms.size()));
+            for (const std::string& r : c.reforms) str(r);
+            i32(c.piety);
+            str(c.rite);
+            u32(c.rite_until);
+        }
+        for (const CampaignProvinceState& p : provinces) {
+            for (const std::string& b : p.buildings) i32(building_level(p, b));
+            i64(p.build_cost_milli);
+            i32(p.prosperity);
+            i32(p.policy);
+            u32(p.policy_season);
+            i32(p.unrest);
+            for (std::int32_t f : p.faith) i32(f);
+        }
     }
     for (const CampaignWarState& w : wars) {
         if (w.demand_season == 0) continue;

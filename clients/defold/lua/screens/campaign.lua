@@ -9,6 +9,7 @@ local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
 local chronicle = require("lua.chronicle")
+local realm_ui = require("lua.screens.realm")
 
 local M = {}
 
@@ -171,10 +172,22 @@ function M.new(app)
 			style = "dark", on_click = on_click })
 		return b
 	end
-	S.top.lang = top_button(70, nil, "EN", function() app:toggle_language() end)
-	S.top.menu = top_button(96, "menu", T("cl.btn.menu", "Menu"), function() app:open_menu() end)
-	S.top.save = top_button(124, "save", T("cl.btn.save", "Save"), function() M.save(S) end)
-	S.top.diplo = top_button(150, "embassy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end)
+	S.top.lang = top_button(52, nil, "EN", function() app:toggle_language() end)
+	S.top.menu = top_button(94, "menu", T("cl.btn.menu", "Menu"), function() app:open_menu() end)
+	S.top.save = top_button(48, "save", "", function() M.save(S) end)
+	S.top.diplo = top_button(146, "embassy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end)
+	S.top.realm = top_button(128, "realm", T("cl.btn.realm", "Realm"), function() realm_ui.open(S) end)
+
+	-- map modes: who rules, how content, how rich, whose gods
+	S.mode_btns = {}
+	for i, m in ipairs({ "politics", "loyalty", "prosperity", "faith" }) do
+		S.mode_btns[m] = kit.button({ parent = S.chrome_root, x = theme.MAP_X + theme.MAP_W - 146 + (i - 1) * 40, y = theme.MAP_Y + 24, w = 36, h = 34,
+			icon = ({ politics = "occupied", loyalty = "alliance", prosperity = "prosperity", faith = "piety" })[m], style = "dark", on_click = function()
+				S.map_mode = m
+				M.refresh(S)
+				M.toast(S, T("cl.mode." .. m, m))
+			end })
+	end
 
 	-- end season button (bottom of the panel)
 	S.end_btn = kit.button({ parent = S.chrome_root, x = theme.PANEL_X + theme.PANEL_W / 2, y = theme.PANEL_Y + 34,
@@ -328,6 +341,8 @@ end
 
 -- ---------------------------------------------------------------------- refresh
 
+local scenario_info, mode_color  -- defined below, next to the map
+
 local function refresh_top(S, cv)
 	local me = player(cv)
 	local color = theme.country_color(me)
@@ -348,7 +363,11 @@ local function refresh_top(S, cv)
 	end
 	kit.set_button(S.top.lang, { text = string.upper(l10n.lang()) })
 	kit.set_button(S.top.menu, { text = T("cl.btn.menu", "Menu") })
-	kit.set_button(S.top.save, { text = T("cl.btn.save", "Save") })
+	local has_realm = scenario_info(S, cv).realm ~= nil
+	kit.set_button(S.top.realm, { text = T("cl.btn.realm", "Realm"), visible = has_realm })
+	for m, b in pairs(S.mode_btns) do
+		kit.set_button(b, { visible = has_realm, style = (S.map_mode or "politics") == m and "active" or "dark" })
+	end
 	kit.set_button(S.top.diplo, { text = T("cl.btn.diplomacy", "Diplomacy"), enabled = not cv.finished })
 end
 
@@ -376,12 +395,13 @@ local function preview_ok(S, kind, payload)
 end
 
 -- Scenario facts the view does not carry: victory conditions and river crossings.
-local function scenario_info(S, cv)
+scenario_info = function(S, cv)
 	if S.info and S.info.scenario == S.scenario then return S.info end
 	local info = { scenario = S.scenario, victory = {}, rivers = {} }
 	local ok, t = pcall(json.decode, sys.load_resource("/data/" .. tostring(S.scenario) .. ".json") or "{}")
 	if ok and type(t) == "table" then
 		info.victory = t.victory or {}
+		info.realm = t.realm
 		local by_key = {}
 		for _, p in ipairs(cv.provinces or {}) do by_key[p.key] = p.id end
 		for _, e in ipairs(t.river_edges or {}) do
@@ -432,13 +452,31 @@ local function update_reach(S, cv)
 	end
 end
 
+-- Province colour of the current map mode; nil means the usual colour of the owner.
+mode_color = function(S, cv, p)
+	local mode = S.map_mode or "politics"
+	local realm = scenario_info(S, cv).realm
+	if mode == "politics" or not realm then return nil end
+	if mode == "faith" then
+		local best, share = nil, -1
+		for i, t in ipairs(realm.traditions) do
+			if (p.faith and p.faith[i] or 0) > share then best, share = t.key, p.faith and p.faith[i] or 0 end
+		end
+		return realm_ui.FAITH_COLOR[best]
+	end
+	-- red to green over the useful part of the scale
+	local v = mode == "loyalty" and ((p.loyalty or 0) - 20) / 70 or ((p.prosperity or 0) - 50) / 70
+	v = math.max(0, math.min(1, v))
+	return vmath.vector4(0.78 - 0.5 * v, 0.2 + 0.42 * v, 0.14 + 0.06 * v, 1)
+end
+
 local function refresh_map(S, cv)
 	local me = cv.player_country
 	for _, p in ipairs(cv.provinces or {}) do
 		local tint = S.tints[p.id]
 		if tint then
 			local owner = country_by_id(cv, p.controller)
-			local col = theme.country_color(owner)
+			local col = mode_color(S, cv, p) or theme.country_color(owner)
 			local a = 0.46
 			if p.id == S.sel_prov then a = 0.78 elseif p.id == S.hover_prov then a = 0.6 end
 			if S.reach then
@@ -668,6 +706,10 @@ local function province_panel(S, cv, P)
 	section(P, y, T("cl.sec.province", "Province"))
 	y = y - 30
 	stat_row(P, y, "recruits", T("cl.stat.population", "Population"), fmt.int(p.population))
+	if scenario_info(S, cv).realm then
+		y = y - 26
+		stat_row(P, y, "prosperity", T("cl.stat.prosperity", "Prosperity"), string.format("%d%%", p.prosperity or 0))
+	end
 	y = y - 26
 	kit.icon(P, LEFT + 10, y, 22, "temple")
 	kit.text({ parent = P, x = LEFT + 28, y = y, w = 100, h = 18, text = T("cl.stat.loyalty", "Loyalty"), color = theme.ink_soft })
@@ -686,24 +728,44 @@ local function province_panel(S, cv, P)
 
 	section(P, y, T("cl.sec.buildings", "Buildings"))
 	y = y - 34
-	local have = {}
-	for _, b in ipairs(p.buildings or {}) do have[b] = true end
-	for i, b in ipairs(BUILDINGS) do
-		local x = LEFT + 22 + (i - 1) * 66
-		local ic = kit.icon(P, x, y, 32, b)
-		local queued = p.build_queued == b
-		if not have[b] then gui.set_color(ic, vmath.vector4(1, 1, 1, queued and 0.75 or 0.22)) end
-		local lt = kit.text({ parent = P, x = x, y = y - 24, w = 64, h = 14, text = fmt.building(b), pivot = gui.PIVOT_CENTER, scale = 0.8,
-			color = have[b] and theme.ink or theme.ink_faint })
-		kit.fit_text(lt, 62, 0.8, 0.55)
-		if queued then kit.icon(P, x + 13, y + 12, 16, "hourglass") end
+	if scenario_info(S, cv).realm then
+		local list = {}
+		for i, b in ipairs(p.buildings or {}) do list[i] = { b, p.levels and p.levels[i] or 1 } end
+		if (p.build_queued or "") ~= "" and realm_ui.level_of(p, p.build_queued) == 0 then list[#list + 1] = { p.build_queued, 0 } end
+		for i = 1, math.max(p.slots or 0, #list) do
+			local x = LEFT + 20 + (i - 1) * 42
+			kit.box({ parent = P, x = x, y = y - 4, w = 38, h = 46, image = "bar", slice = 7, color = theme.rgb(120, 100, 76, 0.18) })
+			local it = list[i]
+			if it then
+				local ic = kit.icon(P, x, y, 32, it[1])
+				if it[2] == 0 then gui.set_color(ic, vmath.vector4(1, 1, 1, 0.5)) end
+				for l = 1, it[2] do
+					kit.box({ parent = P, x = x + (l - (it[2] + 1) / 2) * 9, y = y - 21, w = 7, h = 7, image = "circle", color = theme.gold })
+				end
+				if p.build_queued == it[1] then kit.icon(P, x + 12, y + 12, 16, "hourglass") end
+			end
+		end
+	else
+		local have = {}
+		for _, b in ipairs(p.buildings or {}) do have[b] = true end
+		for i, b in ipairs(BUILDINGS) do
+			local x = LEFT + 22 + (i - 1) * 66
+			local ic = kit.icon(P, x, y, 32, b)
+			local queued = p.build_queued == b
+			if not have[b] then gui.set_color(ic, vmath.vector4(1, 1, 1, queued and 0.75 or 0.22)) end
+			local lt = kit.text({ parent = P, x = x, y = y - 24, w = 64, h = 14, text = fmt.building(b), pivot = gui.PIVOT_CENTER, scale = 0.8,
+				color = have[b] and theme.ink or theme.ink_faint })
+			kit.fit_text(lt, 62, 0.8, 0.55)
+			if queued then kit.icon(P, x + 13, y + 12, 16, "hourglass") end
+		end
 	end
 	y = y - 50
 	local mine = p.owner == me and p.controller == me
 	if (p.build_queued or "") ~= "" then
 		kit.icon(P, LEFT + 9, y, 18, "hourglass")
-		kit.text({ parent = P, x = LEFT + 22, y = y, w = PW - 150, h = 18,
+		local bt = kit.text({ parent = P, x = LEFT + 22, y = y, w = PW - 150, h = 18,
 			text = F("cl.prov.building", "Building: %s (%d season(s) left)", fmt.building(p.build_queued), p.build_left or 0) })
+		kit.fit_text(bt, PW - 146, 1, 0.6)
 		if mine and planning(S) then
 			kit.button({ parent = P, x = PX + PW - 58, y = y, w = 78, h = 24, text = T("cl.btn.cancel", "Cancel"), scale = 0.85,
 				on_click = function() M.command(S, "cancel_build", { province = tostring(p.id) }, F("cl.msg.build_cancelled", "Construction cancelled: %s", fmt.province(p))) end })
@@ -723,7 +785,8 @@ local function province_panel(S, cv, P)
 	y = y - 6
 	if mine then
 		local can = planning(S)
-		kit.button({ parent = P, x = LEFT + 80, y = y, w = 160, h = 36, icon = "farm", text = T("cl.btn.build", "Build"), enabled = can,
+		kit.button({ parent = P, x = LEFT + 80, y = y, w = 160, h = 36, icon = scenario_info(S, cv).realm and "capital" or "farm",
+			text = scenario_info(S, cv).realm and T("cl.btn.city", "City") or T("cl.btn.build", "Build"), enabled = can or scenario_info(S, cv).realm ~= nil,
 			on_click = function() M.open_build(S, p.id) end })
 		kit.button({ parent = P, x = PX + PW - 100, y = y, w = 160, h = 36, icon = "recruits", text = T("cl.btn.recruit", "Recruit"), enabled = can,
 			on_click = function() M.open_recruit(S, p.id) end })
@@ -1105,22 +1168,27 @@ function M.modal_key(S, enter)
 end
 
 -- Opens a centred modal window; returns the window group and its content origin.
-local function modal(S, w, h, title, icon)
+local function modal(S, w, h, title, icon, quiet)
 	M.close_modals(S)
 	local root = kit.group(S.modal_root, 0, 0)
 	S.modal_node = root
 	local shade = kit.box({ parent = root, x = 640, y = 360, w = 1280, h = 720, image = "white", color = theme.overlay })
-	kit.fade_in(shade, 0.2)
+	if not quiet then kit.fade_in(shade, 0.2) end  -- quiet: the same window is only redrawn
 	local win = kit.group(root, 640, 360)
 	kit.panel(win, 0, 0, w, h)
 	if icon then kit.icon(win, -w / 2 + 40, h / 2 - 36, 40, icon) end
 	local tt = kit.text({ parent = win, x = icon and (-w / 2 + 68) or (-w / 2 + 28), y = h / 2 - 36, w = w - 100, h = 34, font = "heading",
 		scale = 0.95, text = title })
 	kit.fit_text(tt, w - 110, 0.95, 0.5)
-	kit.pop_in(win, 0.22)
+	if not quiet then kit.pop_in(win, 0.22) end
 	kit.push_modal("modal")
 	return win
 end
+
+realm_ui.init({
+	modal = modal, preview_ok = preview_ok, planning = planning, cv_of = cv_of, country_by_id = country_by_id, player = player, province = province,
+	scenario_info = scenario_info, campaign = M, close = function(S) M.close_modals(S) end,
+})
 
 local function modal_button(win, x, y, w, text, style, on_click, icon, enabled)
 	return kit.button({ parent = win, x = x, y = y, w = w, h = 44, text = text, style = style or "normal", icon = icon,
@@ -1190,7 +1258,7 @@ function M.open_goal(S)
 	if vic.mode == "glory" then
 		local n = #(cv.countries or {})
 		rows[1] = { "glory", F("cl.goal.glory", "Have the most glory when season %d ends.", cv.seasons_total) }
-		rows[2] = { "hourglass", T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
+		rows[2] = { "hourglass", (vic.glory and vic.glory.great_work) and F("cl.goal.scoring_realm", "%d %d %d", vic.glory.flourishing_from or 100, vic.glory.flourishing_max or 0, vic.glory.great_work) or T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
 		local g = vic.glory
 		if g then
 			rows[3] = { "battle", F("cl.goal.deeds", "Deeds bring glory at once: %d for a victory, %d for a captured city, %d for a capital, and %d or %d more when peace makes them yours.",
@@ -1279,6 +1347,7 @@ local BUILD_NOTE_EN = {
 
 function M.open_build(S, pid)
 	local cv = cv_of(S)
+	if scenario_info(S, cv).realm then return realm_ui.open_city(S, pid) end
 	local p = province(cv, pid)
 	local have = {}
 	for _, b in ipairs(p.buildings or {}) do have[b] = true end

@@ -1,4 +1,4 @@
-// Campaign snapshot section: binary state (version 6; decodes versions 2-5 for older
+// Campaign snapshot section: binary state (version 7; decodes versions 2-6 for older
 // snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
 // JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
 // relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 6;
+constexpr std::uint32_t kStateVersion = 7;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -303,6 +303,28 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
     w.u8(battle_stance);
     // Version 6: announced peace demands, one per war in the order above.
     for (const CampaignWarState& ws : wars) w.u32(ws.demand_season);
+    // Version 7: the realm layer.
+    w.b(realm.enabled);
+    if (realm.enabled) {
+        for (const CampaignCountryState& c : countries) {
+            w.str(c.reform);
+            w.i32(c.reform_points);
+            w.u32(static_cast<std::uint32_t>(c.reforms.size()));
+            for (const std::string& key : c.reforms) w.str(key);
+            w.i32(c.piety);
+            w.str(c.rite);
+            w.u32(c.rite_until);
+        }
+        for (const CampaignProvinceState& p : provinces) {
+            for (const std::string& b : p.buildings) w.i32(building_level(p, b));
+            w.i64(p.build_cost_milli);
+            w.i32(p.prosperity);
+            w.i32(p.policy);
+            w.u32(p.policy_season);
+            w.i32(p.unrest);
+            for (std::int32_t f : p.faith) w.i32(f);
+        }
+    }
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -393,9 +415,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         p.buildings.clear();
         for (std::uint32_t k = 0; k < building_count; ++k) {
             const std::string b = r.str();
-            static const char* const kKnown[] = {"farm", "market", "barracks", "walls", "temple"};
-            bool known = false;
-            for (const char* kb : kKnown) known = known || b == kb;
+            const bool known = s.building_cost_milli(b) > 0;
             if (!known || (!p.buildings.empty() && p.buildings.back() >= b)) return io_error("invalid_buildings", p.key);
             p.buildings.push_back(b);
         }
@@ -406,7 +426,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             p.autonomy < 0 || p.autonomy > 100 || p.resilience < 0 || p.resilience > p.max_resilience ||
             p.recruit_country > s.countries.size() || p.build_left > 100 || p.recruit_left > 100 ||
             p.recruit_cost_gold_milli < 0 || p.recruit_cost_gold_milli > 100000000LL ||
-            p.max_resilience < 2 || p.max_resilience > 4) {
+            p.max_resilience < 2 || p.max_resilience > (s.realm.enabled ? 12 : 4)) {
             return io_error("invalid_province_state", p.key);
         }
         const bool has_walls_b = std::find(p.buildings.begin(), p.buildings.end(), "walls") != p.buildings.end();
@@ -419,10 +439,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             return io_error("invalid_recruit_queue", p.key);
         }
         if (!p.build_type.empty()) {
-            static const char* const kKnown[] = {"farm", "market", "barracks", "walls", "temple"};
-            bool known = false;
-            for (const char* k : kKnown) known = known || p.build_type == k;
-            if (!known) return io_error("invalid_build_queue", p.key);
+            if (s.building_cost_milli(p.build_type) == 0) return io_error("invalid_build_queue", p.key);
         }
     }
 
@@ -691,7 +708,6 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         if (!r.ok || draft_count > 256) return io_error("invalid_pending_orders");
         s.pending_orders.clear();
         s.pending_orders.reserve(draft_count);
-        static const char* const kBuildings[] = {"farm", "market", "barracks", "walls", "temple"};
         for (std::uint32_t i = 0; i < draft_count; ++i) {
             CampaignPendingOrder d;
             const std::uint8_t kind_raw = r.u8();
@@ -700,15 +716,14 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             d.text = r.str();
             d.number = r.i32();
             d.cede = r.b();
-            if (!r.ok || kind_raw < 1 || kind_raw > 10) return io_error("invalid_pending_orders");
+            if (!r.ok || kind_raw < 1 || kind_raw > 15) return io_error("invalid_pending_orders");
             d.kind = static_cast<CampaignPendingOrder::Kind>(kind_raw);
             const bool province_ok = d.province >= 1 && d.province <= s.provinces.size();
             const bool enemy_ok = d.enemy >= 1 && d.enemy <= s.countries.size() && d.enemy != s.player_country;
             bool valid = false;
             switch (d.kind) {
                 case CampaignPendingOrder::Kind::OrderBuild: {
-                    bool known = false;
-                    for (const char* k : kBuildings) known = known || d.text == k;
+                    const bool known = s.building_cost_milli(d.text) > 0;
                     valid = province_ok && known && d.enemy == 0 && d.number == 0 && !d.cede;
                     break;
                 }
@@ -732,6 +747,21 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                     valid = enemy_ok && d.text.empty() && d.number == 0 &&
                             ((d.cede && province_ok) || (!d.cede && d.province == 0));
                     break;
+                case CampaignPendingOrder::Kind::SetTax:
+                    valid = d.province == 0 && d.enemy == 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::SetPolicy:
+                    valid = province_ok && d.enemy == 0 && d.text.empty() && d.number >= 1 && d.number <= 3 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::SetReform:
+                    valid = d.province == 0 && d.enemy == 0 && s.realm.reform(d.text) != nullptr && d.number == 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::HoldRite:
+                    valid = d.province == 0 && d.enemy == 0 && s.realm.god(d.text) != nullptr && d.number == 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::Raze:
+                    valid = province_ok && d.enemy == 0 && s.building_cost_milli(d.text) > 0 && d.number == 0 && !d.cede;
+                    break;
             }
             if (!valid) return io_error("invalid_pending_orders");
             s.pending_orders.push_back(std::move(d));
@@ -746,6 +776,50 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     for (CampaignWarState& ws : s.wars) {
         ws.demand_season = version >= 6 ? r.u32() : 0;
         if (ws.demand_season > s.season || (ws.demand_season != 0 && !ws.active)) return io_error("invalid_peace_demand");
+    }
+    const bool has_realm = version >= 7 && r.b();
+    if (has_realm != s.realm.enabled) return io_error("realm_mismatch");
+    if (has_realm) {
+        for (CampaignCountryState& c : s.countries) {
+            c.reform = r.str();
+            c.reform_points = r.i32();
+            const std::uint32_t count = r.u32();
+            if (!r.ok || count > s.realm.reforms.size() || c.reform_points < 0) return io_error("invalid_reforms", c.key);
+            c.reforms.clear();
+            for (std::uint32_t i = 0; i < count; ++i) {
+                const std::string key = r.str();
+                if (!s.realm.reform(key) || (!c.reforms.empty() && c.reforms.back() >= key)) return io_error("invalid_reforms", c.key);
+                c.reforms.push_back(key);
+            }
+            if (!c.reform.empty() && !s.realm.reform(c.reform)) return io_error("invalid_reforms", c.key);
+            c.piety = r.i32();
+            c.rite = r.str();
+            c.rite_until = r.u32();
+            if (c.piety < 0 || c.piety > 100 || (!c.rite.empty() && !s.realm.god(c.rite))) return io_error("invalid_piety", c.key);
+        }
+        for (CampaignProvinceState& p : s.provinces) {
+            p.levels.clear();
+            for (const std::string& b : p.buildings) {
+                const std::int32_t level = r.i32();
+                if (level < 1 || level > static_cast<std::int32_t>(s.realm.chain(b)->levels.size())) return io_error("invalid_building_level", p.key);
+                p.levels[b] = level;
+            }
+            p.build_cost_milli = r.i64();
+            p.prosperity = r.i32();
+            p.policy = r.i32();
+            p.policy_season = r.u32();
+            p.unrest = r.i32();
+            std::int32_t sum = 0;
+            for (std::int32_t& f : p.faith) {
+                f = r.i32();
+                if (f < 0 || f > 100) return io_error("invalid_faith", p.key);
+                sum += f;
+            }
+            if (!r.ok || sum != 100 || p.build_cost_milli < 0 || p.prosperity < 0 || p.prosperity > 200 || p.policy < 0 ||
+                p.policy > 3 || p.unrest < 0 || p.unrest > 2) {
+                return io_error("invalid_realm_state", p.key);
+            }
+        }
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

@@ -117,7 +117,7 @@ $runs.stance = "wait:6;key:I;wait:1.2;click:1058,638;wait:3;shot:9_battle_prompt
     "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Space;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
-$runs.slice = "wait:6;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:975,342;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:1141,342;wait:0.8;shot:12b_slice_recruit_picker;click:602,201;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:886,26;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:1058,638;wait:3;click:819,432;wait:4;shot:13e_season_report"
+$runs.slice = "wait:6;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:975,367;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:1141,367;wait:0.8;shot:12b_slice_recruit_picker;click:602,201;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:980,26;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:1058,638;wait:3;click:819,432;wait:4;shot:13e_season_report"
 
 # 30-province Italy: all 16 seasons.
 $runs.full = "wait:6;key:S;wait:1.2;key:F;wait:25;shot:14_slice_finished"
@@ -127,6 +127,12 @@ $runs.full = "wait:6;key:S;wait:1.2;key:F;wait:25;shot:14_slice_finished"
 $runs.orders = "wait:6;click:$menuFirst;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
     "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;click:$(Spot italy_slice beneventum);wait:0.8;shot:17_order;" +
     "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;click:$(Spot italy_slice tibur);wait:0.8;shot:18_order_after_continue"
+
+# The realm: choose a reform, raise the tax, hold a rite, found roads in Rome, look at the map of faiths;
+# everything must survive Menu and Continue, then the season is played.
+$runs.realm = "wait:6;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:403,476;wait:0.6;shot:20_realm_economy;click:696,72;wait:0.5;click:304,296;wait:0.6;shot:21_realm_reforms;" +
+    "click:875,72;wait:0.5;click:240,512;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:975,367;wait:0.8;click:685,271;wait:0.6;shot:23_city;click:1043,537;wait:0.8;shot:24_city_building;" +
+    "key:Escape;wait:0.4;click:858,651;wait:0.6;shot:25_map_faith;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:851,26;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
 
 $logs = Run-All $runs
 foreach ($name in $runs.Keys) {
@@ -143,6 +149,8 @@ if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario i
 Expect $logs.slice 'SMOKE:ORDER recruit' 1 "RECRUIT ORDER"
 Expect $logs.slice 'SMOKE:CONTINUE season=2' 1 "CONTINUE FROM SAVE"
 if (-not (Check-Parity $logs.full 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 16" "SLICE FULL")) { $failed = $true }
+foreach ($order in 'set_tax', 'set_reform', 'hold_rite', 'build') { Expect $logs.realm "SMOKE:ORDER $order ok" 1 "REALM ORDER $order" }
+Expect $logs.realm 'SMOKE:CONTINUE season=1 phase=planning' 1 "REALM CONTINUE"
 Expect $logs.orders 'SMOKE:CONTINUE season=1 phase=planning' 2 "CONTINUE TWICE"
 Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"
 

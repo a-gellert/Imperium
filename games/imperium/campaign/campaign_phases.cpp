@@ -114,6 +114,10 @@ void Campaign::Impl::run_siege() {
 // --- P5: budget ---
 
 void Campaign::Impl::run_budget() {
+    if (realm.enabled) {
+        run_realm_budget();
+        return;
+    }
     const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
     const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
     for (CampaignCountryState& c : countries) {
@@ -398,6 +402,10 @@ void Campaign::Impl::run_supply() {
     // 5. Growth / famine, then the recruit base and its 5% cap.
     for (CampaignCountryState& c : countries) {
         if (c.eliminated) continue;
+        if (realm.enabled) {
+            run_realm_growth(c);
+            continue;
+        }
         for (CampaignProvinceState& p : provinces) {
             if (p.owner != c.id) continue;
             if (p.controller != p.owner) continue;  // occupied cities neither eat nor grow
@@ -473,6 +481,10 @@ void Campaign::Impl::run_recovery() {
 void Campaign::Impl::run_politics() {
     for (const CampaignCountryState& c : countries) {
         if (c.eliminated) continue;
+        if (realm.enabled) {
+            run_realm_politics(c);
+            continue;
+        }
         for (CampaignProvinceState& p : provinces) {
             if (p.owner != c.id || p.controller != c.id) continue;
             std::int32_t delta = 1;  // normal management policy (+1 loyalty)
@@ -559,6 +571,13 @@ void Campaign::Impl::run_summary() {
                 if (t.last_paid_season == season && (t.buyer == c.id || t.seller == c.id)) ++active_trades;
             }
             pts += std::min<std::int32_t>(3, active_trades);
+            if (realm.enabled) {
+                std::int32_t flourishing = 0;
+                for (const CampaignProvinceState& p : provinces) {
+                    if (p.owner == c.id && p.controller == c.id && p.prosperity >= glory.flourishing_from) ++flourishing;
+                }
+                pts += std::min(glory.flourishing_max, flourishing);
+            }
             c.glory += pts;
         }
     }

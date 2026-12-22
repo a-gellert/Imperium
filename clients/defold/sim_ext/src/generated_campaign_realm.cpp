@@ -1,0 +1,656 @@
+// The realm layer (scenario "realm"): building chains with levels, city slots, prosperity, taxes,
+// goods, provincial policies, uprisings, reforms, traditions of faith, temples, piety and rites.
+// Every number is scenario data; a scenario without the block keeps the simple stage-5 economy.
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "campaign/campaign_internal.hpp"
+
+namespace sim::imperium {
+
+using foundation::Error;
+using foundation::ErrorCode;
+using foundation::Status;
+
+namespace {
+
+using i64 = std::int64_t;
+using u32 = std::uint32_t;
+
+const char* const kEffectNames[kRealmEffectCount] = {
+    "gold",       "grain",      "loyalty",       "growth",          "prosperity",       "defence",
+    "recruit_xp", "faith",      "research",      "influence",       "piety",            "trade",
+    "tax_pct",    "recruits_pct", "tolerance",   "build_discount",  "recruit_discount", "upkeep_discount",
+    "morale",
+};
+
+Error rerr(ErrorCode code, const std::string& field, const std::string& key, const std::string& detail = {}) {
+    return foundation::make_error(code, field, key, detail);
+}
+
+bool contains(const std::vector<std::string>& v, const std::string& key) {
+    return std::find(v.begin(), v.end(), key) != v.end();
+}
+
+std::int32_t clamp32(i64 v, i64 lo, i64 hi) { return static_cast<std::int32_t>(std::max(lo, std::min(hi, v))); }
+
+// Sums over a whole country rather than per city.
+bool country_wide(RealmEffect e) {
+    switch (e) {
+        case RealmEffect::Research:
+        case RealmEffect::Influence:
+        case RealmEffect::Piety:
+        case RealmEffect::Trade:
+            return true;
+        default:
+            return false;
+    }
+}
+
+}  // namespace
+
+const char* realm_effect_name(int index) { return kEffectNames[index]; }
+
+RealmEffects& operator+=(RealmEffects& a, const RealmEffects& b) {
+    for (std::size_t i = 0; i < a.size(); ++i) a[i] += b[i];
+    return a;
+}
+
+// --- lookups ---
+
+const RealmChain* CampaignRealm::chain(const std::string& key) const {
+    for (const RealmChain& c : chains) {
+        if (c.key == key) return &c;
+    }
+    return nullptr;
+}
+const RealmReform* CampaignRealm::reform(const std::string& key) const {
+    for (const RealmReform& r : reforms) {
+        if (r.key == key) return &r;
+    }
+    return nullptr;
+}
+const RealmGod* CampaignRealm::god(const std::string& key) const {
+    for (const RealmGod& g : gods) {
+        if (g.key == key) return &g;
+    }
+    return nullptr;
+}
+int CampaignRealm::tradition_of(const std::string& culture) const {
+    auto it = culture_tradition.find(culture);
+    return it == culture_tradition.end() ? 0 : it->second;
+}
+
+std::int32_t Campaign::Impl::building_level(const CampaignProvinceState& p, const std::string& key) const {
+    if (!has_building(p, key.c_str())) return 0;
+    auto it = p.levels.find(key);
+    return it == p.levels.end() ? 1 : it->second;
+}
+
+std::int32_t Campaign::Impl::city_slots(const CampaignProvinceState& p) const {
+    std::int32_t slots = 3;
+    for (const auto& [population, count] : realm.slots) {
+        if (p.population >= population) slots = count;
+    }
+    return slots + (effective_capital(p.owner) == p.id ? 1 : 0);
+}
+
+RealmEffects Campaign::Impl::country_effects(u32 country_id) const {
+    const CampaignCountryState& c = country(country_id);
+    RealmEffects sum{};
+    for (const std::string& key : c.reforms) {
+        if (const RealmReform* r = realm.reform(key)) sum += r->effects;
+    }
+    if (!c.rite.empty() && season < c.rite_until) {
+        if (const RealmGod* g = realm.god(c.rite)) sum += g->rite;
+    }
+    for (const auto& [goods, effects] : realm.goods) {
+        if (has_good_access(country_id, goods)) sum += effects;
+    }
+    if (c.piety >= realm.piety_high) sum[static_cast<int>(RealmEffect::Loyalty)] += 1;
+    if (c.piety <= realm.piety_low) sum[static_cast<int>(RealmEffect::Loyalty)] -= 1;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner != country_id || p.controller != country_id) continue;
+        const RealmEffects local = building_effects(p);
+        for (int i = 0; i < kRealmEffectCount; ++i) {
+            if (country_wide(static_cast<RealmEffect>(i))) sum[i] += local[i];
+        }
+    }
+    return sum;
+}
+
+RealmEffects Campaign::Impl::building_effects(const CampaignProvinceState& p) const {
+    RealmEffects sum{};
+    for (const std::string& key : p.buildings) {
+        const RealmChain* chain = realm.chain(key);
+        if (!chain) continue;
+        const std::int32_t level = std::min<std::int32_t>(building_level(p, key), static_cast<std::int32_t>(chain->levels.size()));
+        sum += chain->levels[static_cast<std::size_t>(level - 1)].effects;
+    }
+    return sum;
+}
+
+// What acts in one city: its own buildings plus everything the country grants to each city.
+RealmEffects Campaign::Impl::city_effects(const CampaignProvinceState& p, const RealmEffects& of_country) const {
+    RealmEffects sum = building_effects(p);
+    for (int i = 0; i < kRealmEffectCount; ++i) {
+        if (!country_wide(static_cast<RealmEffect>(i))) sum[i] += of_country[i];
+    }
+    return sum;
+}
+
+std::int32_t Campaign::Impl::city_effect(const CampaignProvinceState& p, RealmEffect e) const {
+    return city_effects(p, country_effects(p.owner))[static_cast<int>(e)];
+}
+
+// --- budget: one calculation for the season, the AI and the interface ---
+
+RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
+    const CampaignCountryState& c = country(country_id);
+    const RealmEffects ce = country_effects(country_id);
+    auto of = [&](RealmEffect e) { return static_cast<i64>(ce[static_cast<int>(e)]); };
+    RealmBudget b;
+    b.city_gold.assign(provinces.size() + 1, 0);
+    b.city_grain.assign(provinces.size() + 1, 0);
+    i64 controlled = 0;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner != c.id || p.controller != c.id) continue;
+        ++controlled;
+        const RealmEffects e = city_effects(p, ce);
+        const i64 base = std::min<i64>(p.population, 20000) + std::max<i64>(p.population - 20000, 0) / 4;
+        i64 tax = base * c.tax_rate_bp / 10000 * (100 - p.autonomy) / 100 * p.loyalty / 100;
+        tax = tax * p.prosperity / 100 * (100 + e[static_cast<int>(RealmEffect::TaxPct)]) / 100;
+        const i64 industry = static_cast<i64>(e[static_cast<int>(RealmEffect::Gold)]) * 1000;
+        i64 upkeep = 0;
+        for (const std::string& key : p.buildings) {
+            const RealmChain* chain = realm.chain(key);
+            if (chain) upkeep += chain->levels[static_cast<std::size_t>(building_level(p, key) - 1)].upkeep_milli;
+        }
+        i64 grain = 2000 + static_cast<i64>(e[static_cast<int>(RealmEffect::Grain)]) * 1000 + (p.goods == "grain" ? 3000 : 0);
+        if (is_autumn()) grain += 2000 * building_level(p, "farm");
+        grain = std::max<i64>(0, grain);
+        const i64 eaten = p.population / 5;
+        b.taxes += tax;
+        b.industry += industry;
+        b.buildings += upkeep;
+        b.harvest += grain;
+        b.cities += eaten;
+        b.city_gold[p.id] = tax + industry - upkeep;
+        b.city_grain[p.id] = grain - eaten;
+    }
+    b.administration = (controlled + 2 * std::max<i64>(0, controlled - 8)) * 1000;
+    const i64 per_trade = (realm.trade_base + std::min<i64>(realm.trade_cap, of(RealmEffect::Trade))) * 1000;
+    for (const CampaignTradeState& t : trades) {
+        if (!t.active || (t.buyer != c.id && t.seller != c.id)) continue;
+        b.trade += per_trade + (t.seller == c.id ? t.gold_per_season_milli : -t.gold_per_season_milli);
+    }
+    std::vector<std::pair<i64, u32>> pay;
+    for (const CampaignRegimentState& r : regiments) {
+        const CampaignArmyState* a = r.men > 0 ? army(r.army) : nullptr;
+        const CampaignUnitType* u = a && a->country == c.id ? unit(r.unit_key) : nullptr;
+        if (!u) continue;
+        pay.emplace_back(u->upkeep_gold_milli, r.id);
+        b.rations += is_winter() ? u->grain_milli * 5 / 4 : u->grain_milli;
+    }
+    std::sort(pay.begin(), pay.end(), [](const auto& x, const auto& y) {
+        return x.first != y.first ? x.first > y.first : x.second < y.second;
+    });
+    for (std::size_t i = 0; i < pay.size(); ++i) b.army += pay[i].first * (static_cast<i64>(i) < 4 + 2 * controlled ? 1 : 2);
+    b.army = b.army * (100 - std::min<i64>(50, of(RealmEffect::UpkeepDiscount))) / 100;
+    if (c.crisis) b.army /= 2;
+    b.research = realm.research_base + of(RealmEffect::Research);
+    b.influence = 2 + of(RealmEffect::Influence);
+    const u32 cap = effective_capital(c.id);
+    if (cap != 0 && province(cap).owner == c.id && province(cap).controller == c.id) b.influence += 1;
+    b.piety = std::min<i64>(realm.piety_gain_cap, of(RealmEffect::Piety)) - realm.piety_decay;
+    return b;
+}
+
+void Campaign::Impl::run_realm_budget() {
+    const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
+    const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated) continue;
+        const RealmBudget b = realm_budget(c.id);
+        auto gain = [&](i64 v, const char* why) {
+            if (v > 0) (void)ledger.post(strategy::Currency::Gold, sys_gold, c.gold_account, v, why, season);
+        };
+        // Mandatory expenses may leave the treasury in debt (GDD §05).
+        auto pay = [&](i64 v, const char* why) {
+            if (v > 0) (void)ledger.post(strategy::Currency::Gold, c.gold_account, sys_gold, v, why, season, true);
+        };
+        gain(b.taxes, "taxes");
+        gain(b.industry, "industry");
+        pay(-b.industry, "industry");
+        pay(b.administration, "administration");
+        pay(b.buildings, "buildings");
+        pay(b.army, "upkeep");
+        if (b.harvest > 0) (void)ledger.post(strategy::Currency::Grain, sys_grain, c.grain_account, b.harvest, "harvest", season);
+        c.influence = clamp32(static_cast<i64>(c.influence) + b.influence, 0, 50);
+        c.piety = clamp32(static_cast<i64>(c.piety) + b.piety, 0, 100);
+        if (!c.rite.empty() && season + 1 >= c.rite_until) {
+            add_house_log(c.id, "rite_ended:" + c.key + ":" + c.rite);
+            c.rite.clear();
+            c.rite_until = 0;
+        }
+        // Reforms: progress is kept while no reform is chosen, up to the price of one season's work.
+        c.reform_points += static_cast<std::int32_t>(b.research);
+        const RealmReform* r = c.reform.empty() ? nullptr : realm.reform(c.reform);
+        if (!r) {
+            c.reform_points = std::min<std::int32_t>(c.reform_points, static_cast<std::int32_t>(2 * b.research));
+        } else if (c.reform_points >= r->cost) {
+            c.reform_points -= r->cost;
+            c.reforms.push_back(r->key);
+            std::sort(c.reforms.begin(), c.reforms.end());
+            c.reform.clear();
+            add_house_log(c.id, "reform_done:" + c.key + ":" + r->key);
+            for (CampaignProvinceState& p : provinces) {
+                if (p.owner == c.id) refresh_defence(p);
+            }
+        }
+    }
+    run_trade_payments();
+    // Merchants of both partners earn on every agreement that worked this season.
+    for (const CampaignTradeState& t : trades) {
+        if (t.last_paid_season != season) continue;
+        for (u32 id : {t.buyer, t.seller}) {
+            const i64 v = (realm.trade_base + std::min<i64>(realm.trade_cap, country_effects(id)[static_cast<int>(RealmEffect::Trade)])) * 1000;
+            if (v > 0) (void)ledger.post(strategy::Currency::Gold, sys_gold, country(id).gold_account, v, "merchants", season);
+        }
+    }
+}
+
+// --- P6: growth and recruits ---
+
+void Campaign::Impl::run_realm_growth(CampaignCountryState& c) {
+    const RealmEffects ce = country_effects(c.id);
+    i64 eligible = 0;
+    for (CampaignProvinceState& p : provinces) {
+        if (p.owner != c.id || p.controller != c.id) continue;
+        if (p.famine || p.loyalty >= 50) {
+            const i64 rate = p.famine ? -10 : std::max<i64>(0, 3 + city_effects(p, ce)[static_cast<int>(RealmEffect::Growth)]);
+            const i64 total = static_cast<i64>(p.population) * (rate < 0 ? -rate : rate) + p.growth_remainder_milli;
+            const std::int32_t delta = static_cast<std::int32_t>(std::min<i64>(total / 1000, p.famine ? p.population : 1000000));
+            p.growth_remainder_milli = static_cast<std::int32_t>(total % 1000);
+            p.population += p.famine ? -delta : delta;
+        }
+        if (p.loyalty < 50) continue;
+        eligible += p.population;
+        const i64 total = static_cast<i64>(p.population) * (100 + ce[static_cast<int>(RealmEffect::RecruitsPct)]) / 100 + p.recruit_remainder_milli;
+        c.recruits += static_cast<std::int32_t>(total / 1000);
+        p.recruit_remainder_milli = static_cast<std::int32_t>(total % 1000);
+    }
+    c.recruits = static_cast<std::int32_t>(std::min<i64>(c.recruits, eligible * 5 / 100));
+}
+
+// --- P8: loyalty, prosperity, faith, uprisings ---
+
+std::vector<std::pair<std::string, std::int32_t>> Campaign::Impl::loyalty_parts(const CampaignProvinceState& p,
+                                                                                const RealmEffects& of_country) const {
+    const CampaignCountryState& c = country(p.owner);
+    std::vector<std::pair<std::string, std::int32_t>> parts;
+    auto add = [&](const char* key, i64 v) {
+        if (v != 0) parts.emplace_back(key, static_cast<std::int32_t>(v));
+    };
+    static const std::int32_t kPolicy[] = {1, 4, 1, -2};  // scenario default, self-rule, ordinary, direct rule
+    add("policy", kPolicy[p.policy]);
+    add("buildings", building_effects(p)[static_cast<int>(RealmEffect::Loyalty)]);
+    add("realm", of_country[static_cast<int>(RealmEffect::Loyalty)]);
+    int garrison = 0;
+    for (const CampaignArmyState& a : armies) {
+        if (a.country != c.id || a.province != p.id || !army_alive_check(a)) continue;
+        for (const CampaignRegimentState& r : regiments) garrison += r.army == a.id && r.men > 0 ? 1 : 0;
+    }
+    if (garrison >= 2) add("garrison", 2);
+    if (c.tax_rate_bp <= 7500) add("taxes", 2);
+    else if (c.tax_rate_bp >= 12500) add("taxes", -2);
+    const std::int32_t foreign = 100 - p.faith[static_cast<std::size_t>(realm.tradition_of(c.culture))];
+    const i64 tolerance = std::min<i64>(100, of_country[static_cast<int>(RealmEffect::Tolerance)]);
+    add("faith", -(foreign * (100 - tolerance) / 100 / 20));
+    if (p.conquered_season != 0 && season < p.conquered_season + 4) add("conquest", -3);
+    if (p.famine) add("famine", -5);
+    if (c.war_exhaustion >= 5) add("war", -2);
+    if (p.prosperity < 60) add("poverty", -1);
+    add("crowding", -std::max(0, (p.population - 20000) / 10000));
+    // People get used to a good life: the happier the city, the more it takes to please it further.
+    if (p.loyalty > 60) add("expectations", -((p.loyalty - 60 + 11) / 12));
+    return parts;
+}
+
+std::int32_t Campaign::Impl::prosperity_target(const CampaignProvinceState& p, const RealmEffects& of_country) const {
+    const CampaignCountryState& c = country(p.owner);
+    i64 v = 85 + city_effects(p, of_country)[static_cast<int>(RealmEffect::Prosperity)];
+    if (c.tax_rate_bp <= 7500) v += 10;
+    else if (c.tax_rate_bp >= 12500) v -= 15;
+    if (!p.goods.empty()) v += 5;
+    if (p.famine) v -= 25;
+    if (p.besieged) v -= 20;
+    v -= 2 * c.war_exhaustion;
+    return clamp32(v, 20, 200);
+}
+
+void Campaign::Impl::run_realm_politics(const CampaignCountryState& c) {
+    const RealmEffects ce = country_effects(c.id);
+    const std::size_t state = static_cast<std::size_t>(realm.tradition_of(c.culture));
+    for (CampaignProvinceState& p : provinces) {
+        if (p.owner != c.id) continue;
+        if (p.controller != c.id) {
+            p.prosperity = std::max(20, p.prosperity - 6);  // occupation ruins the city
+            continue;
+        }
+        std::int32_t delta = 0;
+        for (const auto& part : loyalty_parts(p, ce)) delta += part.second;
+        p.loyalty = clamp32(static_cast<i64>(p.loyalty) + delta, 0, 100);
+
+        const std::int32_t target = prosperity_target(p, ce);
+        p.prosperity += std::max(-6, std::min(4, target - p.prosperity));
+
+        static const std::int32_t kAutonomy[] = {-1, 60, 30, 10};
+        if (kAutonomy[p.policy] >= 0) p.autonomy += std::max(-10, std::min(10, kAutonomy[p.policy] - p.autonomy));
+
+        // The faith of the rulers spreads on its own, much faster from temples.
+        i64 spread = 1 + city_effects(p, ce)[static_cast<int>(RealmEffect::Faith)] + (p.policy == 3 ? 2 : 0) - (p.policy == 1 ? 1 : 0);
+        while (spread > 0 && p.faith[state] < 100) {
+            std::size_t from = state == 0 ? 1 : 0;
+            for (std::size_t i = 0; i < p.faith.size(); ++i) {
+                if (i != state && p.faith[i] > p.faith[from]) from = i;
+            }
+            const std::int32_t take = static_cast<std::int32_t>(std::min<i64>(spread, p.faith[from]));
+            if (take <= 0) break;
+            p.faith[from] -= take;
+            p.faith[state] += take;
+            spread -= take;
+        }
+
+        p.unrest = p.loyalty < 25 ? p.unrest + 1 : 0;
+        if (p.unrest >= 2) uprising(p);
+        else if (p.unrest == 1) add_log("unrest:" + p.key);
+    }
+}
+
+// Two seasons below 25 loyalty (GDD §13). A strong garrison puts the uprising down; otherwise the
+// city joins the living country of its own culture, or is left devastated when there is none.
+void Campaign::Impl::uprising(CampaignProvinceState& p) {
+    int garrison = 0;
+    for (const CampaignArmyState& a : armies) {
+        if (a.country != p.owner || a.province != p.id || !army_alive_check(a)) continue;
+        for (const CampaignRegimentState& r : regiments) garrison += r.army == a.id && r.men >= 50 ? 1 : 0;
+    }
+    const u32 owner = p.owner;
+    p.unrest = 0;
+    p.prosperity = std::max(20, p.prosperity - 25);
+    u32 kin = 0;
+    for (const CampaignCountryState& o : countries) {
+        if (o.id != owner && !o.eliminated && o.culture == p.culture) kin = o.id;
+    }
+    int owned = 0;
+    for (const CampaignProvinceState& q : provinces) owned += q.owner == owner ? 1 : 0;
+    if (garrison >= 3 || kin == 0 || owned <= 1) {
+        p.loyalty = 40;
+        add_log("uprising_crushed:" + p.key + ":" + country(owner).key);
+        return;
+    }
+    add_log("uprising:" + p.key + ":" + country(owner).key + ":" + country(kin).key);
+    transfer_city(p, kin);
+    p.loyalty = 60;
+    p.autonomy = 30;
+    p.conquered_season = 0;
+}
+
+void Campaign::Impl::refresh_defence(CampaignProvinceState& p) {
+    if (!realm.enabled) return;
+    const std::int32_t before = p.max_resilience;
+    p.max_resilience = clamp32(2 + city_effect(p, RealmEffect::Defence), 2, 12);
+    p.resilience = std::max(0, std::min(p.max_resilience, p.resilience + std::max(0, p.max_resilience - before)));
+}
+
+// --- orders ---
+
+i64 Campaign::Impl::realm_build_cost(const CampaignProvinceState& p, const std::string& key) const {
+    const RealmChain* chain = realm.chain(key);
+    const std::size_t level = static_cast<std::size_t>(building_level(p, key));
+    if (!chain || level >= chain->levels.size()) return 0;
+    const i64 off = std::min(50, country_effects(p.owner)[static_cast<int>(RealmEffect::BuildDiscount)]);
+    return chain->levels[level].cost_milli * (100 - off) / 100;
+}
+
+Status Campaign::Impl::exec_realm_build(u32 actor, u32 province_id, const std::string& building) {
+    if (province_id == 0 || province_id > provinces.size()) {
+        return Status::err(rerr(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    const RealmChain* chain = realm.chain(building);
+    if (!chain) return Status::err(rerr(ErrorCode::InvalidArgument, "building", "unknown_building", building));
+    CampaignProvinceState& p = province(province_id);
+    CampaignCountryState& c = country(actor);
+    if (p.owner != actor || p.controller != actor) {
+        return Status::err(rerr(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    const std::int32_t level = building_level(p, building);
+    if (level >= static_cast<std::int32_t>(chain->levels.size())) {
+        return Status::err(rerr(ErrorCode::InvalidArgument, "building", "already_built", building));
+    }
+    if (!p.build_type.empty()) return Status::err(rerr(ErrorCode::InvalidArgument, "building", "build_slot_busy", p.build_type));
+    if (level == 0) {
+        for (const std::string& other : p.buildings) {
+            const RealmChain* oc = realm.chain(other);
+            if (oc && !chain->group.empty() && oc->group == chain->group) {
+                return Status::err(rerr(ErrorCode::InvalidArgument, "building", "group_occupied", other));
+            }
+        }
+        if (static_cast<std::int32_t>(p.buildings.size()) >= city_slots(p)) {
+            return Status::err(rerr(ErrorCode::InvalidArgument, "building", "building_slots_full", p.key));
+        }
+        if (chain->coast && !p.coast) return Status::err(rerr(ErrorCode::InvalidArgument, "building", "coast_required", p.key));
+    }
+    const RealmLevel& next = chain->levels[static_cast<std::size_t>(level)];
+    if (p.population < next.population) {
+        return Status::err(rerr(ErrorCode::InsufficientResource, "building", "population_required", std::to_string(next.population)));
+    }
+    if (!next.reform.empty() && !contains(c.reforms, next.reform)) {
+        return Status::err(rerr(ErrorCode::InsufficientResource, "building", "reform_required", next.reform));
+    }
+    if (!next.goods.empty() && !has_good_access(actor, next.goods)) {
+        return Status::err(rerr(ErrorCode::InsufficientResource, "building", "resource_required", next.goods));
+    }
+    if (c.crisis) return Status::err(rerr(ErrorCode::InsufficientResource, "country", "crisis_blocks_orders", "build"));
+    const i64 cost = realm_build_cost(p, building);
+    if (ledger.balance(c.gold_account) < cost) {
+        return Status::err(rerr(ErrorCode::InsufficientResource, "gold", "insufficient_gold", building));
+    }
+    (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold), cost,
+                      "build_order:" + p.key + ":" + building, season);
+    p.build_type = building;
+    p.build_left = next.seasons;
+    p.build_cost_milli = cost;
+    add_house_log(actor, "build_order:" + p.key + ":" + building);
+    return Status::success();
+}
+
+void Campaign::Impl::finish_realm_building(CampaignProvinceState& p, const std::string& building) {
+    const std::int32_t level = building_level(p, building) + 1;
+    if (level == 1) {
+        p.buildings.push_back(building);
+        std::sort(p.buildings.begin(), p.buildings.end());
+    }
+    p.levels[building] = level;
+    p.build_cost_milli = 0;
+    if (building == "walls") p.has_walls = true;
+    refresh_defence(p);
+    if (level >= 3) award_glory(p.owner, glory.great_work, "great_work", p.id);
+    add_house_log(p.owner, "build_done:" + p.key + ":" + building + ":" + std::to_string(level));
+}
+
+Status Campaign::Impl::exec_raze(u32 actor, u32 province_id, const std::string& building) {
+    if (!realm.enabled) return Status::err(rerr(ErrorCode::InvalidArgument, "kind", "realm_disabled", ""));
+    if (province_id == 0 || province_id > provinces.size()) {
+        return Status::err(rerr(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    CampaignProvinceState& p = province(province_id);
+    if (p.owner != actor || p.controller != actor) {
+        return Status::err(rerr(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    if (!has_building(p, building.c_str())) return Status::err(rerr(ErrorCode::InvalidArgument, "building", "not_built", building));
+    if (p.build_type == building) return Status::err(rerr(ErrorCode::InvalidArgument, "building", "build_slot_busy", building));
+    p.buildings.erase(std::find(p.buildings.begin(), p.buildings.end(), building));
+    p.levels.erase(building);
+    if (building == "walls") p.has_walls = false;
+    const RealmChain* chain = realm.chain(building);
+    if (chain && chain->group == "temple") {  // tearing down a temple offends the gods
+        country(actor).piety = std::max(0, country(actor).piety - 15);
+        p.loyalty = std::max(0, p.loyalty - 5);
+    }
+    refresh_defence(p);
+    add_house_log(actor, "razed:" + p.key + ":" + building);
+    return Status::success();
+}
+
+Status Campaign::Impl::exec_set_tax(u32 actor, std::int32_t rate_bp) {
+    if (!realm.enabled) return Status::err(rerr(ErrorCode::InvalidArgument, "kind", "realm_disabled", ""));
+    if (rate_bp != 7500 && rate_bp != 10000 && rate_bp != 12500) {
+        return Status::err(rerr(ErrorCode::InvalidArgument, "rate", "out_of_range", std::to_string(rate_bp)));
+    }
+    country(actor).tax_rate_bp = rate_bp;
+    return Status::success();
+}
+
+Status Campaign::Impl::exec_set_policy(u32 actor, u32 province_id, std::int32_t policy) {
+    if (!realm.enabled) return Status::err(rerr(ErrorCode::InvalidArgument, "kind", "realm_disabled", ""));
+    if (province_id == 0 || province_id > provinces.size()) {
+        return Status::err(rerr(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
+    }
+    if (policy < 1 || policy > 3) return Status::err(rerr(ErrorCode::InvalidArgument, "policy", "out_of_range", std::to_string(policy)));
+    CampaignProvinceState& p = province(province_id);
+    CampaignCountryState& c = country(actor);
+    if (p.owner != actor || p.controller != actor) {
+        return Status::err(rerr(ErrorCode::InvalidArgument, "province", "not_own_controlled", p.key));
+    }
+    if (p.policy == policy) return Status::err(rerr(ErrorCode::InvalidArgument, "policy", "policy_unchanged", p.key));
+    if (p.policy_season != 0 && season < p.policy_season + 4) {
+        return Status::err(rerr(ErrorCode::InvalidArgument, "policy", "policy_cooldown", std::to_string(p.policy_season + 4)));
+    }
+    // The first choice for newly gained land is free (GDD §13).
+    const std::int32_t cost = p.conquered_season != 0 && p.policy_season == 0 ? 0 : 3;
+    if (c.influence < cost) return Status::err(rerr(ErrorCode::InsufficientResource, "influence", "insufficient_influence", "3"));
+    c.influence -= cost;
+    p.policy = policy;
+    p.policy_season = season;
+    return Status::success();
+}
+
+Status Campaign::Impl::exec_set_reform(u32 actor, const std::string& key) {
+    if (!realm.enabled) return Status::err(rerr(ErrorCode::InvalidArgument, "kind", "realm_disabled", ""));
+    const RealmReform* r = realm.reform(key);
+    if (!r) return Status::err(rerr(ErrorCode::InvalidReference, "reform", "unknown_reform", key));
+    CampaignCountryState& c = country(actor);
+    if (contains(c.reforms, key)) return Status::err(rerr(ErrorCode::InvalidArgument, "reform", "reform_adopted", key));
+    for (const std::string& need : r->requires_reforms) {
+        if (!contains(c.reforms, need)) return Status::err(rerr(ErrorCode::InvalidArgument, "reform", "reform_required", need));
+    }
+    c.reform = key;
+    return Status::success();
+}
+
+Status Campaign::Impl::exec_hold_rite(u32 actor, const std::string& key) {
+    if (!realm.enabled) return Status::err(rerr(ErrorCode::InvalidArgument, "kind", "realm_disabled", ""));
+    const RealmGod* g = realm.god(key);
+    if (!g) return Status::err(rerr(ErrorCode::InvalidReference, "god", "unknown_god", key));
+    CampaignCountryState& c = country(actor);
+    if (!c.rite.empty()) return Status::err(rerr(ErrorCode::InvalidArgument, "god", "rite_active", c.rite));
+    bool temple = false;
+    for (const CampaignProvinceState& p : provinces) {
+        temple = temple || (p.owner == actor && p.controller == actor && has_building(p, g->temple.c_str()));
+    }
+    if (!temple) return Status::err(rerr(ErrorCode::InsufficientResource, "god", "temple_required", g->temple));
+    if (c.piety < realm.rite_piety) {
+        return Status::err(rerr(ErrorCode::InsufficientResource, "piety", "insufficient_piety", std::to_string(realm.rite_piety)));
+    }
+    if (ledger.balance(c.gold_account) < realm.rite_gold_milli) {
+        return Status::err(rerr(ErrorCode::InsufficientResource, "gold", "insufficient_gold", key));
+    }
+    (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold), realm.rite_gold_milli,
+                      "rite:" + key, season);
+    c.piety -= realm.rite_piety;
+    c.rite = key;
+    c.rite_until = season + realm.rite_seasons;
+    add_log("rite:" + c.key + ":" + key);
+    return Status::success();
+}
+
+// --- AI ---
+
+void Campaign::Impl::run_ai_realm(u32 cid, const CampaignAiStyle& style) {
+    CampaignCountryState& c = country(cid);
+    if (c.reform.empty()) {
+        bool chosen = false;
+        for (const std::string& key : style.reforms) chosen = chosen || exec_set_reform(cid, key).ok();
+        // Lists end one day: then the cheapest one available.
+        const RealmReform* cheapest = nullptr;
+        if (!chosen) {
+            for (const RealmReform& r : realm.reforms) {
+                bool open = !contains(c.reforms, r.key);
+                for (const std::string& need : r.requires_reforms) open = open && contains(c.reforms, need);
+                if (open && (!cheapest || r.cost < cheapest->cost)) cheapest = &r;
+            }
+            if (cheapest) (void)exec_set_reform(cid, cheapest->key);
+        }
+    }
+    i64 loyalty = 0, cities = 0;
+    for (CampaignProvinceState& p : provinces) {
+        if (p.owner != cid || p.controller != cid) continue;
+        loyalty += p.loyalty;
+        ++cities;
+        // Calm restless land first, tax it like the rest once it has settled.
+        if (p.loyalty < 40 && p.policy != 1) (void)exec_set_policy(cid, p.id, 1);
+        else if (p.loyalty > 75 && p.policy == 1) (void)exec_set_policy(cid, p.id, 2);
+    }
+    if (cities == 0) return;
+    loyalty /= cities;
+    const i64 gold = ledger.balance(c.gold_account);
+    std::int32_t rate = 10000;
+    if (loyalty < 50) rate = 7500;
+    else if (loyalty > 85 && gold < (style.gold_reserve + 60) * 1000LL) rate = 12500;
+    (void)exec_set_tax(cid, rate);
+    if (c.rite.empty() && gold > realm.rite_gold_milli + (style.gold_reserve + 30) * 1000LL) (void)exec_hold_rite(cid, style.god);
+}
+
+// The next construction of the style: found what is missing, then raise what stands.
+void Campaign::Impl::run_ai_realm_building(u32 cid, const CampaignAiStyle& style) {
+    CampaignCountryState& c = country(cid);
+    const i64 reserve = static_cast<i64>(style.gold_reserve) * 1000;
+    const RealmBudget b = realm_budget(cid);
+    std::vector<std::string> plan;
+    if (b.harvest < b.cities + b.rations + 2000) plan.push_back("farm");
+    for (const std::string& key : style.build) plan.push_back(key);
+    std::vector<const CampaignProvinceState*> cities;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner == cid && p.controller == cid && !p.besieged && p.build_type.empty()) cities.push_back(&p);
+    }
+    const u32 capital = effective_capital(cid);
+    std::sort(cities.begin(), cities.end(), [&](const CampaignProvinceState* x, const CampaignProvinceState* y) {
+        if ((x->id == capital) != (y->id == capital)) return x->id == capital;
+        return x->population != y->population ? x->population > y->population : x->id < y->id;
+    });
+    int orders = 0;
+    for (std::int32_t step = 0; step < 3 && orders < 2; ++step) {
+        const std::int32_t level = style.tall ? 2 - step : step;
+        for (const std::string& key : plan) {
+            bool placed = false;
+            for (const CampaignProvinceState* p : cities) {
+                if (building_level(*p, key) != level || !p->build_type.empty()) continue;
+                const i64 cost = realm_build_cost(*p, key);
+                if (cost == 0 || ledger.balance(c.gold_account) - cost < reserve) continue;
+                if (exec_realm_build(cid, p->id, key).ok()) {
+                    placed = true;
+                    break;
+                }
+            }
+            if (placed && ++orders >= 2) break;
+        }
+    }
+}
+
+}  // namespace sim::imperium

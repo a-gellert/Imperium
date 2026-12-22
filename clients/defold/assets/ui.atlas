@@ -50,6 +50,54 @@ images {
   image: "/assets/ui/title_bg.png"
 }
 images {
+  image: "/assets/ui/icon_workshop.png"
+}
+images {
+  image: "/assets/ui/icon_port.png"
+}
+images {
+  image: "/assets/ui/icon_roads.png"
+}
+images {
+  image: "/assets/ui/icon_aqueduct.png"
+}
+images {
+  image: "/assets/ui/icon_theatre.png"
+}
+images {
+  image: "/assets/ui/icon_academy.png"
+}
+images {
+  image: "/assets/ui/icon_temple_jupiter.png"
+}
+images {
+  image: "/assets/ui/icon_temple_mars.png"
+}
+images {
+  image: "/assets/ui/icon_temple_ceres.png"
+}
+images {
+  image: "/assets/ui/icon_temple_mercury.png"
+}
+images {
+  image: "/assets/ui/icon_temple_minerva.png"
+}
+images {
+  image: "/assets/ui/icon_reform.png"
+}
+images {
+  image: "/assets/ui/icon_realm.png"
+}
+images {
+  image: "/assets/ui/icon_piety.png"
+}
+images {
+  image: "/assets/ui/icon_prosperity.png"
+}
+images {
+  image: "/assets/ui/icon_tax.png"
+}
+images {
   image: "/assets/ui/icon_gold.png"
 }
 images {

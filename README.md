@@ -44,10 +44,10 @@
   и дипломатии проверяются на копии состояния с прежними черновиками и применяются (списание,
   очереди, договоры, войны, мир) в P2; `view()` показывает проекцию черновиков, отмена постройки/
   найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
-  также в P2. Снимок состояния v6 (читает v2–v5, хранит черновики, тактику боя и требования мира). `Session::preview` в кампании
+  также в P2. Снимок состояния v7 (читает v2–v6, хранит черновики, тактику боя, требования мира и слой державы). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Контрольные суммы seed 42: сезон 1
-  `0x245880f67564dd67`, сезон 9 `0xb9ebe42ab2a4167a`, 16 сезонов `0x853fac90188952fc`; эталоны
+  `0x1c7330f14481fed7`, сезон 9 `0x7d39ab41019c3bff`, 16 сезонов `0xf5107b0100647df1`; эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -77,7 +77,7 @@
   `order_build`, `order_recruit`, `cancel_build`, `cancel_recruit`, `set_claim`, `declare_war`,
   `embassy`, `propose_trade`, `propose_alliance`, `auto_battle`/`commit_plan`, `accept_report`,
   пошаговый `advance(1)` по фазам P2–P9 и восстановление состояния `snapshot`/`restore_campaign`
-  (campaign-секция v6, чтение v2–v5).
+  (campaign-секция v7, чтение v2–v6).
 - **Нативное расширение `sim_ext`** (`clients/defold/sim_ext`) — Lua-модуль `sim` (`open`, `query`,
   `preview`, `submit`, `advance`, `write_frame`, `save`, `restore`, `close`); исходники ядра (17 TU)
   заносятся `tools/stage_defold/stage_defold.ps1`, тест `defold_stage_in_sync` падает, если копии
@@ -101,7 +101,7 @@
   контента — `data/locales/{en,ru}.json`; шрифты `ui`/`label`/`heading` (Source Sans Pro, OFL).
   Headless-смоук Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS (включая RU-режим);
   контрольные суммы боя совпадают с `battle_lab`, «Италии» сезон 1 (`0x293141e04e9225cb`) и среза —
-  сезон 1 (`0x245880f67564dd67`) и все 16 сезонов (`0x853fac90188952fc`) — совпадают с `simulator`;
+  сезон 1 (`0x1c7330f14481fed7`) и все 16 сезонов (`0xf5107b0100647df1`) — совпадают с `simulator`;
   проверяются приказ найма через окно, бой кампании с тактикой «Держать строй» и продолжение из сохранения.
   Скриншоты — `docs/screenshots/` и `out/smoke/`.
 
@@ -150,7 +150,7 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, 16 сезонов (checksum 0x853fac90188952fc), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, 16 сезонов (checksum 0xf5107b0100647df1), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
@@ -190,6 +190,9 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
 - Соседство провинций большой кампании выводится из нарисованных границ:
   `node tools/art/gen_art.js --neighbors italy_slice` записывает его в сценарий (это меняет игру и
   контрольные суммы: после команды нужны `stage_defold.ps1` и тесты).
+- Держава большой кампании — блок сценария `realm`: 15 цепочек построек с уровнями, товары, 15 реформ,
+  верования, боги и обряды. Экран города — кнопка «Город» у провинции, налоги, реформы и религия — «Держава»
+  вверху; справа внизу карты — режимы (правители, лояльность, процветание, вера).
 - Стили правления ИИ — данные сценария (`ai_styles`, у страны `ai_style`): завоеватели (Самний),
   налётчики (сеноны), торговцы (Тарент), защитники (Этрурия), интриганы (Лукания). Слава за дела —
   `victory.glory`. Замер баланса на многих зёрнах: `node tools/balance/balance.js --seeds 32

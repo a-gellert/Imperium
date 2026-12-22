@@ -191,7 +191,8 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         if (!st.ok()) return st;
     } else if (env.kind == "order_build" || env.kind == "order_recruit" || env.kind == "cancel_build" ||
                env.kind == "cancel_recruit" || env.kind == "set_claim" || env.kind == "declare_war" ||
-               env.kind == "embassy" || env.kind == "propose_trade" || env.kind == "propose_alliance") {
+               env.kind == "embassy" || env.kind == "propose_trade" || env.kind == "propose_alliance" ||
+               env.kind == "set_policy" || env.kind == "raze_building") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         auto read_id = [&](const char* field, const char* err_key, bool allow_zero) -> std::pair<bool, std::uint32_t> {
             (void)err_key;
@@ -229,6 +230,20 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             if (!prov.first) return Status::err(make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", ""));
             Status st = ctx.campaign.set_claim(prov.second);
             if (!st.ok()) return st;
+        } else if (env.kind == "set_policy" || env.kind == "raze_building") {
+            auto prov = read_id("province", "invalid_province_id", false);
+            if (!prov.first) return Status::err(make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", ""));
+            Status st;
+            if (env.kind == "raze_building") {
+                const std::string* p_b = payload_of("building");
+                if (!p_b) return Status::err(make_err(ErrorCode::InvalidArgument, "building", "missing_building", ""));
+                st = ctx.campaign.raze_building(prov.second, *p_b);
+            } else {
+                auto policy = read_id("policy", "invalid_policy", false);
+                if (!policy.first || policy.second > 3) return Status::err(make_err(ErrorCode::InvalidArgument, "policy", "out_of_range", ""));
+                st = ctx.campaign.set_policy(prov.second, static_cast<std::int32_t>(policy.second));
+            }
+            if (!st.ok()) return st;
         } else {
             auto enemy = read_id("enemy", "invalid_enemy_id", false);
             if (!enemy.first) return Status::err(make_err(ErrorCode::InvalidArgument, "enemy", "invalid_enemy_id", ""));
@@ -251,6 +266,22 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
                 if (!st.ok()) return st;
             }
         }
+    } else if (env.kind == "set_tax" || env.kind == "set_reform" || env.kind == "hold_rite") {
+        if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
+        const char* field = env.kind == "set_tax" ? "rate" : env.kind == "set_reform" ? "reform" : "god";
+        const std::string* value = payload_of(field);
+        if (!value) return Status::err(make_err(ErrorCode::InvalidArgument, field, "missing_field", field));
+        Status st;
+        if (env.kind == "set_tax") {
+            std::int32_t rate = 0;
+            if (!parse_i32_text(*value, rate)) return Status::err(make_err(ErrorCode::InvalidArgument, field, "invalid_integer", *value));
+            st = ctx.campaign.set_tax(rate);
+        } else if (env.kind == "set_reform") {
+            st = ctx.campaign.set_reform(*value);
+        } else {
+            st = ctx.campaign.hold_rite(*value);
+        }
+        if (!st.ok()) return st;
     } else if (env.kind == "commit_orders") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         Status st = ctx.campaign.commit_orders();

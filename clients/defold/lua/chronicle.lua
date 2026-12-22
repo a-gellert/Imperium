@@ -127,7 +127,21 @@ function M.season_lines(cv)
 		elseif kind == "battle" or kind == "retreat" then
 			-- handled above
 		elseif kind == "build_done" and mine_prov(p[2]) then
-			add(p[3] or "farm", "good", fmt.f("cl.chr.build_done", "%s: %s built", pname(p[2]), fmt.building(p[3])))
+			local level = ({ "", " II", " III" })[tonumber(p[4] or "1")] or ""
+			add(p[3] or "farm", "good", fmt.f("cl.chr.build_done", "%s: %s built", pname(p[2]), fmt.building(p[3]) .. level))
+		elseif kind == "reform_done" and p[2] == my_key then
+			add("reform", "good", fmt.f("cl.chr.reform_done", "Reform adopted: %s", fmt.t("cl.reform." .. tostring(p[3]), tostring(p[3]))))
+		elseif kind == "rite" then
+			add("piety", p[2] == my_key and "good" or "info", fmt.f("cl.chr.rite", "%s honours a god: %s", cname(p[2]), fmt.t("cl.god." .. tostring(p[3]), tostring(p[3]))))
+		elseif kind == "rite_ended" and p[2] == my_key then
+			add("piety", "info", fmt.f("cl.chr.rite_ended", "The rite is over: %s", fmt.t("cl.god." .. tostring(p[3]), tostring(p[3]))))
+		elseif kind == "unrest" then
+			if mine_prov(p[2]) then add("siege", "bad", fmt.f("cl.chr.unrest", "Unrest in %s: an uprising is near", pname(p[2]))) end
+		elseif kind == "uprising" then
+			add("siege", p[3] == my_key and "bad" or (p[4] == my_key and "good" or "info"),
+				fmt.f("cl.chr.uprising", "Uprising! %s leaves %s and joins %s", pname(p[2]), cname(p[3]), cname(p[4])))
+		elseif kind == "uprising_crushed" then
+			add("siege", p[3] == my_key and "bad" or "info", fmt.f("cl.chr.uprising_crushed", "Uprising put down: %s lies in ruins", pname(p[2])))
 		elseif kind == "recruit_done" and mine_prov(p[2]) then
 			add(fmt.unit_suffix(p[3] .. ":" .. (p[4] or "")), "good",
 				fmt.f("cl.chr.recruit_done", "%s: %s recruited", pname(p[2]), fmt.unit((p[3] or "") .. ":" .. (p[4] or ""))))

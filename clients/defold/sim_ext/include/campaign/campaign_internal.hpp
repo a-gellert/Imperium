@@ -2,6 +2,7 @@
 // Internal state of the small campaign and helpers shared by campaign.cpp (rules) and
 // campaign_io.cpp (snapshot section). Not part of the public contract.
 
+#include <array>
 #include <cstdint>
 #include <map>
 #include <set>
@@ -32,6 +33,73 @@ struct CampaignUnitType {
     std::int64_t grain_milli = 0;
 };
 
+// --- realm layer (scenario "realm", campaign_realm.cpp) ---
+enum class RealmEffect : int {
+    Gold = 0, Grain, Loyalty, Growth, Prosperity, Defence, RecruitXp, Faith, Research, Influence, Piety, Trade,
+    TaxPct, RecruitsPct, Tolerance, BuildDiscount, RecruitDiscount, UpkeepDiscount, Morale,
+};
+constexpr int kRealmEffectCount = 19;
+using RealmEffects = std::array<std::int32_t, kRealmEffectCount>;
+RealmEffects& operator+=(RealmEffects& a, const RealmEffects& b);
+const char* realm_effect_name(int index);
+
+struct RealmLevel {
+    std::int64_t cost_milli = 0;
+    std::int64_t upkeep_milli = 0;
+    std::uint32_t seasons = 1;
+    std::int32_t population = 0;  // requirements
+    std::string reform;
+    std::string goods;
+    RealmEffects effects{};
+};
+struct RealmChain {
+    std::string key;
+    std::string group;  // only one building of a group per city ("temple")
+    bool coast = false;
+    std::vector<RealmLevel> levels;
+};
+struct RealmReform {
+    std::string key;
+    std::int32_t cost = 0;
+    std::vector<std::string> requires_reforms;
+    RealmEffects effects{};
+};
+struct RealmGod {
+    std::string key;
+    std::string temple;  // building chain
+    RealmEffects rite{};
+};
+struct CampaignRealm {
+    bool enabled = false;
+    std::vector<RealmChain> chains;
+    std::vector<RealmReform> reforms;
+    std::vector<RealmGod> gods;
+    std::vector<std::string> traditions;
+    std::map<std::string, int> culture_tradition;
+    std::vector<std::pair<std::string, RealmEffects>> goods;
+    std::vector<std::pair<std::int32_t, std::int32_t>> slots;  // population -> building slots, ascending
+    std::int32_t research_base = 3;
+    std::int32_t trade_base = 2, trade_cap = 6;
+    std::int32_t piety_start = 30, piety_decay = 2, piety_gain_cap = 8, piety_high = 60, piety_low = 10;
+    std::int32_t rite_piety = 20;
+    std::int64_t rite_gold_milli = 25000;
+    std::uint32_t rite_seasons = 4;
+
+    const RealmChain* chain(const std::string& key) const;
+    const RealmReform* reform(const std::string& key) const;
+    const RealmGod* god(const std::string& key) const;
+    int tradition_of(const std::string& culture) const;
+};
+struct RealmBudget {
+    std::int64_t taxes = 0, industry = 0, trade = 0;           // gold in
+    std::int64_t administration = 0, buildings = 0, army = 0;  // gold out
+    std::int64_t harvest = 0, cities = 0, rations = 0;         // grain
+    std::int64_t research = 0, influence = 0, piety = 0;
+    std::vector<std::int64_t> city_gold, city_grain;  // by province id
+    std::int64_t gold() const { return taxes + industry + trade - administration - buildings - army; }
+    std::int64_t grain() const { return harvest - cities - rations; }
+};
+
 struct CampaignCountryState {
     std::uint32_t id = 0;
     std::string key;
@@ -59,6 +127,13 @@ struct CampaignCountryState {
     std::int32_t war_exhaustion = 0;
     std::int32_t pending_military_deaths = 0;
     bool capital_lost_this_season = false;
+    // realm layer
+    std::string reform;                // being prepared, "" = none chosen
+    std::int32_t reform_points = 0;
+    std::vector<std::string> reforms;  // adopted, sorted
+    std::int32_t piety = 0;
+    std::string rite;                  // god of the rite in force
+    std::uint32_t rite_until = 0;      // exclusive
 };
 
 struct CampaignProvinceState {
@@ -93,6 +168,15 @@ struct CampaignProvinceState {
     std::uint32_t recruit_left = 0;
     std::uint32_t recruit_country = 0;  // who pays / receives the recruits on cancel
     std::int64_t recruit_cost_gold_milli = 0;  // gold paid at order time (spring discount included)
+    // realm layer
+    bool coast = false;                          // scenario data
+    std::map<std::string, std::int32_t> levels;  // building levels; a missing entry means level 1
+    std::int64_t build_cost_milli = 0;           // gold paid for the construction in progress
+    std::int32_t prosperity = 90;                // % of the tax base
+    std::int32_t policy = 0;                     // 0 scenario default, 1 self-rule, 2 ordinary, 3 direct
+    std::uint32_t policy_season = 0;
+    std::int32_t unrest = 0;                     // seasons in a row below 25 loyalty
+    std::vector<std::int32_t> faith;             // share of each tradition, sums to 100
 };
 
 struct CampaignRegimentState {
@@ -188,6 +272,9 @@ struct CampaignGloryRules {
     std::int32_t capital = 0;         // the same for a regional capital
     std::int32_t annexed_city = 0;    // land kept in a peace treaty
     std::int32_t annexed_capital = 0;
+    std::int32_t great_work = 0;       // a building raised to its third level (realm layer)
+    std::int32_t flourishing_max = 0;  // every fourth season: 1 per city at flourishing_from, up to this
+    std::int32_t flourishing_from = 110;
 };
 
 // How an AI country rules. All numbers come from the scenario's ai_styles.
@@ -209,9 +296,12 @@ struct CampaignAiStyle {
     std::int32_t alliances = 0;
     bool embassies = false;
     bool claims = false;
+    bool tall = false;                          // raise great buildings before spreading small ones
     std::uint8_t battle = 0;                    // tactic, same codes as battle_stance
     std::vector<std::string> build;
     std::vector<std::string> units;
+    std::vector<std::string> reforms;  // realm layer: order of preference
+    std::string god;                   // whose rites are held
 };
 
 struct CampaignPendingEvent {
@@ -234,6 +324,11 @@ struct CampaignPendingOrder {
         ProposeTrade = 8,
         ProposeAlliance = 9,
         ProposePeace = 10,
+        SetTax = 11,
+        SetPolicy = 12,
+        SetReform = 13,
+        HoldRite = 14,
+        Raze = 15,
     };
     Kind kind = Kind::OrderBuild;
     std::uint32_t province = 0;
@@ -262,6 +357,7 @@ struct Campaign::Impl {
     std::vector<CampaignWarState> wars;  // sorted by (a, b) pair
     CampaignVictoryRules victory;
     CampaignGloryRules glory;
+    CampaignRealm realm;
     std::vector<CampaignAiStyle> ai_styles;
     std::uint32_t truce_seasons = 8;     // after a peace treaty (GDD §08); short scenarios may use less
     std::int64_t grain_price_milli = 0;  // gold per grain bought when the granary runs dry, 0 = no market
@@ -352,6 +448,32 @@ struct Campaign::Impl {
     void conclude_peace(std::uint32_t winner, std::uint32_t loser, const std::vector<std::uint32_t>& ceded);
     // Treaty effects shared by the player's and the AI's peace (campaign_rules.cpp).
     void cede_province(std::uint32_t province_id, std::uint32_t to);
+    void transfer_city(CampaignProvinceState& p, std::uint32_t to);
+    // --- realm layer (campaign_realm.cpp) ---
+    std::int32_t building_level(const CampaignProvinceState& p, const std::string& key) const;
+    std::int32_t city_slots(const CampaignProvinceState& p) const;
+    RealmEffects country_effects(std::uint32_t country_id) const;
+    RealmEffects building_effects(const CampaignProvinceState& p) const;
+    RealmEffects city_effects(const CampaignProvinceState& p, const RealmEffects& of_country) const;
+    std::int32_t city_effect(const CampaignProvinceState& p, RealmEffect e) const;
+    RealmBudget realm_budget(std::uint32_t country_id) const;
+    void run_realm_budget();
+    void run_realm_growth(CampaignCountryState& c);
+    void run_realm_politics(const CampaignCountryState& c);
+    std::vector<std::pair<std::string, std::int32_t>> loyalty_parts(const CampaignProvinceState& p, const RealmEffects& of_country) const;
+    std::int32_t prosperity_target(const CampaignProvinceState& p, const RealmEffects& of_country) const;
+    void uprising(CampaignProvinceState& p);
+    void refresh_defence(CampaignProvinceState& p);
+    std::int64_t realm_build_cost(const CampaignProvinceState& p, const std::string& key) const;  // next level, 0 = none
+    void finish_realm_building(CampaignProvinceState& p, const std::string& building);
+    foundation::Status exec_realm_build(std::uint32_t actor, std::uint32_t province_id, const std::string& building);
+    foundation::Status exec_raze(std::uint32_t actor, std::uint32_t province_id, const std::string& building);
+    foundation::Status exec_set_tax(std::uint32_t actor, std::int32_t rate_bp);
+    foundation::Status exec_set_policy(std::uint32_t actor, std::uint32_t province_id, std::int32_t policy);
+    foundation::Status exec_set_reform(std::uint32_t actor, const std::string& key);
+    foundation::Status exec_hold_rite(std::uint32_t actor, const std::string& key);
+    void run_ai_realm(std::uint32_t cid, const CampaignAiStyle& style);
+    void run_ai_realm_building(std::uint32_t cid, const CampaignAiStyle& style);
     void end_war(std::uint32_t a, std::uint32_t b);
     void call_allies_into_war(std::uint32_t defender, std::uint32_t attacker);
     void prune_pending_encounters();

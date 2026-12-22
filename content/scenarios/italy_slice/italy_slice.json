@@ -6,6 +6,846 @@
   "ai_develop": true,
   "truce_seasons": 4,
   "grain_price_milli": 2500,
+  "realm": {
+    "research_base": 5,
+    "trade_base": 2,
+    "trade_cap": 6,
+    "piety_start": 30,
+    "piety_decay": 1,
+    "piety_gain_cap": 8,
+    "piety_high": 60,
+    "piety_low": 10,
+    "rite_piety": 20,
+    "rite_gold": 25,
+    "rite_seasons": 4,
+    "slots": [
+      [
+        0,
+        4
+      ],
+      [
+        18000,
+        5
+      ],
+      [
+        25000,
+        6
+      ],
+      [
+        32000,
+        7
+      ]
+    ],
+    "traditions": [
+      {
+        "key": "latin",
+        "cultures": [
+          "latin"
+        ]
+      },
+      {
+        "key": "etruscan",
+        "cultures": [
+          "etruscan"
+        ]
+      },
+      {
+        "key": "sabellic",
+        "cultures": [
+          "samnite",
+          "lucanian"
+        ]
+      },
+      {
+        "key": "greek",
+        "cultures": [
+          "greek"
+        ]
+      },
+      {
+        "key": "celtic",
+        "cultures": [
+          "gallic"
+        ]
+      }
+    ],
+    "goods": [
+      {
+        "key": "timber",
+        "effects": {
+          "build_discount": 5
+        }
+      },
+      {
+        "key": "marble",
+        "effects": {
+          "prosperity": 4
+        }
+      },
+      {
+        "key": "salt",
+        "effects": {
+          "growth": 1
+        }
+      },
+      {
+        "key": "wine",
+        "effects": {
+          "loyalty": 1
+        }
+      },
+      {
+        "key": "olives",
+        "effects": {
+          "prosperity": 4
+        }
+      },
+      {
+        "key": "wool",
+        "effects": {
+          "tax_pct": 4
+        }
+      },
+      {
+        "key": "silver",
+        "effects": {
+          "tax_pct": 6
+        }
+      },
+      {
+        "key": "iron",
+        "effects": {
+          "recruit_xp": 5
+        }
+      },
+      {
+        "key": "horses",
+        "effects": {}
+      },
+      {
+        "key": "grain",
+        "effects": {
+          "growth": 1
+        }
+      }
+    ],
+    "reforms": [
+      {
+        "key": "crop_rotation",
+        "branch": "economy",
+        "cost": 12,
+        "requires": [],
+        "effects": {
+          "grain": 1
+        }
+      },
+      {
+        "key": "coinage",
+        "branch": "economy",
+        "cost": 16,
+        "requires": [],
+        "effects": {
+          "tax_pct": 5
+        }
+      },
+      {
+        "key": "engineering",
+        "branch": "economy",
+        "cost": 20,
+        "requires": [
+          "crop_rotation"
+        ],
+        "effects": {
+          "build_discount": 10
+        }
+      },
+      {
+        "key": "navigation",
+        "branch": "economy",
+        "cost": 22,
+        "requires": [
+          "coinage"
+        ],
+        "effects": {
+          "trade": 2
+        }
+      },
+      {
+        "key": "land_survey",
+        "branch": "economy",
+        "cost": 32,
+        "requires": [
+          "engineering",
+          "coinage"
+        ],
+        "effects": {
+          "tax_pct": 10,
+          "prosperity": 5
+        }
+      },
+      {
+        "key": "drill",
+        "branch": "war",
+        "cost": 12,
+        "requires": [],
+        "effects": {
+          "morale": 3
+        }
+      },
+      {
+        "key": "military_roads",
+        "branch": "war",
+        "cost": 16,
+        "requires": [],
+        "effects": {
+          "upkeep_discount": 8
+        }
+      },
+      {
+        "key": "siegecraft",
+        "branch": "war",
+        "cost": 22,
+        "requires": [
+          "drill"
+        ],
+        "effects": {
+          "defence": 1
+        }
+      },
+      {
+        "key": "professional_army",
+        "branch": "war",
+        "cost": 26,
+        "requires": [
+          "drill",
+          "military_roads"
+        ],
+        "effects": {
+          "recruit_xp": 15,
+          "recruit_discount": 10
+        }
+      },
+      {
+        "key": "veterans",
+        "branch": "war",
+        "cost": 34,
+        "requires": [
+          "professional_army"
+        ],
+        "effects": {
+          "morale": 5,
+          "loyalty": 1
+        }
+      },
+      {
+        "key": "census",
+        "branch": "state",
+        "cost": 12,
+        "requires": [],
+        "effects": {
+          "recruits_pct": 10
+        }
+      },
+      {
+        "key": "priesthood",
+        "branch": "state",
+        "cost": 16,
+        "requires": [],
+        "effects": {
+          "piety": 1,
+          "faith": 2
+        }
+      },
+      {
+        "key": "citizenship",
+        "branch": "state",
+        "cost": 24,
+        "requires": [
+          "census"
+        ],
+        "effects": {
+          "loyalty": 1,
+          "recruits_pct": 10
+        }
+      },
+      {
+        "key": "tolerance",
+        "branch": "state",
+        "cost": 22,
+        "requires": [
+          "priesthood"
+        ],
+        "effects": {
+          "tolerance": 50
+        }
+      },
+      {
+        "key": "public_games",
+        "branch": "state",
+        "cost": 30,
+        "requires": [
+          "citizenship"
+        ],
+        "effects": {
+          "loyalty": 1,
+          "influence": 1,
+          "prosperity": 5
+        }
+      }
+    ],
+    "buildings": [
+      {
+        "key": "farm",
+        "levels": [
+          {
+            "gold": 24,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "grain": 4
+            }
+          },
+          {
+            "gold": 40,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "grain": 7,
+              "growth": 1
+            }
+          },
+          {
+            "gold": 65,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 18000,
+            "reform": "crop_rotation",
+            "effects": {
+              "grain": 11,
+              "growth": 2,
+              "prosperity": 5
+            }
+          }
+        ]
+      },
+      {
+        "key": "market",
+        "levels": [
+          {
+            "gold": 30,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "gold": 3,
+              "prosperity": 5
+            }
+          },
+          {
+            "gold": 50,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 16000,
+            "effects": {
+              "gold": 6,
+              "prosperity": 10,
+              "trade": 1
+            }
+          },
+          {
+            "gold": 85,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "coinage",
+            "effects": {
+              "gold": 10,
+              "prosperity": 15,
+              "trade": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "workshop",
+        "levels": [
+          {
+            "gold": 32,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "gold": 4
+            }
+          },
+          {
+            "gold": 58,
+            "seasons": 2,
+            "upkeep": 2,
+            "population": 18000,
+            "effects": {
+              "gold": 8,
+              "prosperity": 5
+            }
+          },
+          {
+            "gold": 90,
+            "seasons": 3,
+            "upkeep": 3,
+            "reform": "engineering",
+            "goods": "iron",
+            "effects": {
+              "gold": 12,
+              "prosperity": 5,
+              "recruit_xp": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "port",
+        "coast": true,
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 3,
+            "upkeep": 1,
+            "effects": {
+              "gold": 4,
+              "trade": 1
+            }
+          },
+          {
+            "gold": 75,
+            "seasons": 3,
+            "upkeep": 2,
+            "reform": "navigation",
+            "goods": "timber",
+            "effects": {
+              "gold": 9,
+              "trade": 2,
+              "prosperity": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "roads",
+        "levels": [
+          {
+            "gold": 30,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "tax_pct": 10,
+              "prosperity": 5
+            }
+          },
+          {
+            "gold": 60,
+            "seasons": 2,
+            "upkeep": 1,
+            "reform": "military_roads",
+            "effects": {
+              "tax_pct": 20,
+              "prosperity": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "aqueduct",
+        "levels": [
+          {
+            "gold": 45,
+            "seasons": 3,
+            "upkeep": 1,
+            "effects": {
+              "growth": 2,
+              "loyalty": 1
+            }
+          },
+          {
+            "gold": 85,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 20000,
+            "reform": "engineering",
+            "effects": {
+              "growth": 4,
+              "loyalty": 2,
+              "prosperity": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "theatre",
+        "levels": [
+          {
+            "gold": 36,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "loyalty": 2
+            }
+          },
+          {
+            "gold": 75,
+            "seasons": 3,
+            "upkeep": 3,
+            "population": 20000,
+            "effects": {
+              "loyalty": 4,
+              "influence": 1
+            }
+          }
+        ]
+      },
+      {
+        "key": "academy",
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "research": 2
+            }
+          },
+          {
+            "gold": 80,
+            "seasons": 3,
+            "upkeep": 3,
+            "population": 20000,
+            "effects": {
+              "research": 5,
+              "influence": 1
+            }
+          }
+        ]
+      },
+      {
+        "key": "barracks",
+        "levels": [
+          {
+            "gold": 36,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {}
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "recruit_xp": 25
+            }
+          },
+          {
+            "gold": 90,
+            "seasons": 3,
+            "upkeep": 3,
+            "reform": "professional_army",
+            "effects": {
+              "recruit_xp": 50,
+              "recruit_discount": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "walls",
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 3,
+            "upkeep": 1,
+            "effects": {
+              "defence": 2
+            }
+          },
+          {
+            "gold": 75,
+            "seasons": 3,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "defence": 4
+            }
+          },
+          {
+            "gold": 120,
+            "seasons": 4,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "siegecraft",
+            "effects": {
+              "defence": 6,
+              "loyalty": 1
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_jupiter",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 2,
+              "piety": 1,
+              "faith": 2
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 3,
+              "piety": 2,
+              "faith": 4,
+              "influence": 1
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 4,
+              "piety": 3,
+              "faith": 7,
+              "influence": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_mars",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "recruit_xp": 10
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "recruit_xp": 20
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "recruit_xp": 35
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_ceres",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "grain": 2
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "grain": 4,
+              "growth": 1
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "grain": 6,
+              "growth": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_mercury",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "gold": 2
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "gold": 4,
+              "trade": 1
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "gold": 7,
+              "trade": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_minerva",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "research": 1
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "research": 2
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "research": 4
+            }
+          }
+        ]
+      }
+    ],
+    "gods": [
+      {
+        "key": "jupiter",
+        "temple": "temple_jupiter",
+        "rite": {
+          "loyalty": 3
+        }
+      },
+      {
+        "key": "mars",
+        "temple": "temple_mars",
+        "rite": {
+          "morale": 8,
+          "recruit_discount": 15
+        }
+      },
+      {
+        "key": "ceres",
+        "temple": "temple_ceres",
+        "rite": {
+          "grain": 2,
+          "growth": 3
+        }
+      },
+      {
+        "key": "mercury",
+        "temple": "temple_mercury",
+        "rite": {
+          "trade": 3,
+          "tax_pct": 10
+        }
+      },
+      {
+        "key": "minerva",
+        "temple": "temple_minerva",
+        "rite": {
+          "research": 4,
+          "build_discount": 15
+        }
+      }
+    ]
+  },
   "ai_styles": [
     {
       "key": "conqueror",
@@ -26,6 +866,9 @@
       "build": [
         "barracks",
         "farm",
+        "temple_mars",
+        "roads",
+        "workshop",
         "market",
         "walls"
       ],
@@ -36,6 +879,16 @@
         "base:spearmen",
         "base:slingers",
         "base:militia"
+      ],
+      "god": "mars",
+      "reforms": [
+        "drill",
+        "military_roads",
+        "professional_army",
+        "census",
+        "veterans",
+        "coinage",
+        "siegecraft"
       ]
     },
     {
@@ -56,13 +909,25 @@
       "build": [
         "farm",
         "barracks",
-        "market"
+        "market",
+        "temple_jupiter",
+        "workshop",
+        "roads"
       ],
       "units": [
         "base:swordsmen",
         "base:militia",
         "base:light_cavalry",
         "base:militia"
+      ],
+      "god": "jupiter",
+      "reforms": [
+        "drill",
+        "census",
+        "military_roads",
+        "professional_army",
+        "crop_rotation",
+        "coinage"
       ]
     },
     {
@@ -76,7 +941,7 @@
       "garrison": 15,
       "capital_value": 30,
       "weak_value": 0,
-      "regiments_per_province": 260,
+      "regiments_per_province": 230,
       "gold_reserve": 12,
       "trades": 3,
       "alliances": 1,
@@ -84,8 +949,13 @@
       "battle": "flank",
       "build": [
         "market",
+        "port",
+        "workshop",
+        "temple_mercury",
+        "roads",
         "farm",
-        "temple",
+        "academy",
+        "theatre",
         "walls"
       ],
       "units": [
@@ -93,7 +963,17 @@
         "base:light_cavalry",
         "base:spearmen",
         "base:slingers"
-      ]
+      ],
+      "god": "mercury",
+      "reforms": [
+        "coinage",
+        "navigation",
+        "crop_rotation",
+        "engineering",
+        "land_survey",
+        "priesthood"
+      ],
+      "tall": true
     },
     {
       "key": "guardian",
@@ -113,17 +993,32 @@
       "battle": "standard",
       "build": [
         "walls",
+        "temple_minerva",
         "farm",
-        "temple",
+        "aqueduct",
+        "market",
+        "theatre",
+        "academy",
         "barracks",
-        "market"
+        "roads"
       ],
       "units": [
         "base:spearmen",
         "base:slingers",
         "base:spearmen",
         "base:militia"
-      ]
+      ],
+      "god": "minerva",
+      "reforms": [
+        "crop_rotation",
+        "priesthood",
+        "engineering",
+        "census",
+        "citizenship",
+        "drill",
+        "siegecraft"
+      ],
+      "tall": true
     },
     {
       "key": "schemer",
@@ -146,9 +1041,13 @@
       "battle": "flank",
       "build": [
         "market",
-        "temple",
+        "temple_ceres",
         "farm",
         "barracks",
+        "roads",
+        "academy",
+        "theatre",
+        "workshop",
         "walls"
       ],
       "units": [
@@ -157,6 +1056,16 @@
         "base:light_cavalry",
         "base:slingers",
         "base:militia"
+      ],
+      "god": "ceres",
+      "reforms": [
+        "census",
+        "coinage",
+        "priesthood",
+        "drill",
+        "citizenship",
+        "military_roads",
+        "professional_army"
       ]
     }
   ],
@@ -398,7 +1307,7 @@
         "farm",
         "market"
       ],
-      "goods": "",
+      "goods": "timber",
       "fortress": false
     },
     {
@@ -422,8 +1331,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "marble",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "veii",
@@ -447,7 +1357,7 @@
         "farm",
         "walls"
       ],
-      "goods": "",
+      "goods": "wool",
       "fortress": false
     },
     {
@@ -470,7 +1380,8 @@
         "barracks"
       ],
       "goods": "iron",
-      "fortress": false
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "paestum",
@@ -492,7 +1403,8 @@
         "market"
       ],
       "goods": "horses",
-      "fortress": false
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "brundisium",
@@ -512,8 +1424,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "olives",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "laumellum",
@@ -532,8 +1445,9 @@
       "buildings": [
         "farm"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "timber",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "volaterrae",
@@ -555,7 +1469,8 @@
         "walls"
       ],
       "goods": "horses",
-      "fortress": false
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "ostia",
@@ -576,8 +1491,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "salt",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "bovianum",
@@ -597,10 +1513,10 @@
       "autonomy": 12,
       "buildings": [
         "market",
-        "temple",
+        "temple_mars",
         "barracks"
       ],
-      "goods": "",
+      "goods": "wool",
       "fortress": false
     },
     {
@@ -624,7 +1540,7 @@
         "farm",
         "barracks"
       ],
-      "goods": "",
+      "goods": "timber",
       "fortress": false
     },
     {
@@ -644,8 +1560,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "salt",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "senagallia",
@@ -665,11 +1582,12 @@
       "autonomy": 15,
       "buildings": [
         "market",
-        "temple",
+        "temple_jupiter",
         "walls"
       ],
       "goods": "grain",
-      "fortress": true
+      "fortress": true,
+      "coast": true
     },
     {
       "key": "tarquinii",
@@ -688,11 +1606,12 @@
       "autonomy": 12,
       "buildings": [
         "market",
-        "temple",
+        "temple_minerva",
         "walls"
       ],
-      "goods": "",
-      "fortress": true
+      "goods": "silver",
+      "fortress": true,
+      "coast": true
     },
     {
       "key": "roma",
@@ -712,7 +1631,7 @@
       "autonomy": 10,
       "buildings": [
         "market",
-        "temple",
+        "temple_jupiter",
         "barracks",
         "walls"
       ],
@@ -741,7 +1660,7 @@
         "barracks",
         "walls"
       ],
-      "goods": "",
+      "goods": "wine",
       "fortress": true
     },
     {
@@ -762,10 +1681,10 @@
       "autonomy": 18,
       "buildings": [
         "market",
-        "temple",
+        "temple_ceres",
         "walls"
       ],
-      "goods": "",
+      "goods": "wine",
       "fortress": true
     },
     {
@@ -784,12 +1703,13 @@
       "autonomy": 12,
       "buildings": [
         "market",
-        "temple",
+        "temple_mercury",
         "barracks",
         "walls"
       ],
       "goods": "grain",
-      "fortress": true
+      "fortress": true,
+      "coast": true
     },
     {
       "key": "ariminum",
@@ -811,8 +1731,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "wine",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "caere",
@@ -832,10 +1753,11 @@
       "autonomy": 18,
       "buildings": [
         "farm",
-        "temple"
+        "temple_minerva"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "wine",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "tibur",
@@ -859,7 +1781,7 @@
         "farm",
         "walls"
       ],
-      "goods": "",
+      "goods": "marble",
       "fortress": false
     },
     {
@@ -882,8 +1804,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "wool",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "grumentum",
@@ -906,7 +1829,7 @@
         "farm",
         "barracks"
       ],
-      "goods": "",
+      "goods": "olives",
       "fortress": false
     },
     {
@@ -929,7 +1852,8 @@
         "market"
       ],
       "goods": "horses",
-      "fortress": false
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "ankona",
@@ -950,8 +1874,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "olives",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "clusium",
@@ -1002,7 +1927,8 @@
         "market"
       ],
       "goods": "grain",
-      "fortress": false
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "caudium",
@@ -1023,8 +1949,9 @@
         "farm",
         "barracks"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "olives",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "consilinum",
@@ -1043,8 +1970,9 @@
       "buildings": [
         "farm"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "timber",
+      "fortress": false,
+      "coast": true
     },
     {
       "key": "thourioi",
@@ -1063,8 +1991,9 @@
         "farm",
         "market"
       ],
-      "goods": "",
-      "fortress": false
+      "goods": "silver",
+      "fortress": false,
+      "coast": true
     }
   ],
   "river_edges": [],
@@ -1518,7 +2447,10 @@
       "city": 3,
       "capital": 6,
       "annexed_city": 5,
-      "annexed_capital": 10
+      "annexed_capital": 10,
+      "great_work": 4,
+      "flourishing_max": 4,
+      "flourishing_from": 100
     }
   }
 }

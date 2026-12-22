@@ -15,5 +15,6 @@ generated_campaign_phases.cpp
 generated_campaign_battle.cpp
 generated_campaign_stage5.cpp
 generated_campaign_ai.cpp
+generated_campaign_realm.cpp
 generated_campaign_io.cpp
 generated_session.cpp

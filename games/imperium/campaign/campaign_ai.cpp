@@ -96,6 +96,7 @@ void Campaign::Impl::award_glory(u32 country_id, std::int32_t points, const std:
 // --- economy forecast ---
 
 i64 Campaign::Impl::gold_net_milli(u32 country_id) const {
+    if (realm.enabled) return realm_budget(country_id).gold();
     const CampaignCountryState& c = country(country_id);
     i64 net = 0;
     int controlled = 0;
@@ -124,6 +125,7 @@ i64 Campaign::Impl::gold_net_milli(u32 country_id) const {
 }
 
 i64 Campaign::Impl::grain_net_milli(u32 country_id) const {
+    if (realm.enabled) return realm_budget(country_id).grain();
     i64 net = 0;
     for (const CampaignProvinceState& p : provinces) {
         if (p.owner != country_id || p.controller != country_id) continue;
@@ -604,6 +606,10 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
         }
     }
 
+    if (realm.enabled) {
+        run_ai_realm_building(cid, style);
+        return;
+    }
     std::vector<std::string> plan = style.build;
     if (grain_net < 2000) plan.insert(plan.begin(), "farm");
     for (const std::string& building : plan) {
@@ -639,6 +645,7 @@ void Campaign::Impl::run_ai_policy() {
         foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, season, 1000 + cid);
         run_ai_war(cid, tempered(*style, cid), rng.bounded(1000));
         run_ai_diplomacy(cid, *style);
+        if (realm.enabled) run_ai_realm(cid, *style);
         run_ai_economy(cid, *style);
     }
 }

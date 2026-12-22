@@ -123,6 +123,11 @@ void push_string_field(lua_State* L, const char* key, const std::string& value) 
     lua_setfield(L, -2, key);
 }
 
+void push_int_field(lua_State* L, const char* key, std::int64_t value) {
+    lua_pushnumber(L, static_cast<lua_Number>(value));
+    lua_setfield(L, -2, key);
+}
+
 void push_hex64(lua_State* L, const char* key, std::uint64_t value) {
     char hex[32];
     std::snprintf(hex, sizeof(hex), "0x%016llx", static_cast<unsigned long long>(value));
@@ -188,6 +193,28 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_pushboolean(L, c.crisis ? 1 : 0);
         lua_setfield(L, -2, "crisis");
         push_string_field(L, "ai_style", c.ai_style);
+        push_string_field(L, "reform", c.reform);
+        push_int_field(L, "reform_points", c.reform_points);
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.reforms.size(); ++k) {
+            lua_pushstring(L, c.reforms[k].c_str());
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "reforms");
+        push_int_field(L, "piety", c.piety);
+        push_string_field(L, "rite", c.rite);
+        push_int_field(L, "rite_until", c.rite_until);
+        push_int_field(L, "build_discount", c.build_discount);
+        lua_newtable(L);
+        const std::pair<const char*, std::int64_t> budget[] = {
+            {"taxes", c.budget.taxes},       {"industry", c.budget.industry},   {"trade", c.budget.trade},
+            {"administration", c.budget.administration}, {"buildings", c.budget.buildings}, {"army", c.budget.army},
+            {"gold", c.budget.gold},         {"harvest", c.budget.harvest},     {"cities", c.budget.cities},
+            {"rations", c.budget.rations},   {"grain", c.budget.grain},         {"research", c.budget.research},
+            {"influence", c.budget.influence}, {"piety", c.budget.piety},
+        };
+        for (const auto& line : budget) push_int_field(L, line.first, line.second);
+        lua_setfield(L, -2, "budget");
         lua_pushboolean(L, c.eliminated ? 1 : 0);
         lua_setfield(L, -2, "eliminated");
         lua_pushinteger(L, static_cast<lua_Integer>(c.gold_milli));
@@ -261,6 +288,35 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             lua_rawseti(L, -2, static_cast<int>(b + 1));
         }
         lua_setfield(L, -2, "buildings");
+        lua_newtable(L);
+        for (std::size_t b = 0; b < p.levels.size(); ++b) {
+            lua_pushinteger(L, static_cast<lua_Integer>(p.levels[b]));
+            lua_rawseti(L, -2, static_cast<int>(b + 1));
+        }
+        lua_setfield(L, -2, "levels");
+        push_int_field(L, "slots", p.slots);
+        lua_pushboolean(L, p.coast ? 1 : 0);
+        lua_setfield(L, -2, "coast");
+        push_int_field(L, "prosperity", p.prosperity);
+        push_int_field(L, "prosperity_target", p.prosperity_target);
+        push_int_field(L, "policy", p.policy);
+        push_int_field(L, "policy_season", p.policy_season);
+        push_int_field(L, "gold_milli", p.gold_milli);
+        push_int_field(L, "grain_milli", p.grain_milli);
+        lua_newtable(L);
+        for (std::size_t f = 0; f < p.faith.size(); ++f) {
+            lua_pushinteger(L, static_cast<lua_Integer>(p.faith[f]));
+            lua_rawseti(L, -2, static_cast<int>(f + 1));
+        }
+        lua_setfield(L, -2, "faith");
+        lua_newtable(L);
+        for (std::size_t k = 0; k < p.loyalty_parts.size(); ++k) {
+            lua_newtable(L);
+            push_string_field(L, "key", p.loyalty_parts[k].first);
+            push_int_field(L, "value", p.loyalty_parts[k].second);
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "loyalty_parts");
         lua_newtable(L);
         for (std::size_t n = 0; n < p.neighbors.size(); ++n) {
             lua_pushinteger(L, static_cast<lua_Integer>(p.neighbors[n]));

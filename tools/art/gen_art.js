@@ -233,7 +233,84 @@ function horseHead(lance) {
   return parts;
 }
 
+// A small temple with the sign of its god in front.
+const templeWith = (roof, sign) => [
+  P(S.poly([[6, 26], [32, 8], [58, 26]]), roof),
+  P(S.rect(32, 29, 24, 3), WHITE),
+  ...[14, 26, 38, 50].map((x) => P(S.rect(x, 42, 3, 11), WHITE)),
+  P(S.rect(32, 56, 27, 4, 1), STONE),
+  ...sign,
+];
+
 const ICONS = {
+  workshop: () => [
+    P(S.rect(32, 54, 22, 6, 2), WOOD),
+    P(S.poly([[14, 36], [46, 36], [52, 30], [52, 42], [40, 44], [40, 50], [22, 50], [22, 44], [14, 42]]), STEEL_D),
+    P(S.line(20, 26, 44, 8, 5), WOOD),
+    P(S.poly([[38, 4], [52, 16], [46, 22], [32, 10]]), STEEL),
+  ],
+  port: () => [
+    P(S.poly([[8, 42], [56, 42], [48, 56], [16, 56]]), WOOD),
+    P(S.line(32, 44, 32, 6, 3.5), WOOD),
+    P(S.poly([[34, 10], [54, 34], [34, 36]]), WHITE),
+    P(S.poly([[30, 14], [14, 36], [30, 36]]), RED),
+    D(S.line(12, 48, 52, 48, 2), '#5a3a22'),
+  ],
+  roads: () => [
+    P(S.poly([[24, 6], [40, 6], [58, 60], [6, 60]]), STONE),
+    D(S.line(32, 8, 32, 60, 1.6), STONE_D),
+    ...[16, 27, 39, 51].map((y) => D(S.line(4, y, 60, y, 1.6), STONE_D)),
+    D(S.line(22, 16, 22, 27, 1.6), STONE_D), D(S.line(43, 27, 43, 39, 1.6), STONE_D), D(S.line(18, 39, 18, 51, 1.6), STONE_D),
+  ],
+  aqueduct: () => [
+    P(S.sub(S.rect(32, 36, 28, 22), S.union(S.rect(18, 50, 7, 14, 7), S.rect(46, 50, 7, 14, 7))), STONE),
+    P(S.rect(32, 13, 29, 4), BLUE),
+    D(S.line(6, 24, 58, 24, 1.8), STONE_D),
+    D(S.line(32, 24, 32, 58, 1.8), STONE_D),
+  ],
+  theatre: () => [
+    P(S.inter(S.circle(32, 44, 28), S.rect(32, 28, 30, 18)), STONE),
+    D(S.arc(32, 44, 21, 2, Math.PI, Math.PI * 2), STONE_D),
+    D(S.arc(32, 44, 14, 2, Math.PI, Math.PI * 2), STONE_D),
+    D(S.inter(S.circle(32, 44, 9), S.rect(32, 40, 10, 6)), RED),
+    P(S.rect(32, 52, 28, 5, 1), WOOD),
+  ],
+  academy: () => [
+    P(S.poly([[6, 18], [32, 24], [32, 56], [6, 50]]), PAPER),
+    P(S.poly([[58, 18], [32, 24], [32, 56], [58, 50]]), '#e2d2a6'),
+    ...[28, 36, 44].flatMap((y) => [D(S.line(12, y, 27, y + 3, 2), '#8c7a5a'), D(S.line(37, y + 3, 52, y, 2), '#8c7a5a')]),
+    P(S.line(46, 34, 58, 6, 3), GOLD),
+  ],
+  temple_jupiter: () => templeWith(GOLD, [P(S.poly([[36, 26], [24, 44], [31, 44], [26, 60], [42, 40], [34, 40], [40, 26]]), '#ffd84f')]),
+  temple_mars: () => templeWith(RED, [P(S.line(32, 62, 32, 34, 3.5), WOOD), P(S.poly([[32, 22], [39, 36], [25, 36]]), STEEL)]),
+  temple_ceres: () => templeWith(GREEN, [P(S.line(32, 62, 32, 36, 3), WHEAT), ...[0, 1, 2].flatMap((i) => [P(S.ellipse(27, 38 + i * 7, 4, 3), WHEAT), P(S.ellipse(37, 38 + i * 7, 4, 3), WHEAT)]), P(S.ellipse(32, 32, 3.5, 5), WHEAT)]),
+  temple_mercury: () => templeWith(BRONZE, [P(S.circle(32, 46, 12), GOLD), D(S.ring(32, 46, 7, 2.4), GOLD_D)]),
+  temple_minerva: () => templeWith(BLUE, [P(S.ellipse(32, 46, 10, 13), '#a98b62'), D(S.circle(28, 42, 3.4), WHITE), D(S.circle(36, 42, 3.4), WHITE), D(S.circle(28, 42, 1.5), '#1e140c'), D(S.circle(36, 42, 1.5), '#1e140c'), D(S.poly([[30, 47], [34, 47], [32, 52]]), GOLD)]),
+  reform: () => [
+    P(S.rect(32, 34, 20, 24, 8), STONE),
+    ...[24, 32, 40, 48].map((y) => D(S.line(20, y, 44, y, 2.4), STONE_D)),
+    P(S.line(40, 60, 58, 34, 4), WOOD),
+    P(S.poly([[54, 38], [60, 28], [62, 34]]), STEEL),
+  ],
+  realm: () => [
+    P(S.rect(32, 58, 18, 4, 1), STONE), P(S.rect(32, 40, 8, 16), WHITE), P(S.rect(32, 23, 13, 3), STONE),
+    D(S.line(28, 28, 28, 54, 1.5), STONE_D), D(S.line(32, 28, 32, 54, 1.5), STONE_D), D(S.line(36, 28, 36, 54, 1.5), STONE_D),
+    P(S.poly([[32, 20], [8, 6], [22, 6], [32, 10], [42, 6], [56, 6]]), GOLD), P(S.circle(32, 8, 4.5), GOLD),
+  ],
+  piety: () => [
+    P(S.poly([[32, 4], [44, 22], [40, 34], [24, 34], [20, 22]]), '#e2552e'),
+    D(S.poly([[32, 14], [38, 25], [35, 34], [29, 34], [26, 25]]), '#f6c344'),
+    P(S.rect(32, 38, 18, 4, 1), STONE), P(S.rect(32, 48, 11, 8), WHITE), P(S.rect(32, 58, 18, 4, 1), STONE),
+  ],
+  prosperity: () => [
+    P(S.poly([[22, 8], [42, 8], [40, 18], [52, 32], [44, 52], [36, 60], [28, 60], [20, 52], [12, 32], [24, 18]]), BRONZE),
+    P(S.arc(16, 24, 9, 3.5, Math.PI * 0.5, Math.PI * 1.6), BRONZE), P(S.arc(48, 24, 9, 3.5, -Math.PI * 0.6, Math.PI * 0.5), BRONZE),
+    D(S.line(12, 34, 52, 34, 3), '#3a2414'), D(S.line(16, 42, 48, 42, 2), GOLD),
+  ],
+  tax: () => [
+    P(S.poly([[24, 18], [40, 18], [54, 42], [50, 58], [14, 58], [10, 42]]), WOOD), P(S.rect(32, 16, 10, 3.5, 1), GOLD_D),
+    P(S.poly([[22, 14], [18, 4], [32, 9], [46, 4], [42, 14]]), WOOD), D(S.circle(32, 42, 9), GOLD), D(S.ring(32, 42, 5, 2), GOLD_D),
+  ],
   gold: () => [P(S.circle(32, 34, 22), GOLD), D(S.ring(32, 34, 15, 3), GOLD_D), D(S.rect(32, 34, 3, 9, 1), GOLD_D)],
   grain: () => [
     P(S.line(32, 58, 32, 20, 4), WHEAT),

@@ -1375,6 +1375,18 @@ std::string six_country_glory_fixture() {
 
 // Converts a version-4 campaign state with no pending drafts into the version-3 layout
 // (drops the trailing pending-draft block) and recomputes the trailing FNV-1a checksum.
+// Converts a version-7 state of a scenario without the realm layer into the version-6 layout.
+std::vector<std::uint8_t> downgrade_state_v7_to_v6(const std::vector<std::uint8_t>& v7) {
+    if (v7.size() < 9 || v7[v7.size() - 9] != 0) return {};
+    std::vector<std::uint8_t> out(v7.begin(), v7.end() - 9);
+    out[0] = 6;
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
+
 // Converts a version-6 state without peace demands into the version-5 layout.
 std::vector<std::uint8_t> downgrade_state_v6_to_v5(const std::vector<std::uint8_t>& v6, std::size_t wars) {
     const std::size_t tail = 8 + 4 * wars;
@@ -1540,15 +1552,19 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 6 is current; versions 5 to 2 decode with no demands, no tactic, empty drafts and
+    // Version 7 is current; versions 6 to 2 decode with no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v6 = fresh.value().encode_state();
-        SIM_CHECK(!state_v6.empty());
-        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v6[0]), 6U);
+        const std::vector<std::uint8_t> state_v7 = fresh.value().encode_state();
+        SIM_CHECK(!state_v7.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v7[0]), 7U);
+        const std::vector<std::uint8_t> state_v6 = downgrade_state_v7_to_v6(state_v7);
+        auto decoded_v6 = Campaign::decode_state(text, 42, {}, state_v6);
+        SIM_CHECK(decoded_v6.ok());
+        if (decoded_v6.ok()) SIM_CHECK_EQ(decoded_v6.value().view().checksum, fresh.value().view().checksum);
         const std::vector<std::uint8_t> state_v5 = downgrade_state_v6_to_v5(state_v6, fresh.value().view().wars.size());
         auto decoded_v5 = Campaign::decode_state(text, 42, {}, state_v5);
         SIM_CHECK(decoded_v5.ok());
@@ -1577,8 +1593,8 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK_EQ(decoded_v2.value().view().season, 1U);
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
-        std::vector<std::uint8_t> bad_version = state_v6;
-        bad_version[0] = 7;
+        std::vector<std::uint8_t> bad_version = state_v7;
+        bad_version[0] = 8;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -2695,6 +2711,135 @@ SIM_TEST(ai_demands_land_from_the_player_with_a_warning) {
     }
     SIM_CHECK(demanded > 0);
     SIM_CHECK(annexed > 0);
+}
+
+namespace {
+// The slice with a rich, influential and pious Rome: rules can be tried without waiting for money.
+std::string rich_slice() {
+    std::string text = slice_with("\"gold\": 100,", "\"gold\": 5000,");
+    const std::string from = "\"influence\": 10,";
+    text.replace(text.find(from), from.size(), "\"influence\": 50,");
+    const std::string piety = "\"piety_start\": 30,";
+    text.replace(text.find(piety), piety.size(), "\"piety_start\": 60,");
+    return text;
+}
+std::uint32_t province_id(const CampaignView& v, const std::string& key) {
+    for (const CampaignProvinceView& p : v.provinces) {
+        if (p.key == key) return p.id;
+    }
+    return 0;
+}
+int level_of(const CampaignProvinceView& p, const std::string& building) {
+    for (std::size_t i = 0; i < p.buildings.size(); ++i) {
+        if (p.buildings[i] == building) return p.levels[i];
+    }
+    return 0;
+}
+}  // namespace
+
+SIM_TEST(realm_buildings_have_levels_slots_and_requirements) {
+    auto created = Campaign::create(rich_slice(), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignView v = c.view();
+    const std::uint32_t capua = province_id(v, "capua"), roma = province_id(v, "roma"), tibur = province_id(v, "tibur");
+    SIM_CHECK_EQ(v.provinces[capua - 1].slots, 6);  // 30 000 people
+    SIM_CHECK_EQ(v.provinces[roma - 1].slots, 8);   // 35 000 people and the capital
+    // Requirements name what is missing.
+    SIM_CHECK_EQ(c.order_build(capua, "circus").error().key, std::string("unknown_building"));
+    SIM_CHECK_EQ(c.order_build(tibur, "port").error().key, std::string("coast_required"));
+    SIM_CHECK_EQ(c.order_build(roma, "temple_mars").error().key, std::string("group_occupied"));  // Jupiter lives there
+    // Raising a building uses no slot; the third level needs a reform.
+    SIM_CHECK(c.order_build(capua, "farm").ok());
+    for (int i = 0; i < 2; ++i) SIM_CHECK(c.commit_orders().ok() && finish_season(c));
+    SIM_CHECK_EQ(level_of(c.view().provinces[capua - 1], "farm"), 2);
+    SIM_CHECK_EQ(c.view().provinces[capua - 1].buildings.size(), v.provinces[capua - 1].buildings.size());
+    const Status third = c.order_build(capua, "farm");
+    SIM_CHECK(!third.ok() && third.error().key == "reform_required" && third.error().detail == "crop_rotation");
+    // Walls raise the city's endurance with every level, razing takes it back.
+    const std::int32_t before = c.view().provinces[tibur - 1].max_resilience;
+    SIM_CHECK(c.raze_building(tibur, "walls").ok());
+    SIM_CHECK_EQ(c.view().provinces[tibur - 1].max_resilience, before - 2);
+    SIM_CHECK_EQ(c.raze_building(tibur, "walls").error().key, std::string("not_built"));
+}
+
+SIM_TEST(realm_taxes_policy_reforms_and_rites) {
+    auto created = Campaign::create(rich_slice(), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignCountryView normal = c.view().countries[0];
+    // Taxes: the last choice counts, the budget forecast follows it.
+    SIM_CHECK(!c.set_tax(9000).ok());
+    SIM_CHECK(c.set_tax(7500).ok());
+    SIM_CHECK(c.set_tax(12500).ok());
+    SIM_CHECK_EQ(c.view().pending_orders.size(), std::size_t{1});
+    SIM_CHECK(c.view().countries[0].budget.taxes > normal.budget.taxes);
+    // Policy: costs influence, then waits four seasons.
+    const std::uint32_t capua = province_id(c.view(), "capua");
+    SIM_CHECK(c.set_policy(capua, 3).ok());
+    SIM_CHECK_EQ(c.view().countries[0].influence, normal.influence - 3);
+    SIM_CHECK_EQ(c.set_policy(capua, 1).error().key, std::string("policy_cooldown"));
+    // Reforms: prerequisites first.
+    SIM_CHECK_EQ(c.set_reform("veterans").error().key, std::string("reform_required"));
+    SIM_CHECK(c.set_reform("coinage").ok());
+    SIM_CHECK(c.set_reform("drill").ok());  // a change of mind
+    // Rites: only a god with a temple, one at a time.
+    SIM_CHECK_EQ(c.hold_rite("minerva").error().key, std::string("temple_required"));
+    SIM_CHECK(c.hold_rite("jupiter").ok());
+    SIM_CHECK_EQ(c.hold_rite("jupiter").error().key, std::string("rite_active"));
+    const std::int32_t autonomy = c.view().provinces[capua - 1].autonomy;
+    int seasons = 0;
+    while (c.view().countries[0].reforms.empty() && seasons++ < 6) SIM_CHECK(c.commit_orders().ok() && finish_season(c));
+    const CampaignView v = c.view();
+    SIM_CHECK(v.countries[0].reforms == std::vector<std::string>{"drill"});
+    SIM_CHECK_EQ(v.countries[0].tax_rate_bp, 12500);
+    SIM_CHECK(v.provinces[capua - 1].autonomy < autonomy);
+    while (seasons++ < 6) SIM_CHECK(c.commit_orders().ok() && finish_season(c));
+    SIM_CHECK(c.view().countries[0].rite.empty());  // four seasons are over
+}
+
+SIM_TEST(realm_faith_spreads_and_unrest_leads_to_an_uprising) {
+    // Caere is Etruscan land held by Rome, hungry for its own: it rises and joins Etruria.
+    std::string text = slice_with("\"key\": \"caere\",", "\"key\": \"caere\", \"seized\": true,");
+    const std::size_t at = text.find("\"seized\"");
+    auto swap_after = [&](const std::string& from, const std::string& to) {
+        const std::size_t p = text.find(from, at);
+        text.replace(p, from.size(), to);
+    };
+    swap_after("\"owner\": \"etruria\"", "\"owner\": \"rome\"");
+    swap_after("\"controller\": \"etruria\"", "\"controller\": \"rome\"");
+    const std::size_t loyalty = text.find("\"loyalty\": ", at);
+    text.replace(loyalty, text.find(',', loyalty) - loyalty, "\"loyalty\": 5");
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const std::uint32_t caere = province_id(c.view(), "caere");
+    const std::vector<std::int32_t> faith = c.view().provinces[caere - 1].faith;
+    SIM_CHECK_EQ(faith.size(), std::size_t{5});
+    SIM_CHECK(faith[1] > faith[0]);  // Etruscan rites dominate
+    bool faith_part = false;
+    const CampaignView first = c.view();
+    for (const auto& part : first.provinces[caere - 1].loyalty_parts) faith_part = faith_part || (part.first == "faith" && part.second < 0);
+    SIM_CHECK(faith_part);
+    SIM_CHECK(c.commit_orders().ok() && finish_season(c));
+    SIM_CHECK(c.view().provinces[caere - 1].faith[0] > faith[0]);
+    SIM_CHECK(logged(c.view(), "unrest:caere"));
+    SIM_CHECK(c.commit_orders().ok() && finish_season(c));
+    SIM_CHECK(logged(c.view(), "uprising:caere:rome:etruria"));
+    SIM_CHECK_EQ(c.view().provinces[caere - 1].owner, 2U);
+}
+
+SIM_TEST(realm_scenario_errors_are_reported) {
+    auto key_of = [](const std::string& text) {
+        auto r = Campaign::create(text, 42);
+        return r.ok() ? std::string("ok") : r.error().key;
+    };
+    SIM_CHECK_EQ(key_of(slice_with("\"build_discount\": 5", "\"build_bonus\": 5")), std::string("unknown_effect"));
+    SIM_CHECK_EQ(key_of(slice_with("\"reform\": \"crop_rotation\"", "\"reform\": \"alchemy\"")), std::string("unknown_reform"));
+    SIM_CHECK_EQ(key_of(slice_with("\"temple\": \"temple_mars\"", "\"temple\": \"temple_bacchus\"")), std::string("unknown_building"));
 }
 
 SIM_TEST_MAIN("sim_campaign")

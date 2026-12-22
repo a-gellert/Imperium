@@ -35,6 +35,13 @@ enum class SeasonStage : std::uint8_t {
 
 const char* to_string(SeasonStage stage);
 
+// Realm layer: what a country earns and spends in one season (gold and grain in thousandths).
+struct CampaignBudgetView {
+    std::int64_t taxes = 0, industry = 0, trade = 0, administration = 0, buildings = 0, army = 0, gold = 0;
+    std::int64_t harvest = 0, cities = 0, rations = 0, grain = 0;
+    std::int64_t research = 0, influence = 0, piety = 0;
+};
+
 struct CampaignCountryView {
     std::uint32_t id = 0;
     std::string key;
@@ -55,6 +62,15 @@ struct CampaignCountryView {
     std::int32_t tax_rate_bp = 10000;
     std::int32_t war_exhaustion = 0;
     std::int32_t negative_streak = 0;
+    // realm layer
+    std::string reform;
+    std::int32_t reform_points = 0;
+    std::vector<std::string> reforms;
+    std::int32_t piety = 0;
+    std::string rite;
+    std::uint32_t rite_until = 0;
+    std::int32_t build_discount = 0;  // % off every construction
+    CampaignBudgetView budget;
 };
 
 struct CampaignProvinceView {
@@ -84,6 +100,18 @@ struct CampaignProvinceView {
     std::int32_t recruit_left = 0;
     std::vector<std::string> buildings;
     std::vector<std::uint32_t> neighbors;
+    // realm layer
+    std::vector<std::int32_t> levels;  // parallel to buildings
+    std::int32_t slots = 0;
+    bool coast = false;
+    std::int32_t prosperity = 0;
+    std::int32_t prosperity_target = 0;
+    std::int32_t policy = 0;
+    std::uint32_t policy_season = 0;
+    std::vector<std::int32_t> faith;   // by tradition, in scenario order
+    std::vector<std::pair<std::string, std::int32_t>> loyalty_parts;  // change per season
+    std::int64_t gold_milli = 0;       // the city's own balance per season
+    std::int64_t grain_milli = 0;
 };
 
 // Pure P6 population rules (GDD §05), shared by the campaign and its acceptance tests:
@@ -262,6 +290,12 @@ public:
     foundation::Status embassy(std::uint32_t enemy_id);
     foundation::Status propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season);
     foundation::Status propose_alliance(std::uint32_t enemy_id);
+    // Realm layer.
+    foundation::Status set_tax(std::int32_t rate_bp);  // 7500, 10000 or 12500
+    foundation::Status set_policy(std::uint32_t province_id, std::int32_t policy);  // 1 self-rule, 2 ordinary, 3 direct
+    foundation::Status set_reform(const std::string& reform);
+    foundation::Status hold_rite(const std::string& god);
+    foundation::Status raze_building(std::uint32_t province_id, const std::string& building);
 
     // --- Resolving: one elementary step (a stage or one movement step) ---
     foundation::Status advance_work();

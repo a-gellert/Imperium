@@ -243,6 +243,23 @@ void print_text(const Summary& s) {
                     static_cast<double>(a.baggage_grain_milli) / 1000.0);
     }
     std::printf("  war active=%d score=%d truce_until=%u\n", c.war.active ? 1 : 0, c.war.score, c.war.truce_until);
+    for (const auto& k : c.countries) {
+        if (k.budget.research == 0) continue;  // no realm layer in this scenario
+        int levels = 0, prosperity = 0, loyalty = 0, cities = 0;
+        for (const auto& p : c.provinces) {
+            if (p.owner != k.id) continue;
+            ++cities;
+            prosperity += p.prosperity;
+            loyalty += p.loyalty;
+            for (std::int32_t l : p.levels) levels += l;
+        }
+        std::string reforms;
+        for (const std::string& r : k.reforms) reforms += (reforms.empty() ? "" : ",") + r;
+        std::printf("  realm %s: levels=%d prosperity=%d loyalty=%d piety=%d gold=%.1f (taxes %.1f industry %.1f trade %.1f admin %.1f buildings %.1f army %.1f) grain=%.1f research=%lld reforms=%s\n",
+                    k.key.c_str(), levels, cities ? prosperity / cities : 0, cities ? loyalty / cities : 0, k.piety, k.budget.gold / 1000.0,
+                    k.budget.taxes / 1000.0, k.budget.industry / 1000.0, k.budget.trade / 1000.0, k.budget.administration / 1000.0,
+                    k.budget.buildings / 1000.0, k.budget.army / 1000.0, k.budget.grain / 1000.0, static_cast<long long>(k.budget.research), reforms.c_str());
+    }
     for (const std::string& line : c.log) std::printf("  log %s\n", line.c_str());
     if (c.finished) {
         std::printf("  result winner_country=%u reason=%s\n", c.winner_country, c.end_reason.c_str());

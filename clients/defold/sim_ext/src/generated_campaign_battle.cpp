@@ -183,6 +183,9 @@ Result<CampaignBattle> Campaign::build_battle() const {
             std::int64_t morale = u->start_morale_milli + static_cast<std::int64_t>(sl.reg->experience / 25) * 2000;
             if (!sl.army->supplied) morale -= 15000;
             if (c.crisis) morale -= 15000;
+            if (s.realm.enabled) {
+                morale += static_cast<std::int64_t>(s.country_effects(c.id)[static_cast<int>(RealmEffect::Morale)]) * 1000;
+            }
             rs.start_morale_milli = morale;
             out.spec.regiments.push_back(rs);
 

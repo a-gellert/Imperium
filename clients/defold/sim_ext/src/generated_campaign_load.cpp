@@ -127,6 +127,129 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
     std::sort(impl->unit_types.begin(), impl->unit_types.end(),
               [](const CampaignUnitType& a, const CampaignUnitType& b) { return a.key < b.key; });
 
+    // --- realm layer: building chains, reforms, gods, traditions, goods ---
+    if (j.contains("realm")) {
+        const Json& rj = j["realm"];
+        CampaignRealm& realm = impl->realm;
+        if (!rj.is_object()) return err("/realm", "expected_object", "");
+        realm.enabled = true;
+        auto read_effects = [&](const Json& ej, const std::string& ptr, RealmEffects& out) -> Error {
+            if (ej.is_null()) return Error{};
+            if (!ej.is_object()) return err(ptr, "expected_object", "");
+            int found = 0;
+            for (int i = 0; i < kRealmEffectCount; ++i) {
+                const char* name = realm_effect_name(i);
+                if (!ej.contains(name)) continue;
+                std::int64_t v = 0;
+                if (!read_int(ej, name, -1000, 1000, v)) return err(ptr + "/" + name, "out_of_range", "");
+                out[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(v);
+                ++found;
+            }
+            if (found != static_cast<int>(ej.size())) return err(ptr, "unknown_effect", "");
+            return Error{};
+        };
+        auto failed = [](const Error& e) { return !e.key.empty(); };
+        auto int_field = [&](const Json& o, const char* name, std::int64_t lo, std::int64_t hi, std::int64_t def, const std::string& ptr,
+                             std::int64_t& out) -> Error {
+            out = def;
+            if (o.contains(name) && !read_int(o, name, lo, hi, out)) return err(ptr + "/" + name, "out_of_range", "");
+            return Error{};
+        };
+        const Json& tj = rj["traditions"];
+        for (std::size_t i = 0; i < tj.size(); ++i) {
+            realm.traditions.push_back(tj[i]["key"].as_string());
+            for (std::size_t k = 0; k < tj[i]["cultures"].size(); ++k) {
+                realm.culture_tradition[tj[i]["cultures"][k].as_string()] = static_cast<int>(i);
+            }
+        }
+        if (realm.traditions.size() < 2 || realm.traditions.size() > 8) return err("/realm/traditions", "out_of_range", "2..8");
+        for (std::size_t i = 0; i < rj["reforms"].size(); ++i) {
+            const Json& o = rj["reforms"][i];
+            const std::string ptr = "/realm/reforms/" + std::to_string(i);
+            RealmReform r;
+            r.key = o["key"].as_string();
+            if (r.key.empty() || realm.reform(r.key)) return err(ptr + "/key", "duplicate_or_empty_key", r.key);
+            std::int64_t v = 0;
+            if (!read_int(o, "cost", 1, 10000, v)) return err(ptr + "/cost", "out_of_range", "");
+            r.cost = static_cast<std::int32_t>(v);
+            // Only earlier reforms can be required, so the tree has no cycles.
+            for (std::size_t k = 0; k < o["requires"].size(); ++k) {
+                const std::string need = o["requires"][k].as_string();
+                if (!realm.reform(need)) return err(ptr + "/requires", "unknown_reform", need);
+                r.requires_reforms.push_back(need);
+            }
+            if (Error e = read_effects(o["effects"], ptr + "/effects", r.effects); failed(e)) return e;
+            realm.reforms.push_back(std::move(r));
+        }
+        for (std::size_t i = 0; i < rj["buildings"].size(); ++i) {
+            const Json& o = rj["buildings"][i];
+            const std::string ptr = "/realm/buildings/" + std::to_string(i);
+            RealmChain c;
+            c.key = o["key"].as_string();
+            if (c.key.empty() || realm.chain(c.key)) return err(ptr + "/key", "duplicate_or_empty_key", c.key);
+            c.group = o["group"].is_string() ? o["group"].as_string() : "";
+            c.coast = o["coast"].as_bool(false);
+            const Json& lj = o["levels"];
+            if (!lj.is_array() || lj.size() < 1 || lj.size() > 5) return err(ptr + "/levels", "out_of_range", "1..5");
+            for (std::size_t k = 0; k < lj.size(); ++k) {
+                const std::string lp = ptr + "/levels/" + std::to_string(k);
+                RealmLevel l;
+                std::int64_t v = 0;
+                if (!read_int(lj[k], "gold", 1, 100000, v)) return err(lp + "/gold", "out_of_range", "");
+                l.cost_milli = v * strategy::kMoneyUnit;
+                if (!read_int(lj[k], "seasons", 1, 40, v)) return err(lp + "/seasons", "out_of_range", "");
+                l.seasons = static_cast<std::uint32_t>(v);
+                if (Error e = int_field(lj[k], "upkeep", 0, 1000, 1, lp, v); failed(e)) return e;
+                l.upkeep_milli = v * strategy::kMoneyUnit;
+                if (Error e = int_field(lj[k], "population", 0, 10000000, 0, lp, v); failed(e)) return e;
+                l.population = static_cast<std::int32_t>(v);
+                l.reform = lj[k]["reform"].is_string() ? lj[k]["reform"].as_string() : "";
+                if (!l.reform.empty() && !realm.reform(l.reform)) return err(lp + "/reform", "unknown_reform", l.reform);
+                l.goods = lj[k]["goods"].is_string() ? lj[k]["goods"].as_string() : "";
+                if (Error e = read_effects(lj[k]["effects"], lp + "/effects", l.effects); failed(e)) return e;
+                c.levels.push_back(std::move(l));
+            }
+            realm.chains.push_back(std::move(c));
+        }
+        if (realm.chains.empty()) return err("/realm/buildings", "expected_non_empty_array", "");
+        for (std::size_t i = 0; i < rj["gods"].size(); ++i) {
+            const Json& o = rj["gods"][i];
+            const std::string ptr = "/realm/gods/" + std::to_string(i);
+            RealmGod g;
+            g.key = o["key"].as_string();
+            g.temple = o["temple"].as_string();
+            if (g.key.empty() || realm.god(g.key)) return err(ptr + "/key", "duplicate_or_empty_key", g.key);
+            if (!realm.chain(g.temple)) return err(ptr + "/temple", "unknown_building", g.temple);
+            if (Error e = read_effects(o["rite"], ptr + "/rite", g.rite); failed(e)) return e;
+            realm.gods.push_back(std::move(g));
+        }
+        for (std::size_t i = 0; i < rj["goods"].size(); ++i) {
+            RealmEffects effects{};
+            if (Error e = read_effects(rj["goods"][i]["effects"], "/realm/goods/" + std::to_string(i), effects); failed(e)) return e;
+            realm.goods.emplace_back(rj["goods"][i]["key"].as_string(), effects);
+        }
+        for (std::size_t i = 0; i < rj["slots"].size(); ++i) {
+            realm.slots.emplace_back(static_cast<std::int32_t>(rj["slots"][i][0].as_int()), static_cast<std::int32_t>(rj["slots"][i][1].as_int()));
+            if (realm.slots.back().second < 1 || realm.slots.back().second > 14 || (i > 0 && realm.slots[i - 1].first >= realm.slots[i].first)) {
+                return err("/realm/slots", "out_of_range", std::to_string(i));
+            }
+        }
+        const std::pair<const char*, std::int32_t*> numbers[] = {
+            {"research_base", &realm.research_base}, {"trade_base", &realm.trade_base},     {"trade_cap", &realm.trade_cap},
+            {"piety_start", &realm.piety_start},     {"piety_decay", &realm.piety_decay},   {"piety_gain_cap", &realm.piety_gain_cap},
+            {"piety_high", &realm.piety_high},       {"piety_low", &realm.piety_low},       {"rite_piety", &realm.rite_piety},
+        };
+        std::int64_t v = 0;
+        for (const auto& [name, value] : numbers) {
+            if (Error e = int_field(rj, name, 0, 100, *value, "/realm", v); failed(e)) return e;
+            *value = static_cast<std::int32_t>(v);
+        }
+        if (Error e = int_field(rj, "rite_gold", 0, 10000, 25, "/realm", v); failed(e)) return e;
+        realm.rite_gold_milli = v * strategy::kMoneyUnit;
+        if (Error e = int_field(rj, "rite_seasons", 1, 40, 4, "/realm", v); failed(e)) return e;
+        realm.rite_seasons = static_cast<std::uint32_t>(v);
+    }
+
     // --- countries (2..8 for the campaign engine; Italy slice uses 6) ---
     const Json& countries = j["countries"];
     if (!countries.is_array() || countries.size() < 2 || countries.size() > 8) {
@@ -164,6 +287,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         if (!read_int(cj, "influence", 0, 1000000, v)) return err(ptr + "/influence", "out_of_range", "");
         c.influence = static_cast<std::int32_t>(v);
         c.next_crisis = cj["crisis"].as_bool(false);  // optional starting crisis (tests/scenarios)
+        c.piety = impl->realm.enabled ? impl->realm.piety_start : 0;
         if (!read_int(cj, "gold", 0, 100000000, v)) return err(ptr + "/gold", "out_of_range", "");
         c.scenario_gold_milli = v * strategy::kMoneyUnit;
         if (!read_int(cj, "grain", 0, 100000000, v)) return err(ptr + "/grain", "out_of_range", "");
@@ -214,13 +338,32 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         if (!buildings.is_null() && !buildings.is_array()) return err(ptr + "/buildings", "expected_array", "");
         for (std::size_t b = 0; b < buildings.size(); ++b) {
             const std::string name = buildings[b].as_string();
-            if (!valid_building(name)) return err(ptr + "/buildings/" + std::to_string(b), "unknown_building", name);
+            if (impl->realm.enabled ? !impl->realm.chain(name) : !valid_building(name)) return err(ptr + "/buildings/" + std::to_string(b), "unknown_building", name);
             if (std::find(p.buildings.begin(), p.buildings.end(), name) != p.buildings.end()) {
                 return err(ptr + "/buildings", "duplicate_building", name);
             }
             p.buildings.push_back(name);
         }
         std::sort(p.buildings.begin(), p.buildings.end());
+        if (impl->realm.enabled) {
+            p.coast = pj["coast"].as_bool(false);
+            if (pj.contains("prosperity")) {
+                if (!read_int(pj, "prosperity", 20, 200, v)) return err(ptr + "/prosperity", "out_of_range", "20..200");
+                p.prosperity = static_cast<std::int32_t>(v);
+            }
+            const Json& levels = pj["levels"];
+            std::size_t used = 0;
+            for (const std::string& b : p.buildings) {
+                if (!levels.contains(b)) continue;
+                const std::int64_t top = static_cast<std::int64_t>(impl->realm.chain(b)->levels.size());
+                if (!read_int(levels, b.c_str(), 1, top, v)) return err(ptr + "/levels/" + b, "out_of_range", "");
+                p.levels[b] = static_cast<std::int32_t>(v);
+                ++used;
+            }
+            if (used != levels.size()) return err(ptr + "/levels", "unknown_building", "");
+            p.faith.assign(impl->realm.traditions.size(), 0);
+            p.faith[static_cast<std::size_t>(impl->realm.tradition_of(p.culture))] = 100;
+        }
         p.has_walls = std::find(p.buildings.begin(), p.buildings.end(), "walls") != p.buildings.end();
         p.max_resilience = p.has_walls ? 4 : 2;
         p.resilience = p.max_resilience;
@@ -412,6 +555,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             }
             st.embassies = sj["embassies"].as_bool(false);
             st.claims = sj["claims"].as_bool(false);
+            st.tall = sj["tall"].as_bool(false);
             if (sj.contains("battle")) {
                 const std::string& b = sj["battle"].as_string();
                 if (!Campaign::known_battle_stance(b)) return err(ptr + "/battle", "unknown_stance", b);
@@ -426,6 +570,14 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 const std::string& u = sj["units"][k].as_string();
                 if (!impl->unit(u)) return err(ptr + "/units", "unknown_unit", u);
                 st.units.push_back(u);
+            }
+            if (impl->realm.enabled) {
+                for (std::size_t k = 0; k < sj["reforms"].size(); ++k) {
+                    st.reforms.push_back(sj["reforms"][k].as_string());
+                    if (!impl->realm.reform(st.reforms.back())) return err(ptr + "/reforms", "unknown_reform", st.reforms.back());
+                }
+                st.god = sj["god"].is_string() ? sj["god"].as_string() : "";
+                if (!st.god.empty() && !impl->realm.god(st.god)) return err(ptr + "/god", "unknown_god", st.god);
             }
             impl->ai_styles.push_back(std::move(st));
         }
@@ -571,7 +723,8 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         const std::pair<const char*, std::int32_t*> fields[] = {
             {"battle", &g.battle},   {"outnumbered", &g.outnumbered},   {"battle_min_men", &g.battle_min_men},
             {"city", &g.city},       {"capital", &g.capital},           {"annexed_city", &g.annexed_city},
-            {"annexed_capital", &g.annexed_capital},
+            {"annexed_capital", &g.annexed_capital}, {"great_work", &g.great_work},
+            {"flourishing_max", &g.flourishing_max}, {"flourishing_from", &g.flourishing_from},
         };
         for (const auto& [name, value] : fields) {
             std::int64_t v = 0;
@@ -599,6 +752,26 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
     }
     impl->graph.finalize();
     impl->setup_accounts_and_initial_posts();
+    if (impl->realm.enabled) {
+        // Borderlands start mixed: a tenth of the people keep the faith of each neighbouring tradition.
+        std::vector<std::vector<std::int32_t>> mixed;
+        for (const auto& p : impl->provinces) {
+            const std::size_t own = static_cast<std::size_t>(impl->realm.tradition_of(p.culture));
+            std::vector<std::int32_t> faith = p.faith;
+            for (std::uint32_t n : p.neighbors) {
+                const std::size_t t = static_cast<std::size_t>(impl->realm.tradition_of(impl->provinces[n - 1].culture));
+                if (t == own || faith[t] != 0 || faith[own] <= 70) continue;
+                faith[t] = 10;
+                faith[own] -= 10;
+            }
+            mixed.push_back(std::move(faith));
+        }
+        for (std::size_t i = 0; i < mixed.size(); ++i) {
+            impl->provinces[i].faith = std::move(mixed[i]);
+            impl->refresh_defence(impl->provinces[i]);
+            impl->provinces[i].resilience = impl->provinces[i].max_resilience;
+        }
+    }
     impl->open_season();
     impl->world_sync();
     return Result<Campaign>(Campaign(std::move(impl)));
