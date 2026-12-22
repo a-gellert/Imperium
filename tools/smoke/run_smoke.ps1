@@ -192,7 +192,7 @@ Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=deployment' 1 "CONTINUE BEFOR
 Expect $logs.stance 'SMOKE:STANCE hold' 1 "BATTLE STANCE"
 Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=fighting' 1 "CONTINUE IN BATTLE"
 Expect $logs.stance 'SMOKE:BATTLE_DONE phase=report' 1 "CAMPAIGN BATTLE"
-Expect $logs.deploy 'SMOKE:DEPLOY ok orders' 8 "ORDERS OF SINGLE REGIMENTS"
+Expect $logs.deploy 'SMOKE:DEPLOY ok orders' 9 "ORDERS OF SINGLE REGIMENTS"
 Expect $logs.deploy 'SMOKE:DEPLOY refused' 0 "NO ORDER REFUSED"
 Expect $logs.deploy 'SMOKE:AFTERMATH regiments=9' 1 "STATISTICS OF THE BATTLE"
 if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }
