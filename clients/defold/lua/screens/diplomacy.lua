@@ -346,6 +346,7 @@ function M.open(S, focus_id)
 	if not quiet or S.diplo_focus ~= chosen.id then S.diplo_confirm = nil end
 	S.diplo_focus = chosen.id
 	local win = api.modal(S, W, H, T("cl.diplo.title", "Diplomacy"), "embassy", quiet)
+	S.window = "diplomacy"
 	S.diplo_open = S.modal_node
 	local mine = api.player(cv)
 	kit.icon(win, W / 2 - 220, H / 2 - 36, 26, "influence")
@@ -356,7 +357,7 @@ function M.open(S, focus_id)
 	draw_list(S, cv, win, others, chosen)
 	draw_info(S, cv, win, chosen)
 	draw_actions(S, cv, win, chosen)
-	kit.button({ parent = win, x = LIST_X + LIST_W / 2, y = -H / 2 + 40, w = LIST_W, h = 44, text = T("cl.btn.close", "Close"), style = "dark", group = "modal", scale = 1.1,
+	kit.button({ id = "close", parent = win, x = LIST_X + LIST_W / 2, y = -H / 2 + 40, w = LIST_W, h = 44, text = T("cl.btn.close", "Close"), style = "dark", group = "modal", scale = 1.1,
 		on_click = function() api.close(S) end })
 end
 

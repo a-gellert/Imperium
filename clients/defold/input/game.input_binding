@@ -102,3 +102,15 @@ key_trigger {
   input: KEY_L
   action: "language"
 }
+mouse_trigger {
+  input: MOUSE_WHEEL_UP
+  action: "zoom_in"
+}
+mouse_trigger {
+  input: MOUSE_WHEEL_DOWN
+  action: "zoom_out"
+}
+touch_trigger {
+  input: TOUCH_MULTI
+  action: "multitouch"
+}

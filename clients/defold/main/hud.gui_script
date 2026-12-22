@@ -9,6 +9,7 @@ local kit = require("lua.ui.kit")
 local menu = require("lua.screens.menu")
 local campaign = require("lua.screens.campaign")
 local battle = require("lua.screens.battle")
+local guide = require("lua.guide")
 
 local SAVE_APP = "imperium_v1"
 
@@ -26,13 +27,59 @@ end
 function App:settings_path() return sys.get_save_file(SAVE_APP, "settings") end
 function App:save_path() return sys.get_save_file(SAVE_APP, "campaign") end
 
+-- { lang, seen = { windows the adviser has explained }, tutorial_done }
 function App:load_settings()
 	local ok, t = pcall(sys.load, self:settings_path())
-	if ok and type(t) == "table" and t.lang then l10n.set_lang(t.lang) end
+	self.settings = ok and type(t) == "table" and t or {}
+	self.settings.seen = self.settings.seen or {}
+	-- the first launch speaks the language of the device
+	l10n.set_lang(self.settings.lang or (string.find(sys.get_sys_info().language or "", "^ru") and "ru" or "en"))
 end
 
 function App:store_settings()
-	pcall(sys.save, self:settings_path(), { lang = l10n.lang() })
+	self.settings.lang = l10n.lang()
+	pcall(sys.save, self:settings_path(), self.settings)
+end
+
+-- ---------------------------------------------------------------------- window
+
+local function js(code) return html5 and html5.run(code) or "" end
+
+-- Watches the size of the window; every screen lays itself out again when it changes.
+function App:check_window()
+	local w, h = window.get_size()
+	if w == self.win_w and h == self.win_h and not self.touch_changed then return end
+	self.win_w, self.win_h, self.touch_changed = w, h, nil
+	local density = tonumber(js("(function(){var c=document.getElementById('canvas');return c.width/Math.max(1,c.clientWidth)})()"))
+	if not density then density = self.touch and math.max(1, math.min(w, h) / 390) or 1 end
+	if not kit.set_window(w, h, density, self.touch) or not self.screen then return end
+	print(string.format("SMOKE:VIEW %dx%d touch=%s k=%.2f", w, h, tostring(self.touch), kit.view.k))
+	campaign.layout(self.campaign)
+	battle.layout(self.battle)
+	self.guide:layout()
+	campaign.place_window(self.campaign)
+	if self.screen == "menu" then menu.refresh(self.menu)
+	elseif self.screen == "campaign" then campaign.refresh(self.campaign) end
+end
+
+function App:set_touch(on)
+	if self.touch == on then return end
+	self.touch, self.touch_changed = on, true
+	self:check_window()
+end
+
+function App:can_fullscreen()
+	if self.fullscreen_ok == nil then
+		self.fullscreen_ok = js("(document.fullscreenEnabled||document.webkitFullscreenEnabled)?'1':'0'") == "1"
+	end
+	return self.fullscreen_ok
+end
+
+function App:fullscreen()
+	js("(function(){var d=document,e=d.documentElement;" ..
+		"if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}" ..
+		"var p=(e.requestFullscreen||e.webkitRequestFullscreen).call(e);" ..
+		"if(p&&p.then)p.then(function(){if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(function(){})}).catch(function(){})})()")
 end
 
 function App:show(name)
@@ -52,14 +99,23 @@ end
 
 -- Fixed seed: keyboard shortcuts and the smoke test, comparable with the simulator CLI.
 function App:start_campaign(scenario)
+	self.guide:stop()
 	self:show("campaign")
 	campaign.open(self.campaign, scenario)
 end
 
 -- What the player starts from the menu: a fresh seed and the goal of the scenario first.
 function App:new_campaign(scenario, country)
+	self.guide:stop()
 	self:show("campaign")
-	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country })
+	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, guided = true })
+end
+
+-- The tutorial is a real campaign of Rome with an adviser; afterwards it simply goes on.
+function App:start_tutorial()
+	self:show("campaign")
+	campaign.open(self.campaign, "italy_slice", nil, { seed = 42, player = "rome", guided = true })
+	self.guide:start(1)
 end
 
 function App:open_skirmish()
@@ -105,7 +161,7 @@ function App:save_campaign()
 	local blob = self.gateway:save()
 	if not blob then return false end
 	local data = { scenario = c.scenario, season = c.view.campaign.season, blob = to_hex(blob), finished = c.view.campaign.finished,
-		before = c.prev_cv, routes = {} }
+		before = c.prev_cv, routes = {}, guided = c.guided, tutorial = self.guide.step }
 	for id, r in pairs(c.routes or {}) do data.routes[#data.routes + 1] = { army = id, path = r.path, fight = r.fight } end
 	local ok, res = pcall(sys.save, self:save_path(), data)
 	ok = ok and res ~= false
@@ -131,6 +187,7 @@ function App:continue_campaign()
 	local view, err = self.gateway:restore(from_hex(t.blob), string.format("c%d-%d", os.time(), self.restores))
 	self:show("campaign")
 	if not view then
+		self.guide:stop()
 		campaign.open(self.campaign, t.scenario)
 		campaign.toast(self.campaign, tostring(err), true)
 		return
@@ -139,7 +196,8 @@ function App:continue_campaign()
 	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season) .. " phase=" .. tostring(view.phase))
 	local routes = {}
 	for _, r in ipairs(t.routes or {}) do routes[r.army] = { path = r.path, fight = r.fight } end
-	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes })
+	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes, guided = t.guided })
+	if t.tutorial then self.guide:start(t.tutorial) else self.guide:stop() end
 end
 
 function init(self)
@@ -149,9 +207,13 @@ function init(self)
 	app.gateway = gateway_mod.new()
 	app.store = store_mod.new()
 	app:load_settings()
+	local system = sys.get_sys_info().system_name
+	app.touch = system == "Android" or system == "iPhone OS" or js("matchMedia('(pointer: coarse)').matches?'1':'0'") == "1"
+	app:check_window()
 	app.menu = menu.new(app)
 	app.campaign = campaign.new(app)
 	app.battle = battle.new(app)
+	app.guide = guide.new(app)
 	app:show("menu")
 	menu.refresh(app.menu)
 	print("SMOKE:READY native=" .. tostring(app.gateway:is_available()))
@@ -159,11 +221,18 @@ end
 
 function update(self, dt)
 	local app = self.app
-	if app.screen == "battle" then battle.update(app.battle, dt) end
+	app:check_window()
+	if app.screen == "battle" then battle.update(app.battle, dt)
+	elseif app.screen == "campaign" then campaign.update(app.campaign, dt) end
+	app:hold(dt)
+	app.guide:update(dt)
 end
 
 local A = {
 	touch = hash("touch"),
+	multitouch = hash("multitouch"),
+	zoom_in = hash("zoom_in"),
+	zoom_out = hash("zoom_out"),
 	route = hash("route"),
 	shift = hash("shift"),
 	next_army = hash("next_army"),
@@ -181,21 +250,107 @@ local A = {
 	language = hash("language"),
 }
 
+-- ---------------------------------------------------------------------- pointer
+-- The mouse button and the first finger (the engine reports it as the mouse button too) go one way:
+-- a press remembers where it began, the release acts. In between it may become a drag of the map or,
+-- with a finger, a long press.
+
+local LONG_PRESS = 0.45
+
+function App:on_map() return self.screen == "campaign" and not kit.modal_open() end
+
+function App:press(x, y)
+	local c = self.campaign
+	if self.screen == "campaign" then campaign.end_peek(c) end
+	local b = kit.find_button(x, y)
+	local over = kit.over_guide(x, y)
+	self.pointer = { x = x, y = y, x0 = x, y0 = y, t = 0, button = b, over = over,
+		map = not b and not over and self:on_map() and not campaign.over_ui(c, x, y) }
+	if b then kit.press(b) end
+end
+
+function App:drag(x, y)
+	local p = self.pointer
+	if not p then return end
+	if not p.moved and math.abs(x - p.x0) + math.abs(y - p.y0) > (self.touch and 16 or 8) then p.moved = true end
+	if p.moved and p.map and not p.peek and self:on_map() then campaign.pan(self.campaign, x - p.x, y - p.y) end
+	p.x, p.y = x, y
+end
+
+function App:release(x, y)
+	local p = self.pointer
+	self.pointer = nil
+	if not p then return end
+	if p.button then
+		kit.unpress(p.button)
+		local b = kit.find_button(x, y)
+		-- a panel redrawn meanwhile has new buttons in the old places
+		if b and (b == p.button or (not kit.alive(p.button) and not p.moved)) and b.on_click then b.on_click(b) end
+		if self.touch then kit.unhover() end
+	elseif p.map and not p.moved and not p.peek and self:on_map() then
+		campaign.map_click(self.campaign, x, y)
+	end
+end
+
+function App:hold(dt)
+	local p = self.pointer
+	if not p or not self.touch or not p.map or p.moved or p.peek then return end
+	p.t = p.t + math.min(dt, 0.1)  -- by frames: on a slow phone a tap must not turn into a long press
+	if p.t > LONG_PRESS and self:on_map() then p.peek = campaign.peek_at(self.campaign, p.x, p.y) end
+end
+
+-- Two fingers move and zoom the map; what the first finger had begun is dropped.
+function App:pinch(touches)
+	local live = {}
+	for _, t in ipairs(touches) do
+		if not t.released then live[#live + 1] = t end
+	end
+	if #live < 2 then
+		self.pinching = #live > 0 and self.pinching and { ended = true } or nil
+		return
+	end
+	if self.pointer then
+		if self.pointer.button then kit.unpress(self.pointer.button) end
+		self.pointer = nil
+	end
+	local ax, ay = kit.to_plane(live[1].x, live[1].y)
+	local bx, by = kit.to_plane(live[2].x, live[2].y)
+	local x, y = (ax + bx) / 2, (ay + by) / 2
+	local d = math.max(20, math.sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by)))
+	local old = self.pinching
+	if old and old.d and self:on_map() then
+		campaign.pan(self.campaign, x - old.x, y - old.y)
+		campaign.zoom(self.campaign, x, y, d / old.d)
+	end
+	self.pinching = { x = x, y = y, d = d }
+end
+
 function on_input(self, action_id, action)
 	local app = self.app
+	if action_id == A.multitouch then
+		app:set_touch(true)
+		app:pinch(action.touch or {})
+		return true
+	end
+	local x, y
+	if action.x then x, y = kit.to_plane(action.x, action.y) end
 	if action_id == nil then
-		kit.hover(action.x, action.y)
-		if app.screen == "campaign" then campaign.map_hover(app.campaign, action.x, action.y) end
+		if x and not app.touch then
+			kit.hover(x, y)
+			if app.screen == "campaign" then campaign.map_hover(app.campaign, x, y) end
+		end
 		return false
 	end
 	if action_id == A.touch then
 		if action.pressed then
-			if kit.click(action.x, action.y) then return true end
-			if app.screen == "campaign" and not kit.modal_open() then
-				return campaign.map_click(app.campaign, action.x, action.y)
-			end
-		end
-		return false
+			if not app.pinching then app:press(x, y) end
+		elseif action.released then app:release(x, y)
+		else app:drag(x, y) end
+		return true
+	end
+	if action_id == A.zoom_in or action_id == A.zoom_out then
+		if action.value ~= 0 and x and app:on_map() then campaign.zoom(app.campaign, x, y, action_id == A.zoom_in and 1.12 or 1 / 1.12) end
+		return true
 	end
 	if action_id == A.shift then
 		if app.screen == "campaign" and (action.pressed or action.released) then campaign.set_shift(app.campaign, not action.released) end
@@ -203,7 +358,7 @@ function on_input(self, action_id, action)
 	end
 	if not action.pressed then return false end
 	if action_id == A.route then
-		if app.screen == "campaign" and not kit.modal_open() then return campaign.route_click(app.campaign, action.x, action.y) end
+		if app:on_map() and not kit.over_guide(x, y) then return campaign.route_click(app.campaign, x, y) end
 		return false
 	end
 	-- keyboard shortcuts (also used by the headless smoke test)

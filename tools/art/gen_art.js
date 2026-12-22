@@ -515,6 +515,12 @@ const ICONS = {
     P(S.rect(32, 44, 16, 9, 1), '#f0ede6'),
   ],
   menu: () => [P(S.union(S.rect(32, 16, 22, 4, 2), S.rect(32, 32, 22, 4, 2), S.rect(32, 48, 22, 4, 2)), '#e8dcc0')],
+  tutorial: () => [
+    P(S.rect(32, 34, 17, 20, 2), '#efe0b8'),
+    P(S.rect(32, 13, 22, 5, 5), '#d9bd82'),
+    P(S.rect(32, 55, 22, 5, 5), '#d9bd82'),
+    ...[25, 32, 39, 46].map((y, i) => D(S.rect(i === 3 ? 27 : 32, y, i === 3 ? 7 : 12, 1.4, 1), '#8a5a30')),
+  ],
   globe: () => [
     P(S.circle(32, 32, 24), '#5f8fb8'),
     D(S.ellipse(32, 32, 10, 24), '#3f6a90'),
@@ -642,6 +648,14 @@ UI.shield = () => {
   img.paint(cov1((x, y) => sh(x, y) - 2.2), [36, 24, 14]);
   img.paint(cov1(sh), (x, y) => mix([255, 255, 255], [196, 196, 196], y / 64));
   img.paint(cov1(S.inter(sh, S.rect(16, 20, 10, 14))), [255, 255, 255], 0.25);
+  return img;
+};
+// The adviser's frame around what should be pressed: a hollow rounded rectangle with a soft glow.
+UI.focus = () => {
+  const img = new Img(64, 64);
+  const edge = S.rect(32, 32, 24, 24, 9);
+  img.paint((x, y) => 0.55 * (1 - smooth(0, 7.5, Math.abs(edge(x, y)))), [255, 255, 255]);
+  img.paint(cov1((x, y) => Math.abs(edge(x, y)) - 1.7), [255, 255, 255]);
   return img;
 };
 UI.arrow = () => new Img(32, 32).paint(cov1(S.poly([[4, 4], [30, 16], [4, 28], [10, 16]])), [255, 255, 255]);

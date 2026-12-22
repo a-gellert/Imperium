@@ -24,13 +24,14 @@ function Run-All([System.Collections.Specialized.OrderedDictionary]$scenarios) {
     $jobs = [ordered]@{}
     foreach ($name in $scenarios.Keys) {
         while (@($jobs.Values | Where-Object { $_.State -eq 'Running' }).Count -ge $Parallel) { Start-Sleep -Milliseconds 300 }
-        $jobs[$name] = Start-Job -ArgumentList (Join-Path $PSScriptRoot "web_smoke.js"), $Bundle, $outDir, $scenarios[$name] -ScriptBlock {
-            param($js, $bundle, $out, $steps)
-            $log = @(& node $js $bundle $out --size=1280x720 "--steps=$steps" 2>&1 | ForEach-Object { "$_" })
+        $jobs[$name] = Start-Job -ArgumentList (Join-Path $PSScriptRoot "web_smoke.js"), $Bundle, $outDir, $scenarios[$name], $(if ($flags[$name]) { $flags[$name] -join " " } else { "--size=1280x720" }) -ScriptBlock {
+            param($js, $bundle, $out, $steps, $screen)
+            $screen = $screen.Split(" ")
+            $log = @(& node $js $bundle $out $screen --lang=en "--steps=$steps" 2>&1 | ForEach-Object { "$_" })
             # the browser itself did not start (busy port): the game never ran, so try once more
             if ($log -match 'CDP connect failed') {
                 "browser did not start, retrying"
-                $log = @(& node $js $bundle $out --size=1280x720 "--steps=$steps" 2>&1 | ForEach-Object { "$_" })
+                $log = @(& node $js $bundle $out $screen --lang=en "--steps=$steps" 2>&1 | ForEach-Object { "$_" })
             }
             $log
         }
@@ -53,7 +54,7 @@ function Spot([string]$scenario, [string]$key, [int]$tokens = 0) {
     $c = ($layout.provinces | Where-Object { $_.key -eq $key }).center
     $x = $c[0]; $y = 56 + $c[1]
     if ($tokens -gt 0) { $x += (1 - ($tokens + 1) / 2) * 42 * $layout.ui_scale; $y += 34 * $layout.ui_scale }
-    return "{0},{1}" -f [int](37 + $x * 0.942), [int]($y * 0.942)
+    return "{0},{1}" -f [int]$x, [int]$y
 }
 $layouts = @{}
 
@@ -98,13 +99,15 @@ function Check-Parity([object[]]$log, [string]$pattern, [string]$cliArgs, [strin
     return $true
 }
 
-# Screen coordinates below are page pixels of the 1280x720 viewport (the canvas is letterboxed:
-# page = 37 + game_x * 0.942, (720 - game_y) * 0.942).
+# Screen coordinates below are page pixels of the 1280x720 viewport, which the canvas fills:
+# page = game_x, 720 - game_y.
 
-$menuFirst = "320,264"   # first menu button: Continue when there is a save, otherwise the big campaign
-$endSeason = "1106,638"   # big button in the bottom right corner
-$city = "129,372"; $recruit = "273,372"   # buttons of Rome's card
+$menuFirst = "300,280"   # first menu button: Continue when there is a save, otherwise the tutorial
+$menuNew = "300,346"     # the big campaign when there is no save
+$endSeason = "1135,677"   # big button in the bottom right corner
+$city = "98,395"; $recruit = "251,395"   # buttons of Rome's card
 $runs = [ordered]@{}
+$flags = @{}   # another screen than the usual 1280x720 with a mouse
 
 # Two Fords skirmish from the menu: plan A, plan B, confirm, attack, skip, results, accept.
 $runs.battle = "until:SMOKE:READY,60;wait:1.5;shot:0_menu;key:C;wait:1.2;shot:1_planning;key:Digit1;wait:0.6;shot:2_plan_a;key:Digit2;wait:0.6;key:Enter;wait:1.2;shot:3_ready;key:Enter;wait:5;shot:4_fighting;key:Space;wait:3;shot:5_report;key:Enter;wait:1;shot:6_finished"
@@ -115,18 +118,18 @@ $runs.italy = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;shot:7_campaign;key:
 # Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua. Esc must not
 # dismiss the question; the battle is left for the menu and continued twice: before and during the fight.
 $runs.stance = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;click:$endSeason;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
-    "key:Escape;wait:1;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:977,331;wait:0.5;shot:9b_stance_hold;click:1074,638;wait:6;" +
+    "key:Escape;wait:1;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:998,351;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
     "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Space;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
-$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:602,201;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:980,26;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:819,432;wait:4;shot:13e_season_report"
+$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:600,213;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
 
 # 30-province Italy: all 60 seasons.
 $runs.full = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:14_slice_finished"
 
 # New campaign from the menu: the goal window, reachable provinces, tooltip; then an order after each of
 # two Continues (every restored session must execute its orders, not answer with old receipts).
-$runs.orders = "until:SMOKE:READY,60;wait:1.5;click:$menuFirst;wait:1;shot:15a_pick_country;click:250,322;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
+$runs.orders = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:1;shot:15a_pick_country;click:226,342;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
     "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice beneventum);wait:0.8;shot:16b_march_question;key:Enter;wait:0.6;shot:17_order;" +
     "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice tibur);wait:0.8;shot:18_order_after_continue"
 
@@ -137,22 +140,35 @@ $runs.routes = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;ke
 
 # The realm: choose a reform, raise the tax, hold a rite, found roads in Rome, look at the map of faiths;
 # everything must survive Menu and Continue, then the season is played.
-$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:403,463;wait:0.6;shot:20_realm_economy;click:591,72;wait:0.5;click:304,296;wait:0.6;shot:21_realm_reforms;" +
-    "click:704,72;wait:0.5;click:240,512;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:685,271;wait:0.6;shot:23_city;click:1043,537;wait:0.8;shot:24_city_building;" +
-    "key:Escape;wait:0.4;click:184,650;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:851,26;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
+$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:389,492;wait:0.6;shot:20_realm_economy;click:588,76;wait:0.5;click:283,314;wait:0.6;shot:21_realm_reforms;" +
+    "click:708,76;wait:0.5;click:215,544;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:688,288;wait:0.6;shot:23_city;click:1068,570;wait:0.8;shot:24_city_building;" +
+    "key:Escape;wait:0.4;click:156,690;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
 
 # Politics: a privilege, games, a new treasurer; then a few seasons to meet events and reports.
-$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:930,72;wait:0.6;shot:30_houses;click:1043,156;wait:0.6;click:209,394;wait:0.6;shot:31_privileges;click:391,207;wait:0.6;shot:32_houses_after;" +
-    "click:1043,72;wait:0.6;click:455,185;wait:0.5;shot:33_people;click:883,258;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
+$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:30_houses;click:1068,166;wait:0.6;click:183,418;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;" +
+    "click:1068,76;wait:0.6;click:444,196;wait:0.5;shot:33_people;click:898,274;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
 
 # The market and the laws: borrow from a house, propose a law, win two houses over by a gift and by pressure; the bill
 # survives Menu and Continue and is voted on at the end of the second season.
-$runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:478,72;wait:0.6;click:975,258;wait:0.6;shot:50_market;click:817,72;wait:0.6;click:1052,253;wait:0.6;click:243,528;wait:0.6;click:442,560;wait:0.6;shot:51_bill;" +
-    "click:260,381;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:851,26;wait:0.8;click:930,72;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,312;wait:1;shot:55b_after_event;click:851,26;wait:0.8;click:817,72;wait:0.6;shot:56_law_in_force"
+$runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:468,76;wait:0.6;click:996,274;wait:0.6;shot:50_market;click:828,76;wait:0.6;click:1077,269;wait:0.6;click:219,561;wait:0.6;click:430,594;wait:0.6;shot:51_bill;" +
+    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,331;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:828,76;wait:0.6;shot:56_law_in_force"
 
 # Diplomacy: choose Tarentum in the list, send an embassy, marry into their houses; one click on "Declare war" only asks;
 # then make peace with Samnium.
-$runs.diplomacy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:980,26;wait:0.8;shot:40_diplomacy;click:255,337;wait:0.6;shot:41_tarentum;click:963,145;wait:0.6;click:963,192;wait:0.6;click:963,286;wait:0.6;click:963,569;wait:0.6;shot:42_embassy_and_marriage;click:255,213;wait:0.6;click:963,192;wait:0.6;shot:43_peace;key:Escape;wait:0.4;click:109,650;wait:0.6;shot:43b_map_of_relations;key:E;wait:4;shot:44_season2"
+$runs.diplomacy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:1001,28;wait:0.8;shot:40_diplomacy;click:231,358;wait:0.6;shot:41_tarentum;click:983,154;wait:0.6;click:983,204;wait:0.6;click:983,304;wait:0.6;click:983,604;wait:0.6;shot:42_embassy_and_marriage;click:231,226;wait:0.6;click:983,204;wait:0.6;shot:43_peace;key:Escape;wait:0.4;click:76,690;wait:0.6;shot:43b_map_of_relations;key:E;wait:4;shot:44_season2"
+
+# The tutorial from the menu to its last step: the driver presses what the adviser points at.
+$runs.tutorial = "until:SMOKE:READY,60;wait:1;click:$menuFirst;follow:4;shot:60_tutorial_march;follow:4;shot:61_tutorial_city;follow:3;wait:1;shot:62_tutorial_battle;follow:all;wait:0.5;shot:63_tutorial_done"
+
+# A phone held sideways: the first steps of the tutorial by touch.
+$flags.phone = @("--size=844x390", "--touch=1", "--dpr=2")
+$runs.phone = "until:SMOKE:READY,60;wait:1;tap:200,140;follow:6;wait:0.5;shot:64_phone_order;follow:3;wait:0.5;shot:65_phone_city"
+
+# Fingers without the tutorial: long press, a route with a second point, the adviser's note at the first look into a
+# window, then zoom and drag. The press is long because the game draws few frames per second here.
+$flags.fingers = $flags.phone
+$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:200,195;wait:0.8;tap:150,190;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
+    "pinch:440,260,120,220;wait:0.4;swipe:560,260,440,200;wait:0.4;shot:68_phone_zoom;tap:590,20;wait:1;shot:69_phone_note"
 
 $logs = Run-All $runs
 foreach ($name in $runs.Keys) {
@@ -181,6 +197,12 @@ Expect $logs.orders 'SMOKE:CONTINUE season=1 phase=planning' 2 "CONTINUE TWICE"
 Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"
 Expect $logs.routes 'SMOKE:ORDER set_order ok' 2 "WAYPOINT"
 Expect $logs.routes 'SMOKE:ROUTE_LEG army=2 steps=1 of 1' 1 "SECOND LEG OF A LONG MARCH"
+
+Expect $logs.tutorial 'SMOKE:TUTORIAL done' 1 "TUTORIAL TO THE END"
+Expect $logs.tutorial 'the adviser is silent' 0 "TUTORIAL NEVER STUCK"
+Expect $logs.phone 'SMOKE:ORDER (set_order|build) ok' 2 "ORDERS BY TOUCH"
+Expect $logs.fingers 'SMOKE:ORDER set_order ok' 1 "ROUTE BY TOUCH"
+Expect $logs.fingers 'SMOKE:NOTE economy' 1 "NOTE OF THE ADVISER"
 
 if (-not $failed) {
     Write-Host "SMOKE OK"

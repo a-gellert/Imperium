@@ -4,10 +4,13 @@
 // Usage:
 //   node tools/web_smoke.js <bundle_dir> <out_dir> [--size=960x540] [--secs=8] [--lang=en]
 //        [--cfg=potato_war.cheats=1,potato_war.skip_onboarding=1]
+//        [--touch=1 --dpr=2]   a phone: touch input, coarse pointer
 //        [--steps="wait:6;shot:menu;click:480,300;key:Escape;drag:300,300,200,350;hide;wait:1;show;js:window._isEngineLoopPaused"]
 //
 // Steps: wait:<s> | until:<log text>,<max s> | shot:<name> | click:<x>,<y> | rclick:<x>,<y> | keydown:<Key> | keyup:<Key> | drag:<x1>,<y1>,<x2>,<y2> | key:<Key> (Escape, Space, ArrowLeft, F10...)
 //        hold:<Key>,<s> | hide | show (simulated tab visibility change) | js:<expression> (prints the result)
+//        follow:<n>|all (presses n times what the adviser of the tutorial points at)
+//        tap:<x>,<y> | hold1:<x>,<y>,<s>[,<shot>] | swipe:<x1>,<y1>,<x2>,<y2> | pinch:<x>,<y>,<from>,<to> (fingers, with --touch=1)
 // Exit code is 1 when Lua/JS errors were seen, so it can gate a build.
 const fs = require('fs');
 const path = require('path');
@@ -19,7 +22,7 @@ if (!BUNDLE || !OUT) {
   console.error('usage: node tools/web_smoke.js <bundle_dir> <out_dir> [--size=WxH] [--steps=...]');
   process.exit(2);
 }
-const opt = { size: '960x540', secs: '8', lang: '', steps: '', cfg: '', poki: '' };
+const opt = { touch: '', dpr: '1', size: '960x540', secs: '8', lang: '', steps: '', cfg: '', poki: '' };
 for (const a of rest) {
   const m = a.match(/^--(\w+)=(.*)$/);
   if (m) opt[m[1]] = m[2];
@@ -124,7 +127,8 @@ function patchedIndex() {
     }
   }
   if (opt.lang) {
-    html = html.replace('<head>', `<head>\n<script>Object.defineProperty(navigator, 'language', { get: function () { return '${opt.lang}'; } });</script>`);
+    html = html.replace('<head>', `<head>\n<script>Object.defineProperty(navigator, 'language', { get: function () { return '${opt.lang}'; } });
+Object.defineProperty(navigator, 'languages', { get: function () { return ['${opt.lang}']; } });</script>`);
   }
   return html;
 }
@@ -212,6 +216,8 @@ srv.listen(PORT, '127.0.0.1', async () => {
     ws.addEventListener('message', onMsg);
     ws.send(JSON.stringify({ id, method, params }));
   });
+  let silent = false;  // the tutorial got stuck: the rest of the scenario makes no sense
+  let followed = 0;  // lines of the log already answered by follow
   const seen = [];  // SMOKE: lines of the game log
   ws.addEventListener('message', ev => {
     const d = JSON.parse(ev.data);
@@ -240,7 +246,11 @@ srv.listen(PORT, '127.0.0.1', async () => {
   await new Promise(r => ws.addEventListener('open', r));
   await cdp('Runtime.enable');
   await cdp('Page.enable');
-  await cdp('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 1, mobile: false });
+  await cdp('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: Number(opt.dpr) || 1, mobile: !!opt.touch });
+  if (opt.touch) {
+    await cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await cdp('Page.reload');  // the game asks for the kind of pointer when it starts
+  }
 
   const shot = async name => {
     const s = await cdp('Page.captureScreenshot', { format: 'png' });
@@ -253,6 +263,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
     return r && r.result ? r.result.value : undefined;
   };
   const mouse = (type, x, y, button = 'left') => cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
+  const fingers = (type, ...pts) => cdp('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   const KEYS = {
     Escape: 27, Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13,
     F6: 117, F7: 118, F8: 119, F9: 120, F10: 121, KeyQ: 81, KeyA: 65, KeyD: 68, KeyW: 87, Digit1: 49, Digit2: 50, Backspace: 8, Tab: 9, ShiftLeft: 16,
@@ -273,6 +284,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
     await shot('boot');
   } else {
     for (const step of opt.steps.split(';').filter(Boolean)) {
+      if (silent) break;
       const idx = step.indexOf(':');
       const cmd = idx < 0 ? step : step.slice(0, idx);
       const arg = idx < 0 ? '' : step.slice(idx + 1);
@@ -289,6 +301,47 @@ srv.listen(PORT, '127.0.0.1', async () => {
         await mouse('mousePressed', n[0], n[1]);
         await sleep(90);
         await mouse('mouseReleased', n[0], n[1]);
+        await sleep(150);
+      } else if (cmd === 'tap' || cmd === 'hold1') {
+        await fingers('touchStart', [n[0], n[1]]);
+        await sleep(cmd === 'tap' ? 80 : n[2] * 1000);
+        if (cmd === 'hold1' && n.length > 3) await shot(arg.split(',')[3]);  // while the finger is down
+        await fingers('touchEnd');
+        await sleep(150);
+      } else if (cmd === 'follow') {
+        // follow:all goes on until the tutorial is over; follow:all,<prefix> also takes a picture of every step
+        const [count, prefix] = arg.split(',');
+        let step;
+        for (let k = 0; k < (count === 'all' ? 45 : n[0] || 1); k++) {
+          if (seen.some(l => l.includes('SMOKE:TUTORIAL done'))) break;
+          const stop = Date.now() + 8000;
+          const last = () => { for (let i = seen.length - 1; i >= followed; i--) if (seen[i].includes('SMOKE:GUIDE ')) return seen[i]; };
+          while (!last() && Date.now() < stop) await sleep(100);
+          const m = /SMOKE:GUIDE (\S+) (\S+) (\S+) (\S+)/.exec(last() || '');
+          if (!m) { errors++; silent = true; console.log('[follow] the adviser is silent'); await shot('silent'); break; }
+          if (prefix && m[1] !== step) await shot(prefix + (step = m[1]));
+          followed = seen.length;
+          const x = m[2] * VW, y = m[3] * VH, button = m[4];
+          if (opt.touch) {
+            await fingers('touchStart', [x, y]); await sleep(80); await fingers('touchEnd');
+          } else {
+            await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y, button); await sleep(90); await mouse('mouseReleased', x, y, button);
+          }
+          await sleep(150);
+        }
+      } else if (cmd === 'swipe') {
+        await fingers('touchStart', [n[0], n[1]]);
+        for (let k = 1; k <= 10; k++) { await sleep(30); await fingers('touchMove', [n[0] + (n[2] - n[0]) * k / 10, n[1] + (n[3] - n[1]) * k / 10]); }
+        await fingers('touchEnd');
+        await sleep(150);
+      } else if (cmd === 'pinch') {
+        const at = d => [[n[0] - d / 2, n[1]], [n[0] + d / 2, n[1]]];
+        await fingers('touchStart', ...at(n[2]));
+        for (let k = 1; k <= 10; k++) { await sleep(30); await fingers('touchMove', ...at(n[2] + (n[3] - n[2]) * k / 10)); }
+        await fingers('touchEnd');
+        await sleep(150);
+      } else if (cmd === 'wheel') {
+        await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: n[0], y: n[1], deltaX: 0, deltaY: n[2] });
         await sleep(150);
       } else if (cmd === 'rclick') {
         await mouse('mouseMoved', n[0], n[1]);

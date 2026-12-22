@@ -5,7 +5,12 @@
 -- commands through the gateway, uses preview() to grey out options and shows the core's error keys.
 --
 -- Controls: left button selects (army or province), right button sends the selected army, Shift
--- adds a waypoint, Tab goes to the next army without an order, Enter ends the season.
+-- adds a waypoint, Tab goes to the next army without an order, Enter ends the season; dragging moves
+-- the map, the wheel zooms it. With fingers: a tap selects, with an army selected a tap on a province
+-- shows the march and asks to confirm it, two fingers zoom, a long press tells who stands there.
+--
+-- The map lives in its own coordinates (1280x664, see tools/art/gen_art.js) under S.world, which the
+-- camera moves and scales; bars and cards are groups docked to the edges of the window (M.layout).
 
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
@@ -144,13 +149,16 @@ end
 function M.new(app)
 	local S = { app = app, gateway = app.gateway }
 	S.root = kit.layer()
-	S.map_root = kit.layer(S.root)
-	S.tint_root = kit.layer(S.root)
-	S.border_root = kit.layer(S.root)
-	S.path_root = kit.layer(S.root)
-	S.token_root = kit.layer(S.root)
-	S.label_root = kit.layer(S.root)  -- names stay readable over the standards
-	S.badge_root = kit.layer(S.root)
+	kit.box({ parent = S.root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.rgb(24, 52, 70) })  -- open sea around the map
+	S.world = kit.layer(S.root)
+	S.cam = { x = theme.MAP_W / 2, y = theme.MAP_H / 2, z = 1 }
+	S.map_root = kit.layer(S.world)
+	S.tint_root = kit.layer(S.world)
+	S.border_root = kit.layer(S.world)
+	S.path_root = kit.layer(S.world)
+	S.token_root = kit.layer(S.world)
+	S.label_root = kit.layer(S.world)  -- names stay readable over the standards
+	S.badge_root = kit.layer(S.world)
 	S.chrome_root = kit.layer(S.root)
 	S.panel_dyn = kit.layer(S.root)
 	S.toast_root = kit.layer(S.root)
@@ -158,38 +166,40 @@ function M.new(app)
 
 	-- top bar
 	local top_y = theme.TOP_Y + theme.TOP_H / 2
-	kit.box({ parent = S.chrome_root, x = 640, y = top_y + 3, w = 1296, h = theme.TOP_H + 10, image = "panel_dark", slice = 18 })
-	kit.box({ parent = S.chrome_root, x = 640, y = theme.TOP_Y - 2, w = 1280, h = 12, image = "meander" })
+	S.g_bar, S.g_left, S.g_right = kit.group(S.chrome_root), kit.group(S.chrome_root), kit.group(S.chrome_root)
+	S.g_modes, S.g_goal, S.g_end = kit.group(S.chrome_root), kit.group(S.chrome_root), kit.group(S.chrome_root)
+	S.bar_bg = kit.box({ parent = S.g_bar, x = 640, y = top_y + 3, w = 1296, h = theme.TOP_H + 10, image = "panel_dark", slice = 18 })
+	S.bar_rim = kit.box({ parent = S.g_bar, x = 640, y = theme.TOP_Y - 2, w = 1280, h = 12, image = "meander" })
 	S.top = {}
-	S.top.name = kit.text({ parent = S.chrome_root, x = 56, y = top_y + 11, w = 180, h = 22, font = "heading", scale = 0.6, color = theme.gold_soft })
-	S.top.season = kit.text({ parent = S.chrome_root, x = 56, y = top_y - 11, w = 190, h = 18, scale = 0.9, color = theme.ink_soft })
+	S.top.name = kit.text({ parent = S.g_left, x = 56, y = top_y + 11, w = 180, h = 22, font = "heading", scale = 0.6, color = theme.gold_soft })
+	S.top.season = kit.text({ parent = S.g_left, x = 56, y = top_y - 11, w = 190, h = 18, scale = 0.9, color = theme.ink_soft })
 	S.top.chips = {}
 	local chip_x = 258
 	for _, k in ipairs({ "gold", "grain", "recruits", "influence", "glory" }) do
-		local icon = kit.icon(S.chrome_root, chip_x, top_y + 1, 30, k)
-		local txt = kit.text({ parent = S.chrome_root, x = chip_x + 20, y = top_y + 9, w = 80, h = 22, scale = 1.12, color = theme.cream })
-		local delta = kit.text({ parent = S.chrome_root, x = chip_x + 20, y = top_y - 12, w = 80, h = 16, scale = 0.77, color = theme.good })
+		local icon = kit.icon(S.g_left, chip_x, top_y + 1, 30, k)
+		local txt = kit.text({ parent = S.g_left, x = chip_x + 20, y = top_y + 9, w = 80, h = 22, scale = 1.12, color = theme.cream })
+		local delta = kit.text({ parent = S.g_left, x = chip_x + 20, y = top_y - 12, w = 80, h = 16, scale = 0.77, color = theme.good })
 		S.top.chips[k] = { icon = icon, text = txt, delta = delta }
 		chip_x = chip_x + 104
 	end
 	local bx = 1280 - 6
-	local function top_button(w, icon, text, on_click)
+	local function top_button(w, icon, text, on_click, id)
 		bx = bx - w
-		local b = kit.button({ parent = S.chrome_root, x = bx + w / 2, y = top_y + 1, w = w - 6, h = 40, icon = icon, text = text,
+		local b = kit.button({ id = id, parent = S.g_right, x = bx + w / 2, y = top_y + 1, w = w - 6, h = 40, icon = icon, text = text,
 			style = "dark", on_click = on_click })
 		return b
 	end
 	S.top.lang = top_button(52, nil, "EN", function() app:toggle_language() end)
 	S.top.menu = top_button(98, "menu", T("cl.btn.menu", "Menu"), function() app:open_menu() end)
 	S.top.save = top_button(48, "save", "", function() M.save(S) end)
-	S.top.diplo = top_button(152, "embassy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end)
-	S.top.realm = top_button(132, "realm", T("cl.btn.realm", "Realm"), function() realm_ui.open(S) end)
+	S.top.diplo = top_button(152, "embassy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end, "diplomacy")
+	S.top.realm = top_button(132, "realm", T("cl.btn.realm", "Realm"), function() realm_ui.open(S) end, "realm")
 
 	-- map modes: who rules, who is our friend, how content, how rich, whose gods
-	S.mode_bg = kit.box({ parent = S.chrome_root, x = 116, y = 30, w = 224, h = 52, image = "panel_dark", slice = 18 })
+	S.mode_bg = kit.box({ parent = S.g_modes, x = 116, y = 30, w = 224, h = 52, image = "panel_dark", slice = 18 })
 	S.mode_btns = {}
 	for i, m in ipairs({ "politics", "diplomacy", "loyalty", "prosperity", "faith" }) do
-		S.mode_btns[m] = kit.button({ parent = S.chrome_root, x = 36 + (i - 1) * 40, y = 30, w = 38, h = 36,
+		S.mode_btns[m] = kit.button({ parent = S.g_modes, x = 36 + (i - 1) * 40, y = 30, w = 38, h = 36,
 			icon = ({ politics = "occupied", diplomacy = "embassy", loyalty = "alliance", prosperity = "prosperity", faith = "piety" })[m], style = "dark", on_click = function()
 				S.map_mode = m
 				M.refresh(S)
@@ -198,17 +208,144 @@ function M.new(app)
 	end
 
 	-- goal ribbon under the top bar, end of the season in the bottom right corner
-	S.goal_btn = kit.button({ parent = S.chrome_root, x = 1280 - 172, y = theme.TOP_Y - 26, w = 330, h = 30, icon = "glory", text = "", style = "dark",
+	S.goal_btn = kit.button({ parent = S.g_goal, x = 1280 - 172, y = theme.TOP_Y - 26, w = 330, h = 30, icon = "glory", text = "", style = "dark",
 		on_click = function()
 			if S.goal_warning then realm_ui.open(S, "houses") else M.open_goal(S) end
 		end })
-	kit.box({ parent = S.chrome_root, x = 1168, y = 56, w = 212, h = 104, image = "panel_dark", slice = 18 })
-	S.end_btn = kit.button({ parent = S.chrome_root, x = 1168, y = 40, w = 192, h = 52, icon = "hourglass", text = T("cl.btn.end_season", "End season"),
+	kit.box({ parent = S.g_end, x = 1168, y = 56, w = 212, h = 104, image = "panel_dark", slice = 18 })
+	S.end_btn = kit.button({ id = "end_season", parent = S.g_end, x = 1168, y = 40, w = 192, h = 52, icon = "hourglass", text = T("cl.btn.end_season", "End season"),
 		style = "primary", scale = 1.15, on_click = function() M.end_season(S) end })
-	S.orders_text = kit.text({ parent = S.chrome_root, x = 1168, y = 86, w = 190, h = 18, pivot = gui.PIVOT_CENTER, scale = 0.95, color = theme.ink_soft })
-	S.solid = { { 0, 660, 1280, 720 }, { 1062, 4, 1274, 108 }, { 4, 4, 228, 56 } }  -- clicks here never reach the map
+	S.orders_text = kit.text({ parent = S.g_end, x = 1168, y = 86, w = 190, h = 18, pivot = gui.PIVOT_CENTER, scale = 0.95, color = theme.ink_soft })
+	-- fingers have no Tab: the next army without an order
+	S.next_btn = kit.button({ parent = S.g_end, x = 1022, y = 40, w = 68, h = 60, icon = "march", text = "", style = "dark", on_click = function() M.next_army(S) end })
+	S.solid = {}
+	M.layout(S)
 	gui.set_enabled(S.root, false)
 	return S
+end
+
+-- ---------------------------------------------------------------------- window and camera
+
+-- Docks the bars to the edges of the window. S.top_y is the lower edge of the top bar on the plane.
+function M.layout(S)
+	local v = kit.view
+	local t = v.touch and math.min(v.k, v.w / 1280) or 1
+	S.top_y = v.y1 - theme.TOP_H * t
+	kit.anchor(S.g_bar, 640, 720, (v.x0 + v.x1) / 2, v.y1, t)
+	gui.set_size(S.bar_bg, v3(v.w / t + 16, theme.TOP_H + 10))
+	gui.set_size(S.bar_rim, v3(v.w / t, 12))
+	kit.anchor(S.g_left, 0, 720, v.x0, v.y1, t)
+	kit.anchor(S.g_right, 1280, 720, v.x1, v.y1, t)
+	kit.anchor(S.g_goal, 1280, theme.TOP_Y, v.x1, S.top_y, math.min(v.k, 1.2))
+	local modes = kit.anchor(S.g_modes, 0, 0, v.x0, v.y0, v.k)
+	local ends = kit.anchor(S.g_end, 1280, 0, v.x1, v.y0, v.k)
+	-- clicks here never reach the map
+	S.solid = { { v.x0, S.top_y - 4, v.x1, v.y1 }, ends(1062, 4, 1274, 108) }
+	S.modes_rect = modes(4, 4, 228, 56)
+	kit.set_button(S.next_btn, { visible = v.touch })
+	if v.touch then S.solid[3] = ends(984, 6, 1062, 74) end
+	M.move_camera(S, S.cam.x, S.cam.y, S.cam.z)
+end
+
+-- The part of the plane where the map shows, and the zoom at which the map just covers it.
+local function map_area(S)
+	local v = kit.view
+	return v.x0, v.y0, v.x1, S.top_y, math.max(v.w / theme.MAP_W, (S.top_y - v.y0) / theme.MAP_H)
+end
+
+-- For the adviser: where a province and an army stand on the plane.
+function M.province_point(S, pid)
+	local p = pid and S.layout and S.layout.provinces[pid]
+	if not p then return nil end
+	local w = gui.get_position(S.world)
+	return w.x + p.center[1] * S.cam.z, w.y + (theme.MAP_H - p.center[2]) * S.cam.z
+end
+
+function M.token_rect(S, army_id)
+	for _, t in ipairs(S.token_nodes or {}) do
+		if t.army.id == army_id then return { kit.rect(t.node) } end
+	end
+	return nil
+end
+
+-- An enemy city the selected army can reach, best one without an army in it; else any other place.
+function M.suggest_target(S)
+	local cv = cv_of(S)
+	local a = S.sel_army and S.reach and cv and S.reach_army
+	if not a then return nil end
+	local best, rank
+	for id, r in pairs(S.reach) do
+		local p = province(cv, id)
+		local v = r.cost * 10 + id / 100
+		if at_war(cv, cv.player_country, p.controller) then v = v - 1000 end
+		for _, x in ipairs(cv.armies or {}) do
+			if x.alive and x.province == id and x.country ~= cv.player_country then v = v + 500 end
+		end
+		if hostile_to(cv, cv.player_country, id) and not at_war(cv, cv.player_country, p.controller) then v = v + 2000 end
+		if not rank or v < rank then best, rank = id, v end
+	end
+	return best
+end
+
+-- Puts map point (x, y) into the middle of the map area, as far as the edges of the map allow.
+function M.move_camera(S, x, y, z)
+	local x0, y0, x1, y1, least = map_area(S)
+	z = math.max(least, math.min(math.max(2.6, least * 2.6), z))
+	local hw, hh = (x1 - x0) / 2 / z, (y1 - y0) / 2 / z
+	-- the open card hides the west of the map: on a phone it can be pulled out from under it
+	local card = kit.view.touch and S.card_rect and (S.card_rect[3] - x0) / z or 0
+	S.cam.x = math.max(hw - card, math.min(theme.MAP_W - hw, x))
+	S.cam.y = math.max(hh, math.min(theme.MAP_H - hh, y))
+	S.cam.z = z
+	gui.set_position(S.world, v3((x0 + x1) / 2 - S.cam.x * z, (y0 + y1) / 2 - S.cam.y * z))
+	gui.set_scale(S.world, vmath.vector3(z, z, 1))
+	M.place_march(S)
+end
+
+local function map_to_plane(S, x, y)
+	local p = gui.get_position(S.world)
+	return p.x + x * S.cam.z, p.y + y * S.cam.z
+end
+
+local function plane_to_map(S, x, y)
+	local p = gui.get_position(S.world)
+	return (x - p.x) / S.cam.z, (y - p.y) / S.cam.z
+end
+
+function M.pan(S, dx, dy)
+	S.glide = nil
+	M.move_camera(S, S.cam.x - dx / S.cam.z, S.cam.y - dy / S.cam.z, S.cam.z)
+end
+
+-- Zooms so that the map point under (x, y) stays there.
+function M.zoom(S, x, y, factor)
+	S.glide = nil
+	local mx, my = plane_to_map(S, x, y)
+	local z0 = S.cam.z
+	M.move_camera(S, S.cam.x, S.cam.y, z0 * factor)
+	local nx, ny = plane_to_map(S, x, y)
+	M.move_camera(S, S.cam.x + mx - nx, S.cam.y + my - ny, S.cam.z)
+end
+
+-- Slides the camera until the map point is well inside the free part of the screen.
+function M.show_point(S, x, y)
+	local x0, y0, x1, y1 = map_area(S)
+	if S.card_rect then x0 = S.card_rect[3] end
+	local px, py = map_to_plane(S, x, y)
+	local mx, my = math.min(150, (x1 - x0) / 4), math.min(130, (y1 - y0) / 4)
+	local dx = px < x0 + mx and px - x0 - mx or (px > x1 - mx and px - x1 + mx or 0)
+	local dy = py < y0 + my and py - y0 - my or (py > y1 - my and py - y1 + my or 0)
+	if dx ~= 0 or dy ~= 0 then S.glide = { x = S.cam.x + dx / S.cam.z, y = S.cam.y + dy / S.cam.z } end
+end
+
+function M.update(S, dt)
+	local g = S.glide
+	if not g then return end
+	local k = math.min(1, dt * 9)
+	local x, y = S.cam.x + (g.x - S.cam.x) * k, S.cam.y + (g.y - S.cam.y) * k
+	local ox, oy = S.cam.x, S.cam.y
+	M.move_camera(S, x, y, S.cam.z)
+	if math.abs(S.cam.x - ox) + math.abs(S.cam.y - oy) < 0.2 then S.glide = nil end
 end
 
 -- ---------------------------------------------------------------------- open / map building
@@ -286,6 +423,7 @@ function M.open(S, scenario, restored_view, o)
 	S.prev_cv = nil
 	S.token_pos = {}
 	S.message = nil
+	S.way, S.peek, S.glide, S.card_rect = nil, nil, nil, nil
 	M.close_modals(S)
 	local g = S.gateway
 	local view = restored_view
@@ -314,6 +452,8 @@ function M.open(S, scenario, restored_view, o)
 	build_map(S, scenario)
 	local cv = cv_of(S)
 	S.prev_cv = o.before or M.snapshot(cv)
+	S.guided = o.guided == true
+	M.home(S)
 	M.refresh(S)
 	if o.intro then
 		M.open_goal(S)
@@ -365,7 +505,7 @@ local scenario_info, mode_color  -- defined below, next to the map
 local function refresh_top(S, cv)
 	local me = player(cv)
 	kit.delete(S.top.standard)
-	S.top.standard = kit.standard(S.chrome_root, { x = 30, y = theme.TOP_Y + theme.TOP_H / 2 + 1, w = 36, country = me })
+	S.top.standard = kit.standard(S.g_left, { x = 30, y = theme.TOP_Y + theme.TOP_H / 2 + 1, w = 36, country = me })
 	gui.set_text(S.top.name, me and fmt.country(me) or "-")
 	gui.set_text(S.top.season, F("cl.top.season", "Season %d of %d · %s", cv.season, cv.seasons_total, fmt.season(cv.season_name)))
 	local values = {
@@ -393,6 +533,7 @@ local function refresh_top(S, cv)
 	kit.set_button(S.top.menu, { text = T("cl.btn.menu", "Menu") })
 	local has_realm = scenario_info(S, cv).realm ~= nil
 	kit.set_button(S.top.realm, { text = T("cl.btn.realm", "Realm"), visible = has_realm })
+	S.has_realm = has_realm
 	gui.set_enabled(S.mode_bg, has_realm)
 	for m, b in pairs(S.mode_btns) do
 		kit.set_button(b, { visible = has_realm, style = (S.map_mode or "politics") == m and "active" or "dark" })
@@ -465,6 +606,7 @@ local function update_reach(S, cv)
 	local key = a.id .. ":" .. tostring(S.gateway.session_id) .. ":" .. tostring(S.gateway.revision)
 	if S.reach_key == key then return end
 	S.reach_key = key
+	S.reach_army = a.id
 	S.reach = {}
 	S.far = find_routes(cv, a.province, scenario_info(S, cv).rivers)
 	local list = {}
@@ -738,8 +880,8 @@ end
 -- Route of army `a` to `pid` continuing its waypoints when `append` is set.
 local function plan_route(S, cv, a, pid, append)
 	local full = {}
-	if append then
-		local base = (S.routes[a.id] and S.routes[a.id].path) or (a.has_order and a.path) or {}
+	if append or S.way then
+		local base = S.way or (S.routes[a.id] and S.routes[a.id].path) or (a.has_order and a.path) or {}
 		for i, id in ipairs(base) do full[i] = id end
 	end
 	local from = full[#full] or a.province
@@ -839,7 +981,7 @@ local function bar(parent, x, y, w, value, max, color)
 end
 
 local function close_card(S)
-	S.sel_army, S.sel_prov, S.march = nil, nil, nil
+	S.sel_army, S.sel_prov, S.march, S.way = nil, nil, nil, nil
 	M.refresh(S)
 end
 
@@ -966,8 +1108,9 @@ local function province_panel(S, cv, P)
 	end
 	if (p.recruit_queued or "") ~= "" then
 		kit.icon(P, LEFT + 9, y, 18, fmt.unit_suffix(p.recruit_queued))
-		kit.text({ parent = P, x = LEFT + 22, y = y, w = PW - 150, h = 18,
+		local rt = kit.text({ parent = P, x = LEFT + 22, y = y, w = PW - 150, h = 18,
 			text = F("cl.prov.recruiting", "Recruiting: %s (%d)", fmt.unit(p.recruit_queued), p.recruit_left or 0) })
+		kit.fit_text(rt, PW - 146, 1, 0.6)
 		if mine and planning(S) then
 			kit.button({ parent = P, x = PX + PW - 58, y = y, w = 78, h = 24, text = T("cl.btn.cancel", "Cancel"), scale = 0.85,
 				on_click = function() M.command(S, "cancel_recruit", { province = tostring(p.id) }, F("cl.msg.recruit_cancelled", "Recruitment cancelled: %s", fmt.province(p))) end })
@@ -977,10 +1120,10 @@ local function province_panel(S, cv, P)
 	y = y - 6
 	if mine then
 		local can = planning(S)
-		kit.button({ parent = P, x = BX1, y = y, w = HALF, h = 36, icon = scenario_info(S, cv).realm and "capital" or "farm",
+		kit.button({ id = "city", parent = P, x = BX1, y = y, w = HALF, h = 36, icon = scenario_info(S, cv).realm and "capital" or "farm",
 			text = scenario_info(S, cv).realm and T("cl.btn.city", "City") or T("cl.btn.build", "Build"), enabled = can or scenario_info(S, cv).realm ~= nil,
 			on_click = function() M.open_build(S, p.id) end })
-		kit.button({ parent = P, x = BX2, y = y, w = HALF, h = 36, icon = "recruits", text = T("cl.btn.recruit", "Recruit"), enabled = can,
+		kit.button({ id = "recruit", parent = P, x = BX2, y = y, w = HALF, h = 36, icon = "recruits", text = T("cl.btn.recruit", "Recruit"), enabled = can,
 			on_click = function() M.open_recruit(S, p.id) end })
 		y = y - 46
 	elseif owner and owner.id ~= me then
@@ -1098,7 +1241,7 @@ local function army_panel(S, cv, P)
 				order = order .. " · " .. F("cl.march.seasons", "seasons: %d", seasons)
 			end
 		else
-			order = T("cl.army.no_order", "No orders. Right-click a province to march there.")
+			order = fmt.by_hand("cl.army.no_order", "No orders. Right-click a province to march there.")
 		end
 		local ot = kit.text({ parent = P, x = LEFT, y = y, w = PW - 36, h = 40, text = order, wrap = true, scale = 0.96 })
 		gui.set_pivot(ot, gui.PIVOT_NW)
@@ -1135,52 +1278,96 @@ local function march_popover(S, cv, P)
 	end
 	local target = province(cv, mr.target)
 	local own, foe = clash(S, cv, a, mr.target)
-	local x, y = center_of(S, mr.target)
-	x = math.max(PX + PW + 170, math.min(1280 - 170, x))
-	y = y + 128 > theme.TOP_Y - 50 and y - 130 or y + 128
-	y = math.max(190, y)
-	local g = kit.group(P, x, y)
-	S.march_rect = { x - 160, y - 78, x + 160, y + 78 }
+	local g = kit.group(P, 0, 0)
+	S.march_node = g
+	M.place_march(S)
 	kit.panel(g, 0, 0, 316, 152)
 	local tt = kit.text({ parent = g, x = -140, y = 54, w = 250, h = 24, font = "heading", scale = 0.6, color = theme.gold_soft,
 		text = F("cl.march.title", "March to %s", fmt.province(target)) })
 	kit.fit_text(tt, 244, 0.6, 0.4)
 	kit.button({ parent = g, x = 136, y = 54, w = 30, h = 30, text = "×", style = "dark", scale = 1.2, on_click = function() M.cancel_march(S) end })
+	local hostile = hostile_to(cv, cv.player_country, mr.target)
+	local seasons, cost = route_time(S, cv, a.province, mr.path)
 	kit.standard(g, { x = -120, y = 13, w = 30, country = player(cv) })
 	kit.text({ parent = g, x = -98, y = 13, w = 90, h = 22, font = "label", scale = 1.05, text = fmt.int(own.men) })
 	local fc = foe.country or target.controller
 	kit.standard(g, { x = 120, y = 13, w = 30, country = country_by_id(cv, fc) })
 	kit.text({ parent = g, x = 98, y = 13, w = 90, h = 22, font = "label", scale = 1.05, pivot = gui.PIVOT_E, text = foe.men > 0 and fmt.int(foe.men) or "—" })
-	kit.icon(g, 0, 13, 28, foe.men > 0 and "battle" or "siege")
+	kit.icon(g, 0, 13, 28, foe.men > 0 and "battle" or (hostile and "siege" or "march"))
 	local line, col
-	if foe.men > 0 then
+	if not hostile and foe.men == 0 then
+		line = F("cl.tip.cost", "Movement %d · seasons: %d", cost, seasons)
+		col = theme.gold_soft
+		if not supply_area(cv, cv.player_country)[mr.target] then line, col = line .. " · " .. T("cl.tip.no_supply", "Beyond our supply"), theme.red_dark end
+	elseif foe.men > 0 then
 		local text, tone = odds(own.power, foe.power)
 		line, col = T("cl.march.battle", "Battle expected") .. " · " .. text, tone
 	else
 		line = (target.max_resilience or 0) > 0 and F("cl.march.siege", "Siege: defence %d", target.resilience or 0) or T("cl.march.open", "Nobody defends the city")
 		col = theme.gold_soft
 	end
-	local seasons = route_time(S, cv, a.province, mr.path)
-	if seasons > 1 then line = line .. " · " .. F("cl.march.seasons", "seasons: %d", seasons) end
+	if seasons > 1 and (hostile or foe.men > 0) then line = line .. " · " .. F("cl.march.seasons", "seasons: %d", seasons) end
 	local lt = kit.text({ parent = g, x = 0, y = -18, w = 290, h = 18, pivot = gui.PIVOT_CENTER, text = line, color = col })
 	kit.fit_text(lt, 290, 1, 0.6)
-	kit.button({ parent = g, x = 0, y = -50, w = 200, h = 34, icon = "march", text = T("cl.march.confirm", "Confirm march"), style = "primary",
+	local touch = kit.view.touch
+	kit.button({ id = "march", parent = g, x = touch and -62 or 0, y = -50, w = touch and 172 or 200, h = 34, icon = "march", text = T("cl.march.confirm", "Confirm march"), style = "primary",
 		on_click = function() M.confirm_march(S) end })
+	if touch then
+		-- the finger's Shift: the next tap continues the route from here
+		kit.button({ parent = g, x = 88, y = -50, w = 120, h = 34, text = T("cl.march.further", "And further"), style = "normal", on_click = function()
+			S.way = mr.path
+			S.march = nil
+			M.refresh(S)
+			M.toast(S, T("cl.msg.next_point", "Tap the next point of the route"))
+		end })
+	end
+end
+
+-- The question stands beside its province; on a phone at the bottom, clear of the fingers and the card.
+function M.place_march(S)
+	local g, mr = S.march_node, S.march
+	if not g or not mr then return end
+	local v = kit.view
+	local card = S.card_rect and S.card_rect[3] or v.x0
+	local x, y, s = 0, 0, 1
+	if v.touch then
+		s = v.k
+		x, y = (card + v.x1 - 300 * s) / 2, v.y0 + 86 * s
+	else
+		local cx, cy = center_of(S, mr.target)
+		x, y = map_to_plane(S, cx, cy)
+		x = math.max(card + 170, math.min(v.x1 - 170, x))
+		y = y + 128 > S.top_y - 50 and y - 130 or y + 128
+		y = math.max(v.y0 + 190, y)
+	end
+	gui.set_position(g, v3(x, y))
+	gui.set_scale(g, vmath.vector3(s, s, 1))
+	S.march_rect = { x - 160 * s, y - 78 * s, x + 160 * s, y + 78 * s }
 end
 
 local function refresh_panel(S, cv)
 	kit.delete(S.panel_dyn_group)
 	S.panel_dyn_group = kit.group(S.panel_dyn, 0, 0)
 	local P = S.panel_dyn_group
-	S.card_rect, S.march_rect = nil, nil
+	S.card_rect, S.march_rect, S.march_node = nil, nil, nil
+	local v = kit.view
 	if S.sel_army or S.sel_prov then
-		local fit = kit.card(P, PX + PW / 2, PW)
-		local bottom = S.sel_army and army_panel(S, cv, P) or province_panel(S, cv, P)
+		local C = kit.group(P, 0, 0)
+		local fit = kit.card(C, PX + PW / 2, PW)
+		local bottom = S.sel_army and army_panel(S, cv, C) or province_panel(S, cv, C)
 		bottom = (bottom or CARD_TOP - 60) - 12
 		fit(CARD_TOP, bottom)
-		kit.button({ parent = P, x = PX + PW - 28, y = CARD_TOP - 26, w = 32, h = 32, text = "×", style = "dark", scale = 1.3, on_click = function() close_card(S) end })
-		S.card_rect = { PX, bottom, PX + PW, CARD_TOP }
+		kit.button({ id = "close_card", parent = C, x = PX + PW - 28, y = CARD_TOP - 26, w = 32, h = 32, text = "×", style = "dark", scale = 1.3, on_click = function() close_card(S) end })
+		-- as big as the height of the screen allows
+		local s = math.min(v.k, (S.top_y - 18 - v.y0) / (CARD_TOP - bottom))
+		local place = kit.anchor(C, PX, CARD_TOP, v.x0 + PX, S.top_y - 12, s)
+		S.card_rect = place(PX, bottom, PX + PW, CARD_TOP)
 	end
+	-- a phone has no room for both the card and the map modes
+	local modes = S.has_realm and not (v.touch and S.card_rect)
+	gui.set_enabled(S.g_modes, modes)
+	S.solid.modes = modes and S.modes_rect or nil
+	if v.touch then M.move_camera(S, S.cam.x, S.cam.y, S.cam.z) end  -- the card came or left
 	if S.march then march_popover(S, cv, P) end
 	-- orders summary + end-season button
 	local n = #(cv.pending_orders or {})
@@ -1207,6 +1394,7 @@ local function refresh_tip(S, cv)
 	kit.delete(S.tip)
 	S.tip = nil
 	if kit.modal_open() or S.march or not S.mouse_x then return end
+	if kit.view.touch and not S.peek then return end
 	local sel = S.sel_army and selected_army(S, cv)
 	if sel and sel.country ~= cv.player_country then sel = nil end
 	local lines = {}
@@ -1258,7 +1446,8 @@ local function refresh_tip(S, cv)
 				local seasons, cost = route_time(S, cv, sel.province, path)
 				add(F("cl.tip.cost", "Movement %d · seasons: %d", cost, seasons), theme.ink_soft)
 				if not supply_area(cv, cv.player_country)[p.id] then add(T("cl.tip.no_supply", "Beyond our supply"), theme.red_dark) end
-				if enemy then
+				if kit.view.touch then  -- a long press only tells
+				elseif enemy then
 					add(T("cl.tip.fight", "Right click: march and fight"), theme.red_dark)
 				elseif hostile_to(cv, cv.player_country, p.id) then
 					add(T("cl.tip.siege", "Right click: march and besiege"), theme.gold)
@@ -1279,10 +1468,15 @@ local function refresh_tip(S, cv)
 	end
 	w = w + 36
 	gui.set_size(bg, v3(w, h))
-	local x = math.max(w / 2 + 4, math.min(1276 - w / 2, S.mouse_x))
-	local y = S.mouse_y + h / 2 + 24
-	if y + h / 2 > theme.TOP_Y - 8 then y = S.mouse_y - h / 2 - 28 end
+	local v = kit.view
+	local s = v.k
+	w, h = w * s, h * s
+	local up = v.touch and 60 or 24  -- a finger covers more than a cursor
+	local x = math.max(v.x0 + w / 2 + 4, math.min(v.x1 - 4 - w / 2, S.mouse_x))
+	local y = S.mouse_y + h / 2 + up
+	if y + h / 2 > S.top_y - 8 then y = S.mouse_y - h / 2 - up - 4 end
 	gui.set_position(g, v3(x, y))
+	gui.set_scale(g, vmath.vector3(s, s, 1))
 end
 
 -- Progress towards the scenario's victory conditions, for the line above "End season".
@@ -1332,7 +1526,10 @@ end
 function M.toast(S, text, bad)
 	kit.delete(S.toast_node)
 	if not text or text == "" then return end
-	local g = kit.group(S.toast_root, 700, 34)
+	local v = kit.view
+	-- at the bottom; on a phone the question about a march stands there, so under the top bar
+	local g = kit.group(S.toast_root, (v.x0 + v.x1) / 2 + 60, v.touch and S.top_y - 64 * v.k or v.y0 + 34)
+	gui.set_scale(g, vmath.vector3(v.k, v.k, 1))
 	local bg = kit.box({ parent = g, x = 0, y = 0, w = 600, h = 40, image = "panel_dark", slice = 18 })
 	local t = kit.text({ parent = g, x = 0, y = 1, w = 580, h = 30, text = text, pivot = gui.PIVOT_CENTER, scale = 1.05,
 		color = bad and theme.red_dark or theme.cream })
@@ -1371,8 +1568,24 @@ end
 
 function M.select_army(S, army_id)
 	S.sel_army = army_id
-	S.march = nil
+	S.march, S.way = nil, nil
 	M.refresh(S)
+	local a = army_id and selected_army(S, cv_of(S))
+	if a then M.show_point(S, center_of(S, a.province)) end
+end
+
+-- The view a campaign opens with: everything, or on a phone our capital from close by.
+function M.home(S)
+	local cv = cv_of(S)
+	S.layout_touch = kit.view.touch
+	M.move_camera(S, theme.MAP_W / 2, theme.MAP_H / 2, 1)
+	local me = cv and player(cv)
+	if not kit.view.touch or not me then return end
+	local pid = me.capital or me.original_capital
+	if pid and S.layout and S.layout.provinces[pid] then
+		local x, y = center_of(S, pid)
+		M.move_camera(S, x, y, S.cam.z * 1.45)
+	end
 end
 
 -- The longest beginning of a route the core accepts as this season's order, or nil and its reason.
@@ -1452,15 +1665,16 @@ function M.continue_routes(S)
 end
 
 function M.cancel_march(S)
-	S.march = nil
+	S.march, S.way = nil, nil
 	M.refresh(S)
 end
 
 function M.confirm_march(S)
 	local mr = S.march
 	local a = mr and selected_army(S, cv_of(S))
-	S.march = nil
-	if a then M.march(S, a, mr.path) end
+	S.march, S.way = nil, nil
+	-- with fingers the next tap on a province would be a new order, so the army is let go
+	if a and M.march(S, a, mr.path) and kit.view.touch then S.sel_army = nil end
 	M.refresh(S)
 end
 
@@ -1469,8 +1683,12 @@ function M.route_click(S, x, y)
 	local cv = cv_of(S)
 	if not cv or M.over_ui(S, x, y) then return false end
 	local pid = M.province_at(S, x, y)
+	return pid ~= nil and M.send(S, pid)
+end
+
+function M.send(S, pid)
+	local cv = cv_of(S)
 	local a = S.sel_army and selected_army(S, cv)
-	if not pid then return false end
 	if not a or a.country ~= cv.player_country then
 		M.toast(S, T("cl.msg.pick_army", "Select one of your armies first"), true)
 		return true
@@ -1486,7 +1704,8 @@ function M.route_click(S, x, y)
 		M.refresh(S)
 		return true
 	end
-	if hostile_to(cv, cv.player_country, pid) then
+	-- a finger is less exact than a mouse, so every march asks first
+	if kit.view.touch or hostile_to(cv, cv.player_country, pid) then
 		S.march = { path = path, target = pid }
 		M.refresh(S)
 	else
@@ -1532,15 +1751,23 @@ function M.over_ui(S, x, y)
 	for _, r in ipairs(S.solid) do
 		if inside(r) then return true end
 	end
-	return inside(S.card_rect) or inside(S.march_rect) or false
+	return inside(S.solid.modes) or inside(S.card_rect) or inside(S.march_rect) or false
 end
 
+-- The army under (x, y); the second result tells whether it was hit exactly or only nearly (finger).
 local function token_at(S, x, y)
 	for i = #(S.token_nodes or {}), 1, -1 do
 		local t = S.token_nodes[i]
-		if gui.pick_node(t.node, x, y) then return t.army end
+		if kit.pick(t.node, x, y) then return t.army, true end
 	end
-	return nil
+	if not kit.view.touch then return nil end
+	local best, dist
+	for _, t in ipairs(S.token_nodes or {}) do
+		local tx, ty = kit.rect(t.node)
+		local d = (tx - x) * (tx - x) + (ty - y) * (ty - y)
+		if d < 30 * 30 and (not dist or d < dist) then best, dist = t.army, d end
+	end
+	return best, false
 end
 
 -- Left button on the map (screen coordinates): selects an army or a province.
@@ -1548,21 +1775,53 @@ function M.map_click(S, x, y)
 	local cv = cv_of(S)
 	if not cv then return false end
 	if M.over_ui(S, x, y) then return true end
-	S.march = nil
-	local army = token_at(S, x, y)
+	local army, exact = token_at(S, x, y)
+	local pid = M.province_at(S, x, y)
+	local sel = kit.view.touch and S.sel_army and planning(S) and selected_army(S, cv)
+	if sel and sel.country == cv.player_country then
+		-- one of ours is selected: a tap on another own army selects it, anywhere else is a destination
+		local own = army and exact and army.country == cv.player_country
+		local target = army and not own and exact and army.province or pid
+		if not own and target and (target ~= sel.province or S.way) then return M.send(S, target) end
+	end
+	S.march, S.way = nil, nil
 	if army then
 		S.sel_army = S.sel_army ~= army.id and army.id or nil
 		S.sel_prov = nil
+		if not S.sel_army and kit.view.touch then S.sel_prov = army.province end  -- the second tap opens the province
 	else
 		S.sel_army = nil
-		S.sel_prov = M.province_at(S, x, y)
+		S.sel_prov = pid
 	end
 	M.refresh(S)
+	local at = S.sel_army and army.province or S.sel_prov
+	if kit.view.touch and at then M.show_point(S, center_of(S, at)) end
 	return true
 end
 
+-- Long press: what the tooltip of a mouse tells, until the next touch.
+function M.peek_at(S, x, y)
+	if M.over_ui(S, x, y) then return false end
+	S.peek = true
+	M.map_hover(S, x, y, true)
+	return S.hover_prov ~= nil
+end
+
+function M.end_peek(S)
+	if not S.peek then return end
+	S.peek = nil
+	S.hover_prov, S.hover_army = nil, nil
+	local cv = cv_of(S)
+	if cv then
+		refresh_map(S, cv)
+		refresh_tip(S, cv)
+	end
+end
+
+-- Province under a point of the screen.
 function M.province_at(S, x, y)
 	if not S.layout then return nil end
+	x, y = plane_to_map(S, x, y)
 	if x < theme.MAP_X or x > theme.MAP_X + theme.MAP_W or y < theme.MAP_Y or y > theme.MAP_Y + theme.MAP_H then return nil end
 	-- the layout carries a coarse ownership grid: '.' is sea or foreign land, letters are provinces
 	local pick = S.layout.pick
@@ -1572,7 +1831,8 @@ function M.province_at(S, x, y)
 	return ch >= 97 and ch - 70 or ch - 64
 end
 
-function M.map_hover(S, x, y)
+function M.map_hover(S, x, y, finger)
+	if kit.view.touch and not finger then return end
 	local free = not kit.modal_open() and not M.over_ui(S, x, y)
 	local army = free and token_at(S, x, y) or nil
 	local pid = free and (M.province_at(S, x, y) or (army and army.province)) or nil
@@ -1606,7 +1866,7 @@ end
 
 function M.close_modals(S)
 	kit.delete(S.modal_node)
-	S.modal_node = nil
+	S.modal_node, S.modal_win, S.window = nil, nil, nil
 	S.modal_enter, S.modal_escape = nil, nil
 	kit.clear_modals()
 end
@@ -1628,17 +1888,35 @@ local function modal(S, w, h, title, icon, quiet)
 	M.close_modals(S)
 	local root = kit.group(S.modal_root, 0, 0)
 	S.modal_node = root
-	local shade = kit.box({ parent = root, x = 640, y = 360, w = 1280, h = 720, image = "white", color = theme.overlay })
+	local shade = kit.box({ parent = root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.overlay })
 	if not quiet then kit.fade_in(shade, 0.2) end  -- quiet: the same window is only redrawn
-	local win = kit.group(root, 640, 360)
+	local cx, cy, scale = kit.window_fit(w, h)
+	local win = kit.group(root, cx, cy)
+	gui.set_scale(win, vmath.vector3(scale, scale, 1))
+	S.modal_win, S.modal_size = win, { w, h }
 	kit.panel(win, 0, 0, w, h)
 	if icon then kit.icon(win, -w / 2 + 40, h / 2 - 36, 40, icon) end
 	local tt = kit.text({ parent = win, x = icon and (-w / 2 + 68) or (-w / 2 + 28), y = h / 2 - 36, w = w - 100, h = 34, font = "heading",
 		scale = 0.95, text = title })
 	kit.fit_text(tt, w - 110, 0.95, 0.5)
-	if not quiet then kit.pop_in(win, 0.22) end
+	if not quiet then kit.pop_in(win, 0.22, scale) end
 	kit.push_modal("modal")
 	return win
+end
+
+-- Moves the open window to its place after the adviser came or left, or the screen was turned.
+function M.place_window(S, slide)
+	local win = S.modal_win
+	if not win then return end
+	local x, y, s = kit.window_fit(S.modal_size[1], S.modal_size[2])
+	gui.cancel_animations(win, "scale")
+	if slide then
+		gui.animate(win, "position", v3(x, y), gui.EASING_OUTQUAD, 0.2)
+		gui.animate(win, "scale", vmath.vector3(s, s, 1), gui.EASING_OUTQUAD, 0.2)
+	else
+		gui.set_position(win, v3(x, y))
+		gui.set_scale(win, vmath.vector3(s, s, 1))
+	end
 end
 
 local helpers = {
@@ -1650,8 +1928,8 @@ local helpers = {
 realm_ui.init(helpers)
 diplomacy_ui.init(helpers)
 
-local function modal_button(win, x, y, w, text, style, on_click, icon, enabled)
-	return kit.button({ parent = win, x = x, y = y, w = w, h = 44, text = text, style = style or "normal", icon = icon,
+local function modal_button(win, x, y, w, text, style, on_click, icon, enabled, id)
+	return kit.button({ id = id, parent = win, x = x, y = y, w = w, h = 44, text = text, style = style or "normal", icon = icon,
 		on_click = on_click, group = "modal", scale = 1.1, enabled = enabled })
 end
 
@@ -1667,6 +1945,7 @@ function M.open_report(S, before)
 		law = laws_ui.title,
 	})
 	local win = modal(S, 640, 520, F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
+	S.window = "report"
 	local x0 = -290
 	local y = 168
 	if before then
@@ -1710,7 +1989,7 @@ function M.open_report(S, before)
 		M.close_modals(S)
 		M.after_report(S)
 	end
-	modal_button(win, 0, -214, 260, T("cl.btn.continue", "Continue"), "primary", done)
+	modal_button(win, 0, -214, 260, T("cl.btn.continue", "Continue"), "primary", done, nil, nil, "continue")
 	S.modal_enter, S.modal_escape = done, done
 end
 
@@ -1743,15 +2022,24 @@ function M.open_goal(S)
 	if #(player(cv).ambitions or {}) > 0 then
 		rows[#rows + 1] = { "influence", T("cl.goal.ambitions", "Grand ambitions give the most glory. See them, the houses and their demands in Realm → Houses.") }
 	end
-	rows[#rows + 1] = { "march", T("cl.goal.first_step", "First step: select one of your standards (left click), then right-click a highlighted province to march there.") }
+	rows[#rows + 1] = { "march", fmt.by_hand("cl.goal.first_step", "First step: select one of your standards (left click), then right-click a highlighted province to march there.") }
 	local h = 150 + #rows * 72
 	local win = modal(S, 600, h, T("cl.goal.title", "Your goal"), "glory")
-	local y = h / 2 - 92
+	S.window = "goal"
+	-- every row takes as many lines as its text needs; what is left is shared between the rows
+	local used, room = 0, h - 172
 	for _, r in ipairs(rows) do
-		kit.icon(win, -258, y - 8, 32, r[1])
-		local t = kit.text({ parent = win, x = -230, y = y + 8, w = 490, h = 66, text = r[2], wrap = true, scale = 1.05 })
-		gui.set_pivot(t, gui.PIVOT_NW)
-		y = y - 72
+		r.text = kit.text({ parent = win, x = -230, y = 0, w = 490, h = 90, text = r[2], wrap = true, scale = 1.05 })
+		gui.set_pivot(r.text, gui.PIVOT_NW)
+		r.h = kit.text_height(r.text, 490)
+		used = used + r.h
+	end
+	local gap = math.max(6, math.min(30, (room - used) / math.max(1, #rows - 1)))
+	local y = h / 2 - 84
+	for _, r in ipairs(rows) do
+		gui.set_position(r.text, v3(-230, y))
+		kit.icon(win, -258, y - 16, 32, r[1])
+		y = y - r.h - gap
 	end
 	local function done()
 		M.close_modals(S)
@@ -1773,11 +2061,15 @@ end
 function M.check_event(S)
 	local cv = cv_of(S)
 	if not cv or not cv.event or not cv.event.pending or not planning(S) then return end
-	if politics_ui.open_event(S, cv) then return end
+	if politics_ui.open_event(S, cv) then
+		S.window = "event"
+		return
+	end
 	local ev = cv.event
 	local title = l10n.text(ev.title_key or "", ev.event_key or "?")
 	if title == "" then title = tostring(ev.event_key) end
 	local win = modal(S, 560, 380, title, "influence")
+	S.window = "event"
 	kit.text({ parent = win, x = -250, y = 100, w = 500, h = 40, text = T("cl.event.choose", "Choose how to respond:"), color = theme.ink_soft })
 	local y = 40
 	for i, key in ipairs(ev.choice_keys or {}) do
@@ -1797,14 +2089,14 @@ local function picker(S, title, icon, items)
 	local y = h / 2 - 96
 	for _, it in ipairs(items) do
 		local b = modal_button(win, -40, y, 480, it.text, it.ok and "normal" or "disabled", it.on_click, it.icon, it.ok)
-		local _ = b
+		b.id = "pick"
 		local note = it.ok and (it.note or "") or fmt.error_text(it.err)
 		local nt = kit.text({ parent = win, x = 210, y = y, w = 90, h = 40, text = note, pivot = gui.PIVOT_W, scale = 0.8,
 			color = it.ok and theme.ink_soft or theme.red_dark, wrap = true })
 		kit.fit_text(nt, 92, 0.8, 0.55)
 		y = y - 56
 	end
-	modal_button(win, 0, -h / 2 + 40, 220, T("cl.btn.close", "Close"), "dark", function() M.close_modals(S) end)
+	modal_button(win, 0, -h / 2 + 40, 220, T("cl.btn.close", "Close"), "dark", function() M.close_modals(S) end, nil, nil, "close")
 end
 
 local BUILD_NOTES = {
@@ -1834,6 +2126,7 @@ function M.open_build(S, pid)
 		}
 	end
 	picker(S, F("cl.build.title", "Build in %s", fmt.province(p)), "farm", items)
+	S.window = "build"
 end
 
 function M.open_recruit(S, pid)
@@ -1855,6 +2148,7 @@ function M.open_recruit(S, pid)
 		}
 	end
 	picker(S, F("cl.recruit.title", "Recruit in %s", fmt.province(p)), "recruits", items)
+	S.window = "recruit"
 end
 
 function M.open_diplomacy(S, focus_id) diplomacy_ui.open(S, focus_id) end
@@ -1882,6 +2176,7 @@ function M.open_game_over(S)
 	end)
 	local h = 220 + #others * 30
 	local win = modal(S, 560, h, won and T("cl.end.victory", "Victory!") or T("cl.end.defeat", "Defeat"), won and "glory" or "cross")
+	S.window = "over"
 	kit.text({ parent = win, x = -250, y = h / 2 - 82, w = 500, h = 22,
 		text = F("cl.end.summary", "Winner: %s (%s)", winner and fmt.country(winner) or "-", fmt.reason(cv.end_reason)) })
 	local y = h / 2 - 116
@@ -1976,7 +2271,7 @@ function M.end_season(S)
 		return
 	end
 	if not M.command(S, "commit_orders", {}) then return end
-	S.sel_army, S.sel_prov, S.march = nil, nil, nil
+	S.sel_army, S.sel_prov, S.march, S.way = nil, nil, nil, nil
 	S.auto_season = false
 	local r = M.resolve(S, false)
 	if r == true then M.season_done(S, true) end
@@ -2024,6 +2319,7 @@ function M.open_battle_prompt(S)
 	local where = sides[1].army and province(cv, sides[1].army.province)
 	local title = where and F("cl.battle.at", "Battle at %s", fmt.province(where)) or T("cl.battle.title", "Battle!")
 	local win = modal(S, 600, 340, title, "battle")
+	S.window = "battle_prompt"
 	for side = 0, 1 do
 		local sd = sides[side]
 		local c = sd.army and country_by_id(cv, sd.army.country)
@@ -2039,7 +2335,7 @@ function M.open_battle_prompt(S)
 		M.close_modals(S)
 		S.app:open_campaign_battle(cv)
 	end
-	modal_button(win, -190, -100, 170, T("cl.battle.command", "Command"), "primary", command, "battle")
+	modal_button(win, -190, -100, 170, T("cl.battle.command", "Command"), "primary", command, "battle", nil, "command")
 	S.modal_enter, S.modal_escape = command, false  -- the season cannot go on without an answer
 	modal_button(win, 0, -100, 170, T("cl.battle.auto", "Auto-resolve"), "normal", function()
 		M.close_modals(S)

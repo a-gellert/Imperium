@@ -97,8 +97,8 @@ local function bar(parent, x, y, w, frac, color)
 	end
 end
 
-local function button(parent, x, y, w, h, caption, style, enabled, on_click, icon)
-	return kit.button({ parent = parent, x = x, y = y, w = w, h = h, text = caption, style = style or "normal", enabled = enabled == true,
+local function button(parent, x, y, w, h, caption, style, enabled, on_click, icon, id)
+	return kit.button({ id = id, parent = parent, x = x, y = y, w = w, h = h, text = caption, style = style or "normal", enabled = enabled == true,
 		on_click = on_click, group = "modal", icon = icon, scale = 0.95 })
 end
 
@@ -228,6 +228,7 @@ function M.open_city(S, pid, sel, quiet)
 	S.city_sel = sel
 	local win = api.modal(S, 1100, 640, fmt.province(p) .. (mine and "" or " · " .. fmt.country(owner)), "capital", quiet)
 	S.modal_enter = function() api.close(S) end
+	S.window = "city"
 	city_status(S, cv, realm, p, win, mine)
 
 	-- what stands in the city
@@ -257,7 +258,8 @@ function M.open_city(S, pid, sel, quiet)
 		if level_of(p, chain.key) == 0 then
 			local ok = mine and api.preview_ok(S, "order_build", { province = tostring(pid), building = chain.key })
 			local col, row = n % 11, math.floor(n / 11)
-			tile(win, x + 32 + col * 64, 72 - row * 62, 58, chain.key, nil, nil, sel == chain.key, not ok, function() M.open_city(S, pid, chain.key, true) end)
+			local t = tile(win, x + 32 + col * 64, 72 - row * 62, 58, chain.key, nil, nil, sel == chain.key, not ok, function() M.open_city(S, pid, chain.key, true) end)
+			if ok then t.id = "found" end
 			n = n + 1
 		end
 	end
@@ -289,7 +291,7 @@ function M.open_city(S, pid, sel, quiet)
 				if api.campaign.command(S, "order_build", { province = tostring(pid), building = sel }, F("ui.msg.ordered_build", "Ordered: %s (%s)", building_name(sel, level + 1), fmt.province(p))) then
 					M.open_city(S, pid, sel, true)
 				end
-			end, "farm")
+			end, "farm", "build")
 		end
 	else
 		text(win, x + 16, y, w - 32, T("cl.city.top", "This is as great as it can get."), { color = theme.ink_soft })
@@ -305,7 +307,7 @@ function M.open_city(S, pid, sel, quiet)
 			end
 		end)
 	end
-	button(win, x + w / 2 - 176, -288, 200, 40, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end)
+	button(win, x + w / 2 - 176, -288, 200, 40, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end, nil, "close")
 end
 
 -- ---------------------------------------------------------------------- realm
@@ -414,7 +416,7 @@ local function reforms(S, cv, realm, me, win)
 					if not has(me.reforms, need) then locked[#locked + 1] = T("cl.reform." .. need, need) end
 				end
 				local open = not done and #locked == 0
-				local b = kit.button({ parent = win, x = cx + 169, y = y, w = 338, h = 70, text = "", group = "modal", enabled = (open and api.planning(S)) == true,
+				local b = kit.button({ id = not current and "reform" or nil, parent = win, x = cx + 169, y = y, w = 338, h = 70, text = "", group = "modal", enabled = (open and api.planning(S)) == true,
 					style = current and "active" or "normal", on_click = function()
 						if not current and api.campaign.command(S, "set_reform", { reform = r.key }) then M.open(S, "reforms", true) end
 					end })
@@ -502,19 +504,20 @@ function M.open(S, tab, quiet)
 	tab = tab or S.realm_tab or "economy"
 	S.realm_tab = tab
 	local win = api.modal(S, 1100, 640, T("cl.realm.title", "The realm"), "realm", quiet)
+	S.window = tab
 	S.modal_enter = function() api.close(S) end
 	for i, t in ipairs(TABS) do
 		local open = true
 		if t[1] == "market" then open = #(cv.market or {}) > 0
 		elseif t[1] == "laws" then open = #(me.laws or {}) > 0
 		elseif t[1] == "houses" or t[1] == "people" then open = #(me.houses or {}) > 0 end
-		button(win, -292 + (i - 1) * 120, 284, 116, 38, T("cl.realm." .. t[1], t[1]), tab == t[1] and "active" or "normal", open, function()
+		button(win, -276 + (i - 1) * 118, 284, 114, 38, T("cl.realm." .. t[1], t[1]), tab == t[1] and "active" or "normal", open, function()
 			S.pol_grant = nil
 			if tab ~= t[1] then M.open(S, t[1], true) end
-		end, t[2])
+		end, t[2], "tab_" .. t[1])
 		if tab == t[1] then t[3](S, cv, realm, me, win) end
 	end
-	button(win, 0, -288, 200, 40, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end)
+	button(win, 0, -288, 200, 40, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end, nil, "close")
 end
 
 return M

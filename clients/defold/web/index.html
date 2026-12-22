@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0, shrink-to-fit=no, viewport-fit=cover">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="theme-color" content="#140d08">
+{{! The page of the game: the canvas fills the window (inside the safe area of a phone), a phone held upright is asked to turn. }}
+	<link rel="preload" as="fetch" crossorigin href="{{DEFOLD_ARCHIVE_LOCATION_PREFIX}}/archive_files.json{{DEFOLD_ARCHIVE_LOCATION_SUFFIX}}">
+{{#DEFOLD_HAS_WASM_ENGINE}}
+{{^DEFOLD_HAS_WASM_PTHREAD_ENGINE}}
+	<link rel="preload" as="fetch" crossorigin href="{{exe-name}}_wasm.js">
+	<link rel="preload" as="fetch" crossorigin href="{{exe-name}}.wasm">
+{{/DEFOLD_HAS_WASM_PTHREAD_ENGINE}}
+{{/DEFOLD_HAS_WASM_ENGINE}}
+	<title>{{project.title}}</title>
+	<style>
+	:root { --l: env(safe-area-inset-left, 0px); --r: env(safe-area-inset-right, 0px); --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px); }
+	html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #140d08; overflow: hidden; }
+	body { position: fixed; overscroll-behavior: none; }
+	body, div, canvas { -webkit-tap-highlight-color: rgba(0,0,0,0); -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+	#insets { position: absolute; visibility: hidden; padding: var(--t) var(--r) var(--b) var(--l); }
+	#app-container { position: absolute; overflow: hidden; }
+	#canvas { display: block; outline: none; border: 0; width: 100%; height: 100%; touch-action: none; }
+	.canvas-app-progress { position: absolute; left: 25%; width: 50%; bottom: 18%; height: 6px; border-radius: 3px; background: #3a281a; overflow: hidden; }
+	.canvas-app-progress-bar { height: 6px; font-size: 0; background: #d8a654; transform-origin: left; transition: transform 1s ease; }
+	.notice { display: none; position: absolute; left: 0; right: 0; top: 30%; padding: 0 2em; text-align: center; color: #f3e7cc; font: 20px/1.5 Georgia, serif; }
+	#turn { display: none; position: fixed; inset: 0; z-index: 5; background: #140d08; color: #f3e7cc; font: 20px/1.5 Georgia, serif; text-align: center; align-items: center; justify-content: center; flex-direction: column; }
+	#turn i { width: 92px; height: 52px; margin-bottom: 28px; border: 4px solid #d8a654; border-radius: 9px; animation: turn 2.4s ease-in-out infinite; }
+	@keyframes turn { 0%, 25% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
+	@media (orientation: portrait) and (pointer: coarse) and (max-width: 700px) { #turn { display: flex; } }
+	</style>
+</head>
+<body>
+	<div id="insets"></div>
+	<div id="app-container">
+		<div id="canvas-container" style="width:100%;height:100%">
+			<canvas id="canvas" tabindex="1" width="{{display.width}}" height="{{display.height}}"></canvas>
+		</div>
+	</div>
+	<div id="running-from-file-warning" class="notice">Open the game through a web server, not as a local file.</div>
+	<div id="webgl-not-supported" class="notice">This browser does not support WebGL.</div>
+	<div id="turn"><i></i><span id="turn-text">Turn your phone sideways</span></div>
+
+	<script id="engine-loader" src="dmloader.js"></script>
+	<script id="engine-setup">
+		if (/^(ru|uk|be|kk)/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "")) {
+			document.getElementById("turn-text").textContent = "Поверните телефон горизонтально";
+			document.getElementById("running-from-file-warning").textContent = "Откройте игру через веб-сервер, а не как локальный файл.";
+			document.getElementById("webgl-not-supported").textContent = "Браузер не поддерживает WebGL.";
+		}
+		// The canvas takes the whole window; the game itself lays its screens out for any shape.
+		var lastSize = "";
+		CUSTOM_PARAMETERS["resize_window_callback"] = function () {
+			var pad = getComputedStyle(document.getElementById("insets"));
+			var px = function (name) { return parseFloat(pad[name]) || 0; };
+			var left = px("paddingLeft"), top = px("paddingTop");
+			var w = window.innerWidth - left - px("paddingRight"), h = window.innerHeight - top - px("paddingBottom");
+			var density = Math.min(window.devicePixelRatio || 1, 2);  // more costs frames and shows nothing
+			var size = [left, top, w, h, density].join();
+			if (size === lastSize || w < 1 || h < 1) return;
+			lastSize = size;
+			var app = document.getElementById("app-container"), canvas = document.getElementById("canvas");
+			app.style.left = left + "px";
+			app.style.top = top + "px";
+			app.style.width = w + "px";
+			app.style.height = h + "px";
+			canvas.width = Math.floor(w * density);
+			canvas.height = Math.floor(h * density);
+		};
+		// phones report the new size a little after they are turned
+		window.addEventListener("orientationchange", function () { setTimeout(CUSTOM_PARAMETERS["resize_window_callback"], 300); });
+	</script>
+	<script id="engine-start">
+		if (window.location.href.indexOf("file://") === 0) document.getElementById("running-from-file-warning").style.display = "block";
+		else EngineLoader.load("canvas", "{{exe-name}}");
+	</script>
+</body>
+</html>

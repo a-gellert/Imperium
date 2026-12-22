@@ -68,6 +68,9 @@ images {
   image: "/assets/ui/shield.png"
 }
 images {
+  image: "/assets/ui/focus.png"
+}
+images {
   image: "/assets/ui/arrow.png"
 }
 images {
@@ -312,6 +315,9 @@ images {
 }
 images {
   image: "/assets/ui/icon_menu.png"
+}
+images {
+  image: "/assets/ui/icon_tutorial.png"
 }
 images {
   image: "/assets/ui/icon_globe.png"

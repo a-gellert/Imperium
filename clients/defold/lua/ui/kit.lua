@@ -6,6 +6,66 @@ local theme = require("lua.ui.theme")
 
 local M = {}
 
+-- The part of the plane the window shows. Screens are drawn for 1280x720; a window of another shape
+-- shows more of the plane at the sides or above, and the screens dock their parts to these edges.
+-- `touch`: played with fingers; `k`: how much bigger the controls are drawn there.
+M.view = { x0 = 0, y0 = 0, x1 = 1280, y1 = 720, w = 1280, h = 720, k = 1, touch = false }
+M.dock = 0  -- width taken at the left edge by the card of the adviser while a window is open
+
+-- Window size in pixels and pixels per point of the display. Returns true when something changed.
+function M.set_window(pw, ph, density, touch)
+	local v = M.view
+	if pw < 1 or ph < 1 or (v.pw == pw and v.ph == ph and v.density == density and v.touch == touch) then return false end
+	v.pw, v.ph, v.density, v.touch = pw, ph, density, touch
+	local s = math.min(pw / 1280, ph / 720)
+	v.w, v.h = pw / s, ph / s
+	v.x0, v.y0 = 640 - v.w / 2, 360 - v.h / 2
+	v.x1, v.y1 = v.x0 + v.w, v.y0 + v.h
+	-- on a phone one unit is about half a point: enlarge what fingers have to hit
+	v.k = touch and math.max(1, math.min(1.35, 0.72 * density / s)) or 1
+	return true
+end
+
+-- Input coordinates (the window stretched to 1280x720) to the plane and back.
+function M.to_plane(ax, ay)
+	local v = M.view
+	return v.x0 + ax / 1280 * v.w, v.y0 + ay / 720 * v.h
+end
+
+function M.pick(node, x, y)
+	local v = M.view
+	return gui.pick_node(node, (x - v.x0) / v.w * 1280, (y - v.y0) / v.h * 720)
+end
+
+-- Centre and size of a node on the plane (no rotation involved).
+function M.rect(node)
+	local p, s, z = gui.get_position(node), gui.get_scale(node), gui.get_size(node)
+	local x, y, w, h = p.x, p.y, z.x * s.x, z.y * s.y
+	local n = gui.get_parent(node)
+	while n do
+		local pp, ps = gui.get_position(n), gui.get_scale(n)
+		x, y, w, h = pp.x + x * ps.x, pp.y + y * ps.y, w * ps.x, h * ps.y
+		n = gui.get_parent(n)
+	end
+	return x, y, math.abs(w), math.abs(h)
+end
+
+-- Scales group `g` so that its point (ax, ay) lands on (tx, ty); returns a mapping of rectangles.
+function M.anchor(g, ax, ay, tx, ty, s)
+	gui.set_position(g, vmath.vector3(tx - ax * s, ty - ay * s, 0))
+	gui.set_scale(g, vmath.vector3(s, s, 1))
+	return function(x0, y0, x1, y1)
+		return { tx + (x0 - ax) * s, ty + (y0 - ay) * s, tx + (x1 - ax) * s, ty + (y1 - ay) * s }
+	end
+end
+
+-- Where a w x h window goes and how big it is drawn: beside the adviser's card, enlarged for fingers.
+function M.window_fit(w, h)
+	local v = M.view
+	local s = math.min((v.w - M.dock - 12) / (w + 8), (v.h - 12) / (h + 8), v.touch and v.k * 1.15 or 1)
+	return (v.x0 + M.dock + v.x1) / 2, (v.y0 + v.y1) / 2, s
+end
+
 local buttons = {}      -- registered buttons in creation order
 local modal_stack = {}  -- groups; only the top group receives clicks while open
 local hovered = nil
@@ -157,9 +217,9 @@ local function apply_style(b)
 	if b.icon_node then gui.set_color(b.icon_node, b.enabled and theme.white or vmath.vector4(1, 1, 1, 0.45)) end
 end
 
--- o = { parent, x, y, w, h, text, style, icon, on_click, group, scale, font }
+-- o = { parent, x, y, w, h, text, style, icon, on_click, group, scale, font, id = name for the tutorial }
 function M.button(o)
-	local b = { style = o.style or "normal", enabled = o.enabled ~= false, on_click = o.on_click, group = o.group, w = o.w, h = o.h }
+	local b = { id = o.id, style = o.style or "normal", enabled = o.enabled ~= false, on_click = o.on_click, group = o.group, w = o.w, h = o.h }
 	-- the framed texture needs some height; low rows use the plain rounded bar
 	local low = o.h < 28 and not o.image
 	b.plate = not low and not o.image
@@ -232,29 +292,63 @@ function M.clear_modals() modal_stack = {} end
 
 local function clickable(b)
 	if not b.enabled then return false end
+	if b.group == "guide" then return gui.is_enabled(b.node, true) end  -- the adviser is always at hand
 	local top = modal_stack[#modal_stack]
 	if top and b.group ~= top then return false end
 	if not top and b.group ~= nil and b.group ~= "screen" then return false end
 	return gui.is_enabled(b.node, true)
 end
 
+local FINGER = 13  -- a finger may miss a button by this much
+
+-- The adviser's card lies over everything: true when (x, y) is on it.
+function M.over_guide(x, y)
+	return M.guide_node ~= nil and gui.is_enabled(M.guide_node, true) and M.pick(M.guide_node, x, y)
+end
+
 function M.find_button(x, y)
+	local over = M.over_guide(x, y)
 	for i = #buttons, 1, -1 do
 		local b = buttons[i]
-		if clickable(b) and gui.pick_node(b.node, x, y) then return b end
+		if (not over or b.group == "guide") and clickable(b) and M.pick(b.node, x, y) then return b end
+	end
+	if over or not M.view.touch then return nil end
+	local best, dist
+	for i = #buttons, 1, -1 do
+		local b = buttons[i]
+		if clickable(b) then
+			local bx, by, w, h = M.rect(b.node)
+			local dx, dy = math.max(0, math.abs(x - bx) - w / 2), math.max(0, math.abs(y - by) - h / 2)
+			local d = dx * dx + dy * dy
+			if d <= FINGER * FINGER and (not dist or d < dist) then best, dist = b, d end
+		end
+	end
+	return best
+end
+
+function M.alive(b)
+	for _, x in ipairs(buttons) do
+		if x == b then return true end
+	end
+	return false
+end
+
+-- A button the player could press now, by its id; the newest one wins.
+function M.by_id(id)
+	for i = #buttons, 1, -1 do
+		if buttons[i].id == id and clickable(buttons[i]) then return buttons[i] end
 	end
 	return nil
 end
 
--- Returns true when a button consumed the click.
-function M.click(x, y)
-	local b = M.find_button(x, y)
-	if not b then return false end
+function M.press(b)
 	gui.cancel_animations(b.node, "scale")
 	gui.set_scale(b.node, vmath.vector3(0.94, 0.94, 1))
+end
+
+function M.unpress(b)
+	if not M.alive(b) then return end
 	gui.animate(b.node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, 0.18)
-	if b.on_click then b.on_click(b) end
-	return true
 end
 
 function M.hover(x, y)
@@ -275,9 +369,24 @@ function M.fade_in(node, duration)
 	gui.animate(node, "color.w", c.w, gui.EASING_OUTQUAD, duration or 0.2)
 end
 
-function M.pop_in(node, duration)
-	gui.set_scale(node, vmath.vector3(0.9, 0.9, 1))
-	gui.animate(node, "scale", vmath.vector3(1, 1, 1), gui.EASING_OUTBACK, duration or 0.25)
+function M.pop_in(node, duration, scale)
+	local s = scale or 1
+	gui.set_scale(node, vmath.vector3(0.9 * s, 0.9 * s, 1))
+	gui.animate(node, "scale", vmath.vector3(s, s, 1), gui.EASING_OUTBACK, duration or 0.25)
+end
+
+function M.unhover()
+	local old = hovered
+	hovered = nil
+	if old and M.alive(old) then apply_style(old) end
+end
+
+-- Height of a text broken into lines of width `w`.
+function M.text_height(node, w)
+	local s = gui.get_scale(node).x
+	local font = gui.get_font_resource(gui.get_font(node))
+	local m = resource.get_text_metrics(font, gui.get_text(node), { width = w / s, line_break = true })
+	return (m and m.height or 0) * s
 end
 
 return M

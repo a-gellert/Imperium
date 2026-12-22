@@ -15,3 +15,9 @@ shared_state = 1
 
 [gui]
 max_pages = 4
+
+[html5]
+htmlfile = /web/index.html
+scale_mode = stretch
+show_fullscreen_button = 0
+show_made_with_defold = 0

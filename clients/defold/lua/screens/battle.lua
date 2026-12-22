@@ -46,49 +46,82 @@ local FULL_VIEW = { x = FIELD_W_MM / 2, y = FIELD_H_MM / 2, zoom = 1 }
 function M.new(app)
 	local S = { app = app, gateway = app.gateway }
 	S.root = kit.layer()
-	S.field_root = kit.layer(S.root)
-	S.unit_root = kit.layer(S.root)
-	S.label_root = kit.layer(S.root)
+	kit.box({ parent = S.root, x = 640, y = 332, w = 4000, h = 4000, image = "white", color = theme.rgb(24, 15, 9) })
+	-- the field and what moves on it; the side panel; the top bar: docked by M.layout
+	S.world = kit.layer(S.root)
+	S.field_root = kit.layer(S.world)
+	S.unit_root = kit.layer(S.world)
+	S.label_root = kit.layer(S.world)
 	S.chrome_root = kit.layer(S.root)
+	S.g_side, S.g_bar = kit.group(S.chrome_root), kit.group(S.chrome_root)
+	S.g_left, S.g_right = kit.group(S.chrome_root), kit.group(S.chrome_root)
 	S.panel_dyn = kit.layer(S.root)
 	S.modal_root = kit.layer(S.root)
 
-	kit.box({ parent = S.field_root, x = 640, y = 332, w = 1300, h = 690, image = "panel_dark", slice = 18 })
 	-- the picture runs a little past the field of the core, up to the bars
 	S.field = kit.box({ parent = S.field_root, x = FX0 + FW / 2, y = 332, w = FW + 4, h = 640, image = "field_meadow", texture = "fields" })
 	S.river_root = kit.group(S.field_root, 0, 0)
 
-	kit.panel(S.chrome_root, PX + PW / 2, PY + PH / 2, PW, PH)
+	kit.panel(S.g_side, PX + PW / 2, PY + PH / 2, PW, PH)
 	local top_y = theme.TOP_Y + theme.TOP_H / 2
-	kit.box({ parent = S.chrome_root, x = 640, y = top_y + 3, w = 1296, h = theme.TOP_H + 10, image = "panel_dark", slice = 18 })
-	kit.box({ parent = S.chrome_root, x = 640, y = theme.TOP_Y - 2, w = 1280, h = 12, image = "meander" })
-	kit.icon(S.chrome_root, 30, top_y, 34, "battle")
-	S.title = kit.text({ parent = S.chrome_root, x = 54, y = top_y + 1, w = 700, h = 30, font = "heading", scale = 0.75, color = theme.gold_soft })
-	S.clock = kit.text({ parent = S.chrome_root, x = 980, y = top_y, w = 160, h = 22, scale = 1.15, color = theme.cream, pivot = gui.PIVOT_E })
-	kit.icon(S.chrome_root, 1000, top_y, 26, "hourglass")
-	S.lang_btn = kit.button({ parent = S.chrome_root, x = 1068, y = top_y, w = 64, h = 40, text = "EN", style = "dark",
+	S.bar_bg = kit.box({ parent = S.g_bar, x = 640, y = top_y + 3, w = 1296, h = theme.TOP_H + 10, image = "panel_dark", slice = 18 })
+	S.bar_rim = kit.box({ parent = S.g_bar, x = 640, y = theme.TOP_Y - 2, w = 1280, h = 12, image = "meander" })
+	kit.icon(S.g_left, 30, top_y, 34, "battle")
+	S.title = kit.text({ parent = S.g_left, x = 54, y = top_y + 1, w = 700, h = 30, font = "heading", scale = 0.75, color = theme.gold_soft })
+	S.clock = kit.text({ parent = S.g_right, x = 980, y = top_y, w = 160, h = 22, scale = 1.15, color = theme.cream, pivot = gui.PIVOT_E })
+	kit.icon(S.g_right, 1000, top_y, 26, "hourglass")
+	S.lang_btn = kit.button({ parent = S.g_right, x = 1068, y = top_y, w = 64, h = 40, text = "EN", style = "dark",
 		on_click = function() app:toggle_language() end })
-	S.menu_btn = kit.button({ parent = S.chrome_root, x = 1184, y = top_y, w = 160, h = 40, icon = "menu", text = T("cl.btn.menu", "Menu"), style = "dark",
+	S.menu_btn = kit.button({ parent = S.g_right, x = 1184, y = top_y, w = 160, h = 40, icon = "menu", text = T("cl.btn.menu", "Menu"), style = "dark",
 		on_click = function() app:open_menu() end })
 
 	local px = PX + PW / 2
-	S.primary = kit.button({ parent = S.chrome_root, x = px, y = PY + 34, w = PW - 28, h = 50, style = "primary", scale = 1.2,
+	S.primary = kit.button({ id = "battle_go", parent = S.g_side, x = px, y = PY + 34, w = PW - 28, h = 50, style = "primary", scale = 1.2,
 		icon = "battle", text = "", on_click = function() M.primary(S) end })
 	S.speed_btns = {}
 	for i, sp in ipairs({ 1, 2, 4 }) do
-		S.speed_btns[i] = kit.button({ parent = S.chrome_root, x = PX + 30 + (i - 1) * 76 + 36, y = PY + 92, w = 70, h = 32,
+		S.speed_btns[i] = kit.button({ parent = S.g_side, x = PX + 30 + (i - 1) * 76 + 36, y = PY + 92, w = 70, h = 32,
 			text = "x" .. sp, on_click = function()
 				S.speed = sp
 				M.refresh_panel(S)
 			end })
 	end
-	S.skip_btn = kit.button({ parent = S.chrome_root, x = PX + PW - 70, y = PY + 92, w = 110, h = 32,
+	S.skip_btn = kit.button({ parent = S.g_side, x = PX + PW - 70, y = PY + 92, w = 110, h = 32,
 		text = T("cl.battle.skip", "Skip"), on_click = function()
 			S.skipping = true
 			M.refresh_panel(S)
 		end })
+	M.layout(S)
 	gui.set_enabled(S.root, false)
 	return S
+end
+
+local PICTURE = (FW + 4) / 640  -- shape of the pictures of the fields
+
+-- Docks the bar and the panel to the edges of the window; the field takes the rest and its picture
+-- covers all of it.
+function M.layout(S)
+	local v = kit.view
+	local t = v.touch and math.min(v.k, v.w / 1280) or 1
+	local top = v.y1 - theme.TOP_H * t
+	kit.anchor(S.g_bar, 640, 720, (v.x0 + v.x1) / 2, v.y1, t)
+	gui.set_size(S.bar_bg, v3(v.w / t + 16, theme.TOP_H + 10))
+	gui.set_size(S.bar_rim, v3(v.w / t, 12))
+	kit.anchor(S.g_left, 0, 720, v.x0, v.y1, t)
+	kit.anchor(S.g_right, 1280, 720, v.x1, v.y1, t)
+	local free = top - v.y0
+	local s = math.min(free / (PH + 24), v.touch and 1.25 or 1)
+	for _, g in ipairs({ S.g_side, S.panel_dyn }) do kit.anchor(g, 1280, PY + PH / 2 + 4, v.x1, v.y0 + free / 2, s) end
+	local fw = v.x1 - (1280 - PX) * s - v.x0
+	local z = math.min(fw / PX, free / 664)
+	kit.anchor(S.world, PX / 2, 332, v.x0 + fw / 2, v.y0 + free / 2, z)
+	local h = math.max(640, free / z, (fw / z + 4) / PICTURE)
+	gui.set_size(S.field, v3(h * PICTURE, h))
+	if S.modal_win then
+		local x, y, k = kit.window_fit(560, 360)
+		gui.set_position(S.modal_win, v3(x, y))
+		gui.set_scale(S.modal_win, vmath.vector3(k, k, 1))
+	end
 end
 
 function M.show(S, on) gui.set_enabled(S.root, on) end
@@ -112,7 +145,7 @@ local function draw_rivers(S, rivers)
 	S.river_root = kit.group(S.field_root, 0, 0)
 	for _, r in ipairs(rivers or {}) do
 		local _, y = mm_to_px(S, 0, r.y_mm)
-		kit.box({ parent = S.river_root, x = FX0 + FW / 2, y = y, w = FW, h = 18, image = "water", texture = "battle" })
+		kit.box({ parent = S.river_root, x = FX0 + FW / 2, y = y, w = FW * 1.8, h = 18, image = "water", texture = "battle" })
 		for _, fd in ipairs(r.fords or {}) do
 			local x0 = mm_to_px(S, fd.x_min_mm, 0)
 			local x1 = mm_to_px(S, fd.x_max_mm, 0)
@@ -753,7 +786,7 @@ end
 
 function M.close_modal(S)
 	kit.delete(S.modal)
-	S.modal = nil
+	S.modal, S.modal_win = nil, nil
 	kit.pop_modal("battle")
 end
 
@@ -763,8 +796,10 @@ function M.open_report(S)
 	local ctx = S.ctx
 	local root = kit.group(S.modal_root, 0, 0)
 	S.modal = root
-	kit.box({ parent = root, x = 640, y = 360, w = 1280, h = 720, image = "white", color = theme.overlay })
-	local win = kit.group(root, 640, 360)
+	kit.box({ parent = root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.overlay })
+	local wx, wy, scale = kit.window_fit(560, 360)
+	local win = kit.group(root, wx, wy)
+	S.modal_win = win
 	kit.panel(win, 0, 0, 560, 360)
 	local winner = v and v.winner
 	local mine = ctx.kind == "skirmish" and 0 or nil
@@ -799,9 +834,9 @@ function M.open_report(S)
 	kit.text({ parent = win, x = -250, y = y, w = 500, h = 20, color = theme.ink_faint, scale = 0.85,
 		text = F("cl.battle.checksum", "Battle checksum %s", tostring(v and v.checksum)) })
 	local label = ctx.kind == "campaign" and T("cl.battle.back_to_campaign", "Back to the campaign") or T("cl.btn.continue", "Continue")
-	kit.button({ parent = win, x = 0, y = -130, w = 300, h = 46, text = label, style = "primary", group = "battle", scale = 1.1,
+	kit.button({ id = "continue", parent = win, x = 0, y = -130, w = 300, h = 46, text = label, style = "primary", group = "battle", scale = 1.1,
 		on_click = function() M.finish(S) end })
-	kit.pop_in(win, 0.22)
+	kit.pop_in(win, 0.22, scale)
 	kit.push_modal("battle")
 end
 

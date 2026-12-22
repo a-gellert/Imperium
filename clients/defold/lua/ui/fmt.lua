@@ -1,15 +1,37 @@
 -- ui/fmt.lua — localized names and number formatting for the views returned by the core.
 
 local l10n = require("lua.l10n")
+local kit = require("lua.ui.kit")
 
 local M = {}
 
 function M.t(key, fallback) return l10n.text(key, fallback) end
 
+-- "2 {ход|хода|ходов}" -> "2 хода": the word that suits the number before it. Two forms are the
+-- English rule (one, many), three the Russian one (1, 2-4, many).
+local function plural(number, between, forms)
+	local list = {}
+	for w in string.gmatch(forms, "[^|]+") do list[#list + 1] = w end
+	local n = math.abs(tonumber(number) or 0)
+	if #list < 3 then return number .. between .. (n == 1 and list[1] or list[#list]) end
+	local tens, ones = n % 100, n % 10
+	local i = (ones == 1 and tens ~= 11) and 1 or ((ones >= 2 and ones <= 4 and (tens < 12 or tens > 14)) and 2 or 3)
+	return number .. between .. list[i]
+end
+
 function M.f(key, fallback, ...)
 	local tmpl = l10n.text(key, fallback)
 	local ok, res = pcall(string.format, tmpl, ...)
-	return ok and res or tmpl
+	return (string.gsub(ok and res or tmpl, "(%d+)([^%d{}]*){([^}]+)}", plural))
+end
+
+-- Texts about controls: a separate one (<key>.touch) for playing with fingers.
+function M.by_hand(key, fallback)
+	if kit.view.touch then
+		local s = l10n.text(key .. ".touch", "")
+		if s ~= "" then return s end
+	end
+	return l10n.text(key, fallback)
 end
 
 function M.season(name) return l10n.text("ui.season." .. tostring(name), tostring(name)) end

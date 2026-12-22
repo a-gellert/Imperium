@@ -12,8 +12,8 @@ local T, F = fmt.t, fmt.f
 function M.new(app)
 	local S = { app = app }
 	S.root = kit.layer()
-	kit.box({ parent = S.root, x = 640, y = 360, w = 1280, h = 720, image = "title_bg" })
-	kit.box({ parent = S.root, x = 640, y = 360, w = 1280, h = 720, image = "vignette", slice = 24, color = theme.white })
+	S.bg = kit.box({ parent = S.root, x = 640, y = 360, w = 1280, h = 720, image = "title_bg" })
+	S.shade = kit.box({ parent = S.root, x = 640, y = 360, w = 1280, h = 720, image = "vignette", slice = 24, color = theme.white })
 	S.dyn = kit.layer(S.root)
 	gui.set_enabled(S.root, false)
 	return S
@@ -71,7 +71,12 @@ function M.refresh(S)
 	S.group = kit.group(S.dyn, 0, 0)
 	local G = S.group
 	local app = S.app
+	local v = kit.view
+	local cover = math.max(v.w / 1280, v.h / 720)
+	gui.set_size(S.bg, vmath.vector3(1280 * cover, 720 * cover, 0))
+	gui.set_size(S.shade, vmath.vector3(v.w, v.h, 0))
 	if S.picking then return pick_country(S, G) end
+	if v.touch then kit.anchor(G, 640, 372, 640, 360, math.min(v.k, v.w / 1220, v.h / 612)) end
 	kit.text({ parent = G, x = 99, y = 606, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM", color = theme.rgb(50, 16, 8, 0.85) })
 	local title = kit.text({ parent = G, x = 96, y = 610, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM", color = theme.gold_soft })
 	kit.fade_in(title, 0.5)
@@ -86,7 +91,11 @@ function M.refresh(S)
 			on_click = function() app:continue_campaign() end })
 		y = y - 66
 	end
-	kit.button({ parent = G, x = x, y = y, w = w, h = 54, style = save and "normal" or "primary", icon = "capital", scale = 1.15,
+	local learnt = save ~= nil or app.settings.tutorial_done
+	kit.button({ parent = G, x = x, y = y, w = w, h = 54, style = learnt and "normal" or "primary", icon = "tutorial", scale = 1.15,
+		text = T("cl.menu.tutorial", "Tutorial: the first seasons of Rome"), on_click = function() app:start_tutorial() end })
+	y = y - 66
+	kit.button({ parent = G, x = x, y = y, w = w, h = 54, style = (learnt and not save) and "primary" or "normal", icon = "capital", scale = 1.15,
 		text = T("cl.menu.new_slice", "New campaign: Italy (30 provinces)"), on_click = function()
 			S.picking = "italy_slice"
 			M.refresh(S)
@@ -98,17 +107,23 @@ function M.refresh(S)
 	kit.button({ parent = G, x = x, y = y, w = w, h = 54, icon = "battle", scale = 1.15,
 		text = T("cl.menu.skirmish", "Battle: Two Fords"), on_click = function() app:open_skirmish() end })
 	y = y - 66
-	kit.button({ parent = G, x = x, y = y, w = w, h = 46, icon = "globe", style = "dark",
+	local full = app:can_fullscreen()
+	local lw = full and (w - 10) / 2 or w
+	kit.button({ parent = G, x = x - (w - lw) / 2, y = y, w = lw, h = 46, icon = "globe", style = "dark",
 		text = F("cl.menu.language", "Language: %s", T("cl.lang.name", "English")), on_click = function()
 			app:toggle_language()
 		end })
+	if full then
+		kit.button({ parent = G, x = x + (w - lw) / 2, y = y, w = lw, h = 46, style = "dark",
+			text = T("cl.menu.fullscreen", "Full screen"), on_click = function() app:fullscreen() end })
+	end
 
 	-- how to play
 	local hx, hy = 960, 300
 	kit.panel(G, hx, hy - 8, 470, 424)
 	kit.text({ parent = G, x = hx - 205, y = hy + 165, w = 400, h = 30, font = "heading", scale = 0.85, text = T("cl.help.title", "How to play") })
 	local items = {
-		{ "march", T("cl.help.march", "Click your army, then a province: the legion marches there when the season ends.") },
+		{ "march", fmt.by_hand("cl.help.march", "Click your army, then a province: the legion marches there when the season ends.") },
 		{ "farm", T("cl.help.build", "Select your province to build farms, markets and temples or to recruit regiments.") },
 		{ "embassy", T("cl.help.diplomacy", "Diplomacy: embassies, trade, alliances, war and peace.") },
 		{ "battle", T("cl.help.battle", "When armies meet, command the battle or let the generals decide.") },
@@ -121,8 +136,10 @@ function M.refresh(S)
 		gui.set_pivot(t, gui.PIVOT_NW)
 		iy = iy - 64
 	end
-	kit.text({ parent = G, x = 1270, y = 16, w = 400, h = 16, pivot = gui.PIVOT_E, scale = 0.8, color = theme.rgb(250, 230, 200, 0.7),
-		text = "v0.3 · " .. l10n.lang() })
+	if not v.touch then
+		kit.text({ parent = G, x = 1270, y = 16, w = 400, h = 16, pivot = gui.PIVOT_E, scale = 0.8, color = theme.rgb(250, 230, 200, 0.7),
+			text = "v0.3 · " .. l10n.lang() })
+	end
 end
 
 return M
