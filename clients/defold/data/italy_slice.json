@@ -227,6 +227,7 @@
       "controller": "senones",
       "neighbors": [
         "laumellum",
+        "ariminum",
         "pisae"
       ],
       "population": 26000,
@@ -247,9 +248,11 @@
       "owner": "etruria",
       "controller": "etruria",
       "neighbors": [
-        "volaterrae",
         "mediolanum",
-        "veii"
+        "ariminum",
+        "laumellum",
+        "clusium",
+        "volaterrae"
       ],
       "population": 22000,
       "loyalty": 75,
@@ -269,9 +272,12 @@
       "owner": "rome",
       "controller": "rome",
       "neighbors": [
-        "ostia",
-        "pisae",
-        "aesernia"
+        "senagallia",
+        "ankona",
+        "clusium",
+        "caere",
+        "tibur",
+        "roma"
       ],
       "population": 24000,
       "loyalty": 80,
@@ -291,9 +297,9 @@
       "owner": "samnium",
       "controller": "samnium",
       "neighbors": [
+        "tibur",
         "bovianum",
-        "veii",
-        "paestum"
+        "capua"
       ],
       "population": 15000,
       "loyalty": 70,
@@ -314,8 +320,8 @@
       "controller": "lucania",
       "neighbors": [
         "volcei",
-        "aesernia",
-        "brundisium"
+        "caudium",
+        "grumentum"
       ],
       "population": 20000,
       "loyalty": 72,
@@ -335,8 +341,8 @@
       "owner": "tarentum",
       "controller": "tarentum",
       "neighbors": [
-        "hydruntum",
-        "paestum"
+        "tarentum",
+        "hydruntum"
       ],
       "population": 24000,
       "loyalty": 75,
@@ -357,8 +363,7 @@
       "controller": "senones",
       "neighbors": [
         "mediolanum",
-        "senagallia",
-        "volaterrae"
+        "pisae"
       ],
       "population": 14000,
       "loyalty": 70,
@@ -378,9 +383,8 @@
       "controller": "etruria",
       "neighbors": [
         "pisae",
-        "tarquinii",
-        "laumellum",
-        "ostia"
+        "clusium",
+        "tarquinii"
       ],
       "population": 20000,
       "loyalty": 78,
@@ -400,10 +404,9 @@
       "owner": "rome",
       "controller": "rome",
       "neighbors": [
-        "veii",
         "roma",
-        "volaterrae",
-        "bovianum"
+        "tibur",
+        "capua"
       ],
       "population": 20000,
       "loyalty": 80,
@@ -424,9 +427,9 @@
       "controller": "samnium",
       "neighbors": [
         "aesernia",
-        "beneventum",
-        "ostia",
-        "volcei"
+        "luceria",
+        "capua",
+        "beneventum"
       ],
       "population": 28000,
       "loyalty": 80,
@@ -447,10 +450,11 @@
       "owner": "lucania",
       "controller": "lucania",
       "neighbors": [
-        "paestum",
+        "luceria",
+        "beneventum",
         "potentia",
-        "bovianum",
-        "hydruntum"
+        "paestum",
+        "grumentum"
       ],
       "population": 15000,
       "loyalty": 72,
@@ -470,9 +474,7 @@
       "owner": "tarentum",
       "controller": "tarentum",
       "neighbors": [
-        "brundisium",
-        "tarentum",
-        "volcei"
+        "brundisium"
       ],
       "population": 18000,
       "loyalty": 75,
@@ -492,9 +494,10 @@
       "owner": "senones",
       "controller": "senones",
       "neighbors": [
-        "laumellum",
         "ariminum",
-        "tarquinii"
+        "clusium",
+        "ankona",
+        "veii"
       ],
       "population": 28000,
       "loyalty": 70,
@@ -516,9 +519,8 @@
       "controller": "etruria",
       "neighbors": [
         "volaterrae",
-        "caere",
-        "senagallia",
-        "roma"
+        "clusium",
+        "caere"
       ],
       "population": 30000,
       "loyalty": 82,
@@ -539,10 +541,10 @@
       "owner": "rome",
       "controller": "rome",
       "neighbors": [
-        "ostia",
+        "veii",
         "tibur",
-        "tarquinii",
-        "beneventum"
+        "caere",
+        "ostia"
       ],
       "population": 35000,
       "loyalty": 85,
@@ -565,9 +567,10 @@
       "controller": "samnium",
       "neighbors": [
         "bovianum",
+        "capua",
         "luceria",
-        "roma",
-        "potentia"
+        "volcei",
+        "caudium"
       ],
       "population": 27000,
       "loyalty": 78,
@@ -588,10 +591,10 @@
       "owner": "lucania",
       "controller": "lucania",
       "neighbors": [
+        "luceria",
+        "metapontum",
         "volcei",
-        "grumentum",
-        "beneventum",
-        "tarentum"
+        "grumentum"
       ],
       "population": 22000,
       "loyalty": 75,
@@ -612,9 +615,8 @@
       "owner": "tarentum",
       "controller": "tarentum",
       "neighbors": [
-        "hydruntum",
         "metapontum",
-        "potentia"
+        "brundisium"
       ],
       "population": 32000,
       "loyalty": 80,
@@ -636,9 +638,10 @@
       "owner": "senones",
       "controller": "senones",
       "neighbors": [
+        "mediolanum",
+        "pisae",
         "senagallia",
-        "ankona",
-        "caere"
+        "clusium"
       ],
       "population": 18000,
       "loyalty": 72,
@@ -658,10 +661,10 @@
       "owner": "etruria",
       "controller": "etruria",
       "neighbors": [
-        "tarquinii",
         "clusium",
-        "ariminum",
-        "tibur"
+        "veii",
+        "tarquinii",
+        "roma"
       ],
       "population": 22000,
       "loyalty": 78,
@@ -681,10 +684,12 @@
       "owner": "rome",
       "controller": "rome",
       "neighbors": [
+        "ankona",
+        "aesernia",
+        "veii",
         "roma",
         "capua",
-        "caere",
-        "luceria"
+        "ostia"
       ],
       "population": 19000,
       "loyalty": 78,
@@ -704,10 +709,10 @@
       "owner": "samnium",
       "controller": "samnium",
       "neighbors": [
+        "bovianum",
         "beneventum",
-        "caudium",
-        "tibur",
-        "grumentum"
+        "potentia",
+        "volcei"
       ],
       "population": 21000,
       "loyalty": 74,
@@ -728,9 +733,10 @@
       "controller": "lucania",
       "neighbors": [
         "potentia",
-        "consilinum",
-        "luceria",
-        "metapontum"
+        "volcei",
+        "metapontum",
+        "paestum",
+        "consilinum"
       ],
       "population": 14000,
       "loyalty": 70,
@@ -750,8 +756,8 @@
       "owner": "tarentum",
       "controller": "tarentum",
       "neighbors": [
+        "potentia",
         "tarentum",
-        "thourioi",
         "grumentum"
       ],
       "population": 20000,
@@ -772,8 +778,9 @@
       "owner": "senones",
       "controller": "senones",
       "neighbors": [
-        "ariminum",
-        "clusium"
+        "senagallia",
+        "veii",
+        "tibur"
       ],
       "population": 15000,
       "loyalty": 70,
@@ -793,9 +800,13 @@
       "owner": "etruria",
       "controller": "etruria",
       "neighbors": [
-        "caere",
-        "ankona",
-        "capua"
+        "ariminum",
+        "senagallia",
+        "pisae",
+        "volaterrae",
+        "veii",
+        "tarquinii",
+        "caere"
       ],
       "population": 18000,
       "loyalty": 76,
@@ -816,7 +827,10 @@
       "controller": "rome",
       "neighbors": [
         "tibur",
-        "clusium",
+        "aesernia",
+        "ostia",
+        "bovianum",
+        "beneventum",
         "caudium"
       ],
       "population": 30000,
@@ -837,9 +851,9 @@
       "owner": "samnium",
       "controller": "samnium",
       "neighbors": [
-        "luceria",
         "capua",
-        "consilinum"
+        "beneventum",
+        "paestum"
       ],
       "population": 16000,
       "loyalty": 70,
@@ -860,7 +874,6 @@
       "controller": "lucania",
       "neighbors": [
         "grumentum",
-        "caudium",
         "thourioi"
       ],
       "population": 13000,
@@ -880,7 +893,6 @@
       "owner": "tarentum",
       "controller": "tarentum",
       "neighbors": [
-        "metapontum",
         "consilinum"
       ],
       "population": 19000,
@@ -900,7 +912,7 @@
       "key": "legio_i",
       "name_key": "army.rome.legion_i",
       "country": "rome",
-      "province": "roma",
+      "province": "capua",
       "supplied": true,
       "baggage_grain": 6,
       "regiments": [

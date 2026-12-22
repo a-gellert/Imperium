@@ -44,10 +44,10 @@ function M.refresh(S)
 		y = y - 66
 	end
 	kit.button({ parent = G, x = x, y = y, w = w, h = 54, style = save and "normal" or "primary", icon = "capital", scale = 1.15,
-		text = T("cl.menu.new_slice", "New campaign: Italy (30 provinces)"), on_click = function() app:start_campaign("italy_slice") end })
+		text = T("cl.menu.new_slice", "New campaign: Italy (30 provinces)"), on_click = function() app:new_campaign("italy_slice") end })
 	y = y - 66
 	kit.button({ parent = G, x = x, y = y, w = w, h = 54, icon = "war", scale = 1.15,
-		text = T("cl.menu.new_small", "Short campaign: Rome against Samnium"), on_click = function() app:start_campaign("italy") end })
+		text = T("cl.menu.new_small", "Short campaign: Rome against Samnium"), on_click = function() app:new_campaign("italy") end })
 	y = y - 66
 	kit.button({ parent = G, x = x, y = y, w = w, h = 54, icon = "battle", scale = 1.15,
 		text = T("cl.menu.skirmish", "Battle: Two Fords"), on_click = function() app:open_skirmish() end })
@@ -66,7 +66,7 @@ function M.refresh(S)
 		{ "farm", T("cl.help.build", "Select your province to build farms, markets and temples or to recruit regiments.") },
 		{ "embassy", T("cl.help.diplomacy", "Diplomacy: embassies, trade, alliances, war and peace.") },
 		{ "battle", T("cl.help.battle", "When armies meet, command the battle or let the generals decide.") },
-		{ "glory", T("cl.help.win", "Victories, captured cities and wealth bring glory. After 16 seasons the most glorious power wins.") },
+		{ "glory", T("cl.help.win", "Italy: be the most glorious power after 16 seasons. Short campaign: hold Rome and two fortresses.") },
 	}
 	local iy = hy + 118
 	for _, it in ipairs(items) do

@@ -44,15 +44,22 @@ function App:show(name)
 end
 
 function App:open_menu()
-	if self.screen == "campaign" then self:autosave() end
+	self:autosave()
 	campaign.close_modals(self.campaign)
 	battle.close_modal(self.battle)
 	self:show("menu")
 end
 
+-- Fixed seed: keyboard shortcuts and the smoke test, comparable with the simulator CLI.
 function App:start_campaign(scenario)
 	self:show("campaign")
 	campaign.open(self.campaign, scenario)
+end
+
+-- What the player starts from the menu: a fresh seed and the goal of the scenario first.
+function App:new_campaign(scenario)
+	self:show("campaign")
+	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true })
 end
 
 function App:open_skirmish()
@@ -90,20 +97,22 @@ function App:unit_costs(scenario)
 	return self.costs[scenario]
 end
 
--- Saves the running campaign (only between seasons, in planning).
+-- Saves the running campaign, also in the middle of a season or a campaign battle.
 function App:save_campaign()
 	local c = self.campaign
-	if self.screen ~= "campaign" or not c.view or not c.view.is_campaign then return false end
-	if c.view.phase ~= "planning" and c.view.phase ~= "finished" then return false end
+	local in_battle = self.screen == "battle" and self.battle.ctx and self.battle.ctx.kind == "campaign"
+	if (self.screen ~= "campaign" and not in_battle) or not c.view or not c.view.is_campaign then return false end
 	local blob = self.gateway:save()
 	if not blob then return false end
-	local data = { scenario = c.scenario, season = c.view.campaign.season, blob = to_hex(blob), finished = c.view.campaign.finished }
-	return pcall(sys.save, self:save_path(), data) and true or false
+	local data = { scenario = c.scenario, season = c.view.campaign.season, blob = to_hex(blob), finished = c.view.campaign.finished,
+		before = c.prev_cv }
+	local ok, res = pcall(sys.save, self:save_path(), data)
+	ok = ok and res ~= false
+	print(string.format("SMOKE:SAVE ok=%s bytes=%d", tostring(ok), #data.blob))
+	return ok
 end
 
-function App:autosave()
-	if self.screen == "campaign" then self:save_campaign() end
-end
+function App:autosave() self:save_campaign() end
 
 function App:saved_campaign_info()
 	local ok, t = pcall(sys.load, self:save_path())
@@ -115,7 +124,10 @@ function App:continue_campaign()
 	local t = self:saved_campaign_info()
 	if not t then return end
 	self.gateway:close()
-	local view, err = self.gateway:restore(from_hex(t.blob), "s-continue")
+	-- The save keeps receipts of past requests, so every restored session needs its own id:
+	-- a repeated request id would be answered with the old receipt instead of being executed.
+	self.restores = (self.restores or 0) + 1
+	local view, err = self.gateway:restore(from_hex(t.blob), string.format("c%d-%d", os.time(), self.restores))
 	self:show("campaign")
 	if not view then
 		campaign.open(self.campaign, t.scenario)
@@ -123,8 +135,8 @@ function App:continue_campaign()
 		return
 	end
 	view = self.gateway:query() or view
-	campaign.open(self.campaign, t.scenario, view)
-	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season))
+	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season) .. " phase=" .. tostring(view.phase))
+	campaign.open(self.campaign, t.scenario, view, { before = t.before })
 end
 
 function init(self)
@@ -187,7 +199,9 @@ function on_input(self, action_id, action)
 	if action_id == A.slice_campaign then app:start_campaign("italy_slice") return true end
 	if action_id == A.back then
 		if app.screen == "campaign" and kit.modal_open() then
-			campaign.close_modals(app.campaign)
+			campaign.modal_key(app.campaign, false)
+		elseif app.screen == "campaign" and app.campaign.sel_army then
+			campaign.select_army(app.campaign, nil)
 		elseif app.screen ~= "menu" then
 			app:open_menu()
 		end
@@ -198,7 +212,10 @@ function on_input(self, action_id, action)
 		if action_id == A.run_season then campaign.scripted_season(c) return true end
 		if action_id == A.finish_campaign then campaign.scripted_finish(c) return true end
 		if action_id == A.restart then app:start_campaign(c.scenario or "italy") return true end
-		if action_id == A.primary and not kit.modal_open() then campaign.end_season(c) return true end
+		if action_id == A.primary then
+			if kit.modal_open() then campaign.modal_key(c, true) else campaign.end_season(c) end
+			return true
+		end
 	elseif app.screen == "battle" then
 		local b = app.battle
 		if action_id == A.plan_a then battle.set_plan(b, "west_advance") return true end

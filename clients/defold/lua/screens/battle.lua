@@ -158,7 +158,13 @@ function M.open_campaign(S, cv, on_done)
 	end
 	local countries = {}
 	for _, c in ipairs(cv.countries or {}) do countries[c.id] = c end
+	-- strengths before the battle, so that losses are right even when it was saved half-way
+	local men_before = {}
+	for _, a in ipairs(cv.armies or {}) do
+		for _, r in ipairs(a.regiments or {}) do men_before[r.id] = r.men end
+	end
 	reset(S, { kind = "campaign", types = reg_type, colors = {}, on_done = on_done, sides = { [0] = {}, [1] = {} } })
+	S.initial = men_before
 	draw_rivers(S, nil)
 	S.view = S.gateway:query()
 	-- side identities from the first frame: the lead country of each side
@@ -196,6 +202,7 @@ function M.open_campaign(S, cv, on_done)
 	S.ctx.title = F("cl.battle.vs", "%s vs %s", S.ctx.sides[0].name, S.ctx.sides[1].name)
 	M.refresh_frame(S)
 	M.refresh_panel(S)
+	if S.view and S.view.phase == "report" then M.open_report(S) end
 end
 
 local function query(S)
@@ -351,7 +358,7 @@ function M.refresh_panel(S)
 	local v = S.view
 	local ctx = S.ctx or { sides = {}, kind = "skirmish", title = "" }
 	gui.set_text(S.title, ctx.title or "")
-	kit.set_button(S.menu_btn, { text = T("cl.btn.menu", "Menu"), visible = ctx.kind == "skirmish" })
+	kit.set_button(S.menu_btn, { text = T("cl.btn.menu", "Menu") })
 	kit.set_button(S.lang_btn, { text = string.upper(require("lua.l10n").lang()) })
 	local top = theme.PANEL_Y + theme.PANEL_H - 28
 	local phase = v and v.phase or "closed"

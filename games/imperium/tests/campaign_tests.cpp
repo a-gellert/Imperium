@@ -936,7 +936,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_16_seasons) {
         }
         SIM_CHECK_EQ(rel_etruria, 10);
         SIM_CHECK_EQ(rel_samnium, -40);
-        SIM_CHECK(c.set_order(1, {16}, true, 0).ok());  // Roma -> Beneventum
+        SIM_CHECK(c.set_order(1, {16}, true, 0).ok());  // Capua -> Beneventum
         SIM_CHECK(c.commit_orders().ok());
         SIM_CHECK(finish_season(c));
         int guard = 0;

@@ -9,6 +9,11 @@
 // Writes  <client>/assets/{ui,maps,battle}/*.png, <client>/assets/{ui,battle,map_<scenario>}.atlas
 // and the map layouts <client>/data/maps/<scenario>.json used by the Lua client for labels,
 // tokens and click tests. Scenarios are read from content/scenarios/<name>/<name>.json.
+//
+// Maps are drawn from real coastlines (COAST) and hand-placed province sites (LAYOUTS). Borders
+// without a road get a mountain ridge; a road without a shared border prints a warning.
+//   --stats              print province areas and the neighbours that the drawn borders give
+//   --neighbors <name>   store those neighbours in the scenario (changes the game: rerun the tests)
 'use strict';
 
 const fs = require('fs');
@@ -550,98 +555,233 @@ UI.title_bg = () => {
 
 // ------------------------------------------------------------------ campaign maps
 const MAP_W = 880, MAP_H = 648;
-// Hand layouts for scenarios whose graph is not a grid (fractions of the map size).
+// Coastlines as [longitude, latitude], traced coarsely by hand; only the first one is playable land.
+const COAST = {
+  mainland: [
+    [5.5, 43.2], [6.6, 43.1], [7.5, 43.78], [8.0, 43.88], [8.45, 44.28], [8.9, 44.41], [9.4, 44.25], [9.83, 44.05], [10.2, 43.92], [10.28, 43.55],
+    [10.5, 43.1], [10.52, 42.93], [10.78, 42.88], [11.0, 42.58], [11.12, 42.38], [11.7, 42.25], [12.0, 42.02], [12.23, 41.73],
+    [12.62, 41.45], [13.03, 41.23], [13.5, 41.23], [13.8, 41.1], [14.03, 40.8], [14.3, 40.84], [14.35, 40.58], [14.75, 40.66],
+    [14.95, 40.25], [15.27, 40.02], [15.63, 40.05], [15.78, 39.7], [16.03, 39.3], [16.2, 38.85], [15.85, 38.63], [15.95, 38.4],
+    [15.65, 38.22], [15.66, 37.96], [16.07, 37.93], [16.55, 38.38], [16.6, 38.78], [17.1, 38.92], [17.17, 39.3], [16.95, 39.5],
+    [16.55, 39.7], [16.62, 40.0], [16.88, 40.38], [17.22, 40.47], [17.85, 40.27], [18.02, 39.95], [18.36, 39.8], [18.5, 40.13],
+    [18.0, 40.65], [17.3, 40.97], [16.85, 41.13], [16.1, 41.4], [15.92, 41.6], [16.18, 41.78], [16.1, 41.93], [15.7, 41.92],
+    [15.15, 41.93], [14.7, 42.1], [14.22, 42.48], [13.95, 42.85], [13.75, 43.3], [13.52, 43.62], [13.2, 43.72], [12.9, 43.92],
+    [12.55, 44.07], [12.3, 44.35], [12.3, 44.8], [12.5, 44.95], [12.3, 45.25], [12.7, 45.5], [13.4, 45.72], [13.75, 45.6],
+    [13.52, 45.45], [13.65, 45.05], [13.9, 44.8], [14.2, 45.1], [14.5, 45.3], [14.9, 45.0], [15.2, 44.3], [15.9, 43.7],
+    [16.5, 43.5], [17.4, 43.0], [18.1, 42.6], [18.6, 42.35], [19.4, 41.85], [19.5, 41.3], [19.4, 40.6], [19.7, 40.1],
+    [20.3, 39.6], [22, 38], [22, 48], [5.5, 48],
+  ],
+  sicily: [[15.52, 38.25], [15.1, 38.13], [14.0, 38.03], [13.35, 38.2], [12.75, 38.16], [12.45, 37.8], [13.0, 37.5], [13.6, 37.25], [14.3, 37.0], [15.1, 36.68], [15.3, 37.05], [15.1, 37.5], [15.4, 38.0]],
+  sardinia: [[9.2, 41.25], [9.6, 41.0], [9.8, 40.5], [9.65, 39.9], [9.55, 39.15], [9.0, 38.95], [8.6, 38.9], [8.4, 39.3], [8.5, 39.9], [8.35, 40.4], [8.2, 40.9], [8.8, 40.95]],
+  corsica: [[9.42, 43.0], [9.55, 42.2], [9.35, 41.6], [9.15, 41.4], [8.8, 41.6], [8.6, 42.1], [8.7, 42.55], [9.3, 42.7]],
+  elba: [[10.12, 42.82], [10.42, 42.87], [10.4, 42.72], [10.15, 42.72]],
+};
+const lerpKnots = (knots, v) => {
+  let i = 1;
+  while (i < knots.length - 1 && v > knots[i][0]) i++;
+  const [v0, p0] = knots[i - 1], [v1, p1] = knots[i];
+  return p0 + ((v - v0) / (v1 - v0)) * (p1 - p0);
+};
+// Per map: projection knots [degree, pixel], province sites near their real places (spread out
+// where the real towns are too close), playable part of the mainland and client label scale.
 const LAYOUTS = {
+  // the whole peninsula; the sparse north is compressed to leave room for the crowded south
+  italy_slice: {
+    lon: [[7.3, 0], [10, 120], [18.75, 880]],
+    lat: [[37.7, 648], [44.2, 112], [46.2, 0]],
+    fat: 9, relax: 14, ui: 0.78,
+    // label shifts in pixels where names and army tokens would collide
+    nudge: { bovianum: [8, -9], beneventum: [16, 2], caudium: [-14, 14], paestum: [-10, 10], volcei: [6, -4], ostia: [0, 5] },
+    playable: (lon, lat) => Math.min((45.95 - lat) * 60, lat > 44.75 ? (12.75 - lon) * 60 : 99, lat > 42.0 ? (14.9 - lon) * 60 : 99),
+    sites: {
+      mediolanum: [9.6, 45.4], laumellum: [8.5, 44.8], ariminum: [11.7, 44.5], senagallia: [12.7, 43.75], ankona: [13.4, 43.2],
+      pisae: [10.5, 43.9], volaterrae: [11.0, 43.2], clusium: [12.0, 43.2], tarquinii: [11.6, 42.6], caere: [12.15, 42.2],
+      veii: [12.75, 42.6], roma: [12.75, 41.95], ostia: [12.65, 41.5], tibur: [13.4, 42.2], capua: [13.9, 41.3],
+      aesernia: [14.1, 41.95], bovianum: [14.9, 42.0], luceria: [15.6, 41.55], beneventum: [14.75, 41.25], caudium: [14.5, 40.6],
+      paestum: [15.2, 40.35], volcei: [15.6, 40.75], potentia: [16.1, 40.95], grumentum: [16.1, 40.35], consilinum: [16.0, 39.6],
+      metapontum: [16.8, 40.6], tarentum: [17.35, 40.65], brundisium: [17.9, 40.55], hydruntum: [18.25, 40.1], thourioi: [16.5, 38.9],
+    },
+  },
+  // the short campaign: Latium, Campania and Samnium between the two seas
   italy: {
-    roma: [0.34, 0.47],
-    ostia: [0.16, 0.6],
-    tibur: [0.44, 0.27],
-    capua: [0.55, 0.52],
-    beneventum: [0.7, 0.45],
-    bovianum: [0.72, 0.2],
-    luceria: [0.84, 0.66],
-    aesernia: [0.88, 0.3],
+    lon: [[11.75, 0], [16.35, 880]],
+    lat: [[39.8, 648], [43.2, 0]],
+    fat: 6, relax: 0, ui: 1,
+    playable: (lon, lat) => Math.min((lat - 40.45) * 190, (15.95 - lon) * 190, (42.62 - lat) * 190),
+    sites: {
+      roma: [12.72, 42.12], ostia: [12.75, 41.55], tibur: [13.45, 42.1], capua: [13.95, 41.35], beneventum: [14.85, 40.95],
+      bovianum: [14.4, 41.62], aesernia: [14.5, 42.15], luceria: [15.4, 41.45],
+    },
   },
 };
 
 const TERRAIN_INK = hex('#5e4a32');
 
+// Signed distance to a polygon in pixels, positive inside.
+function polyDist(poly, x, y) {
+  let d = Infinity, inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [ax, ay] = poly[j], [bx, by] = poly[i];
+    const ex = bx - ax, ey = by - ay;
+    const h = clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
+    d = Math.min(d, (x - ax - ex * h) ** 2 + (y - ay - ey * h) ** 2);
+    if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+  }
+  return Math.sqrt(d) * (inside ? 1 : -1);
+}
+
+// Grows provinces from their sites over playable land; uneven ground makes borders meander.
+function growProvinces(sites, playable, W, H) {
+  const owner = new Int16Array(W * H).fill(-1);
+  const dist = new Float64Array(W * H).fill(Infinity);
+  const heapK = [], heapD = [];
+  const push = (k, d) => {
+    let i = heapK.length;
+    heapK.push(k); heapD.push(d);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapD[p] <= d) break;
+      heapK[i] = heapK[p]; heapD[i] = heapD[p]; i = p;
+    }
+    heapK[i] = k; heapD[i] = d;
+  };
+  const pop = () => {
+    const k = heapK[0], d = heapD[0], lk = heapK.pop(), ld = heapD.pop(), n = heapK.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && heapD[c + 1] < heapD[c]) c++;
+        if (heapD[c] >= ld) break;
+        heapK[i] = heapK[c]; heapD[i] = heapD[c]; i = c;
+      }
+      heapK[i] = lk; heapD[i] = ld;
+    }
+    return [k, d];
+  };
+  sites.forEach(([x, y], i) => {
+    const k = Math.floor(y) * W + Math.floor(x);
+    dist[k] = 0; owner[k] = i;
+    push(k, 0);
+  });
+  while (heapK.length) {
+    const [k, d] = pop();
+    if (d > dist[k]) continue;
+    const x = k % W, y = (k / W) | 0;
+    for (let dy = -1; dy <= 1; dy++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if ((!dx && !dy) || x + dx < 0 || y + dy < 0 || x + dx >= W || y + dy >= H) continue;
+        const q = k + dy * W + dx;
+        if (playable[q] <= 0) continue;
+        const nd = d + (dx && dy ? 1.4142 : 1) * (0.6 + 0.9 * vnoise((x + dx) * 0.045, (y + dy) * 0.045, 31));
+        if (nd < dist[q]) { dist[q] = nd; owner[q] = owner[k]; push(q, nd); }
+      }
+    }
+  }
+  return owner;
+}
+
 function buildMap(name, scenario) {
   const provs = scenario.provinces;
   const n = provs.length;
-  const R = rng(1000 + n);
-  let sites;
-  let cell;
-  let grid = null; // inner box of a grid layout
-  if (LAYOUTS[name]) {
-    sites = provs.map((p) => {
-      const f = LAYOUTS[name][p.key] || [0.5, 0.5];
-      return [f[0] * MAP_W, f[1] * MAP_H];
-    });
-    cell = 150;
-  } else {
-    const cols = n <= 8 ? 4 : 6;
-    const rows = Math.ceil(n / cols);
-    const mx = 96, my = 84;
-    const cw = (MAP_W - 2 * mx) / (cols - 1), ch = (MAP_H - 2 * my) / (rows - 1);
-    cell = Math.min(cw, ch);
-    grid = [mx, my, MAP_W - mx, MAP_H - my];
-    sites = provs.map((_, i) => {
-      const c = i % cols, r = Math.floor(i / cols);
-      return [mx + c * cw + (R() - 0.5) * cw * 0.34, my + r * ch + (R() - 0.5) * ch * 0.34];
-    });
-  }
-  const key2id = new Map(provs.map((p, i) => [p.key, i]));
+  const L = LAYOUTS[name];
   const W = MAP_W, H = MAP_H;
-  // Land follows the road graph: discs at the sites plus capsules along every neighbour link,
-  // so connected provinces never get a lake between them.
-  const links = [];
-  for (let i = 0; i < n; i++) {
-    for (const nb of provs[i].neighbors || []) {
-      const j = key2id.get(nb);
-      if (j !== undefined && j > i) links.push([sites[i], sites[j]]);
-    }
-  }
-  const graphDist = (px, py) => {
-    let m = Infinity;
-    for (const [a, b] of links) {
-      const ex = b[0] - a[0], ey = b[1] - a[1];
-      const h = clamp(((px - a[0]) * ex + (py - a[1]) * ey) / (ex * ex + ey * ey), 0, 1);
-      const d = Math.hypot(px - a[0] - ex * h, py - a[1] - ey * h);
-      if (d < m) m = d;
-    }
-    return m;
-  };
-  const owner = new Int16Array(W * H);
-  const bis = new Float32Array(W * H);
-  const land = new Float32Array(W * H);
-  const reach = cell * (LAYOUTS[name] ? 0.62 : 0.6);
+  const project = ([lon, lat]) => [lerpKnots(L.lon, lon), lerpKnots(L.lat, lat)];
+  const invert = (knots) => knots.map(([v, p]) => [p, v]).sort((p, q) => p[0] - q[0]);
+  const lonOf = invert(L.lon), latOf = invert(L.lat);
+  const polys = Object.values(COAST).map((c) => c.map(project));
+  // land = signed distance to any coast; play = signed distance to the part divided into provinces
+  const land = new Float32Array(W * H), play = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
-      const px = x + 0.5, py = y + 0.5;
-      let a = -1, b = -1, da = Infinity, db = Infinity;
-      for (let i = 0; i < n; i++) {
-        const d = (px - sites[i][0]) ** 2 + (py - sites[i][1]) ** 2;
-        if (d < da) {
-          db = da; b = a; da = d; a = i;
-        } else if (d < db) {
-          db = d; b = i;
-        }
-      }
       const k = y * W + x;
-      owner[k] = a;
-      if (b >= 0) {
-        const sx = sites[b][0] - sites[a][0], sy = sites[b][1] - sites[a][1];
-        bis[k] = (db - da) / (2 * Math.hypot(sx, sy));
-      } else bis[k] = 1e9;
-      // coastline: distance field to the site cloud plus noise; positive = land
-      const edge = Math.min(px, py, W - px, H - py);
-      land[k] = reach - Math.min(Math.sqrt(da), graphDist(px, py)) + (fbm(px * 0.018, py * 0.018, 77, 5) - 0.5) * 70 + Math.min(0, edge - 26) * 2.2;
-      // grid maps: everything inside the outer ring of sites is land (no inland lakes)
-      if (grid && px > grid[0] && px < grid[2] && py > grid[1] && py < grid[3]) land[k] = Math.max(land[k], 30);
+      const rough = (fbm(x * 0.045, y * 0.045, 77, 4) - 0.5) * 16 + L.fat;
+      const main = polyDist(polys[0], x + 0.5, y + 0.5) + rough;
+      let any = main;
+      for (let i = 1; i < polys.length; i++) any = Math.max(any, polyDist(polys[i], x + 0.5, y + 0.5) + rough - L.fat);
+      land[k] = any;
+      const wobble = (fbm(x * 0.03, y * 0.03, 78, 3) - 0.5) * 36;
+      play[k] = Math.min(main, L.playable(lerpKnots(lonOf, x), lerpKnots(latOf, y)) + wobble);
     }
   }
+  const start = provs.map((p) => {
+    if (!L.sites[p.key]) throw new Error(`${name}: no map site for ${p.key}`);
+    return project(L.sites[p.key]);
+  });
+  // even out province sizes a little without losing the geography
+  let sites = start.map((p) => p.slice());
+  for (let it = 0; it < L.relax; it++) {
+    const acc = sites.map(() => [0, 0, 0]);
+    for (let y = 2; y < H; y += 4) {
+      for (let x = 2; x < W; x += 4) {
+        if (play[y * W + x] <= 0) continue;
+        let bi = 0, bd = Infinity;
+        for (let i = 0; i < n; i++) {
+          const d = (x - sites[i][0]) ** 2 + (y - sites[i][1]) ** 2;
+          if (d < bd) { bd = d; bi = i; }
+        }
+        acc[bi][0] += x; acc[bi][1] += y; acc[bi][2]++;
+      }
+    }
+    sites = sites.map((p, i) => {
+      const c = acc[i];
+      if (!c[2]) return p;
+      const q = [p[0] + 0.55 * (c[0] / c[2] - p[0]) + 0.2 * (start[i][0] - p[0]), p[1] + 0.55 * (c[1] / c[2] - p[1]) + 0.2 * (start[i][1] - p[1])];
+      return play[Math.floor(q[1]) * W + Math.floor(q[0])] > 4 ? q : p;
+    });
+  }
+  sites.forEach((p, i) => {
+    if (!(play[Math.floor(p[1]) * W + Math.floor(p[0])] > 0)) throw new Error(`${name}: ${provs[i].key} is not on playable land`);
+  });
+  const owner = growProvinces(sites, play, W, H);
   const isLand = (k) => land[k] > 0;
+  const isProv = (k) => owner[k] >= 0;
+
+  // shared borders: pixel counts per pair and distance of every pixel to the nearest border
+  const shared = new Map();
+  const pairKey = (i, j) => Math.min(i, j) + ':' + Math.max(i, j);
+  const bis = new Float32Array(W * H).fill(1e9);
+  const borderPair = new Map();
+  for (let y = 0; y < H - 1; y++) {
+    for (let x = 0; x < W - 1; x++) {
+      const k = y * W + x;
+      for (const q of [k + 1, k + W]) {
+        if (owner[k] === owner[q] || !isLand(k) || !isLand(q)) continue;
+        bis[k] = 0.5; bis[q] = 0.5;
+        if (owner[k] < 0 || owner[q] < 0) continue;
+        const key = pairKey(owner[k], owner[q]);
+        shared.set(key, (shared.get(key) || 0) + 1);
+        borderPair.set(k, key); borderPair.set(q, key);
+      }
+    }
+  }
+  const nearPair = new Map(borderPair);
+  const relax = (k, q, w) => {
+    if (bis[q] + w < bis[k]) {
+      bis[k] = bis[q] + w;
+      if (nearPair.has(q)) nearPair.set(k, nearPair.get(q)); else nearPair.delete(k);
+    }
+  };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const k = y * W + x;
+    if (x) relax(k, k - 1, 1);
+    if (y) { relax(k, k - W, 1); if (x) relax(k, k - W - 1, 1.4142); if (x < W - 1) relax(k, k - W + 1, 1.4142); }
+  }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) {
+    const k = y * W + x;
+    if (x < W - 1) relax(k, k + 1, 1);
+    if (y < H - 1) { relax(k, k + W, 1); if (x < W - 1) relax(k, k + W + 1, 1.4142); if (x) relax(k, k + W - 1, 1.4142); }
+  }
+  const areas = new Array(n).fill(0);
+  for (let k = 0; k < W * H; k++) if (owner[k] >= 0) areas[owner[k]]++;
+  const key2id = new Map(provs.map((p, i) => [p.key, i]));
+  const adjacency = provs.map(() => []);
+  for (const [key, len] of shared) {
+    if (len < 18) continue; // corner contacts are not a road
+    const [i, j] = key.split(':').map(Number);
+    adjacency[i].push(provs[j].key); adjacency[j].push(provs[i].key);
+  }
   const img = new Img(W, H);
   const sea0 = hex('#3f6f8c'), sea1 = hex('#7fb0bf');
   const paper0 = hex('#efe3c0'), paper1 = hex('#d9c89c');
@@ -652,8 +792,9 @@ function buildMap(name, scenario) {
       const n1 = fbm(x * 0.012, y * 0.012, 3, 5);
       let c;
       if (isLand(k)) {
-        const ter = TERRAIN_TINT[provs[owner[k]].terrain] || paper0;
-        c = mix(mix(paper0, paper1, n1), ter, 0.55);
+        // land outside the scenario stays pale and grey
+        const ter = isProv(k) ? TERRAIN_TINT[provs[owner[k]].terrain] || paper0 : hex('#b9b3a0');
+        c = mix(mix(paper0, paper1, n1), ter, isProv(k) ? 0.55 : 0.7);
         c = mix(c, hex('#f7efd6'), smooth(0, 18, land[k]) * 0 + (1 - smooth(0, 10, land[k])) * 0.35);
       } else {
         const depth = smooth(0, 60, -land[k]);
@@ -675,35 +816,70 @@ function buildMap(name, scenario) {
     return clamp(1.3 - Math.abs(land[k]) / 1.1, 0, 1);
   }, hex('#3b3226'));
 
+  let ridge = [];
   // relief decorations (seeded, kept away from province centres and borders)
   const dec = rng(4242 + n);
-  const centroids = [];
-  for (let i = 0; i < n; i++) centroids.push([0, 0, 0]);
+  const centroids = provs.map(() => [0, 0, 0]);
+  const boxes = provs.map(() => [W, H, 0, 0]);
   for (let k = 0; k < W * H; k++) {
-    if (!isLand(k)) continue;
-    const c = centroids[owner[k]];
-    c[0] += k % W; c[1] += Math.floor(k / W); c[2] += 1;
+    if (!isProv(k)) continue;
+    const c = centroids[owner[k]], b = boxes[owner[k]], x = k % W, y = Math.floor(k / W);
+    c[0] += x; c[1] += y; c[2] += 1;
+    b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y);
   }
-  const centers = centroids.map((c, i) => (c[2] ? [c[0] / c[2] + 0.5, c[1] / c[2] + 0.5] : sites[i]));
+  // label anchor: deep inside the province, close to its centroid
+  const centers = centroids.map((c, i) => {
+    const gx = c[0] / c[2], gy = c[1] / c[2];
+    let best = -Infinity, at = sites[i];
+    for (let y = boxes[i][1]; y <= boxes[i][3]; y += 2) {
+      for (let x = boxes[i][0]; x <= boxes[i][2]; x += 2) {
+        const k = y * W + x;
+        if (owner[k] !== i) continue;
+        const v = Math.min(bis[k], land[k], 34) - 0.45 * Math.hypot(x - gx, y - gy);
+        if (v > best) { best = v; at = [x, y]; }
+      }
+    }
+    const [nx, ny] = (L.nudge && L.nudge[provs[i].key]) || [0, 0];
+    return [at[0] + nx, at[1] + ny];
+  });
+  const peak = (x, y, s) => {
+    const tri = S.poly([[x - s, y + s * 0.7], [x, y - s], [x + s, y + s * 0.7]]);
+    img.paint(cov1(tri), hex('#a89474'), 1, x - s - 2, y - s - 2, x + s + 2, y + s + 2);
+    img.paint(cov1(S.poly([[x, y - s], [x + s, y + s * 0.7], [x + s * 0.15, y + s * 0.7]])), hex('#7d6a50'), 1, x - s - 2, y - s - 2, x + s + 2, y + s + 2);
+    img.paint(cov1(S.poly([[x - s * 0.33, y - s * 0.33], [x, y - s], [x + s * 0.3, y - s * 0.4]])), [246, 244, 236], 0.9, x - s, y - s - 2, x + s, y);
+    img.paint(cov1((px, py) => Math.abs(tri(px, py)) - 0.6), TERRAIN_INK, 0.8, x - s - 2, y - s - 2, x + s + 2, y + s + 2);
+  };
+  const linked = new Set();
+  provs.forEach((p, i) => (p.neighbors || []).forEach((nb) => key2id.has(nb) && linked.add(pairKey(i, key2id.get(nb)))));
+  // mountains on land outside the scenario (the Alps, the Balkans) and along borders without a road
+  {
+    const spots = [];
+    for (let tries = 0; tries < 9000; tries++) {
+      const x = dec() * W, y = dec() * H, k = Math.floor(y) * W + Math.floor(x);
+      const closed = bis[k] < 3 && nearPair.has(k) && shared.get(nearPair.get(k)) >= 18 && !linked.has(nearPair.get(k));
+      const outside = isLand(k) && !isProv(k) && land[k] > 12 && bis[k] > 12;
+      if (!closed && !outside) continue;
+      if (spots.some((q) => Math.hypot(q[0] - x, q[1] - y) < (closed ? 15 : 34))) continue;
+      spots.push([x, y, closed ? 9 : 7 + dec() * 4]);
+    }
+    spots.sort((p, q) => p[1] - q[1]);
+    ridge = spots;
+  }
   for (let i = 0; i < n; i++) {
     const t = provs[i].terrain;
-    const count = t === 'plains' ? 10 : t === 'forest' ? 16 : 9;
+    const count = Math.round((t === 'plains' ? 10 : t === 'forest' ? 16 : 9) * clamp(areas[i] / 9000, 0.6, 2.2));
+    const bx = boxes[i];
     let placed = 0;
     for (let tries = 0; tries < 400 && placed < count; tries++) {
-      const x = sites[i][0] + (dec() - 0.5) * cell * 1.3;
-      const y = sites[i][1] + (dec() - 0.5) * cell * 1.3;
+      const x = bx[0] + dec() * (bx[2] - bx[0]);
+      const y = bx[1] + dec() * (bx[3] - bx[1]);
       if (x < 4 || y < 4 || x >= W - 4 || y >= H - 4) continue;
       const k = Math.floor(y) * W + Math.floor(x);
-      if (owner[k] !== i || !isLand(k) || land[k] < 14 || bis[k] < 14) continue;
-      if (Math.hypot(x - centers[i][0], y - centers[i][1]) < 40) continue;
+      if (owner[k] !== i || !isLand(k) || land[k] < 11 || bis[k] < 11) continue;
+      if (Math.hypot(x - centers[i][0], y - centers[i][1]) < 40 * L.ui) continue;
       placed++;
       if (t === 'mountains') {
-        const s = 9 + dec() * 5;
-        const tri = S.poly([[x - s, y + s * 0.7], [x, y - s], [x + s, y + s * 0.7]]);
-        img.paint(cov1(tri), hex('#a89474'), 1, x - s - 2, y - s - 2, x + s + 2, y + s + 2);
-        img.paint(cov1(S.poly([[x, y - s], [x + s, y + s * 0.7], [x + s * 0.15, y + s * 0.7]])), hex('#7d6a50'), 1, x - s - 2, y - s - 2, x + s + 2, y + s + 2);
-        img.paint(cov1(S.poly([[x - s * 0.33, y - s * 0.33], [x, y - s], [x + s * 0.3, y - s * 0.4]])), [246, 244, 236], 0.9, x - s, y - s - 2, x + s, y);
-        img.paint(cov1((px, py) => Math.abs(tri(px, py)) - 0.6), TERRAIN_INK, 0.8, x - s - 2, y - s - 2, x + s + 2, y + s + 2);
+        peak(x, y, 9 + dec() * 5);
       } else if (t === 'hills') {
         const s = 8 + dec() * 4;
         img.paint(cov1(S.arc(x, y + s * 0.6, s, 2, Math.PI * 1.1, Math.PI * 1.9)), TERRAIN_INK, 0.55, x - s - 3, y - s, x + s + 3, y + s);
@@ -728,7 +904,9 @@ function buildMap(name, scenario) {
       edges.push([i, j]);
     }
   }
-  for (const [i, j] of edges) {
+  // when every border is open the roads would only be clutter
+  const allOpen = [...shared].every(([key, len]) => len < 18 || linked.has(key));
+  for (const [i, j] of allOpen ? [] : edges) {
     const [ax, ay] = centers[i], [bx, by] = centers[j];
     const len = Math.hypot(bx - ax, by - ay);
     const ux = (bx - ax) / len, uy = (by - ay) / len;
@@ -746,30 +924,19 @@ function buildMap(name, scenario) {
     const a = key2id.get(e[0]), b = key2id.get(e[1]);
     if (a !== undefined && b !== undefined) riverPairs.add(Math.min(a, b) + ':' + Math.max(a, b));
   }
-  // second-nearest owner for river tests
-  const second = (x, y, a) => {
-    let b = -1, db = Infinity;
-    for (let i = 0; i < n; i++) {
-      if (i === a) continue;
-      const d = (x - sites[i][0]) ** 2 + (y - sites[i][1]) ** 2;
-      if (d < db) { db = d; b = i; }
-    }
-    return b;
-  };
   img.paint((x, y) => {
     const k = Math.floor(y) * W + Math.floor(x);
-    if (!isLand(k)) return 0;
-    return clamp(1.25 - bis[k] / 1.0, 0, 1) * smooth(0, 3, land[k]);
+    if (!isLand(k) || bis[k] > 3) return 0;
+    return clamp(1.9 - bis[k], 0, 1) * smooth(0, 3, land[k]);
   }, hex('#4a3826'), 0.9);
   if (riverPairs.size) {
     img.paint((x, y) => {
       const k = Math.floor(y) * W + Math.floor(x);
-      if (!isLand(k) || bis[k] > 4) return 0;
-      const a = owner[k], b = second(x, y, a);
-      if (!riverPairs.has(Math.min(a, b) + ':' + Math.max(a, b))) return 0;
-      return clamp(3.2 - bis[k], 0, 1);
+      if (!isProv(k) || bis[k] > 4 || !riverPairs.has(nearPair.get(k))) return 0;
+      return clamp(3.6 - bis[k], 0, 1);
     }, hex('#3f7fb0'), 1);
   }
+  for (const [x, y, size] of ridge) peak(x, y, size);
   // compass rose, bottom-left
   {
     const cx = 52, cy = H - 52;
@@ -789,10 +956,11 @@ function buildMap(name, scenario) {
   for (let i = 0; i < n; i++) {
     let x0 = W, y0 = H, x1 = 0, y1 = 0;
     for (let k = 0; k < W * H; k++) {
-      if (owner[k] !== i || !isLand(k)) continue;
+      if (owner[k] !== i) continue;
       const x = k % W, y = Math.floor(k / W);
       if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
     }
+    if (x1 <= x0) throw new Error(`${name}: ${provs[i].key} got no land`);
     x0 = Math.max(0, x0 - 2) & ~1; y0 = Math.max(0, y0 - 2) & ~1;
     x1 = Math.min(W, x1 + 3); y1 = Math.min(H, y1 + 3);
     const mw = Math.ceil((x1 - x0) / 2), mh = Math.ceil((y1 - y0) / 2);
@@ -805,7 +973,7 @@ function buildMap(name, scenario) {
             const x = x0 + mx * 2 + sx, y = y0 + my * 2 + sy;
             if (x >= W || y >= H) continue;
             const k = y * W + x;
-            if (owner[k] !== i || !isLand(k)) continue;
+            if (owner[k] !== i) continue;
             a += smooth(1.5, 5, bis[k]) * smooth(0, 4, land[k]);
           }
         }
@@ -815,22 +983,39 @@ function buildMap(name, scenario) {
     }
     masks.push({ img: m, x: x0, y: y0, w: mw * 2, h: mh * 2 });
   }
+  // coarse ownership grid for picking: one character per cell, '.' = nobody, 'A' = province 1
+  const PICK = 6;
+  const pick = [];
+  for (let gy = 0; gy < Math.ceil(H / PICK); gy++) {
+    let row = '';
+    for (let gx = 0; gx < Math.ceil(W / PICK); gx++) {
+      const votes = new Map();
+      for (let y = gy * PICK; y < Math.min(H, (gy + 1) * PICK); y++) {
+        for (let x = gx * PICK; x < Math.min(W, (gx + 1) * PICK); x++) {
+          const o = owner[y * W + x];
+          if (o >= 0) votes.set(o, (votes.get(o) || 0) + 1);
+        }
+      }
+      const top = [...votes].sort((p, q) => q[1] - p[1])[0];
+      row += top ? String.fromCharCode(65 + top[0] + (top[0] >= 26 ? 6 : 0)) : '.';
+    }
+    pick.push(row);
+  }
   const layout = {
-    map_version: 1,
+    map_version: 2,
     scenario: name,
     width: W,
     height: H,
-    cell: Math.round(cell),
+    ui_scale: L.ui,
     provinces: provs.map((p, i) => ({
       id: i + 1,
       key: p.key,
-      site: [Math.round(sites[i][0] * 10) / 10, Math.round(sites[i][1] * 10) / 10],
       center: [Math.round(centers[i][0]), Math.round(centers[i][1])],
       mask: { image: `${name}_p${i + 1}`, x: masks[i].x, y: masks[i].y, w: masks[i].w, h: masks[i].h },
     })),
-    reach: Math.round(reach),
+    pick: { cell: PICK, rows: pick },
   };
-  return { img, masks, layout };
+  return { img, masks, layout, adjacency, areas };
 }
 
 // ------------------------------------------------------------------ battle art
@@ -925,7 +1110,19 @@ function main() {
   const mapPreviews = [];
   for (const name of ['italy', 'italy_slice']) {
     const scenario = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'scenarios', name, `${name}.json`), 'utf8'));
-    const { img, masks, layout } = buildMap(name, scenario);
+    let built = buildMap(name, scenario);
+    if (flag('--neighbors', '') === name) {
+      // derive the road graph from the drawn borders and store it in the scenario
+      scenario.provinces.forEach((p, i) => { p.neighbors = built.adjacency[i]; });
+      fs.writeFileSync(path.join(ROOT, 'content', 'scenarios', name, `${name}.json`), JSON.stringify(scenario, null, 2) + '\n');
+      built = buildMap(name, scenario);
+    }
+    const { img, masks, layout, adjacency, areas } = built;
+    scenario.provinces.forEach((p, i) => {
+      const missing = p.neighbors.filter((nb) => !adjacency[i].includes(nb));
+      if (missing.length) console.warn(`warning: ${name}: ${p.key} has roads without a shared border: ${missing.join(', ')}`);
+    });
+    if (process.argv.includes('--stats')) scenario.provinces.forEach((p, i) => console.log(p.key, areas[i], adjacency[i].join(',')));
     const dir = path.join(ASSETS, 'maps');
     img.save(path.join(dir, `${name}_base.png`));
     const files = [`/assets/maps/${name}_base.png`];

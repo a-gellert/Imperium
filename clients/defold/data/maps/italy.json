@@ -1,162 +1,242 @@
 {
- "map_version": 1,
+ "map_version": 2,
  "scenario": "italy",
  "width": 880,
  "height": 648,
- "cell": 150,
+ "ui_scale": 1,
  "provinces": [
   {
    "id": 1,
    "key": "roma",
-   "site": [
-    299.2,
-    304.6
-   ],
    "center": [
-    294,
-    311
+    136,
+    180
    ],
    "mask": {
     "image": "italy_p1",
-    "x": 176,
-    "y": 188,
-    "w": 226,
-    "h": 242
+    "x": 0,
+    "y": 98,
+    "w": 262,
+    "h": 174
    }
   },
   {
    "id": 2,
    "key": "ostia",
-   "site": [
-    140.8,
-    388.8
-   ],
    "center": [
-    147,
-    389
+    202,
+    309
    ],
    "mask": {
     "image": "italy_p2",
     "x": 26,
-    "y": 264,
-    "w": 238,
-    "h": 230
+    "y": 218,
+    "w": 286,
+    "h": 168
    }
   },
   {
    "id": 3,
    "key": "tibur",
-   "site": [
-    387.2,
-    175
-   ],
    "center": [
-    390,
-    176
+    338,
+    198
    ],
    "mask": {
     "image": "italy_p3",
-    "x": 266,
-    "y": 74,
-    "w": 244,
-    "h": 206
+    "x": 246,
+    "y": 94,
+    "w": 194,
+    "h": 240
    }
   },
   {
    "id": 4,
    "key": "capua",
-   "site": [
-    484,
-    337
-   ],
    "center": [
-    478,
-    337
+    414,
+    359
    ],
    "mask": {
     "image": "italy_p4",
-    "x": 378,
-    "y": 210,
-    "w": 204,
-    "h": 228
+    "x": 300,
+    "y": 246,
+    "w": 222,
+    "h": 222
    }
   },
   {
    "id": 5,
    "key": "beneventum",
-   "site": [
-    616,
-    291.6
-   ],
    "center": [
-    623,
-    297
+    612,
+    453
    ],
    "mask": {
     "image": "italy_p5",
-    "x": 520,
-    "y": 200,
-    "w": 218,
-    "h": 230
+    "x": 484,
+    "y": 336,
+    "w": 290,
+    "h": 204
    }
   },
   {
    "id": 6,
    "key": "bovianum",
-   "site": [
-    633.6,
-    129.6
-   ],
    "center": [
-    638,
-    127
+    528,
+    306
    ],
    "mask": {
     "image": "italy_p6",
-    "x": 526,
-    "y": 32,
-    "w": 220,
-    "h": 186
+    "x": 426,
+    "y": 236,
+    "w": 194,
+    "h": 154
    }
   },
   {
    "id": 7,
    "key": "luceria",
-   "site": [
-    739.2,
-    427.7
-   ],
    "center": [
-    738,
-    418
+    722,
+    349
    ],
    "mask": {
     "image": "italy_p7",
-    "x": 602,
-    "y": 306,
-    "w": 240,
-    "h": 224
+    "x": 604,
+    "y": 228,
+    "w": 208,
+    "h": 304
    }
   },
   {
    "id": 8,
    "key": "aesernia",
-   "site": [
-    774.4,
-    194.4
-   ],
    "center": [
-    778,
-    210
+    504,
+    200
    ],
    "mask": {
     "image": "italy_p8",
-    "x": 676,
-    "y": 74,
-    "w": 186,
-    "h": 252
+    "x": 422,
+    "y": 96,
+    "w": 216,
+    "h": 178
    }
   }
  ],
- "reach": 93
+ "pick": {
+  "cell": 6,
+  "rows": [
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "............AAAA......................AA..............CCCCCCCC.........HHH.........................................................................",
+   "AA.......AAAAAAAAAA..................AAAA............CCCCCCCCCCC.....CCHHHH........................................................................",
+   "AAAA....AAAAAAAAAAAAAAAAAAAAA....AA.AAAAAA....CCC..CCCCCCCCCCCCCCC..CCCHHHHH.......................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHH......................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHH....................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHH...................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHH.................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHH................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHH................................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHH...............................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHH..............................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHH............................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHH..........................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHH.........................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHH........................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHH.......................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHH......................................................",
+   "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHH.....................................................",
+   ".AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHHHH...................................................",
+   "..AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHHHHHHH................................................",
+   "...AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHHHHHHHH..............................................",
+   "....BBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHH..........................................",
+   "......BBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHGG........GGGG...........................",
+   ".......BBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "........BBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCFFFFHHHHHHHHHHHHHHHHHHHHHHHHHHHHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "........BBBBBBBBAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCFFFFFFFFHHHHHHHHHHHHHHHHHHHHHHHHHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   ".........BBBBBBBBBAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCDDFFFFFFFFFFFFFFFFHHHHHHHHHHHHHHHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "..........BBBBBBBBBBAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCDDDDDDFFFFFFFFFFFFFFFFFFFFFFHHHHHHHHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "...........BBBBBBBBBBBBBBBBBBBBBBBBAAABBBBBBCCCCCCCCCCCCCCCCCCCCCDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFHHHHGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCCCDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   ".............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "..............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCCCCCDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "...............BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCCCDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCCDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "..................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCCCDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "...................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCCDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   ".....................BBBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCCDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "......................BBBBBBBBBBBBBBBBBBBBBBBBBBBBCCCCDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "........................BBBBBBBBBBBBBBBBBBBBBBBBBBBCCDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............",
+   "..........................BBBBBBBBBBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............",
+   "...........................BBBBBBBBBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFFFFFGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG..............",
+   ".............................BBBBBBBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFFFFEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "..............................BBBBBBBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFFFEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "................................BBBBBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFFFEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   ".................................BBBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFFFFEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   "..................................BBBBBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFFFEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   ".....................................BBBBBBBBBBBBBBDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFFFEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGGGGG............",
+   ".......................................BBBB...BBBB..DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDFFFFEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "......................................................DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDFEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "............................................................DDDDDDDDDDDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGG..............",
+   ".............................................................DDDDDDDDDDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGG..............",
+   "..............................................................DDDDDDDDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGG..............",
+   ".................................................................DDDDDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGGG.............",
+   "..................................................................DDDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGGG.............",
+   "..................................................................DDDDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGGG.............",
+   "...................................................................DDDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGGG.............",
+   "....................................................................DDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGGGG.............",
+   "....................................................................DDDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGG.............",
+   "....................................................................DDDDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGGG.............",
+   "......................................................................DDDDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGGG.............",
+   ".......................................................................DDDDDDDDDDEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGGG............",
+   "........................................................................DDD......EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGG............",
+   ".................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGGG............",
+   ".................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGGGGG............",
+   ".................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGGG.............",
+   ".................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGGG.............",
+   ".................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGGG.............",
+   ".................................................................................EEEEEEE.......EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGG.............",
+   "..................................................................................EEE..........EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGG.............",
+   "................................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGG............",
+   ".................................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEEEEEGGGGGGG............",
+   ".................................................................................................EEEEEEEEEEEEEEEEEEEEEEEEEEEE....GGGGGG............",
+   ".....................................................................................................EEEEEEE....EEEEEEEEEEEE..........G............",
+   "....................................................................................................................EEE............................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "...................................................................................................................................................",
+   "..................................................................................................................................................."
+  ]
+ }
 }

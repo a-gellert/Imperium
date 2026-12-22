@@ -3,7 +3,8 @@
 # Usage: powershell -ExecutionPolicy Bypass -File tools/smoke/run_smoke.ps1
 param(
     [string]$Bundle = "",
-    [string]$Out = "out\smoke"
+    [string]$Out = "out\smoke",
+    [int]$Parallel = 3
 )
 $ErrorActionPreference = "Continue"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -18,10 +19,50 @@ $failed = $false
 $simulator = Join-Path $root "out\dev\simulator.exe"
 if (-not (Test-Path $simulator)) { $simulator = Join-Path $root "out\dev-msvc\simulator.exe" }
 
-function Run-Steps([string]$steps) {
-    $log = & node (Join-Path $PSScriptRoot "web_smoke.js") $Bundle $outDir --size=1280x720 "--steps=$steps" 2>&1 | ForEach-Object { "$_" }
-    $log | ForEach-Object { Write-Host $_ }
-    return $log
+# Runs the scenarios in up to $Parallel headless browsers at a time; returns name -> log lines.
+function Run-All([System.Collections.Specialized.OrderedDictionary]$scenarios) {
+    $jobs = [ordered]@{}
+    foreach ($name in $scenarios.Keys) {
+        while (@($jobs.Values | Where-Object { $_.State -eq 'Running' }).Count -ge $Parallel) { Start-Sleep -Milliseconds 300 }
+        $jobs[$name] = Start-Job -ArgumentList (Join-Path $PSScriptRoot "web_smoke.js"), $Bundle, $outDir, $scenarios[$name] -ScriptBlock {
+            param($js, $bundle, $out, $steps)
+            $log = @(& node $js $bundle $out --size=1280x720 "--steps=$steps" 2>&1 | ForEach-Object { "$_" })
+            # the browser itself did not start (busy port): the game never ran, so try once more
+            if ($log -match 'CDP connect failed') {
+                "browser did not start, retrying"
+                $log = @(& node $js $bundle $out --size=1280x720 "--steps=$steps" 2>&1 | ForEach-Object { "$_" })
+            }
+            $log
+        }
+    }
+    $logs = @{}
+    foreach ($name in $jobs.Keys) {
+        $logs[$name] = @(Receive-Job $jobs[$name] -Wait -AutoRemoveJob)
+        Write-Host "--- $name"
+        $logs[$name] | ForEach-Object { Write-Host $_ }
+    }
+    return $logs
+}
+
+# Page position of a province's name, or of its first army token when it holds `$tokens armies.
+function Spot([string]$scenario, [string]$key, [int]$tokens = 0) {
+    if (-not $script:layouts[$scenario]) {
+        $script:layouts[$scenario] = Get-Content (Join-Path $root "clients\defold\data\maps\$scenario.json") -Raw | ConvertFrom-Json
+    }
+    $layout = $script:layouts[$scenario]
+    $c = ($layout.provinces | Where-Object { $_.key -eq $key }).center
+    $x = 8 + $c[0]; $y = 64 + $c[1] - 24 * $layout.ui_scale
+    if ($tokens -gt 0) { $x += (1 - ($tokens + 1) / 2) * 30 * $layout.ui_scale; $y = 64 + $c[1] + 20 * $layout.ui_scale }
+    return "{0},{1}" -f [int](37 + $x * 0.942), [int]($y * 0.942)
+}
+$layouts = @{}
+
+function Expect([object[]]$log, [string]$pattern, [int]$count, [string]$label) {
+    $n = ($log | Select-String -Pattern $pattern).Count
+    if ($n -ne $count) {
+        Write-Host "$label FAILED: '$pattern' seen $n times, expected $count"
+        $script:failed = $true
+    }
 }
 
 function Check-Errors([object[]]$log, [string]$name) {
@@ -60,36 +101,50 @@ function Check-Parity([object[]]$log, [string]$pattern, [string]$cliArgs, [strin
 # Screen coordinates below are page pixels of the 1280x720 viewport (the canvas is letterboxed:
 # page = 37 + game_x * 0.942, (720 - game_y) * 0.942).
 
-# 1) Two Fords skirmish from the menu: C opens it; plan A, plan B, confirm, attack, skip, results, accept.
-$steps = "wait:7;shot:0_menu;key:C;wait:1.5;shot:1_planning;key:Digit1;wait:0.8;shot:2_plan_a;key:Digit2;wait:0.8;key:Enter;wait:1.5;shot:3_ready;key:Enter;wait:5;shot:4_fighting;key:Space;wait:3;shot:5_report;key:Enter;wait:1;shot:6_finished"
-$log = Run-Steps $steps
-if (-not (Check-Errors $log "BATTLE")) { $failed = $true }
-if (($log | Select-String -Pattern 'SMOKE:BATTLE_DONE phase=report').Count -eq 0) { Write-Host "BATTLE DID NOT FINISH"; $failed = $true }
+$menuFirst = "320,264"   # first menu button: Continue when there is a save, otherwise the big campaign
+$runs = [ordered]@{}
 
-# 2) Short Italy campaign: I opens it, E plays the scripted season 1 (same commands as the CLI).
-$steps2 = "wait:7;key:I;wait:1.5;shot:7_campaign;key:E;wait:3;shot:8_campaign_season2"
-$log2 = Run-Steps $steps2
-if (-not (Check-Errors $log2 "CAMPAIGN")) { $failed = $true }
-if (-not (Check-Parity $log2 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy --seasons 1" "ITALY CAMPAIGN")) { $failed = $true }
+# Two Fords skirmish from the menu: plan A, plan B, confirm, attack, skip, results, accept.
+$runs.battle = "wait:6;shot:0_menu;key:C;wait:1.2;shot:1_planning;key:Digit1;wait:0.6;shot:2_plan_a;key:Digit2;wait:0.6;key:Enter;wait:1.2;shot:3_ready;key:Enter;wait:5;shot:4_fighting;key:Space;wait:3;shot:5_report;key:Enter;wait:1;shot:6_finished"
 
-# 2b) Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua;
-#     "Command" opens the battle screen, the "Hold the line" tactic is chosen and the battle runs.
-$steps2b = "wait:7;key:I;wait:1.5;click:1058,638;wait:4;shot:9_battle_prompt;click:461,432;wait:1.5;click:977,323;wait:0.6;shot:9b_stance_hold;click:1058,638;wait:8;shot:9c_stance_fight"
-$log2b = Run-Steps $steps2b
-if (-not (Check-Errors $log2b "STANCE")) { $failed = $true }
-if (($log2b | Select-String -Pattern 'SMOKE:STANCE hold').Count -eq 0) { Write-Host "BATTLE STANCE FAILED"; $failed = $true }
+# Short Italy campaign: E plays the scripted season 1 (same commands as the CLI).
+$runs.italy = "wait:6;key:I;wait:1.2;shot:7_campaign;key:E;wait:3;shot:8_campaign_season2"
 
-# 3) Stage 5 slice (30 provinces, 6 countries): S opens it; RU mode; E plays scripted season 1;
-#    click Rome, open the build picker (all slots used: options greyed with reasons), close it, open the
-#    recruit picker and order militia; Esc to the menu and Continue the autosave;
-#    then S restarts a clean slice and F plays all 16 seasons.
-$steps3 = "wait:7;key:S;wait:1.5;shot:10_slice;key:L;wait:0.8;shot:10_slice_ru;key:E;wait:6;shot:11_slice_season2;click:430,400;wait:0.6;click:975,342;wait:1;shot:12_slice_build_picker;key:Escape;wait:0.5;click:1141,342;wait:1;shot:12b_slice_recruit_picker;click:602,201;wait:1;shot:13_slice_recruit_order;key:Escape;wait:1;shot:13b_menu_continue;click:320,264;wait:2;shot:13c_continued;key:S;wait:1.5;key:F;wait:30;shot:14_slice_finished"
-$log3 = Run-Steps $steps3
-if (-not (Check-Errors $log3 "SLICE")) { $failed = $true }
-if (-not (Check-Parity $log3 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }
-if (-not (Check-Parity $log3 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 16" "SLICE FULL")) { $failed = $true }
-if (($log3 | Select-String -Pattern 'SMOKE:ORDER recruit').Count -eq 0) { Write-Host "RECRUIT ORDER FAILED"; $failed = $true }
-if (($log3 | Select-String -Pattern 'SMOKE:CONTINUE season=2').Count -eq 0) { Write-Host "CONTINUE FROM SAVE FAILED"; $failed = $true }
+# Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua. Esc must not
+# dismiss the question; the battle is left for the menu and continued twice: before and during the fight.
+$runs.stance = "wait:6;key:I;wait:1.2;click:1058,638;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
+    "key:Escape;wait:1;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:977,323;wait:0.5;shot:9b_stance_hold;click:1058,638;wait:6;" +
+    "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Space;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
+
+# 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
+$runs.slice = "wait:6;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:975,342;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:1141,342;wait:0.8;shot:12b_slice_recruit_picker;click:602,201;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued"
+
+# 30-province Italy: all 16 seasons.
+$runs.full = "wait:6;key:S;wait:1.2;key:F;wait:25;shot:14_slice_finished"
+
+# New campaign from the menu: the goal window, reachable provinces, tooltip; then an order after each of
+# two Continues (every restored session must execute its orders, not answer with old receipts).
+$runs.orders = "wait:6;click:$menuFirst;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
+    "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;click:$(Spot italy_slice beneventum);wait:0.8;shot:17_order;" +
+    "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;click:$(Spot italy_slice tibur);wait:0.8;shot:18_order_after_continue"
+
+$logs = Run-All $runs
+foreach ($name in $runs.Keys) {
+    if (-not (Check-Errors $logs[$name] $name.ToUpper())) { $failed = $true }
+    Expect $logs[$name] 'SMOKE:SAVE ok=false' 0 "SAVE ($name)"
+}
+Expect $logs.battle 'SMOKE:BATTLE_DONE phase=report' 1 "BATTLE"
+if (-not (Check-Parity $logs.italy 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy --seasons 1" "ITALY CAMPAIGN")) { $failed = $true }
+Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=deployment' 1 "CONTINUE BEFORE BATTLE"
+Expect $logs.stance 'SMOKE:STANCE hold' 1 "BATTLE STANCE"
+Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=fighting' 1 "CONTINUE IN BATTLE"
+Expect $logs.stance 'SMOKE:BATTLE_DONE phase=report' 1 "CAMPAIGN BATTLE"
+if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }
+Expect $logs.slice 'SMOKE:ORDER recruit' 1 "RECRUIT ORDER"
+Expect $logs.slice 'SMOKE:CONTINUE season=2' 1 "CONTINUE FROM SAVE"
+if (-not (Check-Parity $logs.full 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 16" "SLICE FULL")) { $failed = $true }
+Expect $logs.orders 'SMOKE:CONTINUE season=1 phase=planning' 2 "CONTINUE TWICE"
+Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"
 
 if (-not $failed) {
     Write-Host "SMOKE OK"
