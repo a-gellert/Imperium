@@ -114,6 +114,7 @@ struct CampaignCommandContext {
     bool battle_finished = false;
     const tactics::BattleResult* battle_result = nullptr;
     std::function<Status(SessionPhase&)> accept_report_done;
+    std::function<Status()> rebuild_battle;  // submit only: recreate the battle after a tactic change
 };
 
 Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext& ctx) {
@@ -258,6 +259,21 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
     } else if (env.kind == "commit_plan" || env.kind == "auto_battle") {
         if (ctx.phase != SessionPhase::Deployment || (ctx.model_battle && !ctx.has_battle)) {
             return Status::err(wrong_phase());
+        }
+        // commit_plan may carry the player's tactic; auto_battle always fights with the default.
+        auto st_it = env.payload.find("stance");
+        if (env.kind == "commit_plan" && st_it != env.payload.end() && st_it->second != "standard") {
+            Status st = ctx.campaign.set_battle_stance(st_it->second);
+            if (!st.ok()) return st;
+            if (ctx.rebuild_battle) {
+                Status rb = ctx.rebuild_battle();
+                if (!rb.ok()) {
+                    (void)ctx.campaign.set_battle_stance("standard");  // keep the command atomic
+                    return rb;
+                }
+            }
+        } else if (st_it != env.payload.end() && !Campaign::known_battle_stance(st_it->second)) {
+            return Status::err(make_err(ErrorCode::InvalidArgument, "stance", "unknown_stance", st_it->second));
         }
         ctx.phase = SessionPhase::Fighting;
     } else if (env.kind == "accept_report") {
@@ -552,6 +568,7 @@ Result<Receipt> Session::submit(const CommandEnvelope& env) {
         ctx.has_battle = s.battle != nullptr;
         ctx.battle_finished = s.battle != nullptr && s.battle->finished();
         if (s.battle) ctx.battle_result = &s.battle->result();
+        ctx.rebuild_battle = [&]() -> Status { return s.start_campaign_battle(); };
         ctx.accept_report_done = [&](SessionPhase& phase) -> Status {
             s.battle.reset();
             if (s.campaign->finished()) {

@@ -137,6 +137,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_pushinteger(L, static_cast<lua_Integer>(cv.winner_country));
     lua_setfield(L, -2, "winner_country");
     push_string_field(L, "end_reason", cv.end_reason);
+    push_string_field(L, "battle_stance", cv.battle_stance);
     lua_pushinteger(L, static_cast<lua_Integer>(cv.season));
     lua_setfield(L, -2, "season");
     lua_pushinteger(L, static_cast<lua_Integer>(cv.seasons_total));

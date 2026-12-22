@@ -100,11 +100,13 @@ end
 local function reset(S, ctx)
 	S.ctx = ctx
 	S.skipping = false
-	S.speed = 1
+	S.speed = 2
 	S.acc = 0
 	S.initial = {}
 	S.totals = { [0] = { men = 0, start = 0, morale = 0, n = 0 }, [1] = { men = 0, start = 0, morale = 0, n = 0 } }
 	S.report_shown = false
+	S.stance = "standard"
+	S.cam_dx = 0
 	clear_units(S)
 	M.close_modal(S)
 end
@@ -162,6 +164,16 @@ function M.open_campaign(S, cv, on_done)
 	-- side identities from the first frame: the lead country of each side
 	local flat = S.gateway:frame()
 	if flat then
+		-- campaign armies deploy from the left edge; centre the camera on them horizontally
+		local minx, maxx = nil, nil
+		local j = 4
+		for _ = 1, flat[3] do
+			local x = flat[j + 1]
+			minx = math.min(minx or x, x)
+			maxx = math.max(maxx or x, x)
+			j = j + 10
+		end
+		if minx then S.cam_dx = math.floor(FIELD_W_MM / 2 - (minx + maxx) / 2) end
 		local idx = 4
 		for _ = 1, flat[3] do
 			local token, side = flat[idx], flat[idx + 5]
@@ -212,7 +224,13 @@ function M.primary(S)
 	if v.phase == "planning" then
 		submit(S, "commit_orders")
 	elseif v.phase == "deployment" then
-		submit(S, "commit_plan")
+		if S.ctx.kind == "campaign" and S.stance ~= "standard" then
+			if submit(S, "commit_plan", { stance = S.stance }) then
+				print("SMOKE:STANCE " .. tostring(S.view and S.view.campaign and S.view.campaign.battle_stance))
+			end
+		else
+			submit(S, "commit_plan")
+		end
 	elseif v.phase == "fighting" then
 		S.skipping = true
 	elseif v.phase == "report" then
@@ -223,8 +241,23 @@ function M.primary(S)
 	M.refresh_panel(S)
 end
 
+local STANCES = { "standard", "attack", "hold", "flank" }
+M.STANCES = STANCES
+
+-- Player's tactic for a campaign battle; sent with commit_plan.
+function M.set_stance(S, stance)
+	local v = S.view
+	if not v or v.phase ~= "deployment" or not S.ctx or S.ctx.kind ~= "campaign" then return end
+	S.stance = stance
+	M.refresh_panel(S)
+end
+
 function M.set_plan(S, variant)
 	local v = S.view
+	if S.ctx and S.ctx.kind == "campaign" then
+		M.set_stance(S, variant == "west_advance" and "attack" or "hold")
+		return
+	end
 	if not v or v.phase ~= "planning" or v.variant == variant then return end
 	submit(S, "set_plan", { variant = variant })
 	M.refresh_panel(S)
@@ -261,7 +294,8 @@ function M.refresh_frame(S)
 			S.units[token] = u
 		end
 		local ext = FORMATION_EXTENT[formation] or FORMATION_EXTENT[0]
-		local px, py = mm_to_px(x, y)
+		local px, py = mm_to_px(x + (S.cam_dx or 0), y)
+		px = math.max(FX0 + 16, math.min(FX0 + FW - 16, px))
 		gui.set_position(u.block, v3(px, py))
 		gui.set_size(u.block, v3(math.max(10, ext.hw * 2 * PX_PER_MM), math.max(8, ext.hd * 2 * PX_PER_MM)))
 		gui.set_rotation(u.block, vmath.vector3(0, 0, heading / 1000 - 90))
@@ -357,6 +391,21 @@ function M.refresh_panel(S)
 			gui.set_position(d, v3(LEFT, y + 8))
 			y = y - 40
 		end
+	elseif v and v.phase == "deployment" and ctx.kind == "campaign" then
+		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = string.upper(T("cl.stance.title", "Tactic")), color = theme.ink_faint, scale = 0.85 })
+		y = y - 30
+		local bw = (PW - 50) / 2
+		for i, st in ipairs(STANCES) do
+			local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+			kit.button({ parent = P, x = LEFT + bw / 2 + col * (bw + 10), y = y - row * 42, w = bw, h = 34,
+				style = S.stance == st and "active" or "normal", text = T("cl.stance." .. st, st),
+				on_click = function() M.set_stance(S, st) end })
+		end
+		y = y - 84
+		local d = kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 80, wrap = true, color = theme.ink_soft, scale = 0.92,
+			text = T("cl.stance." .. S.stance .. ".desc", "") })
+		gui.set_pivot(d, gui.PIVOT_NW)
+		gui.set_position(d, v3(LEFT, y + 8))
 	elseif v and v.phase == "deployment" then
 		local d = kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 60, wrap = true, color = theme.ink_soft,
 			text = T("cl.battle.deploy_hint", "The armies are deployed. Give the signal to attack — the regiments follow their orders; morale decides who breaks first.") })

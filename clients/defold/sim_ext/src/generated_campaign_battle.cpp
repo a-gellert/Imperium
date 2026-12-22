@@ -196,6 +196,26 @@ Result<CampaignBattle> Campaign::build_battle() const {
             } else {
                 rp.order.type = OrderType::Hold;
             }
+            // The player's tactic replaces the default orders of the player's own regiments only.
+            if (s.battle_stance != 0 && sl.army->country == s.player_country) {
+                const bool cavalry = (u->traits & kTraitCavalry) != 0;
+                if (s.battle_stance == 1) {  // attack: the whole line advances
+                    rp.order.type = OrderType::Advance;
+                } else if (s.battle_stance == 2) {  // hold: everyone stands and receives the attack
+                    rp.order.type = OrderType::Hold;
+                } else if (s.battle_stance == 3) {  // flank: infantry advances, cavalry rides around a wing
+                    if (cavalry) {
+                        const std::int64_t wing_x = xs[x_index] < 185000 ? 15000 : 345000;
+                        const std::int64_t enemy_y = side == Side::A ? 200000 : 40000;
+                        rp.order.type = OrderType::Flank;
+                        rp.order.waypoints = {Vec2{wing_x, rp.pos.y}, Vec2{wing_x, enemy_y}};
+                    } else if (sl.group == 0) {
+                        rp.order.type = OrderType::Advance;
+                    } else {
+                        rp.order.type = OrderType::Hold;
+                    }
+                }
+            }
             plan.regiments.push_back(rp);
         }
     };
@@ -250,11 +270,28 @@ bool Campaign::Impl::retreat_army(CampaignArmyState& a, std::uint32_t battle_pro
     return false;
 }
 
+bool Campaign::known_battle_stance(const std::string& stance) {
+    return stance == "standard" || stance == "attack" || stance == "hold" || stance == "flank";
+}
+
+Status Campaign::set_battle_stance(const std::string& stance) {
+    Impl& s = *impl_;
+    if (s.pending_encounters.empty() || !battle_involves_player()) {
+        return Status::err(foundation::make_error(ErrorCode::WrongPhase, "phase", "no_pending_battle", ""));
+    }
+    if (!known_battle_stance(stance)) {
+        return Status::err(foundation::make_error(ErrorCode::InvalidArgument, "stance", "unknown_stance", stance));
+    }
+    s.battle_stance = stance == "attack" ? 1 : stance == "hold" ? 2 : stance == "flank" ? 3 : 0;
+    return Status::success();
+}
+
 Status Campaign::accept_battle(const BattleResult& result) {
     Impl& s = *impl_;
     if (s.pending_encounters.empty()) {
         return Status::err(foundation::make_error(ErrorCode::WrongPhase, "phase", "no_pending_battle", ""));
     }
+    s.battle_stance = 0;  // the tactic belongs to one battle
     const strategy::EncounterRequest req = s.pending_encounters.front();
     if (s.applied_encounters.count(req.encounter_id) != 0) {
         s.pending_encounters.erase(s.pending_encounters.begin());

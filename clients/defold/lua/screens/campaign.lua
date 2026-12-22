@@ -1128,9 +1128,23 @@ function M.open_game_over(S)
 	local cv = cv_of(S)
 	local winner = country_by_id(cv, cv.winner_country)
 	local won = cv.winner_country == cv.player_country
+	-- same order as the core: glory, then regional capitals held, then treasury, then id
+	local prov = {}
+	for _, p in ipairs(cv.provinces or {}) do prov[p.id] = p end
+	local caps = {}
+	for _, c in ipairs(cv.countries or {}) do
+		local p = prov[c.original_capital]
+		if p and p.owner == p.controller then caps[p.owner] = (caps[p.owner] or 0) + 1 end
+	end
 	local others = {}
 	for _, c in ipairs(cv.countries or {}) do others[#others + 1] = c end
-	table.sort(others, function(a, b) return (a.glory or 0) > (b.glory or 0) end)
+	table.sort(others, function(a, b)
+		if (a.eliminated or false) ~= (b.eliminated or false) then return not a.eliminated end
+		if (a.glory or 0) ~= (b.glory or 0) then return (a.glory or 0) > (b.glory or 0) end
+		if (caps[a.id] or 0) ~= (caps[b.id] or 0) then return (caps[a.id] or 0) > (caps[b.id] or 0) end
+		if (a.gold_milli or 0) ~= (b.gold_milli or 0) then return (a.gold_milli or 0) > (b.gold_milli or 0) end
+		return a.id < b.id
+	end)
 	local h = 220 + #others * 30
 	local win = modal(S, 560, h, won and T("cl.end.victory", "Victory!") or T("cl.end.defeat", "Defeat"), won and "glory" or "cross")
 	kit.text({ parent = win, x = -250, y = h / 2 - 82, w = 500, h = 22,
@@ -1139,8 +1153,12 @@ function M.open_game_over(S)
 	for i, c in ipairs(others) do
 		kit.box({ parent = win, x = -230, y = y, w = 20, h = 23, image = "shield", color = theme.country_color(c) })
 		kit.text({ parent = win, x = -212, y = y, w = 260, h = 20, text = string.format("%d. %s%s", i, fmt.country(c), c.eliminated and (" — " .. T("cl.diplo.eliminated", "eliminated")) or "") })
-		kit.icon(win, 150, y, 22, "glory")
-		kit.text({ parent = win, x = 166, y = y, w = 80, h = 20, text = tostring(c.glory or 0) })
+		kit.icon(win, 62, y, 20, "glory")
+		kit.text({ parent = win, x = 76, y = y, w = 40, h = 20, text = tostring(c.glory or 0) })
+		kit.icon(win, 128, y, 20, "capital")
+		kit.text({ parent = win, x = 142, y = y, w = 30, h = 20, text = tostring(caps[c.id] or 0) })
+		kit.icon(win, 184, y, 20, "gold")
+		kit.text({ parent = win, x = 198, y = y, w = 60, h = 20, text = fmt.int(math.floor((c.gold_milli or 0) / 1000)) })
 		y = y - 30
 	end
 	modal_button(win, -125, -h / 2 + 40, 220, T("cl.btn.to_menu", "Main menu"), "normal", function()

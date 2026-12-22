@@ -200,6 +200,8 @@ struct CampaignView {
     // Planning drafts queued for P2, in submission order (e.g. "order_build:capua:market").
     // The rest of the view is projected as if the drafts had been applied.
     std::vector<std::string> pending_orders;
+    // Player's tactic for the pending battle: standard, attack, hold or flank.
+    std::string battle_stance = "standard";
     std::uint64_t checksum = 0;
     std::vector<std::string> log;  // recent journal entries, oldest first
 };
@@ -266,6 +268,10 @@ public:
     // --- Campaign battle ---
     foundation::Result<CampaignBattle> build_battle() const;
     foundation::Status accept_battle(const sim::tactics::BattleResult& result);
+    // Player's tactic for the pending battle (standard, attack, hold, flank); valid only while a
+    // battle with the player is pending. The session rebuilds the battle after a change.
+    foundation::Status set_battle_stance(const std::string& stance);
+    static bool known_battle_stance(const std::string& stance);
 
     // --- Persistence (binary state section, versioned) ---
     std::vector<std::uint8_t> encode_state() const;

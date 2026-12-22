@@ -235,6 +235,9 @@ struct Campaign::Impl {
     EventState event_state;
     CampaignPendingEvent pending_event;
     std::vector<CampaignPendingOrder> pending_orders;  // P1 drafts, applied in P2 in submission order
+    // Player's tactic for the pending battle (0 standard, 1 attack, 2 hold, 3 flank); set by
+    // commit_plan, used by build_battle for the player's own regiments, cleared by accept_battle.
+    std::uint8_t battle_stance = 0;
 
     strategy::Ledger ledger;
     strategy::World world;

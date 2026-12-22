@@ -1,4 +1,4 @@
-// Campaign snapshot section: binary state (version 4; decodes versions 2 and 3 for older
+// Campaign snapshot section: binary state (version 5; decodes versions 2-4 for older
 // snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
 // JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
 // relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 4;
+constexpr std::uint32_t kStateVersion = 5;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -299,6 +299,8 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         w.i32(d.number);
         w.b(d.cede);
     }
+    // Version 5: the player's tactic for the pending battle.
+    w.u8(battle_stance);
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -734,6 +736,10 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         }
     } else {
         s.pending_orders.clear();
+    }
+    s.battle_stance = version >= 5 ? r.u8() : 0;
+    if (s.battle_stance > 3 || (s.battle_stance != 0 && s.pending_encounters.empty())) {
+        return io_error("invalid_battle_stance");
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

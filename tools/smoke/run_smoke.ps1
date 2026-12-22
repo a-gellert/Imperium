@@ -72,6 +72,13 @@ $log2 = Run-Steps $steps2
 if (-not (Check-Errors $log2 "CAMPAIGN")) { $failed = $true }
 if (-not (Check-Parity $log2 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy --seasons 1" "ITALY CAMPAIGN")) { $failed = $true }
 
+# 2b) Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua;
+#     "Command" opens the battle screen, the "Hold the line" tactic is chosen and the battle runs.
+$steps2b = "wait:7;key:I;wait:1.5;click:1058,638;wait:4;shot:9_battle_prompt;click:461,432;wait:1.5;click:977,323;wait:0.6;shot:9b_stance_hold;click:1058,638;wait:8;shot:9c_stance_fight"
+$log2b = Run-Steps $steps2b
+if (-not (Check-Errors $log2b "STANCE")) { $failed = $true }
+if (($log2b | Select-String -Pattern 'SMOKE:STANCE hold').Count -eq 0) { Write-Host "BATTLE STANCE FAILED"; $failed = $true }
+
 # 3) Stage 5 slice (30 provinces, 6 countries): S opens it; RU mode; E plays scripted season 1;
 #    click Rome, open the build picker (all slots used: options greyed with reasons), close it, open the
 #    recruit picker and order militia; Esc to the menu and Continue the autosave;

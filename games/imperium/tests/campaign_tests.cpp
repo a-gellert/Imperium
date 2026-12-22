@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1373,6 +1374,18 @@ std::string six_country_glory_fixture() {
 
 // Converts a version-4 campaign state with no pending drafts into the version-3 layout
 // (drops the trailing pending-draft block) and recomputes the trailing FNV-1a checksum.
+// Converts a version-5 state without a chosen battle tactic into the version-4 layout.
+std::vector<std::uint8_t> downgrade_state_v5_to_v4(const std::vector<std::uint8_t>& v5) {
+    if (v5.size() < 13 || v5[v5.size() - 9] != 0) return {};
+    std::vector<std::uint8_t> out(v5.begin(), v5.end() - 9);
+    out[0] = 4;
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
+
 std::vector<std::uint8_t> downgrade_state_v4_to_v3(const std::vector<std::uint8_t>& v4) {
     if (v4.size() < 12) return {};
     const std::size_t pc = v4.size() - 12;
@@ -1513,15 +1526,23 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 4 is current; version 3 and version 2 states decode with empty drafts/zero streaks
-    // and the same checksum because neither pending drafts nor streaks were present.
+    // Version 5 is current; version 4, 3 and 2 states decode with no tactic, empty drafts and
+    // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v4 = fresh.value().encode_state();
+        const std::vector<std::uint8_t> state_v5 = fresh.value().encode_state();
+        SIM_CHECK(!state_v5.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v5[0]), 5U);
+        const std::vector<std::uint8_t> state_v4 = downgrade_state_v5_to_v4(state_v5);
         SIM_CHECK(!state_v4.empty());
-        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v4[0]), 4U);
+        auto decoded_v4 = Campaign::decode_state(text, 42, {}, state_v4);
+        SIM_CHECK(decoded_v4.ok());
+        if (decoded_v4.ok()) {
+            SIM_CHECK_EQ(decoded_v4.value().view().checksum, fresh.value().view().checksum);
+            SIM_CHECK(decoded_v4.value().view().battle_stance == "standard");
+        }
         const std::vector<std::uint8_t> state_v3 = downgrade_state_v4_to_v3(state_v4);
         auto decoded_v3 = Campaign::decode_state(text, 42, {}, state_v3);
         SIM_CHECK(decoded_v3.ok());
@@ -1538,8 +1559,8 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK_EQ(decoded_v2.value().view().season, 1U);
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
-        std::vector<std::uint8_t> bad_version = state_v4;
-        bad_version[0] = 5;
+        std::vector<std::uint8_t> bad_version = state_v5;
+        bad_version[0] = 6;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -2413,6 +2434,92 @@ SIM_TEST(stage5_preview_draft_cancel_chain_matches_submit) {
         SIM_CHECK_EQ(sb->query().value().checksum, vb.checksum);
         SIM_CHECK(sb->query().value().campaign.pending_orders.empty());
     }
+}
+
+SIM_TEST(campaign_battle_stance_changes_player_orders_and_survives_snapshot) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy/italy.json");
+    static const std::vector<EventDef> kNoEvents;
+    StartSpec spec;
+    spec.session_id = "st";
+    spec.scenario = "italy";
+    spec.scenario_json = text;
+    spec.seed = 42;
+    auto created = Session::create_campaign(spec, kNoEvents);
+    SIM_CHECK(created.ok());
+    auto session = std::move(created.value());
+    auto env = [&](Session& s, const std::string& rid, const std::string& kind,
+                   std::map<std::string, std::string> payload = {}) {
+        const View cur = s.query().value();
+        CommandEnvelope e;
+        e.session_id = cur.session_id;
+        e.expected_revision = cur.revision;
+        e.request_id = rid;
+        e.kind = kind;
+        e.payload = std::move(payload);
+        return e;
+    };
+    SIM_CHECK(session->submit(env(*session, "o1", "set_order", {{"army", "1"}, {"path", "5"}})).ok());
+    SIM_CHECK(session->submit(env(*session, "o2", "commit_orders")).ok());
+    int guard = 0;
+    while (guard++ < 100 && session->query().value().phase == SessionPhase::Resolving) {
+        SIM_CHECK(session->advance(1).ok());
+    }
+    View v = session->query().value();
+    SIM_CHECK(v.phase == SessionPhase::Deployment);
+    if (v.phase != SessionPhase::Deployment) return;
+    SIM_CHECK(v.campaign.battle_stance == "standard");
+
+    // Unknown tactics are rejected by preview and submit without side effects.
+    auto pv = session->preview({env(*session, "p1", "commit_plan", {{"stance", "charge"}})});
+    SIM_CHECK(pv.ok() && !pv.value().ok && pv.value().error.key == "unknown_stance");
+    SIM_CHECK(!session->submit(env(*session, "p2", "auto_battle", {{"stance", "charge"}})).ok());
+    auto pv_ok = session->preview({env(*session, "p3", "commit_plan", {{"stance", "hold"}})});
+    SIM_CHECK(pv_ok.ok() && pv_ok.value().ok && pv_ok.value().phase == SessionPhase::Fighting);
+    SIM_CHECK(session->query().value().phase == SessionPhase::Deployment);
+
+    auto snap = session->snapshot();
+    SIM_CHECK(snap.ok());
+    auto standard = std::move(Session::restore_campaign(snap.value(), "st-a", kNoEvents).value());
+    auto held = std::move(Session::restore_campaign(snap.value(), "st-b", kNoEvents).value());
+    SIM_CHECK(standard->submit(env(*standard, "c1", "commit_plan")).ok());
+    SIM_CHECK(held->submit(env(*held, "c1", "commit_plan", {{"stance", "hold"}})).ok());
+    const View vh = held->query().value();
+    SIM_CHECK(vh.phase == SessionPhase::Fighting);
+    SIM_CHECK(vh.campaign.battle_stance == "hold");
+    SIM_CHECK(vh.campaign.checksum != standard->query().value().campaign.checksum);
+
+    SIM_CHECK(standard->advance(200).ok());
+    SIM_CHECK(held->advance(200).ok());
+    Frame fa, fb;
+    SIM_CHECK(standard->write_frame(fa).ok());
+    SIM_CHECK(held->write_frame(fb).ok());
+    SIM_CHECK_EQ(fa.items.size(), fb.items.size());
+    bool differs = false;
+    for (std::size_t i = 0; i < fa.items.size() && i < fb.items.size(); ++i) {
+        differs = differs || fa.items[i].x_mm != fb.items[i].x_mm || fa.items[i].y_mm != fb.items[i].y_mm;
+    }
+    SIM_CHECK(differs);  // the held line did not advance
+
+    // The tactic survives a snapshot mid-battle: the restored battle replays to the same frame.
+    auto snap_mid = held->snapshot();
+    SIM_CHECK(snap_mid.ok());
+    auto again = Session::restore_campaign(snap_mid.value(), "st-c", kNoEvents);
+    SIM_CHECK(again.ok());
+    if (!again.ok()) return;
+    Frame fc;
+    SIM_CHECK(again.value()->write_frame(fc).ok());
+    SIM_CHECK_EQ(fc.items.size(), fb.items.size());
+    for (std::size_t i = 0; i < fc.items.size() && i < fb.items.size(); ++i) {
+        SIM_CHECK_EQ(fc.items[i].x_mm, fb.items[i].x_mm);
+        SIM_CHECK_EQ(fc.items[i].y_mm, fb.items[i].y_mm);
+    }
+    SIM_CHECK(again.value()->query().value().campaign.battle_stance == "hold");
+
+    // The tactic is cleared once the battle is accepted.
+    SIM_CHECK(held->advance(100000).ok());
+    SIM_CHECK(held->query().value().phase == SessionPhase::Report);
+    SIM_CHECK(held->submit(env(*held, "r1", "accept_report")).ok());
+    SIM_CHECK(held->query().value().campaign.battle_stance == "standard");
 }
 
 SIM_TEST_MAIN("sim_campaign")

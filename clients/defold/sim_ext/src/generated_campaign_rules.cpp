@@ -808,6 +808,8 @@ CampaignView Campaign::Impl::build_view() const {
     v.finished = finished;
     v.winner_country = winner_country;
     v.end_reason = end_reason;
+    static const char* const kStances[] = {"standard", "attack", "hold", "flank"};
+    v.battle_stance = kStances[battle_stance <= 3 ? battle_stance : 0];
     v.season = season;
     v.seasons_total = seasons_total;
     {
@@ -1152,6 +1154,11 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             i32(d.number);
             boolean(d.cede);
         }
+    }
+    // Only a chosen tactic enters the checksum, so default battles keep their pinned values.
+    if (battle_stance != 0) {
+        u32(0x5354414eU);
+        u32(battle_stance);
     }
     return h.value();
 }
