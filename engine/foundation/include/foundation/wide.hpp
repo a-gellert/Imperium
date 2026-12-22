@@ -51,6 +51,26 @@ inline uint64_t div_u128_u64(U128 n, uint64_t d, uint64_t* remainder) {
     }
 #if defined(_MSC_VER) && !defined(__clang__)
     return _udiv128(n.hi, n.lo, d, remainder);
+#elif defined(_WIN32) && defined(__clang__)
+    // Defold's Windows linker does not ship the Clang __udivti3 runtime.
+    if (n.hi == 0) {
+        *remainder = n.lo % d;
+        return n.lo / d;
+    }
+    // n.hi < d. Bring down each low bit, preserving the carry of the
+    // 65-bit partial remainder. One subtraction restores r < d.
+    uint64_t r = n.hi;
+    uint64_t q = 0;
+    for (int bit = 63; bit >= 0; --bit) {
+        const bool carry = (r >> 63) != 0;
+        r = (r << 1) | ((n.lo >> bit) & 1u);
+        if (carry || r >= d) {
+            r -= d;
+            q |= uint64_t{1} << bit;
+        }
+    }
+    *remainder = r;
+    return q;
 #else
     unsigned __int128 v = (static_cast<unsigned __int128>(n.hi) << 64) | n.lo;
     *remainder = static_cast<uint64_t>(v % d);

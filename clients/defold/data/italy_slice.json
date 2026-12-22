@@ -869,7 +869,7 @@
     "hoard_loss_pct": 20,
     "granary_from": 60,
     "granary_loss_pct": 25,
-    "reform_step_pct": 20,
+    "reform_step_pct": 50,
     "expectation_step": 7,
     "market": {
       "step": 10,
@@ -3469,18 +3469,18 @@
     {
       "key": "conqueror",
       "attack_ratio": 118,
-      "war_ratio": 115,
+      "war_ratio": 135,
       "war_relation": 25,
       "max_wars": 2,
       "war_exhaustion_limit": 3,
-      "peace_exhaustion": 6,
+      "peace_exhaustion": 4,
       "garrison": 0,
       "capital_value": 30,
       "weak_value": 4,
       "regiments_per_province": 210,
       "gold_reserve": 8,
       "trades": 1,
-      "claims": true,
+      "claims": false,
       "battle": "flank",
       "build": [
         "farm",
@@ -3560,6 +3560,7 @@
         "census",
         "military_roads",
         "professional_army",
+        "veterans",
         "crop_rotation",
         "coinage"
       ],
@@ -3569,7 +3570,7 @@
         "constitution:league"
       ],
       "pacts": 0,
-      "trades": 2
+      "trades": 3
     },
     {
       "key": "merchant",
@@ -3615,7 +3616,10 @@
         "crop_rotation",
         "engineering",
         "land_survey",
-        "priesthood"
+        "priesthood",
+        "census",
+        "citizenship",
+        "public_games"
       ],
       "tall": true,
       "laws": [
@@ -3672,6 +3676,8 @@
         "engineering",
         "census",
         "citizenship",
+        "tolerance",
+        "public_games",
         "drill",
         "siegecraft"
       ],
@@ -3730,6 +3736,8 @@
         "priesthood",
         "drill",
         "citizenship",
+        "public_games",
+        "tolerance",
         "military_roads",
         "professional_army"
       ],
@@ -3744,7 +3752,7 @@
     },
     {
       "key": "consular",
-      "attack_ratio": 140,
+      "attack_ratio": 125,
       "war_ratio": 135,
       "war_relation": 10,
       "max_wars": 1,
@@ -3753,7 +3761,7 @@
       "garrison": 25,
       "capital_value": 30,
       "weak_value": 4,
-      "regiments_per_province": 160,
+      "regiments_per_province": 190,
       "gold_reserve": 12,
       "trades": 2,
       "claims": true,
@@ -3788,7 +3796,8 @@
         "citizenship",
         "military_roads",
         "professional_army",
-        "engineering"
+        "engineering",
+        "land_survey"
       ],
       "alliances": 1,
       "embassies": true,

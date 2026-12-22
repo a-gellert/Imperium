@@ -349,7 +349,7 @@ function M.open(S, focus_id)
 	local quiet = S.diplo_open == S.modal_node and S.modal_node ~= nil
 	if not quiet or S.diplo_focus ~= chosen.id then S.diplo_confirm = nil end
 	S.diplo_focus = chosen.id
-	local win = api.modal(S, W, H, T("cl.diplo.title", "Diplomacy"), "embassy", quiet)
+	local win = api.modal(S, W, H, T("cl.diplo.title", "Diplomacy"), "diplomacy", quiet)
 	S.window = "diplomacy"
 	S.diplo_open = S.modal_node
 	local mine = api.player(cv)

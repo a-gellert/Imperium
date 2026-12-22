@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // Procedural art for the Defold client: UI kit (9-slice panels and buttons), icons, campaign
 // maps (territories, coast, relief, roads, rivers) and the battle field. No external art and
-// no dependencies; the output is deterministic (fixed seeds), so the generator is the source
-// of truth: change it and rerun, never edit the PNGs by hand.
+// no dependencies. The painted sprite masters live in tools/art/icons. Do not edit generated PNGs.
 //
+//   node tools/art/gen_art.js --icons-only   (rebuild the icon PNGs and UI atlas)
 //   node tools/art/gen_art.js [--client clients/defold] [--preview out/art_preview.png]
 //
 // Writes  <client>/assets/{ui,maps,battle}/*.png, <client>/assets/{ui,battle,map_<scenario>}.atlas
@@ -19,7 +19,6 @@
 const fs = require('fs');
 const path = require('path');
 const { Worker, isMainThread, workerData } = require('worker_threads');
-const { write, decode } = require('./png');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const args = process.argv.slice(2);
@@ -33,413 +32,7 @@ const ASSETS = path.join(CLIENT, 'assets');
 
 const { clamp, smooth, hex, mix, rng, hash2, vnoise, fbm, Img, S, cov1 } = require('./canvas.js');
 
-// ------------------------------------------------------------------ icons
-// Authored on a 64x64 grid; parts are drawn in order, the outline hugs the union of body parts.
-const ICON_SIZE = 48;
-const OUTLINE = [0x2e, 0x22, 0x18];
-const P = (sd, col, o = {}) => ({ sd, col: hex(col), ...o });
-const D = (sd, col) => ({ sd, col: hex(col), detail: true });
-
-function renderIcon(parts, size = ICON_SIZE) {
-  const k = size / 64;
-  const SS = 4;
-  const img = new Img(size, size);
-  const body = parts.filter((p) => !p.detail);
-  const out = 2.6;
-  for (let py = 0; py < size; py++) {
-    for (let px = 0; px < size; px++) {
-      let r = 0, g = 0, b = 0, a = 0;
-      for (let sy = 0; sy < SS; sy++) {
-        for (let sx = 0; sx < SS; sx++) {
-          const x = (px + (sx + 0.5) / SS) / k, y = (py + (sy + 0.5) / SS) / k;
-          let col = null;
-          let minBody = Infinity;
-          for (const p of body) minBody = Math.min(minBody, p.sd(x, y));
-          if (minBody < out) col = OUTLINE;
-          for (const p of parts) {
-            if (p.sd(x, y) < 0) {
-              if (p.detail && minBody >= 0) continue;
-              // vertical shading: lighter top, darker bottom
-              const shade = 1.12 - (y / 64) * 0.24;
-              col = p.flat ? p.col : p.col.map((v) => clamp(v * shade, 0, 255));
-            }
-          }
-          if (col) {
-            r += col[0];
-            g += col[1];
-            b += col[2];
-            a += 1;
-          }
-        }
-      }
-      const i = (py * size + px) * 4;
-      const n = SS * SS;
-      if (a > 0) {
-        img.d[i] = r / a;
-        img.d[i + 1] = g / a;
-        img.d[i + 2] = b / a;
-      }
-      img.d[i + 3] = a / n;
-    }
-  }
-  return img;
-}
-
-const GOLD = '#e8b443', GOLD_D = '#b07a1f', BRONZE = '#b8743a', STEEL = '#c9d0d6', STEEL_D = '#8b959e';
-const WOOD = '#8a5a32', RED = '#b8392b', GREEN = '#6f9a45', PAPER = '#efe2bf', STONE = '#b9ad98', STONE_D = '#8c8170';
-const WHEAT = '#e0b552', BLUE = '#4f78b0', WHITE = '#f4efe2';
-
-function horseHead(lance) {
-  const head = S.poly([[18, 54], [22, 30], [30, 16], [38, 10], [46, 14], [52, 24], [50, 30], [42, 30], [38, 40], [36, 54]]);
-  const parts = [
-    P(head, '#9a6a44'),
-    P(S.poly([[30, 16], [34, 6], [38, 12]]), '#9a6a44'),
-    D(S.poly([[22, 30], [30, 16], [38, 10], [34, 24], [26, 40], [20, 52]]), '#5a3a22'),
-    D(S.circle(42, 20, 2.2), '#1e140c'),
-  ];
-  if (lance) parts.unshift(P(S.line(6, 58, 58, 6, 4), WOOD), P(S.poly([[52, 6], [60, 4], [58, 12]]), STEEL));
-  return parts;
-}
-
-// A small temple with the sign of its god in front.
-const templeWith = (roof, sign) => [
-  P(S.poly([[6, 26], [32, 8], [58, 26]]), roof),
-  P(S.rect(32, 29, 24, 3), WHITE),
-  ...[14, 26, 38, 50].map((x) => P(S.rect(x, 42, 3, 11), WHITE)),
-  P(S.rect(32, 56, 27, 4, 1), STONE),
-  ...sign,
-];
-
-const ICONS = {
-  city: () => [P(S.poly([[8, 26], [32, 10], [56, 26]]), WHITE), P(S.rect(32, 30, 22, 3), WHITE), ...[16, 26.5, 37.5, 48].map((x) => P(S.rect(x, 42, 2.8, 10), WHITE)), P(S.rect(32, 55, 25, 3.4), WHITE)],
-  workshop: () => [
-    P(S.rect(32, 54, 22, 6, 2), WOOD),
-    P(S.poly([[14, 36], [46, 36], [52, 30], [52, 42], [40, 44], [40, 50], [22, 50], [22, 44], [14, 42]]), STEEL_D),
-    P(S.line(20, 26, 44, 8, 5), WOOD),
-    P(S.poly([[38, 4], [52, 16], [46, 22], [32, 10]]), STEEL),
-  ],
-  port: () => [
-    P(S.poly([[8, 42], [56, 42], [48, 56], [16, 56]]), WOOD),
-    P(S.line(32, 44, 32, 6, 3.5), WOOD),
-    P(S.poly([[34, 10], [54, 34], [34, 36]]), WHITE),
-    P(S.poly([[30, 14], [14, 36], [30, 36]]), RED),
-    D(S.line(12, 48, 52, 48, 2), '#5a3a22'),
-  ],
-  roads: () => [
-    P(S.poly([[24, 6], [40, 6], [58, 60], [6, 60]]), STONE),
-    D(S.line(32, 8, 32, 60, 1.6), STONE_D),
-    ...[16, 27, 39, 51].map((y) => D(S.line(4, y, 60, y, 1.6), STONE_D)),
-    D(S.line(22, 16, 22, 27, 1.6), STONE_D), D(S.line(43, 27, 43, 39, 1.6), STONE_D), D(S.line(18, 39, 18, 51, 1.6), STONE_D),
-  ],
-  aqueduct: () => [
-    P(S.sub(S.rect(32, 36, 28, 22), S.union(S.rect(18, 50, 7, 14, 7), S.rect(46, 50, 7, 14, 7))), STONE),
-    P(S.rect(32, 13, 29, 4), BLUE),
-    D(S.line(6, 24, 58, 24, 1.8), STONE_D),
-    D(S.line(32, 24, 32, 58, 1.8), STONE_D),
-  ],
-  theatre: () => [
-    P(S.inter(S.circle(32, 44, 28), S.rect(32, 28, 30, 18)), STONE),
-    D(S.arc(32, 44, 21, 2, Math.PI, Math.PI * 2), STONE_D),
-    D(S.arc(32, 44, 14, 2, Math.PI, Math.PI * 2), STONE_D),
-    D(S.inter(S.circle(32, 44, 9), S.rect(32, 40, 10, 6)), RED),
-    P(S.rect(32, 52, 28, 5, 1), WOOD),
-  ],
-  academy: () => [
-    P(S.poly([[6, 18], [32, 24], [32, 56], [6, 50]]), PAPER),
-    P(S.poly([[58, 18], [32, 24], [32, 56], [58, 50]]), '#e2d2a6'),
-    ...[28, 36, 44].flatMap((y) => [D(S.line(12, y, 27, y + 3, 2), '#8c7a5a'), D(S.line(37, y + 3, 52, y, 2), '#8c7a5a')]),
-    P(S.line(46, 34, 58, 6, 3), GOLD),
-  ],
-  temple_jupiter: () => templeWith(GOLD, [P(S.poly([[36, 26], [24, 44], [31, 44], [26, 60], [42, 40], [34, 40], [40, 26]]), '#ffd84f')]),
-  temple_mars: () => templeWith(RED, [P(S.line(32, 62, 32, 34, 3.5), WOOD), P(S.poly([[32, 22], [39, 36], [25, 36]]), STEEL)]),
-  temple_ceres: () => templeWith(GREEN, [P(S.line(32, 62, 32, 36, 3), WHEAT), ...[0, 1, 2].flatMap((i) => [P(S.ellipse(27, 38 + i * 7, 4, 3), WHEAT), P(S.ellipse(37, 38 + i * 7, 4, 3), WHEAT)]), P(S.ellipse(32, 32, 3.5, 5), WHEAT)]),
-  temple_mercury: () => templeWith(BRONZE, [P(S.circle(32, 46, 12), GOLD), D(S.ring(32, 46, 7, 2.4), GOLD_D)]),
-  temple_minerva: () => templeWith(BLUE, [P(S.ellipse(32, 46, 10, 13), '#a98b62'), D(S.circle(28, 42, 3.4), WHITE), D(S.circle(36, 42, 3.4), WHITE), D(S.circle(28, 42, 1.5), '#1e140c'), D(S.circle(36, 42, 1.5), '#1e140c'), D(S.poly([[30, 47], [34, 47], [32, 52]]), GOLD)]),
-  law: () => [
-    P(S.rect(32, 34, 3, 24, 1), WOOD),
-    P(S.rect(32, 57, 14, 4, 2), WOOD),
-    P(S.line(12, 16, 52, 16, 4), GOLD),
-    P(S.circle(32, 11, 5), GOLD),
-    ...[14, 50].flatMap((x) => [P(S.line(x, 16, x - 8, 38, 1.8), GOLD_D), P(S.line(x, 16, x + 8, 38, 1.8), GOLD_D), P(S.poly([[x - 11, 37], [x + 11, 37], [x + 6, 45], [x - 6, 45]]), GOLD)]),
-  ],
-  reform: () => [
-    P(S.rect(32, 34, 20, 24, 8), STONE),
-    ...[24, 32, 40, 48].map((y) => D(S.line(20, y, 44, y, 2.4), STONE_D)),
-    P(S.line(40, 60, 58, 34, 4), WOOD),
-    P(S.poly([[54, 38], [60, 28], [62, 34]]), STEEL),
-  ],
-  realm: () => [
-    P(S.rect(32, 58, 18, 4, 1), STONE), P(S.rect(32, 40, 8, 16), WHITE), P(S.rect(32, 23, 13, 3), STONE),
-    D(S.line(28, 28, 28, 54, 1.5), STONE_D), D(S.line(32, 28, 32, 54, 1.5), STONE_D), D(S.line(36, 28, 36, 54, 1.5), STONE_D),
-    P(S.poly([[32, 20], [8, 6], [22, 6], [32, 10], [42, 6], [56, 6]]), GOLD), P(S.circle(32, 8, 4.5), GOLD),
-  ],
-  piety: () => [
-    P(S.poly([[32, 4], [44, 22], [40, 34], [24, 34], [20, 22]]), '#e2552e'),
-    D(S.poly([[32, 14], [38, 25], [35, 34], [29, 34], [26, 25]]), '#f6c344'),
-    P(S.rect(32, 38, 18, 4, 1), STONE), P(S.rect(32, 48, 11, 8), WHITE), P(S.rect(32, 58, 18, 4, 1), STONE),
-  ],
-  prosperity: () => [
-    P(S.poly([[22, 8], [42, 8], [40, 18], [52, 32], [44, 52], [36, 60], [28, 60], [20, 52], [12, 32], [24, 18]]), BRONZE),
-    P(S.arc(16, 24, 9, 3.5, Math.PI * 0.5, Math.PI * 1.6), BRONZE), P(S.arc(48, 24, 9, 3.5, -Math.PI * 0.6, Math.PI * 0.5), BRONZE),
-    D(S.line(12, 34, 52, 34, 3), '#3a2414'), D(S.line(16, 42, 48, 42, 2), GOLD),
-  ],
-  tax: () => [
-    P(S.poly([[24, 18], [40, 18], [54, 42], [50, 58], [14, 58], [10, 42]]), WOOD), P(S.rect(32, 16, 10, 3.5, 1), GOLD_D),
-    P(S.poly([[22, 14], [18, 4], [32, 9], [46, 4], [42, 14]]), WOOD), D(S.circle(32, 42, 9), GOLD), D(S.ring(32, 42, 5, 2), GOLD_D),
-  ],
-  gold: () => [P(S.circle(32, 34, 22), GOLD), D(S.ring(32, 34, 15, 3), GOLD_D), D(S.rect(32, 34, 3, 9, 1), GOLD_D)],
-  grain: () => [
-    P(S.line(32, 58, 32, 20, 4), WHEAT),
-    P(S.line(32, 58, 20, 26, 3.5), WHEAT),
-    P(S.line(32, 58, 44, 26, 3.5), WHEAT),
-    ...[0, 1, 2].map((i) => P(S.ellipse(32, 14 + i * 9, 5, 6), WHEAT)),
-    ...[0, 1].map((i) => P(S.ellipse(19, 22 + i * 8, 4.5, 5.5), WHEAT)),
-    ...[0, 1].map((i) => P(S.ellipse(45, 22 + i * 8, 4.5, 5.5), WHEAT)),
-    P(S.rect(32, 46, 12, 3, 1.5), GOLD_D),
-  ],
-  recruits: () => [
-    P(S.poly([[10, 40], [14, 22], [24, 12], [40, 12], [50, 22], [54, 40], [44, 40], [44, 54], [20, 54], [20, 40]]), BRONZE),
-    D(S.rect(32, 40, 9, 9, 2), '#3a2414'),
-    P(S.poly([[28, 12], [32, 2], [36, 12]]), RED),
-    D(S.line(12, 32, 52, 32, 3), '#8a5228'),
-  ],
-  influence: () => [
-    P(S.rect(32, 32, 18, 22, 2), PAPER),
-    P(S.ellipse(32, 10, 22, 5), '#d9c79b'),
-    P(S.ellipse(32, 54, 22, 5), '#d9c79b'),
-    D(S.line(22, 24, 42, 24, 2.4), '#8c7a5a'),
-    D(S.line(22, 32, 42, 32, 2.4), '#8c7a5a'),
-    D(S.line(22, 40, 36, 40, 2.4), '#8c7a5a'),
-  ],
-  glory: () => {
-    const leaves = [];
-    for (let i = 0; i < 6; i++) {
-      const a = Math.PI * (0.62 + i * 0.13);
-      leaves.push(P(S.ellipse(32 + Math.cos(a) * 20, 34 + Math.sin(a) * 20 * -1 + 0, 5, 3.4), GREEN));
-      leaves.push(P(S.ellipse(32 - Math.cos(a) * 20, 34 + Math.sin(a) * 20 * -1, 5, 3.4), GREEN));
-    }
-    return [P(S.arc(32, 32, 20, 3, 0.15 * Math.PI, 0.85 * Math.PI), GOLD_D), ...leaves, P(S.circle(32, 54, 4), RED)];
-  },
-  capital: () => [
-    P(S.poly([[10, 50], [8, 18], [20, 32], [32, 12], [44, 32], [56, 18], [54, 50]]), GOLD),
-    P(S.rect(32, 52, 22, 5, 2), GOLD_D),
-    D(S.circle(32, 38, 4), RED),
-    D(S.circle(18, 42, 3), BLUE),
-    D(S.circle(46, 42, 3), BLUE),
-  ],
-  fort: () => [
-    P(S.rect(32, 38, 15, 20, 1), STONE),
-    P(S.union(S.rect(20, 16, 4, 5), S.rect(32, 16, 4, 5), S.rect(44, 16, 4, 5)), STONE),
-    D(S.union(S.rect(32, 50, 5, 8, 4)), '#3a2e24'),
-    D(S.line(18, 30, 46, 30, 1.6), STONE_D),
-    D(S.line(18, 40, 46, 40, 1.6), STONE_D),
-  ],
-  walls: () => [
-    P(S.rect(32, 42, 26, 14, 1), STONE),
-    P(S.union(...[0, 1, 2, 3, 4].map((i) => S.rect(10 + i * 11, 24, 4, 5))), STONE),
-    D(S.line(8, 42, 56, 42, 1.6), STONE_D),
-    D(S.union(S.line(20, 30, 20, 42, 1.6), S.line(44, 30, 44, 42, 1.6), S.line(32, 42, 32, 56, 1.6)), STONE_D),
-  ],
-  siege: () => [
-    P(S.poly([[32, 4], [46, 26], [42, 44], [32, 54], [22, 44], [18, 26]]), '#e2552e'),
-    D(S.poly([[32, 20], [40, 34], [36, 46], [32, 50], [28, 46], [24, 34]]), '#f6c344'),
-    P(S.rect(32, 58, 18, 3, 1.5), WOOD),
-  ],
-  famine: () => [
-    P(S.inter(S.circle(32, 26, 26), S.rect(32, 40, 26, 14)), '#a7835a'),
-    D(S.line(14, 34, 50, 34, 2), '#6f5434'),
-    P(S.rect(32, 56, 10, 3, 1.5), '#6f5434'),
-    D(S.poly([[34, 28], [30, 40], [36, 46]]), '#3a2a1a'),
-  ],
-  occupied: () => [
-    P(S.line(16, 60, 16, 6, 4), WOOD),
-    P(S.poly([[18, 8], [54, 14], [44, 22], [54, 30], [18, 30]]), '#d9792e'),
-  ],
-  war: () => [
-    P(S.line(12, 12, 50, 50, 6), STEEL),
-    P(S.line(52, 12, 14, 50, 6), STEEL),
-    P(S.line(40, 52, 52, 40, 4), BRONZE),
-    P(S.line(24, 52, 12, 40, 4), BRONZE),
-    P(S.circle(54, 54, 4), BRONZE),
-    P(S.circle(10, 54, 4), BRONZE),
-  ],
-  peace: () => [
-    P(S.arc(36, 46, 30, 3.5, Math.PI * 1.05, Math.PI * 1.45), WOOD),
-    ...[[14, 36, 0.6], [20, 26, -0.4], [28, 20, 0.7], [36, 16, -0.3], [12, 46, -0.6]].map(([x, y]) => P(S.ellipse(x, y, 6, 3.2), GREEN)),
-    P(S.circle(24, 38, 3.4), '#3f5a2a'),
-  ],
-  alliance: () => [P(S.ring(24, 32, 12, 6), GOLD), P(S.ring(40, 32, 12, 6), GOLD), D(S.ring(24, 32, 12, 1.4), GOLD_D)],
-  trade: () => [
-    P(S.ellipse(32, 46, 18, 6), GOLD),
-    P(S.rect(32, 40, 18, 6), GOLD),
-    P(S.ellipse(32, 34, 18, 6), GOLD),
-    P(S.ellipse(26, 22, 14, 5), GOLD),
-    P(S.rect(26, 18, 14, 4), GOLD),
-    P(S.ellipse(26, 14, 14, 5), GOLD),
-    D(S.ellipse(32, 34, 12, 3), GOLD_D),
-    D(S.ellipse(26, 14, 9, 2.5), GOLD_D),
-  ],
-  embassy: () => [
-    P(S.rect(32, 30, 20, 16, 2), PAPER),
-    D(S.line(18, 24, 46, 24, 2.2), '#8c7a5a'),
-    D(S.line(18, 31, 40, 31, 2.2), '#8c7a5a'),
-    P(S.circle(42, 46, 9), RED),
-    P(S.poly([[36, 52], [34, 62], [40, 56]]), RED),
-    P(S.poly([[48, 52], [50, 62], [44, 56]]), RED),
-  ],
-  claim: () => [
-    P(S.line(20, 60, 20, 6, 4), WOOD),
-    P(S.poly([[22, 8], [52, 18], [22, 28]]), RED),
-    P(S.ellipse(20, 58, 12, 4), '#7f6a4a'),
-  ],
-  farm: () => [
-    P(S.poly([[8, 30], [32, 10], [56, 30]]), RED),
-    P(S.rect(32, 44, 20, 14, 1), '#d8b57a'),
-    D(S.rect(32, 48, 6, 10, 1), '#5a3a22'),
-    D(S.line(14, 36, 50, 36, 1.4), '#a8844a'),
-  ],
-  market: () => [
-    P(S.ellipse(32, 38, 15, 18), '#c8693a'),
-    P(S.rect(32, 14, 6, 8, 1), '#c8693a'),
-    P(S.ellipse(32, 7, 10, 3), '#c8693a'),
-    P(S.arc(32, 22, 16, 3.5, Math.PI * 0.95, Math.PI * 1.45), '#c8693a'),
-    P(S.arc(32, 22, 16, 3.5, Math.PI * 1.55, Math.PI * 2.05), '#c8693a'),
-    D(S.line(18, 36, 46, 36, 3), '#3a2414'),
-    D(S.line(20, 44, 44, 44, 2), '#3a2414'),
-  ],
-  barracks: () => [
-    P(S.line(14, 58, 44, 6, 3.4), WOOD),
-    P(S.poly([[42, 2], [50, 4], [46, 12]]), STEEL),
-    P(S.poly([[18, 18], [50, 18], [48, 40], [34, 56], [20, 40]]), RED),
-    D(S.poly([[34, 22], [44, 22], [43, 38], [34, 50]]), '#8a2a1f'),
-    D(S.circle(34, 34, 4), GOLD),
-  ],
-  temple: () => [
-    P(S.poly([[6, 22], [32, 6], [58, 22]]), WHITE),
-    P(S.rect(32, 24, 26, 3), WHITE),
-    P(S.union(...[0, 1, 2, 3].map((i) => S.rect(14 + i * 12, 40, 3.4, 13))), WHITE),
-    P(S.rect(32, 56, 28, 4, 1), WHITE),
-    D(S.circle(32, 16, 2.6), GOLD),
-  ],
-  militia: () => [
-    P(S.line(16, 56, 44, 14, 6), WOOD),
-    P(S.ellipse(46, 12, 9, 7), '#7a4a26'),
-    D(S.circle(44, 10, 2), '#3a2414'),
-    D(S.circle(50, 14, 2), '#3a2414'),
-  ],
-  spearmen: () => [
-    P(S.line(14, 58, 48, 12, 4), WOOD),
-    P(S.poly([[44, 14], [58, 2], [52, 20]]), STEEL),
-    D(S.line(48, 12, 55, 5, 1.4), STEEL_D),
-    P(S.ellipse(22, 38, 12, 16), RED),
-    D(S.circle(22, 38, 4), GOLD),
-  ],
-  swordsmen: () => [
-    P(S.poly([[30, 8], [34, 2], [38, 8], [37, 40], [31, 40]]), STEEL),
-    D(S.line(34, 6, 34, 38, 1.4), STEEL_D),
-    P(S.rect(34, 42, 12, 3, 1.5), GOLD),
-    P(S.rect(34, 51, 3.2, 7, 1), WOOD),
-    P(S.circle(34, 60, 3.4), GOLD),
-  ],
-  heavy_infantry: () => [
-    P(S.rect(32, 32, 17, 26, 6), RED),
-    D(S.rect(32, 32, 12, 21, 4), '#9a2f22'),
-    P(S.circle(32, 32, 6), GOLD),
-    D(S.line(32, 8, 32, 25, 2), GOLD),
-    D(S.line(32, 39, 32, 56, 2), GOLD),
-  ],
-  slingers: () => [
-    P(S.arc(30, 22, 16, 3, Math.PI * 0.2, Math.PI * 1.0), '#8a6a42'),
-    P(S.line(46, 28, 54, 58, 3), '#8a6a42'),
-    P(S.line(14, 22, 20, 58, 3), '#8a6a42'),
-    P(S.circle(30, 40, 8), '#9c9284'),
-    D(S.circle(28, 38, 3), '#c8c0b2'),
-  ],
-  archers: () => [
-    P(S.arc(18, 32, 26, 4, -Math.PI * 0.38, Math.PI * 0.38), WOOD),
-    P(S.line(28, 8, 28, 56, 1.6), WHITE),
-    P(S.line(6, 32, 54, 32, 2.6), WOOD),
-    P(S.poly([[52, 26], [62, 32], [52, 38]]), STEEL),
-    P(S.poly([[6, 32], [0, 26], [10, 28]]), RED),
-    P(S.poly([[6, 32], [0, 38], [10, 36]]), RED),
-  ],
-  light_cavalry: () => horseHead(false),
-  shock_cavalry: () => horseHead(true),
-  // troops of the big campaign
-  light_infantry: () => [P(S.line(12, 60, 50, 8, 3), WOOD), P(S.poly([[46, 10], [54, 2], [53, 14]]), STEEL), P(S.circle(28, 38, 14), GREEN), D(S.circle(28, 38, 10), '#6f8f4a'), D(S.circle(28, 38, 3.4), GOLD)],
-  pikemen: () => [...[14, 26, 38].map((x) => P(S.line(x, 62, x + 14, 6, 2.6), WOOD)), ...[28, 40, 52].map((x) => P(S.poly([[x - 3, 9], [x + 1, 0], [x + 3, 10]]), STEEL)), P(S.circle(24, 44, 13), BRONZE), D(S.circle(24, 44, 8.5), GOLD), D(S.circle(24, 44, 3), BRONZE)],
-  javelineers: () => [P(S.line(10, 56, 48, 10, 2.8), WOOD), P(S.line(22, 60, 58, 18, 2.8), WOOD), P(S.poly([[45, 12], [52, 4], [51, 15]]), STEEL), P(S.poly([[55, 20], [62, 12], [61, 23]]), STEEL), P(S.sub(S.circle(24, 40, 14), S.circle(18, 28, 9)), '#b06a34')],
-  horse_archers: () => [...horseHead(false), P(S.arc(16, 24, 17, 3.4, -0.4 * Math.PI, 0.4 * Math.PI), RED), P(S.line(21, 8, 21, 40, 1.4), WHITE)],
-  war_elephants: () => [
-    P(S.ellipse(34, 26, 19, 18), '#8d8f94'),
-    P(S.union(S.line(18, 32, 12, 46, 9), S.line(12, 46, 16, 58, 6)), '#8d8f94'),
-    P(S.line(24, 40, 8, 38, 3.4), WHITE),
-    D(S.ellipse(42, 27, 9, 13), '#74767c'),
-    D(S.circle(24, 24, 2.2), '#1e1a18'),
-    P(S.rect(40, 6, 12, 5, 1), RED),
-  ],
-  chariots: () => [P(S.poly([[10, 18], [40, 14], [44, 36], [14, 38]]), RED), D(S.line(13, 24, 41, 21, 2), GOLD), P(S.line(40, 34, 62, 28, 3.4), WOOD), P(S.ring(26, 46, 13, 4), BRONZE), P(S.union(S.line(26, 34, 26, 58, 2), S.line(14, 46, 38, 46, 2)), BRONZE), P(S.circle(26, 46, 3.4), GOLD)],
-  war_dogs: () => [
-    P(S.poly([[8, 58], [12, 30], [20, 16], [18, 4], [30, 14], [42, 18], [58, 28], [56, 36], [42, 38], [38, 58]]), '#5c4a3a'),
-    D(S.poly([[40, 32], [56, 31], [55, 35], [42, 37]]), WHITE),
-    D(S.circle(34, 23, 2.4), '#f0c040'),
-    D(S.line(14, 46, 38, 48, 5), RED),
-  ],
-  bodyguard: () => [P(S.line(50, 60, 50, 8, 3.4), WOOD), P(S.poly([[46, 10], [50, 0], [54, 10]]), GOLD), P(S.ellipse(28, 34, 20, 25), '#4b3a78'), D(S.ring(28, 34, 13, 2.4), GOLD), D(S.poly([[28, 22], [32, 31], [41, 31], [34, 37], [37, 46], [28, 40], [19, 46], [22, 37], [15, 31], [24, 31]]), GOLD)],
-  engineers: () => [P(S.line(14, 58, 42, 20, 5), WOOD), P(S.poly([[30, 12], [44, 4], [58, 22], [48, 30]]), STEEL), P(S.ring(20, 22, 10, 5), BRONZE), ...[0, 1, 2, 3, 4, 5].map((i) => P(S.circle(20 + Math.cos(i * 1.047) * 13, 22 + Math.sin(i * 1.047) * 13, 2.6), BRONZE))],
-  ballista: () => [P(S.poly([[24, 40], [40, 40], [50, 60], [14, 60]]), WOOD), P(S.arc(32, 34, 25, 4.4, -0.88 * Math.PI, -0.12 * Math.PI), WOOD), P(S.line(9, 26, 55, 26, 1.6), WHITE), P(S.line(32, 48, 32, 8, 3.6), STEEL), P(S.poly([[27, 12], [32, 0], [37, 12]]), STEEL)],
-  hastati: () => [P(S.line(8, 58, 52, 8, 2.8), WOOD), P(S.poly([[48, 10], [58, 2], [54, 14]]), STEEL), P(S.rect(34, 38, 13, 20, 7), RED), D(S.ellipse(34, 38, 4, 5), GOLD), D(S.line(34, 21, 34, 55, 1.8), GOLD)],
-  principes: () => [P(S.rect(28, 32, 15, 24, 7), '#8f2a20'), D(S.ellipse(28, 32, 5, 6), GOLD), D(S.line(28, 11, 28, 53, 2), GOLD), P(S.line(52, 52, 52, 12, 5), STEEL), P(S.poly([[48.5, 14], [52, 3], [55.5, 14]]), STEEL), P(S.rect(52, 50, 8, 2.6, 1), GOLD), P(S.circle(52, 59, 3), GOLD)],
-  triarii: () => [P(S.line(52, 62, 52, 8, 3.4), WOOD), P(S.poly([[47, 12], [52, 0], [57, 12]]), STEEL), P(S.rect(28, 34, 16, 25, 8), GOLD_D), D(S.rect(28, 34, 11, 20, 6), RED), D(S.ellipse(28, 34, 5, 6), GOLD), P(S.union(S.line(20, 4, 24, 14, 3), S.line(28, 2, 28, 14, 3), S.line(36, 4, 32, 14, 3)), WHITE)],
-  velites: () => [P(S.line(10, 58, 46, 8, 2.6), WOOD), P(S.line(24, 60, 58, 14, 2.6), WOOD), P(S.poly([[43, 10], [50, 2], [49, 13]]), STEEL), P(S.poly([[55, 16], [62, 8], [61, 19]]), STEEL), P(S.circle(26, 40, 14), RED), D(S.ring(26, 40, 9, 2), WHITE), D(S.circle(26, 40, 3.4), GOLD)],
-  samnite_warriors: () => [P(S.poly([[12, 8], [44, 8], [40, 46], [28, 60], [16, 46]]), BLUE), D(S.line(28, 12, 28, 54, 2), WHITE), D(S.line(15, 26, 41, 26, 2), WHITE), P(S.line(54, 54, 54, 14, 5), STEEL), P(S.rect(54, 50, 7, 2.4, 1), GOLD), P(S.poly([[50.5, 16], [54, 5], [57.5, 16]]), STEEL)],
-  mountain_infantry: () => [P(S.poly([[2, 58], [22, 22], [32, 38], [42, 26], [62, 58]]), '#8a8476'), D(S.poly([[22, 24], [29, 36], [22, 34], [16, 37]]), WHITE), P(S.line(18, 60, 52, 8, 3.2), WOOD), P(S.poly([[48, 10], [57, 1], [55, 14]]), STEEL)],
-  hoplites: () => [P(S.line(56, 62, 44, 4, 3.2), WOOD), P(S.poly([[40, 8], [43, 0], [49, 7]]), STEEL), P(S.circle(28, 36, 21), BRONZE), D(S.circle(28, 36, 16.5), '#24496e'), D(S.union(S.line(28, 24, 18, 48, 4), S.line(28, 24, 38, 48, 4)), GOLD)],
-  peltasts: () => [P(S.line(12, 60, 54, 10, 2.8), WOOD), P(S.poly([[50, 12], [60, 3], [57, 16]]), STEEL), P(S.sub(S.circle(28, 38, 17), S.circle(28, 20, 9)), '#c78a3a'), D(S.circle(22, 40, 2.6), RED), D(S.circle(34, 40, 2.6), RED), D(S.arc(28, 42, 6, 2, 0.15 * Math.PI, 0.85 * Math.PI), RED)],
-  gaesatae: () => [P(S.ellipse(24, 34, 14, 26), GREEN), D(S.line(24, 10, 24, 58, 2.4), GOLD), D(S.ellipse(24, 34, 4, 9), GOLD), P(S.line(50, 50, 50, 8, 6), STEEL), P(S.poly([[46, 10], [50, 1], [54, 10]]), STEEL), P(S.rect(50, 48, 8, 2.4, 1), GOLD), P(S.circle(50, 58, 3.2), GOLD)],
-  noble_cavalry: () => [...horseHead(true), D(S.line(24, 34, 42, 30, 3), GOLD), D(S.line(30, 20, 26, 42, 2.4), GOLD)],
-  cretan_archers: () => [P(S.arc(16, 32, 27, 5, -0.4 * Math.PI, 0.4 * Math.PI), BRONZE), P(S.line(25, 8, 25, 56, 1.6), WHITE), P(S.line(6, 28, 54, 24, 2.4), WOOD), P(S.line(6, 36, 54, 40, 2.4), WOOD), P(S.poly([[51, 18], [62, 23], [52, 30]]), STEEL), P(S.poly([[52, 34], [62, 41], [51, 46]]), STEEL)],
-  balearic_slingers: () => [P(S.arc(32, 20, 17, 3, 0.1 * Math.PI, 0.9 * Math.PI), RED), P(S.line(16, 20, 10, 58, 2.6), RED), P(S.line(48, 20, 56, 56, 2.6), RED), P(S.circle(32, 40, 9), '#b9b4aa'), P(S.circle(24, 56, 5), '#9c9284'), P(S.circle(38, 57, 4.4), '#9c9284')],
-  numidian_cavalry: () => [P(S.line(4, 44, 56, 6, 2.6), WOOD), P(S.poly([[52, 6], [62, 1], [58, 12]]), STEEL), ...horseHead(false)],
-  iberian_swordsmen: () => [P(S.poly([[20, 4], [34, 12], [40, 26], [38, 42], [31, 42], [32, 28], [24, 16]]), STEEL), P(S.rect(35, 45, 9, 3, 1.5), GOLD), P(S.line(35, 48, 32, 60, 5), WOOD), P(S.circle(18, 44, 12), '#b5533c'), D(S.circle(18, 44, 4), GOLD)],
-  scythian_archers: () => [...horseHead(false), P(S.union(S.arc(18, 17, 10, 3.4, -0.6 * Math.PI, 0.4 * Math.PI), S.arc(18, 37, 10, 3.4, -0.4 * Math.PI, 0.6 * Math.PI)), GOLD), P(S.line(14, 6, 14, 48, 1.4), WHITE)],
-  march: () => [P(S.poly([[6, 24], [38, 24], [38, 10], [60, 32], [38, 54], [38, 40], [6, 40]]), '#e0c070')],
-  supplied: () => [P(S.ellipse(32, 38, 22, 16), '#c9a467'), D(S.ellipse(32, 30, 18, 6), '#e5c88a'), P(S.rect(32, 20, 8, 6, 2), '#a8844a')],
-  hourglass: () => [
-    P(S.rect(32, 8, 18, 3, 1.5), WOOD),
-    P(S.rect(32, 56, 18, 3, 1.5), WOOD),
-    P(S.poly([[18, 12], [46, 12], [34, 32], [46, 52], [18, 52], [30, 32]]), '#d6e4ea'),
-    D(S.poly([[24, 52], [40, 52], [32, 42]]), WHEAT),
-    D(S.poly([[24, 18], [40, 18], [32, 28]]), WHEAT),
-  ],
-  check: () => [P(S.union(S.line(12, 34, 26, 48, 8), S.line(26, 48, 52, 16, 8)), '#5d9a3e')],
-  cross: () => [P(S.union(S.line(16, 16, 48, 48, 8), S.line(48, 16, 16, 48, 8)), RED)],
-  save: () => [
-    P(S.rect(32, 32, 24, 24, 3), '#4f6f9a'),
-    P(S.rect(32, 18, 14, 9, 1), '#d8dde3'),
-    P(S.rect(32, 44, 16, 9, 1), '#f0ede6'),
-  ],
-  menu: () => [P(S.union(S.rect(32, 16, 22, 4, 2), S.rect(32, 32, 22, 4, 2), S.rect(32, 48, 22, 4, 2)), '#e8dcc0')],
-  tutorial: () => [
-    P(S.rect(32, 34, 17, 20, 2), '#efe0b8'),
-    P(S.rect(32, 13, 22, 5, 5), '#d9bd82'),
-    P(S.rect(32, 55, 22, 5, 5), '#d9bd82'),
-    ...[25, 32, 39, 46].map((y, i) => D(S.rect(i === 3 ? 27 : 32, y, i === 3 ? 7 : 12, 1.4, 1), '#8a5a30')),
-  ],
-  globe: () => [
-    P(S.circle(32, 32, 24), '#5f8fb8'),
-    D(S.ellipse(32, 32, 10, 24), '#3f6a90'),
-    D(S.line(8, 32, 56, 32, 2), '#3f6a90'),
-    D(S.ellipse(26, 24, 8, 6), '#7fae5c'),
-    D(S.ellipse(42, 40, 7, 8), '#7fae5c'),
-  ],
-  battle: () => [
-    P(S.poly([[32, 4], [54, 12], [52, 34], [32, 60], [12, 34], [10, 12]]), '#7e8ea0'),
-    D(S.poly([[32, 10], [48, 16], [46, 33], [32, 52]]), '#5c6b7c'),
-    P(S.line(18, 20, 46, 48, 4), STEEL),
-    P(S.line(46, 20, 18, 48, 4), STEEL),
-  ],
-};
+const icons = require('./icons');
 
 // ------------------------------------------------------------------ UI kit (9-slice safe)
 const UI = {};
@@ -1678,19 +1271,25 @@ function main() {
   const out = { ui: [], battle: [] };
   const preview = [];
   const uiDir = path.join(ASSETS, 'ui');
+  const iconsOnly = args.includes('--icons-only');
+  const sprites = icons();
   for (const [name, fn] of Object.entries(UI)) {
+    out.ui.push('/assets/ui/' + name + '.png');
+    if (iconsOnly) continue;
     const img = fn();
-    img.save(path.join(uiDir, `${name}.png`));
-    out.ui.push(`/assets/ui/${name}.png`);
+    img.save(path.join(uiDir, name + '.png'));
     preview.push(img);
   }
-  for (const [name, fn] of Object.entries(ICONS)) {
-    const img = renderIcon(fn());
-    img.save(path.join(uiDir, `icon_${name}.png`));
-    out.ui.push(`/assets/ui/icon_${name}.png`);
+  for (const [name, img] of Object.entries(sprites)) {
+    img.save(path.join(uiDir, 'icon_' + name + '.png'));
+    out.ui.push('/assets/ui/icon_' + name + '.png');
     preview.push(img);
   }
   fs.writeFileSync(path.join(ASSETS, 'ui.atlas'), atlasText(out.ui));
+  if (iconsOnly) {
+    console.log('Generated ' + Object.keys(sprites).length + ' icons and ui.atlas');
+    return;
+  }
 
   const bDir = path.join(ASSETS, 'battle');
   const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), fallen: fallen() };
@@ -1789,4 +1388,3 @@ function main() {
 
 if (isMainThread) main();
 else battleField(workerData.kind, workerData.winter).save(workerData.file);
-void decode;

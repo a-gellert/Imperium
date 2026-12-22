@@ -9,6 +9,10 @@ high_dpi = 1
 [project]
 title = Imperium
 version = 0.2.0
+custom_resources = /data
+
+[input]
+game_binding = /input/game.input_bindingc
 
 [script]
 shared_state = 1

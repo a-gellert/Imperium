@@ -217,7 +217,7 @@ function M.new(app)
 	S.top.lang = top_button(52, nil, "EN", function() app:toggle_language() end)
 	S.top.menu = top_button(98, "menu", T("cl.btn.menu", "Menu"), function() app:open_menu() end)
 	S.top.save = top_button(48, "save", "", function() M.save(S) end)
-	S.top.diplo = top_button(152, "embassy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end, "diplomacy")
+	S.top.diplo = top_button(152, "diplomacy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end, "diplomacy")
 	S.top.realm = top_button(132, "realm", T("cl.btn.realm", "Realm"), function() realm_ui.open(S) end, "realm")
 
 	-- map modes: who rules, who is our friend, how content, how rich, whose gods
@@ -225,7 +225,7 @@ function M.new(app)
 	S.mode_btns = {}
 	for i, m in ipairs({ "politics", "diplomacy", "loyalty", "prosperity", "faith" }) do
 		S.mode_btns[m] = kit.button({ parent = S.g_modes, x = 36 + (i - 1) * 40, y = 30, w = 38, h = 36,
-			icon = ({ politics = "occupied", diplomacy = "embassy", loyalty = "alliance", prosperity = "prosperity", faith = "piety" })[m], style = "dark", on_click = function()
+			icon = ({ politics = "occupied", diplomacy = "diplomacy", loyalty = "alliance", prosperity = "prosperity", faith = "piety" })[m], style = "dark", on_click = function()
 				S.map_mode = m
 				M.refresh(S)
 				M.toast(S, T("cl.mode." .. m, m))
@@ -1215,7 +1215,7 @@ local function province_panel(S, cv, P)
 			kit.button({ parent = P, x = BX1, y = y, w = HALF, h = 36, icon = "claim", text = T("cl.btn.claim", "Claim"), enabled = can,
 				on_click = function() M.command(S, "set_claim", { province = tostring(p.id) }, F("cl.msg.claim", "Claim on %s", fmt.province(p))) end })
 		end
-		kit.button({ parent = P, x = BX2, y = y, w = HALF, h = 36, icon = "embassy", text = T("cl.btn.diplomacy", "Diplomacy"),
+		kit.button({ parent = P, x = BX2, y = y, w = HALF, h = 36, icon = "diplomacy", text = T("cl.btn.diplomacy", "Diplomacy"),
 			enabled = not cv.finished, on_click = function() M.open_diplomacy(S, owner.id) end })
 		y = y - 46
 	end

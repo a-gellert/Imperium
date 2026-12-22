@@ -12,6 +12,7 @@
 // campaign from the scenario and reports its content counts.
 // Exit codes (architecture §12): 0 ok, 2 invalid input data, 4 invariant failed.
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -106,11 +107,14 @@ struct Summary {
     std::vector<std::uint8_t> snapshot;
 };
 
-bool player_has_order(const CampaignView& c) {
+bool can_run_roman_opening(const CampaignView& c) {
+    bool owns_legion = false;
     for (const CampaignArmyView& a : c.armies) {
-        if (a.country == c.player_country && a.has_order) return true;
+        if (a.country != c.player_country) continue;
+        if (a.has_order) return false;
+        if (a.id == 1 && a.key == "legio_i") owns_legion = true;
     }
-    return false;
+    return owns_legion;
 }
 
 class Runner {
@@ -156,6 +160,7 @@ private:
         for (std::uint32_t s = 1; s <= seasons; ++s) {
             View v = session.query().value();
             if (v.phase == SessionPhase::Finished) break;
+            const auto previous_log = v.campaign.log;
             // Answer a pending event with the first available choice.
             if (v.is_campaign && v.campaign.event.pending) {
                 int choice = 0;
@@ -170,9 +175,9 @@ private:
             }
             // Season 1 script: legio_i (army 1) marches from Capua to Beneventum (province 5).
             // On a loaded snapshot this runs only at season 1 and while no player order exists.
-            if (v.is_campaign && v.campaign.season == 1 && !player_has_order(v.campaign)) {
+            if (v.is_campaign && v.campaign.season == 1 && can_run_roman_opening(v.campaign)) {
                 // Italy: legio_i marches from Capua to Beneventum (province 5).
-                // Italy slice: legio_i marches from Roma to Beneventum (province 16).
+                // Italy slice: legio_i marches from Capua to Beneventum (province 16).
                 const std::string target = v.scenario == "italy" ? "5" : "16";
                 Status st = submit("set_order", {{"army", "1"}, {"path", target}, {"siege", "1"}, {"priority", "0"}});
                 if (!st.ok()) return st.error();
@@ -200,10 +205,11 @@ private:
                 }
             }
             {
-                // The journal is trimmed over a long campaign: count the season just played.
+                // The journal drops its oldest entries. Count only the appended suffix.
+                // A season marker opens the next turn and is absent on the last turn.
                 const std::vector<std::string>& log = v.campaign.log;
-                std::size_t from = log.size(), marks = 0;
-                while (from > 0 && marks < 2) marks += log[--from].compare(0, 7, "season:") == 0 ? 1 : 0;
+                std::size_t from = std::min(previous_log.size(), log.size());
+                while (from && !std::equal(previous_log.end() - from, previous_log.end(), log.begin())) --from;
                 for (std::size_t i = from; i < log.size(); ++i) ++totals[log[i].substr(0, log[i].find(':'))];
             }
             if (guard >= 1000) {

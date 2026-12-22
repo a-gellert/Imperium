@@ -1,6 +1,7 @@
 # Fails when the C++ copies in clients/defold/sim_ext drift from the engine sources.
 # The copies are made by tools/stage_defold/stage_defold.ps1; rerun it after changing any file below.
 # Usage: cmake -DREPO=<repo root> -P cmake/check_defold_stage.cmake
+cmake_minimum_required(VERSION 3.24)
 
 set(ext "${REPO}/clients/defold/sim_ext")
 set(pairs

@@ -401,16 +401,30 @@ end
 
 local function reforms(S, cv, realm, me, win)
 	local research = me.budget and me.budget.research or 0
-	text(win, -526, 200, 1050, F("cl.reforms.hint", "The council adds %d points a season; academies and Minerva's temples speed it up. Choose what to prepare.", research), { color = theme.ink_soft })
+	local bank = me.reform_points or 0
+	local adopted = #(me.reforms or {})
+	local surcharge = (realm.reform_step_pct or 0) * adopted
+	local remaining = cv.seasons_total - cv.season + 1
+	text(win, -526, 216, 1050, F("cl.reforms.hint", "%d points saved   ·   +%d per turn   ·   %d of %d adopted   ·   Cost +%d%%",
+		bank, research, adopted, #realm.reforms, surcharge), { color = theme.ink })
+	text(win, -526, 195, 1050, T("cl.reforms.switch", "Switching keeps your points. Estimates use the current research rate."), { scale = 0.84, color = theme.ink_soft })
 	for ci, branch in ipairs({ "economy", "war", "state" }) do
 		local cx = -526 + (ci - 1) * 354
-		heading(win, cx, 172, 338, T("cl.reforms." .. branch, branch))
+		local count, total = 0, 0
+		for _, r in ipairs(realm.reforms) do
+			if r.branch == branch then
+				total = total + 1
+				if has(me.reforms, r.key) then count = count + 1 end
+			end
+		end
+		heading(win, cx, 172, 338, T("cl.reforms." .. branch, branch) .. "   " .. count .. "/" .. total)
 		local y = 124
 		for _, r in ipairs(realm.reforms) do
 			if r.branch == branch then
 				local done, current = has(me.reforms, r.key), me.reform == r.key
 				-- every adopted reform makes the next one dearer (reform_cost in the core)
-				local cost = math.floor(r.cost * (100 + (realm.reform_step_pct or 0) * #(me.reforms or {})) / 100)
+				local cost = math.floor(r.cost * (100 + surcharge) / 100)
+				if current and (me.reform_cost or 0) > 0 then cost = me.reform_cost end
 				local locked = {}
 				for _, need in ipairs(r.requires or {}) do
 					if not has(me.reforms, need) then locked[#locked + 1] = T("cl.reform." .. need, need) end
@@ -422,15 +436,27 @@ local function reforms(S, cv, realm, me, win)
 					end })
 				if done then gui.set_color(b.node, theme.rgb(190, 214, 160)) end
 				kit.icon(b.node, -146, 0, 32, done and "check" or "reform", (open or done) and theme.white or vmath.vector4(1, 1, 1, 0.45))
-				text(b.node, -122, 20, 230, T("cl.reform." .. r.key, r.key), { scale = 1.02 })
-				text(b.node, -122, 1, 282, effects_text(r.effects), { scale = 0.84, color = theme.ink_soft })
-				if current then
-					local got = math.min(me.reform_points or 0, cost)
-					bar(b.node, -122, -20, 200, got / cost, theme.gold)
-					text(b.node, 158, -20, 70, string.format("%d / %d", got, cost), { pivot = gui.PIVOT_E, scale = 0.86 })
-				elseif not done then
-					text(b.node, 158, 20, 60, tostring(cost), { pivot = gui.PIVOT_E, scale = 1 })
-					if #locked > 0 then text(b.node, -122, -20, 282, F("cl.reforms.after", "After: %s", table.concat(locked, ", ")), { scale = 0.8, color = theme.ink_faint }) end
+				local active_ink = current and b.enabled and theme.button.active.text or nil
+				text(b.node, -122, 20, current and 188 or 214, T("cl.reform." .. r.key, r.key), { scale = 1.02, color = active_ink })
+				text(b.node, -122, 1, 282, effects_text(r.effects), { scale = 0.84, color = active_ink or theme.ink_soft })
+				if not done then
+					local got = math.min(bank, cost)
+					text(b.node, 158, 20, current and 86 or 60, current and string.format("%d / %d", got, cost) or tostring(cost),
+						{ pivot = gui.PIVOT_E, scale = 0.9, color = active_ink })
+					if #locked > 0 then
+						text(b.node, -122, -20, 282, F("cl.reforms.after", "After %s", table.concat(locked, ", ")), { scale = 0.8, color = theme.ink_faint })
+					elseif research > 0 then
+						-- Even a fully funded reform is adopted only at the end of a turn.
+						local turns = math.max(1, math.ceil((cost - got) / research))
+						local late = turns > remaining
+						local eta = late and F("cl.reforms.late", "%d {turn|turns} past the end", turns - remaining)
+							or turns == 1 and T("cl.reforms.now", "End of this turn")
+							or F("cl.reforms.eta", "In %d {turn|turns}", turns)
+						if current then bar(b.node, -122, -20, 112, got / math.max(1, cost), active_ink or theme.gold) end
+						local warning = active_ink and theme.rgb(100, 20, 12) or theme.red_dark
+						text(b.node, 158, -20, current and 160 or 280, eta,
+							{ pivot = gui.PIVOT_E, scale = 0.84, color = late and warning or active_ink or theme.good })
+					end
 				end
 				y = y - 78
 			end

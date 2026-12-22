@@ -125,7 +125,7 @@ function M.refresh(S)
 	local items = {
 		{ "march", fmt.by_hand("cl.help.march", "Click your army, then a province: the legion marches there when the season ends.") },
 		{ "farm", T("cl.help.build", "Select your province to build farms, markets and temples or to recruit regiments.") },
-		{ "embassy", T("cl.help.diplomacy", "Diplomacy: embassies, trade, alliances, war and peace.") },
+		{ "diplomacy", T("cl.help.diplomacy", "Diplomacy: embassies, trade, alliances, war and peace.") },
 		{ "battle", T("cl.help.battle", "When armies meet, command the battle or let the generals decide.") },
 		{ "glory", T("cl.help.win", "Italy: be the most glorious power after 16 seasons. Short campaign: hold Rome and two fortresses.") },
 	}

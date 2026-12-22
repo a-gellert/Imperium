@@ -248,7 +248,100 @@ images {
   image: "/assets/ui/title_bg.png"
 }
 images {
+  image: "/assets/ui/icon_gold.png"
+}
+images {
+  image: "/assets/ui/icon_grain.png"
+}
+images {
+  image: "/assets/ui/icon_recruits.png"
+}
+images {
+  image: "/assets/ui/icon_influence.png"
+}
+images {
+  image: "/assets/ui/icon_glory.png"
+}
+images {
+  image: "/assets/ui/icon_war.png"
+}
+images {
+  image: "/assets/ui/icon_claim.png"
+}
+images {
+  image: "/assets/ui/icon_realm.png"
+}
+images {
+  image: "/assets/ui/icon_reform.png"
+}
+images {
+  image: "/assets/ui/icon_law.png"
+}
+images {
+  image: "/assets/ui/icon_piety.png"
+}
+images {
+  image: "/assets/ui/icon_trade.png"
+}
+images {
+  image: "/assets/ui/icon_tax.png"
+}
+images {
+  image: "/assets/ui/icon_prosperity.png"
+}
+images {
+  image: "/assets/ui/icon_peace.png"
+}
+images {
+  image: "/assets/ui/icon_alliance.png"
+}
+images {
+  image: "/assets/ui/icon_capital.png"
+}
+images {
   image: "/assets/ui/icon_city.png"
+}
+images {
+  image: "/assets/ui/icon_fort.png"
+}
+images {
+  image: "/assets/ui/icon_walls.png"
+}
+images {
+  image: "/assets/ui/icon_siege.png"
+}
+images {
+  image: "/assets/ui/icon_famine.png"
+}
+images {
+  image: "/assets/ui/icon_occupied.png"
+}
+images {
+  image: "/assets/ui/icon_embassy.png"
+}
+images {
+  image: "/assets/ui/icon_battle.png"
+}
+images {
+  image: "/assets/ui/icon_diplomacy.png"
+}
+images {
+  image: "/assets/ui/icon_march.png"
+}
+images {
+  image: "/assets/ui/icon_supplied.png"
+}
+images {
+  image: "/assets/ui/icon_hourglass.png"
+}
+images {
+  image: "/assets/ui/icon_save.png"
+}
+images {
+  image: "/assets/ui/icon_tutorial.png"
+}
+images {
+  image: "/assets/ui/icon_globe.png"
 }
 images {
   image: "/assets/ui/icon_workshop.png"
@@ -269,6 +362,18 @@ images {
   image: "/assets/ui/icon_academy.png"
 }
 images {
+  image: "/assets/ui/icon_temple.png"
+}
+images {
+  image: "/assets/ui/icon_farm.png"
+}
+images {
+  image: "/assets/ui/icon_market.png"
+}
+images {
+  image: "/assets/ui/icon_barracks.png"
+}
+images {
   image: "/assets/ui/icon_temple_jupiter.png"
 }
 images {
@@ -284,85 +389,7 @@ images {
   image: "/assets/ui/icon_temple_minerva.png"
 }
 images {
-  image: "/assets/ui/icon_law.png"
-}
-images {
-  image: "/assets/ui/icon_reform.png"
-}
-images {
-  image: "/assets/ui/icon_realm.png"
-}
-images {
-  image: "/assets/ui/icon_piety.png"
-}
-images {
-  image: "/assets/ui/icon_prosperity.png"
-}
-images {
-  image: "/assets/ui/icon_tax.png"
-}
-images {
-  image: "/assets/ui/icon_gold.png"
-}
-images {
-  image: "/assets/ui/icon_grain.png"
-}
-images {
-  image: "/assets/ui/icon_recruits.png"
-}
-images {
-  image: "/assets/ui/icon_influence.png"
-}
-images {
-  image: "/assets/ui/icon_glory.png"
-}
-images {
-  image: "/assets/ui/icon_capital.png"
-}
-images {
-  image: "/assets/ui/icon_fort.png"
-}
-images {
-  image: "/assets/ui/icon_walls.png"
-}
-images {
-  image: "/assets/ui/icon_siege.png"
-}
-images {
-  image: "/assets/ui/icon_famine.png"
-}
-images {
-  image: "/assets/ui/icon_occupied.png"
-}
-images {
-  image: "/assets/ui/icon_war.png"
-}
-images {
-  image: "/assets/ui/icon_peace.png"
-}
-images {
-  image: "/assets/ui/icon_alliance.png"
-}
-images {
-  image: "/assets/ui/icon_trade.png"
-}
-images {
-  image: "/assets/ui/icon_embassy.png"
-}
-images {
-  image: "/assets/ui/icon_claim.png"
-}
-images {
-  image: "/assets/ui/icon_farm.png"
-}
-images {
-  image: "/assets/ui/icon_market.png"
-}
-images {
-  image: "/assets/ui/icon_barracks.png"
-}
-images {
-  image: "/assets/ui/icon_temple.png"
+  image: "/assets/ui/icon_engineers.png"
 }
 images {
   image: "/assets/ui/icon_militia.png"
@@ -383,12 +410,6 @@ images {
   image: "/assets/ui/icon_archers.png"
 }
 images {
-  image: "/assets/ui/icon_light_cavalry.png"
-}
-images {
-  image: "/assets/ui/icon_shock_cavalry.png"
-}
-images {
   image: "/assets/ui/icon_light_infantry.png"
 }
 images {
@@ -398,25 +419,7 @@ images {
   image: "/assets/ui/icon_javelineers.png"
 }
 images {
-  image: "/assets/ui/icon_horse_archers.png"
-}
-images {
-  image: "/assets/ui/icon_war_elephants.png"
-}
-images {
-  image: "/assets/ui/icon_chariots.png"
-}
-images {
-  image: "/assets/ui/icon_war_dogs.png"
-}
-images {
   image: "/assets/ui/icon_bodyguard.png"
-}
-images {
-  image: "/assets/ui/icon_engineers.png"
-}
-images {
-  image: "/assets/ui/icon_ballista.png"
 }
 images {
   image: "/assets/ui/icon_hastati.png"
@@ -431,22 +434,46 @@ images {
   image: "/assets/ui/icon_velites.png"
 }
 images {
-  image: "/assets/ui/icon_samnite_warriors.png"
-}
-images {
-  image: "/assets/ui/icon_mountain_infantry.png"
-}
-images {
   image: "/assets/ui/icon_hoplites.png"
 }
 images {
   image: "/assets/ui/icon_peltasts.png"
 }
 images {
-  image: "/assets/ui/icon_gaesatae.png"
+  image: "/assets/ui/icon_light_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_shock_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_horse_archers.png"
 }
 images {
   image: "/assets/ui/icon_noble_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_numidian_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_war_elephants.png"
+}
+images {
+  image: "/assets/ui/icon_chariots.png"
+}
+images {
+  image: "/assets/ui/icon_war_dogs.png"
+}
+images {
+  image: "/assets/ui/icon_ballista.png"
+}
+images {
+  image: "/assets/ui/icon_mountain_infantry.png"
+}
+images {
+  image: "/assets/ui/icon_samnite_warriors.png"
+}
+images {
+  image: "/assets/ui/icon_gaesatae.png"
 }
 images {
   image: "/assets/ui/icon_cretan_archers.png"
@@ -455,22 +482,10 @@ images {
   image: "/assets/ui/icon_balearic_slingers.png"
 }
 images {
-  image: "/assets/ui/icon_numidian_cavalry.png"
-}
-images {
   image: "/assets/ui/icon_iberian_swordsmen.png"
 }
 images {
   image: "/assets/ui/icon_scythian_archers.png"
-}
-images {
-  image: "/assets/ui/icon_march.png"
-}
-images {
-  image: "/assets/ui/icon_supplied.png"
-}
-images {
-  image: "/assets/ui/icon_hourglass.png"
 }
 images {
   image: "/assets/ui/icon_check.png"
@@ -479,19 +494,7 @@ images {
   image: "/assets/ui/icon_cross.png"
 }
 images {
-  image: "/assets/ui/icon_save.png"
-}
-images {
   image: "/assets/ui/icon_menu.png"
-}
-images {
-  image: "/assets/ui/icon_tutorial.png"
-}
-images {
-  image: "/assets/ui/icon_globe.png"
-}
-images {
-  image: "/assets/ui/icon_battle.png"
 }
 margin: 2
 extrude_borders: 2

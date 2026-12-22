@@ -965,7 +965,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x506d48348b7ee7d2ULL);
+    SIM_CHECK_EQ(sums[0], 0x602bfbb462d732ebULL);
 }
 
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {

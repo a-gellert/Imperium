@@ -79,4 +79,16 @@ if(NOT restored_checksum STREQUAL direct_checksum)
         "direct output:\n${direct_out}\nrestored output:\n${load_out}")
 endif()
 
+# Restoring a snapshot must not re-count events already present in its journal.
+foreach(run direct save load)
+    if(NOT "${${run}_out}" MATCHES "  events [^\r\n]* season=([0-9]+)")
+        message(FATAL_ERROR "missing season event count in ${run} run")
+    endif()
+    set(${run}_markers "${CMAKE_MATCH_1}")
+endforeach()
+math(EXPR total_markers "${save_markers} + ${load_markers}")
+if(NOT total_markers EQUAL direct_markers OR direct_markers GREATER SEASONS)
+    message(FATAL_ERROR "season events counted twice: direct=${direct_markers}, split=${total_markers}")
+endif()
+
 message(STATUS "save/restore matches direct: ${direct_checksum} (split ${first_checksum} -> ${restored_checksum})")

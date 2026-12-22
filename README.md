@@ -47,8 +47,8 @@
   найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
   также в P2. Снимок состояния v12 (читает v2–v11, хранит черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
-  `--save/--load` между сезонами (8+8 = 16 подряд). Контрольные суммы seed 42: сезон 1
-  `0x2336d1afaa0b915d`, сезон 9 `0x83ad47e3cde024a8`, 60 сезонов `0x506d48348b7ee7d2`; эталоны
+  `--save/--load` между сезонами (8+8 = 16 подряд). Для seed 42 после первого сезона
+  получаем `0x2336d1afaa0b915d`, после восьмого — `0xab8f82f5025af908`, в конце — `0x602bfbb462d732eb`. Эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -113,10 +113,10 @@
   года (равнина, лес, холмы, горы, побережье; зимой снег), планы A/B, скорость x1/x2/x4, отчёт. Автосохранение после каждого сезона
   (`sys.save`), «Продолжить» в меню. Тексты клиента — `data/locales/client_{en,ru}.json`, тексты
   контента — `data/locales/{en,ru}.json`; шрифты `ui`/`label`/`heading` (Source Sans Pro и PT Serif, OFL).
-  Headless-смоук Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS (включая RU-режим);
-  контрольные суммы боя совпадают с `battle_lab`, «Италии» сезон 1 (`0x293141e04e9225cb`) и среза —
-  сезон 1 (`0x2336d1afaa0b915d`) и все 60 сезонов (`0x506d48348b7ee7d2`) — совпадают с `simulator`;
-  проверяются приказ найма через окно, бой кампании с тактикой «Держать строй», личные приказы отрядам и продолжение из сохранения.
+  Последняя проверка Edge до перенастройки ИИ (`tools/smoke/run_smoke.ps1`) прошла без ошибок Lua/JS, включая RU-режим.
+  Контрольные суммы боя совпали с `battle_lab`, «Италии» сезон 1 (`0x293141e04e9225cb`) и среза —
+  сезон 1 (`0x2336d1afaa0b915d`) и финал (`0x506d48348b7ee7d2`) — тогда совпали с `simulator`.
+  Проверяются приказ найма через окно, бой кампании с тактикой «Держать строй», личные приказы отрядам и продолжение из сохранения.
   Скриншоты — `docs/screenshots/` и `out/smoke/`.
 
 ## Сборка и тесты
@@ -164,7 +164,7 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, 60 сезонов (checksum 0x506d48348b7ee7d2), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x602bfbb462d732eb), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
@@ -231,11 +231,17 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
 - Стили правления ИИ — данные сценария (`ai_styles`, у страны `ai_style`): завоеватели (Самний),
   налётчики (сеноны), торговцы (Тарент), защитники (Этрурия), интриганы (Лукания). Слава за дела —
   `victory.glory`. Замер баланса на многих зёрнах: `node tools/balance/balance.js --seeds 32
-  [--rome passive|conqueror|schemer|...]`.
+  [--rome passive|conqueror|schemer|...]`. Пакетный плейтест 1000 партий с CSV и таблицами:
+  `node tools/balance/playtest.js --seeds 1000 --jobs 8 --csv out/playtest/current.csv --md out/playtest/current.md`;
+  см. [исходные 1000 партий](docs/BALANCE_1000.md) и [сравнение после настройки ИИ](docs/BALANCE_AI.md).
 - Арт: `node tools/art/gen_art.js` пересобирает `clients/defold/assets/*.png`, атласы и
   `data/maps/<сценарий>.json` (раскладка и маски провинций); вывод детерминирован, превью —
   `out/art_preview.png`. `node tools/art/vases.js` рисует иллюстрации событий в духе греческой вазописи
   (атлас `assets/vases.atlas`, превью — `out/vases.png`); какая сцена к какому событию — `SCENE` в `lua/screens/politics.lua`.
+- [Значки интерфейса](docs/screenshots/imperium_icons.png) пересобираются отдельно командой
+  `node tools/art/gen_art.js --icons-only`. Она обновляет `icon_*.png` и `ui.atlas`, не затрагивая карты.
+  Исходники лежат в `tools/art/icons/` на пяти листах по 4×4 ячейки. Порядок значков и три символа
+  управления заданы в `tools/art/icons.js`. Внизу превью показаны размеры 18, 24 и 30 пикселей.
 
 
 ## Структура
