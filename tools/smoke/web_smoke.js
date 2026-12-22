@@ -158,7 +158,8 @@ const srv = http.createServer((req, res) => {
 });
 
 srv.listen(PORT, '127.0.0.1', async () => {
-  const userData = path.resolve(OUT, '_prof_' + PORT);
+  // A fresh profile every time: a leftover one would bring its saved campaign into the menu.
+  const userData = path.resolve(OUT, `_prof_${PORT}_${process.pid}_${Date.now()}`);
   const proc = spawn(BROWSER, [
     '--headless=new', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${DBG_PORT}`,

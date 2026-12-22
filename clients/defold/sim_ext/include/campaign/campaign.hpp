@@ -40,6 +40,25 @@ struct CampaignBudgetView {
     std::int64_t taxes = 0, industry = 0, trade = 0, administration = 0, buildings = 0, army = 0, gold = 0;
     std::int64_t harvest = 0, cities = 0, rations = 0, grain = 0;
     std::int64_t research = 0, influence = 0, piety = 0;
+    std::int64_t waste = 0, spoiled = 0;
+};
+
+// Politics: great houses, their people and the goals of a country.
+struct CampaignHouseView {
+    std::string key;
+    std::string interest;
+    std::int32_t influence = 0, favour = 0, plot = 0;
+    std::vector<std::string> privileges;
+};
+struct CampaignPersonView {
+    std::uint32_t id = 0, house = 0, name = 0, target = 0;
+    std::int32_t years = 0, victories = 0;
+    std::vector<std::int32_t> skills;  // command, stewardship, zeal, charm (with the trait)
+    std::string trait, office;
+};
+struct CampaignGoalView {
+    std::string key;
+    std::int32_t progress = 0, count = 0;
 };
 
 struct CampaignCountryView {
@@ -70,6 +89,20 @@ struct CampaignCountryView {
     std::string rite;
     std::uint32_t rite_until = 0;
     std::int32_t build_discount = 0;  // % off every construction
+    std::int32_t reform_cost = 0;     // of the reform being prepared
+    // politics
+    std::string government;
+    std::int32_t concord = 0;
+    std::uint32_t next_election = 0;
+    std::int32_t backed_house = -1;
+    std::int64_t games_cost_milli = 0;
+    std::uint32_t games_ready = 0;    // season
+    std::vector<CampaignHouseView> houses;
+    std::vector<CampaignPersonView> people;
+    CampaignGoalView demand;          // key "" = none
+    std::uint32_t demand_house = 0, demand_until = 0;
+    std::vector<CampaignGoalView> ambitions;
+    std::vector<std::string> ambitions_done;
     CampaignBudgetView budget;
 };
 
@@ -202,6 +235,7 @@ struct CampaignEventView {
     bool pending = false;
     std::string event_key;
     std::string title_key;
+    std::uint32_t house = 0, person = 0, city = 0;  // political events: whom and where it concerns
     std::int32_t chosen_choice = -1;
     std::vector<std::string> choice_keys;
     std::vector<bool> choice_available;
@@ -296,6 +330,12 @@ public:
     foundation::Status set_reform(const std::string& reform);
     foundation::Status hold_rite(const std::string& god);
     foundation::Status raze_building(std::uint32_t province_id, const std::string& building);
+    // Politics. Offices: treasurer, priest, envoy, general (target: army), governor (target: province), none.
+    foundation::Status appoint(std::uint32_t person, const std::string& office, std::uint32_t target);
+    foundation::Status set_privilege(std::uint32_t house, const std::string& privilege, bool grant);
+    foundation::Status back_house(std::uint32_t house);
+    foundation::Status hold_games();
+    foundation::Status marriage(std::uint32_t country_id);
 
     // --- Resolving: one elementary step (a stage or one movement step) ---
     foundation::Status advance_work();

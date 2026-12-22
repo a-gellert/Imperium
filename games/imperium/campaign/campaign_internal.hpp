@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "campaign/campaign.hpp"
+#include "foundation/rng.hpp"
 #include "graph/graph.hpp"
 #include "scenario/events_runtime.hpp"
 #include "strategy/ledger.hpp"
@@ -84,6 +85,11 @@ struct CampaignRealm {
     std::int32_t rite_piety = 20;
     std::int64_t rite_gold_milli = 25000;
     std::uint32_t rite_seasons = 4;
+    // Long campaigns: money and grain in heaps melt away, reforms grow dearer, wishes grow too.
+    std::int32_t hoard_from = 0, hoard_loss_pct = 0;     // gold; 0 = never
+    std::int32_t granary_from = 0, granary_loss_pct = 0;  // grain
+    std::int32_t reform_step_pct = 0;                    // dearer per adopted reform
+    std::int32_t expectation_step = 12;
 
     const RealmChain* chain(const std::string& key) const;
     const RealmReform* reform(const std::string& key) const;
@@ -94,10 +100,110 @@ struct RealmBudget {
     std::int64_t taxes = 0, industry = 0, trade = 0;           // gold in
     std::int64_t administration = 0, buildings = 0, army = 0;  // gold out
     std::int64_t harvest = 0, cities = 0, rations = 0;         // grain
+    std::int64_t waste = 0, spoiled = 0;                       // embezzled gold, rotten grain
     std::int64_t research = 0, influence = 0, piety = 0;
     std::vector<std::int64_t> city_gold, city_grain;  // by province id
-    std::int64_t gold() const { return taxes + industry + trade - administration - buildings - army; }
-    std::int64_t grain() const { return harvest - cities - rations; }
+    std::int64_t gold() const { return taxes + industry + trade - administration - buildings - army - waste; }
+    std::int64_t grain() const { return harvest - cities - rations - spoiled; }
+};
+
+// --- politics (scenario "politics", campaign_politics.cpp; needs the realm layer) ---
+enum { kCommand = 0, kStewardship = 1, kZeal = 2, kCharm = 3, kSkillCount = 4 };
+enum class Office : std::uint8_t { None = 0, Ruler, Treasurer, Priest, Envoy, General, Governor };
+const char* office_name(Office o);
+bool office_from(const std::string& name, Office& out);
+
+// What events, demands and ambitions change; the names are in campaign_politics.cpp.
+enum class PolOut : int {
+    Gold = 0, Grain, Concord, Influence, Piety, Glory, Recruits, Favour, Rivals, HouseInfluence,
+    Loyalty, CityLoyalty, Prosperity, CityProsperity, ReformPoints, Command, Death,
+};
+constexpr int kPolOutcomeCount = 17;
+using PolOutcome = std::array<std::int32_t, kPolOutcomeCount>;
+const char* pol_outcome_name(int index);
+
+struct PolTrait {
+    std::string key;
+    std::array<std::int32_t, kSkillCount> skills{};
+    RealmEffects effects{};  // while ruling or sitting in the council
+};
+struct PolGovernment {
+    std::string key;
+    std::uint32_t term = 0;  // seasons between elections, 0 = for life
+    bool hereditary = false;
+    RealmEffects effects{};
+};
+struct PolPrivilege {
+    std::string key;
+    std::int32_t influence = 0, favour = 0;  // of the house that holds it
+    RealmEffects effects{};
+};
+struct PolGoal {  // a demand of a house or a grand ambition
+    std::string key;
+    std::string type;
+    std::string param;
+    std::vector<std::string> list;
+    std::int32_t count = 1;
+    bool relative = false;                // count more than there is now
+    std::int32_t interest = -1;           // demands: which houses ask for it
+    std::vector<std::string> countries;   // ambitions: whose; empty = anybody's
+    PolOutcome reward{};
+};
+struct PolEvent {
+    std::string key;
+    std::uint32_t weight = 1;
+    std::uint32_t min_season = 2;
+    std::int32_t concord_min = 0, concord_max = 100;
+    std::int32_t favour_min = 0, favour_max = 100;
+    int war = 0;  // 1 only at war, 2 only in peace
+    bool person = false;
+    std::vector<std::string> governments;
+    std::vector<PolOutcome> choices;
+};
+struct CampaignPolitics {
+    bool enabled = false;
+    std::vector<std::string> interests;
+    std::vector<RealmEffects> interest_effects;
+    std::vector<PolTrait> traits;
+    std::vector<PolGovernment> governments;
+    std::vector<PolPrivilege> privileges;
+    std::vector<PolGoal> demands;
+    std::vector<PolGoal> ambitions;
+    std::vector<PolEvent> events;
+    std::int32_t concord_start = 55, event_chance = 40, ambition_count = 3;
+    std::uint32_t event_cooldown = 14, demand_seasons = 6;
+
+    const PolTrait* trait(const std::string& key) const;
+    const PolGovernment* government(const std::string& key) const;
+    const PolPrivilege* privilege(const std::string& key) const;
+    const PolGoal* demand(const std::string& key) const;
+    const PolGoal* ambition(const std::string& key) const;
+    const PolEvent* event(const std::string& key) const;
+};
+struct CampaignPerson {
+    std::uint32_t id = 0;
+    std::uint32_t country = 0;
+    std::uint32_t house = 0;  // index in the country's list
+    std::uint32_t name = 0;   // index into the culture's list of names (modulo its length)
+    std::int32_t age = 0;     // seasons
+    std::array<std::int32_t, kSkillCount> skills{};
+    std::string trait;
+    Office office = Office::None;
+    std::uint32_t target = 0;  // army of a general, province of a governor
+    std::int32_t victories = 0;
+};
+struct CampaignHouse {
+    std::string key;
+    std::int32_t interest = 0;
+    std::int32_t influence = 0;
+    std::int32_t favour = 50;
+    std::int32_t plot = 0;
+    std::vector<std::string> privileges;  // sorted
+};
+struct CampaignPoliticalEvent {
+    std::string key;  // "" = nothing happens
+    std::uint32_t house = 0, person = 0, city = 0;
+    std::int32_t chosen = -1;
 };
 
 struct CampaignCountryState {
@@ -134,6 +240,23 @@ struct CampaignCountryState {
     std::int32_t piety = 0;
     std::string rite;                  // god of the rite in force
     std::uint32_t rite_until = 0;      // exclusive
+    // politics
+    std::string government;
+    std::vector<CampaignHouse> houses;
+    std::int32_t concord = 0;
+    bool has_ruler = false;
+    std::uint32_t ruling_house = 0;
+    std::uint32_t next_election = 0;   // 0 = the ruler stays for life
+    std::int32_t backed_house = -1;
+    std::int32_t victories = 0;
+    std::uint32_t games_season = 0;
+    std::string demand;                // "" = no house demands anything
+    std::uint32_t demand_house = 0;
+    std::int32_t demand_goal = 0;
+    std::uint32_t demand_until = 0;    // deadline, or when the next demand may come
+    std::vector<std::string> ambitions, ambitions_done;
+    CampaignPoliticalEvent event;
+    std::map<std::string, std::uint32_t> event_ready;
 };
 
 struct CampaignProvinceState {
@@ -329,6 +452,12 @@ struct CampaignPendingOrder {
         SetReform = 13,
         HoldRite = 14,
         Raze = 15,
+        Appoint = 16,          // number: person, text: office, enemy: army or province
+        GrantPrivilege = 17,   // number: house, text: privilege
+        RevokePrivilege = 18,
+        BackHouse = 19,        // number: house
+        HoldGames = 20,
+        Marriage = 21,         // enemy: country
     };
     Kind kind = Kind::OrderBuild;
     std::uint32_t province = 0;
@@ -358,6 +487,9 @@ struct Campaign::Impl {
     CampaignVictoryRules victory;
     CampaignGloryRules glory;
     CampaignRealm realm;
+    CampaignPolitics politics;
+    std::vector<CampaignPerson> people;  // in order of appearance
+    std::uint32_t next_person_id = 1;
     std::vector<CampaignAiStyle> ai_styles;
     std::uint32_t truce_seasons = 8;     // after a peace treaty (GDD §08); short scenarios may use less
     std::int64_t grain_price_milli = 0;  // gold per grain bought when the granary runs dry, 0 = no market
@@ -472,6 +604,38 @@ struct Campaign::Impl {
     foundation::Status exec_set_policy(std::uint32_t actor, std::uint32_t province_id, std::int32_t policy);
     foundation::Status exec_set_reform(std::uint32_t actor, const std::string& key);
     foundation::Status exec_hold_rite(std::uint32_t actor, const std::string& key);
+    std::int32_t reform_cost(const CampaignCountryState& c, const RealmReform& r) const;
+    // --- politics (campaign_politics.cpp) ---
+    CampaignPerson* person(std::uint32_t id);
+    const CampaignPerson* person(std::uint32_t id) const;
+    const CampaignPerson* holder(std::uint32_t country_id, Office office, std::uint32_t target) const;
+    std::int32_t skill(const CampaignPerson& p, int which) const;
+    void add_person(std::uint32_t country_id, std::uint32_t house, std::int32_t age, foundation::Rng& rng);
+    void remove_person(std::uint32_t id, const std::string& why);
+    void setup_politics();
+    RealmEffects politics_effects(const CampaignCountryState& c) const;
+    std::int32_t general_morale(std::uint32_t army_id, std::uint32_t country_id) const;
+    void choose_ruler(CampaignCountryState& c, bool after_death);
+    void fill_offices(std::uint32_t cid, bool all);
+    std::int32_t goal_progress(const CampaignCountryState& c, const PolGoal& g) const;
+    void refill_ambitions(CampaignCountryState& c);
+    void apply_outcome(CampaignCountryState& c, const PolOutcome& o, std::uint32_t house, std::uint32_t person_id, std::uint32_t city);
+    std::int64_t outcome_gold(const CampaignCountryState& c, const PolOutcome& o) const;
+    bool outcome_affordable(const CampaignCountryState& c, const PolOutcome& o) const;
+    bool pick_political_event(CampaignCountryState& c);
+    void resolve_political_event(CampaignCountryState& c, std::size_t choice);
+    void ai_political_event(CampaignCountryState& c);
+    void run_political_season(CampaignCountryState& c);
+    void run_demand(CampaignCountryState& c, foundation::Rng& rng);
+    void civil_strife(CampaignCountryState& c, std::uint32_t h);
+    void politics_after_battle(const std::vector<std::uint32_t>& winners, const std::vector<std::uint32_t>& losers, std::uint32_t encounter);
+    std::int64_t games_cost(const CampaignCountryState& c) const;
+    foundation::Status exec_appoint(std::uint32_t actor, std::uint32_t person_id, const std::string& office, std::uint32_t target);
+    foundation::Status exec_privilege(std::uint32_t actor, std::uint32_t house, const std::string& key, bool grant);
+    foundation::Status exec_back_house(std::uint32_t actor, std::uint32_t house);
+    foundation::Status exec_hold_games(std::uint32_t actor);
+    foundation::Status exec_marriage(std::uint32_t actor, std::uint32_t other);
+    void run_ai_politics(std::uint32_t cid, const CampaignAiStyle& style);
     void run_ai_realm(std::uint32_t cid, const CampaignAiStyle& style);
     void run_ai_realm_building(std::uint32_t cid, const CampaignAiStyle& style);
     void end_war(std::uint32_t a, std::uint32_t b);

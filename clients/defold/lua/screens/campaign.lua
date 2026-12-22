@@ -10,6 +10,7 @@ local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
 local chronicle = require("lua.chronicle")
 local realm_ui = require("lua.screens.realm")
+local politics_ui = require("lua.screens.politics")
 
 local M = {}
 
@@ -194,7 +195,9 @@ function M.new(app)
 		w = theme.PANEL_W - 28, h = 50, icon = "hourglass", text = T("cl.btn.end_season", "End season"), style = "primary",
 		scale = 1.2, on_click = function() M.end_season(S) end })
 	S.goal_btn = kit.button({ parent = S.chrome_root, x = theme.PANEL_X + theme.PANEL_W / 2, y = theme.PANEL_Y + 100,
-		w = theme.PANEL_W - 28, h = 28, icon = "glory", text = "", on_click = function() M.open_goal(S) end })
+		w = theme.PANEL_W - 28, h = 28, icon = "glory", text = "", on_click = function()
+			if S.goal_warning then realm_ui.open(S, "houses") else M.open_goal(S) end
+		end })
 	S.orders_text = kit.text({ parent = S.chrome_root, x = theme.PANEL_X + 18, y = theme.PANEL_Y + 74, w = theme.PANEL_W - 36,
 		h = 18, scale = 0.95, color = theme.ink_soft })
 	gui.set_enabled(S.root, false)
@@ -282,7 +285,7 @@ function M.open(S, scenario, restored_view, o)
 			return false
 		end
 		local err
-		view, err = g:open(scenario, { scenario_json = data, seed = o.seed or 42, session_id = "s1" })
+		view, err = g:open(scenario, { scenario_json = data, seed = o.seed or 42, session_id = "s1", player = o.player })
 		if not view then
 			M.toast(S, F("ui.msg.open_failed", "open failed %s", tostring(err)), true)
 			return false
@@ -402,6 +405,8 @@ scenario_info = function(S, cv)
 	if ok and type(t) == "table" then
 		info.victory = t.victory or {}
 		info.realm = t.realm
+		info.politics = t.politics
+		info.countries = t.countries
 		local by_key = {}
 		for _, p in ipairs(cv.provinces or {}) do by_key[p.key] = p.id end
 		for _, e in ipairs(t.river_edges or {}) do
@@ -860,6 +865,15 @@ local function army_panel(S, cv, P)
 	kit.text({ parent = P, x = LEFT + 24, y = y, w = PW - 60, h = 18,
 		text = a.supplied and F("cl.army.supplied", "Supplied · baggage %s", fmt.milli(a.baggage_grain_milli)) or T("cl.army.hungry", "Out of supply!"),
 		color = a.supplied and theme.ink or theme.red })
+	local general = politics_ui.holder(c, "general", a.id)
+	if #(c.houses or {}) > 0 then
+		y = y - 24
+		kit.icon(P, LEFT + 9, y, 20, "glory")
+		local gt = kit.text({ parent = P, x = LEFT + 24, y = y, w = PW - 60, h = 18, color = general and theme.ink or theme.ink_faint,
+			text = general and F("cl.army.general", "%s, command %d", politics_ui.person_name(S, cv, c, general.house, general.name), general.skills[1])
+				or T("cl.army.no_general", "Nobody leads this army") })
+		kit.fit_text(gt, PW - 64, 1, 0.6)
+	end
 	y = y - 30
 	section(P, y, T("cl.sec.regiments", "Regiments"))
 	y = y - 26
@@ -1006,9 +1020,15 @@ end
 
 function M.refresh(S)
 	local cv = cv_of(S)
-	if not cv then return end
+	if not cv or S.batch then return end
 	update_reach(S, cv)
-	kit.set_button(S.goal_btn, { text = goal_progress(S, cv) })
+	local me = player(cv)
+	local warning
+	for i, h in ipairs(me and me.houses or {}) do
+		if (h.plot or 0) > 0 then warning = F("cl.warn.plot", "The house %s is plotting!", politics_ui.house_name(S, cv, me, i - 1)) end
+	end
+	kit.set_button(S.goal_btn, { text = warning or goal_progress(S, cv), style = warning and "primary" or "normal" })
+	S.goal_warning = warning ~= nil
 	refresh_top(S, cv)
 	refresh_map(S, cv)
 	refresh_paths(S, cv)
@@ -1200,7 +1220,11 @@ function M.open_report(S, before)
 	local cv = cv_of(S)
 	if not cv then return end
 	local after = M.snapshot(cv)
-	local lines = chronicle.season_lines(cv)
+	local me = player(cv)
+	local lines = chronicle.season_lines(cv, {
+		house = function(i) return politics_ui.house_name(S, cv, me, i) end,
+		person = function(h, n) return politics_ui.person_name(S, cv, me, h, n) end,
+	})
 	local win = modal(S, 640, 520, F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
 	local x0 = -290
 	local y = 168
@@ -1275,15 +1299,18 @@ function M.open_goal(S)
 		rows[1] = { "fort", F("cl.goal.forts", "When season %d ends, hold at least %d of these fortresses: %s.", cv.seasons_total, vic.fortresses_needed or 0, table.concat(names, ", ")) }
 		rows[2] = { "capital", T("cl.goal.capital", "Do not lose Rome: if it falls to the enemy for good, the campaign is over.") }
 	end
+	if #(player(cv).ambitions or {}) > 0 then
+		rows[#rows + 1] = { "influence", T("cl.goal.ambitions", "Grand ambitions give the most glory. See them, the houses and their demands in Realm → Houses.") }
+	end
 	rows[#rows + 1] = { "march", T("cl.goal.first_step", "First step: click one of your red shields. The provinces it can reach are ringed; click one to march there.") }
-	local h = 170 + #rows * 74
+	local h = 150 + #rows * 72
 	local win = modal(S, 600, h, T("cl.goal.title", "Your goal"), "glory")
 	local y = h / 2 - 92
 	for _, r in ipairs(rows) do
 		kit.icon(win, -258, y - 8, 32, r[1])
 		local t = kit.text({ parent = win, x = -230, y = y + 8, w = 490, h = 66, text = r[2], wrap = true, scale = 1.05 })
 		gui.set_pivot(t, gui.PIVOT_NW)
-		y = y - 74
+		y = y - 72
 	end
 	local function done()
 		M.close_modals(S)
@@ -1305,6 +1332,7 @@ end
 function M.check_event(S)
 	local cv = cv_of(S)
 	if not cv or not cv.event or not cv.event.pending or not planning(S) then return end
+	if politics_ui.open_event(S, cv) then return end
 	local ev = cv.event
 	local title = l10n.text(ev.title_key or "", ev.event_key or "?")
 	if title == "" then title = tostring(ev.event_key) end
@@ -1434,9 +1462,9 @@ function M.open_diplomacy(S, focus_id)
 			text = F("cl.diplo.relation", "%s · relations %s · glory %d", status, fmt.signed(rel), c.glory or 0),
 			color = war and theme.red or (rel >= 0 and theme.rgb(60, 110, 40) or theme.red_dark) })
 		kit.fit_text(st, 250, 0.9, 0.6)
-		local bxs = { -150, 0, 150, 300 }
+		local bxs = { -218, -94, 30, 154, 278 }
 		local function act(i, icon, text, kind, payload, msg, enabled)
-			kit.button({ parent = row, x = bxs[i] + 60, y = 0, w = 140, h = 40, icon = icon, text = text, group = "modal", scale = 0.92,
+			kit.button({ parent = row, x = bxs[i] + 72, y = 0, w = 120, h = 40, icon = icon, text = text, group = "modal", scale = 0.9,
 				enabled = (can and enabled and not c.eliminated) == true, on_click = function()
 					if M.command(S, kind, payload, msg) then M.open_diplomacy(S, c.id) end
 				end })
@@ -1447,6 +1475,10 @@ function M.open_diplomacy(S, focus_id)
 			not war and not trade_with(cv, me, c.id))
 		act(3, "alliance", T("cl.diplo.alliance", "Alliance"), "propose_alliance", { enemy = id }, F("ui.msg.alliance", "Alliance: %s", fmt.country(c)),
 			not war and not allied(cv, me, c.id))
+		if #(c.houses or {}) > 0 then
+			local ok = not war and preview_ok(S, "marriage", { enemy = id })
+			act(5, "recruits", T("cl.diplo.marriage", "Marriage"), "marriage", { enemy = id }, F("cl.msg.marriage", "The houses are related now: %s", fmt.country(c)), ok)
+		end
 		if war then
 			act(4, "peace", T("cl.diplo.peace_offer", "Offer peace"), "propose_peace", { enemy = id, terms = "white" },
 				F("cl.msg.peace", "Peace offered to %s", fmt.country(c)), true)
@@ -1502,7 +1534,8 @@ function M.open_game_over(S)
 	end)
 	modal_button(win, 125, -h / 2 + 40, 220, T("cl.btn.play_again", "Play again"), "primary", function()
 		M.close_modals(S)
-		S.app:new_campaign(S.scenario)
+		local me = player(cv_of(S))
+		S.app:new_campaign(S.scenario, me and me.key)
 	end)
 end
 
@@ -1557,6 +1590,7 @@ function M.season_done(S, show_report)
 	S.prev_cv = M.snapshot(cv)
 	S.app:autosave()
 	M.refresh(S)
+	if S.batch then return end
 	if show_report then M.open_report(S, before) else M.after_report(S) end
 end
 
@@ -1695,13 +1729,17 @@ function M.scripted_season(S)
 end
 
 function M.scripted_finish(S)
-	for _ = 1, 32 do
+	-- Many seasons in one frame: nodes are freed only when the frame ends, so nothing is redrawn meanwhile.
+	S.batch = true
+	for _ = 1, 80 do
 		local v = S.view
 		if not v or not v.campaign or v.campaign.finished or v.phase == "finished" then break end
 		local before = v.campaign.season
 		if not M.scripted_season(S) then break end
 		if S.view.campaign.season <= before and not S.view.campaign.finished then break end
 	end
+	S.batch = nil
+	M.refresh(S)
 	local cv = cv_of(S)
 	if cv then
 		print(string.format("SMOKE:CAMPAIGN_FINAL_CHECKSUM=%s", tostring(cv.checksum)))

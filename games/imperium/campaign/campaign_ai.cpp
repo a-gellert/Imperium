@@ -246,7 +246,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
         AiTarget t;
         t.province = p.id;
         t.defence = enemy[p.id] + enemy_nearby(p.id) / 3;
-        t.regiments = p.max_resilience > 2 ? 4 : 2;
+        t.regiments = p.max_resilience > 6 ? 9 : p.max_resilience > 4 ? 6 : p.max_resilience > 2 ? 4 : 2;
         if (p.owner == cid) {
             if (p.controller != cid) {
                 if (!at_war(cid, p.controller)) continue;
@@ -577,7 +577,10 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
         if (a && a->country == cid) ++count;
     }
     const bool fighting = !enemies_of(cid).empty();
-    const int wanted = owned * style.regiments_per_province / 100 + (fighting ? 2 : 0);
+    // Idle gold becomes soldiers: the richer the treasury, the larger the army.
+    const int rich = realm.hoard_from > 0 ? static_cast<int>(std::min<i64>(3 * owned, std::max<i64>(0, gold() / 1000 - 150) / 40)) : 0;
+    const int wanted = owned * style.regiments_per_province / 100 + (fighting ? 2 : 0) + rich;
+    const int orders_max = 2 + rich / 4;
     std::stable_sort(cities.begin(), cities.end(), [&](u32 x, u32 y) {
         return has_building(province(x), "barracks") && !has_building(province(y), "barracks");
     });
@@ -585,7 +588,7 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
     i64 upkeep = 0, rations = 0;
     int ordered = 0;
     for (u32 pid : cities) {
-        if (count >= wanted || ordered >= 2) break;
+        if (count >= wanted || ordered >= orders_max) break;
         for (std::size_t i = 0; i < style.units.size(); ++i) {
             // Rotate the list so that armies are mixed.
             const std::string& key = style.units[(i + static_cast<std::size_t>(count)) % style.units.size()];
@@ -643,6 +646,7 @@ void Campaign::Impl::run_ai_policy() {
         if (!style) continue;
         // A different stream from the one P1 used for this country and season.
         foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, season, 1000 + cid);
+        if (politics.enabled) run_ai_politics(cid, *style);
         run_ai_war(cid, tempered(*style, cid), rng.bounded(1000));
         run_ai_diplomacy(cid, *style);
         if (realm.enabled) run_ai_realm(cid, *style);

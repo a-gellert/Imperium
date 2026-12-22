@@ -1,4 +1,4 @@
-// Campaign snapshot section: binary state (version 7; decodes versions 2-6 for older
+// Campaign snapshot section: binary state (version 8; decodes versions 2-7 for older
 // snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
 // JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
 // relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 7;
+constexpr std::uint32_t kStateVersion = 8;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -323,6 +323,59 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
             w.u32(p.policy_season);
             w.i32(p.unrest);
             for (std::int32_t f : p.faith) w.i32(f);
+        }
+    }
+    // Version 8: politics.
+    w.b(politics.enabled);
+    if (politics.enabled) {
+        auto list = [&](const std::vector<std::string>& v) {
+            w.u32(static_cast<std::uint32_t>(v.size()));
+            for (const std::string& s : v) w.str(s);
+        };
+        for (const CampaignCountryState& c : countries) {
+            w.i32(c.concord);
+            w.b(c.has_ruler);
+            w.u32(c.ruling_house);
+            w.u32(c.next_election);
+            w.i32(c.backed_house);
+            w.i32(c.victories);
+            w.u32(c.games_season);
+            w.str(c.demand);
+            w.u32(c.demand_house);
+            w.i32(c.demand_goal);
+            w.u32(c.demand_until);
+            list(c.ambitions);
+            list(c.ambitions_done);
+            w.str(c.event.key);
+            w.u32(c.event.house);
+            w.u32(c.event.person);
+            w.u32(c.event.city);
+            w.i32(c.event.chosen);
+            w.u32(static_cast<std::uint32_t>(c.event_ready.size()));
+            for (const auto& kv : c.event_ready) {
+                w.str(kv.first);
+                w.u32(kv.second);
+            }
+            for (const CampaignHouse& h : c.houses) {
+                w.i32(h.influence);
+                w.i32(h.favour);
+                w.i32(h.plot);
+                list(h.privileges);
+            }
+        }
+        w.u32(next_person_id);
+        w.u32(static_cast<std::uint32_t>(people.size()));
+        for (const CampaignPerson& p : people) {
+            w.u32(p.id);
+            w.u32(p.country);
+            w.u32(p.house);
+            w.u32(p.name);
+            w.i32(p.age);
+            for (std::int32_t s : p.skills) w.i32(s);
+            w.str(p.trait);
+            w.u8(static_cast<std::uint8_t>(p.office));
+            w.u32(p.target);
+            w.i32(p.victories);
         }
     }
 
@@ -716,7 +769,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             d.text = r.str();
             d.number = r.i32();
             d.cede = r.b();
-            if (!r.ok || kind_raw < 1 || kind_raw > 15) return io_error("invalid_pending_orders");
+            if (!r.ok || kind_raw < 1 || kind_raw > 21) return io_error("invalid_pending_orders");
             d.kind = static_cast<CampaignPendingOrder::Kind>(kind_raw);
             const bool province_ok = d.province >= 1 && d.province <= s.provinces.size();
             const bool enemy_ok = d.enemy >= 1 && d.enemy <= s.countries.size() && d.enemy != s.player_country;
@@ -758,6 +811,24 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                     break;
                 case CampaignPendingOrder::Kind::HoldRite:
                     valid = d.province == 0 && d.enemy == 0 && s.realm.god(d.text) != nullptr && d.number == 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::Appoint: {
+                    Office office = Office::None;
+                    valid = d.province == 0 && d.number > 0 && office_from(d.text, office) && !d.cede;
+                    break;
+                }
+                case CampaignPendingOrder::Kind::GrantPrivilege:
+                case CampaignPendingOrder::Kind::RevokePrivilege:
+                    valid = d.province == 0 && d.enemy == 0 && d.number >= 0 && s.politics.privilege(d.text) != nullptr && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::BackHouse:
+                    valid = d.province == 0 && d.enemy == 0 && d.number >= 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::HoldGames:
+                    valid = d.province == 0 && d.enemy == 0 && d.number == 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::Marriage:
+                    valid = enemy_ok && d.province == 0 && d.number == 0 && d.text.empty() && !d.cede;
                     break;
                 case CampaignPendingOrder::Kind::Raze:
                     valid = province_ok && d.enemy == 0 && s.building_cost_milli(d.text) > 0 && d.number == 0 && !d.cede;
@@ -819,6 +890,90 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 p.policy > 3 || p.unrest < 0 || p.unrest > 2) {
                 return io_error("invalid_realm_state", p.key);
             }
+        }
+    }
+    const bool has_politics = version >= 8 && r.b();
+    if (has_politics != s.politics.enabled) return io_error("politics_mismatch");
+    if (has_politics) {
+        auto list = [&](std::vector<std::string>& v, std::uint32_t most, auto known) {
+            const std::uint32_t n = r.u32();
+            v.clear();
+            if (!r.ok || n > most) return false;
+            for (std::uint32_t i = 0; i < n; ++i) {
+                v.push_back(r.str());
+                if (!known(v.back())) return false;
+            }
+            return true;
+        };
+        auto percent = [](std::int32_t v) { return v >= 0 && v <= 100; };
+        for (CampaignCountryState& c : s.countries) {
+            c.concord = r.i32();
+            c.has_ruler = r.b();
+            c.ruling_house = r.u32();
+            c.next_election = r.u32();
+            c.backed_house = r.i32();
+            c.victories = r.i32();
+            c.games_season = r.u32();
+            c.demand = r.str();
+            c.demand_house = r.u32();
+            c.demand_goal = r.i32();
+            c.demand_until = r.u32();
+            auto ambition = [&](const std::string& k) { return s.politics.ambition(k) != nullptr; };
+            const std::uint32_t most = static_cast<std::uint32_t>(s.politics.ambitions.size());
+            if (!list(c.ambitions, most, ambition) || !list(c.ambitions_done, most, ambition)) return io_error("invalid_ambitions", c.key);
+            c.event.key = r.str();
+            c.event.house = r.u32();
+            c.event.person = r.u32();
+            c.event.city = r.u32();
+            c.event.chosen = r.i32();
+            const std::uint32_t ready = r.u32();
+            if (!r.ok || ready > s.politics.events.size()) return io_error("invalid_event_state", c.key);
+            c.event_ready.clear();
+            for (std::uint32_t i = 0; i < ready; ++i) {
+                const std::string key = r.str();
+                c.event_ready[key] = r.u32();
+            }
+            for (CampaignHouse& h : c.houses) {
+                h.influence = r.i32();
+                h.favour = r.i32();
+                h.plot = r.i32();
+                if (!list(h.privileges, 16, [&](const std::string& k) { return s.politics.privilege(k) != nullptr; }) || !percent(h.influence) ||
+                    !percent(h.favour) || h.plot < 0 || h.plot > 4) {
+                    return io_error("invalid_house", c.key + ":" + h.key);
+                }
+            }
+            const PolEvent* event = c.event.key.empty() ? nullptr : s.politics.event(c.event.key);
+            const std::uint32_t houses = static_cast<std::uint32_t>(c.houses.size());
+            if (!percent(c.concord) || c.ruling_house >= houses || c.demand_house >= houses || c.backed_house >= static_cast<std::int32_t>(houses) ||
+                (!c.demand.empty() && !s.politics.demand(c.demand)) || (!c.event.key.empty() && !event) ||
+                (event && (c.event.house >= houses || c.event.city < 1 || c.event.city > s.provinces.size() ||
+                           c.event.chosen >= static_cast<std::int32_t>(event->choices.size())))) {
+                return io_error("invalid_politics", c.key);
+            }
+        }
+        s.next_person_id = r.u32();
+        const std::uint32_t count = r.u32();
+        if (!r.ok || count > 1000) return io_error("invalid_people");
+        s.people.clear();
+        for (std::uint32_t i = 0; i < count; ++i) {
+            CampaignPerson p;
+            p.id = r.u32();
+            p.country = r.u32();
+            p.house = r.u32();
+            p.name = r.u32();
+            p.age = r.i32();
+            for (std::int32_t& v : p.skills) v = r.i32();
+            p.trait = r.str();
+            const std::uint8_t office = r.u8();
+            p.target = r.u32();
+            p.victories = r.i32();
+            if (!r.ok || p.id == 0 || p.id >= s.next_person_id || p.country < 1 || p.country > s.countries.size() ||
+                p.house >= s.country(p.country).houses.size() || office > static_cast<std::uint8_t>(Office::Governor) || !s.politics.trait(p.trait) ||
+                (office == static_cast<std::uint8_t>(Office::Governor) && (p.target < 1 || p.target > s.provinces.size()))) {
+                return io_error("invalid_person", std::to_string(p.id));
+            }
+            p.office = static_cast<Office>(office);
+            s.people.push_back(std::move(p));
         }
     }
     if (!r.ok) return io_error("truncated_state");

@@ -128,6 +128,22 @@ void push_int_field(lua_State* L, const char* key, std::int64_t value) {
     lua_setfield(L, -2, key);
 }
 
+void push_string_list(lua_State* L, const char* key, const std::vector<std::string>& list) {
+    lua_newtable(L);
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        lua_pushstring(L, list[i].c_str());
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, key);
+}
+
+void push_goal(lua_State* L, const sim::imperium::CampaignGoalView& g) {
+    lua_newtable(L);
+    push_string_field(L, "key", g.key);
+    push_int_field(L, "progress", g.progress);
+    push_int_field(L, "count", g.count);
+}
+
 void push_hex64(lua_State* L, const char* key, std::uint64_t value) {
     char hex[32];
     std::snprintf(hex, sizeof(hex), "0x%016llx", static_cast<unsigned long long>(value));
@@ -158,6 +174,9 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_setfield(L, -2, "pending");
     push_string_field(L, "event_key", cv.event.event_key);
     push_string_field(L, "title_key", cv.event.title_key);
+    push_int_field(L, "house", cv.event.house);
+    push_int_field(L, "person", cv.event.person);
+    push_int_field(L, "city", cv.event.city);
     lua_pushinteger(L, static_cast<lua_Integer>(cv.event.chosen_choice));
     lua_setfield(L, -2, "chosen_choice");
     lua_newtable(L);
@@ -205,13 +224,65 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         push_string_field(L, "rite", c.rite);
         push_int_field(L, "rite_until", c.rite_until);
         push_int_field(L, "build_discount", c.build_discount);
+        push_int_field(L, "reform_cost", c.reform_cost);
+        push_string_field(L, "government", c.government);
+        push_int_field(L, "concord", c.concord);
+        push_int_field(L, "next_election", c.next_election);
+        push_int_field(L, "backed_house", c.backed_house);
+        push_int_field(L, "games_cost_milli", c.games_cost_milli);
+        push_int_field(L, "games_ready", c.games_ready);
+        push_int_field(L, "demand_house", c.demand_house);
+        push_int_field(L, "demand_until", c.demand_until);
+        push_goal(L, c.demand);
+        lua_setfield(L, -2, "demand");
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.ambitions.size(); ++k) {
+            push_goal(L, c.ambitions[k]);
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "ambitions");
+        push_string_list(L, "ambitions_done", c.ambitions_done);
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.houses.size(); ++k) {
+            const auto& h = c.houses[k];
+            lua_newtable(L);
+            push_string_field(L, "key", h.key);
+            push_string_field(L, "interest", h.interest);
+            push_int_field(L, "influence", h.influence);
+            push_int_field(L, "favour", h.favour);
+            push_int_field(L, "plot", h.plot);
+            push_string_list(L, "privileges", h.privileges);
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "houses");
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.people.size(); ++k) {
+            const auto& p = c.people[k];
+            lua_newtable(L);
+            push_int_field(L, "id", p.id);
+            push_int_field(L, "house", p.house);
+            push_int_field(L, "name", p.name);
+            push_int_field(L, "target", p.target);
+            push_int_field(L, "years", p.years);
+            push_int_field(L, "victories", p.victories);
+            push_string_field(L, "trait", p.trait);
+            push_string_field(L, "office", p.office);
+            lua_newtable(L);
+            for (std::size_t s = 0; s < p.skills.size(); ++s) {
+                lua_pushinteger(L, static_cast<lua_Integer>(p.skills[s]));
+                lua_rawseti(L, -2, static_cast<int>(s + 1));
+            }
+            lua_setfield(L, -2, "skills");
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "people");
         lua_newtable(L);
         const std::pair<const char*, std::int64_t> budget[] = {
             {"taxes", c.budget.taxes},       {"industry", c.budget.industry},   {"trade", c.budget.trade},
             {"administration", c.budget.administration}, {"buildings", c.budget.buildings}, {"army", c.budget.army},
             {"gold", c.budget.gold},         {"harvest", c.budget.harvest},     {"cities", c.budget.cities},
             {"rations", c.budget.rations},   {"grain", c.budget.grain},         {"research", c.budget.research},
-            {"influence", c.budget.influence}, {"piety", c.budget.piety},
+            {"influence", c.budget.influence}, {"piety", c.budget.piety}, {"waste", c.budget.waste}, {"spoiled", c.budget.spoiled},
         };
         for (const auto& line : budget) push_int_field(L, line.first, line.second);
         lua_setfield(L, -2, "budget");
@@ -581,6 +652,9 @@ int l_open(lua_State* L) {
         lua_pop(L, 1);
         lua_getfield(L, 3, "session_id");
         if (lua_isstring(L, -1)) spec.session_id = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "player");
+        if (lua_type(L, -1) == LUA_TSTRING) spec.player = lua_tostring(L, -1);
         lua_pop(L, 1);
         // A seed is a number up to 2^53 or a decimal string (as query() returns it).
         lua_getfield(L, 3, "seed");

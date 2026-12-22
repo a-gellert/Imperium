@@ -87,7 +87,9 @@ void Campaign::Impl::run_siege() {
                 besieger = candidate;
             }
         }
-        if (qualifying >= 4) p.resilience -= 2;
+        // Great walls of the realm layer call for great armies.
+        if (realm.enabled && qualifying >= 6) p.resilience -= 2 + std::min(4, (qualifying - 3) / 3);
+        else if (qualifying >= 4) p.resilience -= 2;
         else if (qualifying >= 2) p.resilience -= 1;
         else p.resilience += 1;
         if (p.resilience > p.max_resilience) p.resilience = p.max_resilience;
@@ -533,6 +535,11 @@ void Campaign::Impl::run_politics() {
         } else {
             c.negative_streak = 0;
             c.next_crisis = false;
+        }
+    }
+    if (politics.enabled) {
+        for (CampaignCountryState& c : countries) {
+            if (!c.eliminated) run_political_season(c);
         }
     }
 }

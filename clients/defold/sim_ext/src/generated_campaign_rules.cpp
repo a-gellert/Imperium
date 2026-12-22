@@ -348,6 +348,11 @@ void Campaign::Impl::open_season() {
         c.capital_lost_this_season = false;
     }
     pick_pending_event();
+    if (politics.enabled) {
+        for (CampaignCountryState& c : countries) {
+            if (!c.eliminated) (void)pick_political_event(c);
+        }
+    }
 }
 
 // --- planning commands ---
@@ -434,6 +439,18 @@ Status Campaign::set_order(std::uint32_t army_id, const std::vector<std::uint32_
 Status Campaign::choose_event(std::size_t choice) {
     Impl& s = *impl_;
     if (s.stage != SeasonStage::Planning || s.finished) return Status::err(make_err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
+    if (!s.pending_event.active && s.politics.enabled) {
+        CampaignCountryState& me = s.country(s.player_country);
+        const PolEvent* pe = s.politics.event(me.event.key);
+        if (pe) {
+            if (choice >= pe->choices.size()) return Status::err(make_err(ErrorCode::InvalidArgument, "choice", "unknown_choice", std::to_string(choice)));
+            if (!s.outcome_affordable(me, pe->choices[choice])) {
+                return Status::err(make_err(ErrorCode::InsufficientResource, "choice", "requirements_not_met", me.event.key));
+            }
+            me.event.chosen = static_cast<std::int32_t>(choice);
+            return Status::success();
+        }
+    }
     if (!s.pending_event.active) return Status::err(make_err(ErrorCode::InvalidArgument, "event", "no_pending_event", ""));
     const EventDef* ev = s.event(s.pending_event.event_key);
     if (!ev) return Status::err(make_err(ErrorCode::InvariantFailed, "event", "unknown_event", s.pending_event.event_key));
@@ -507,6 +524,10 @@ Status Campaign::commit_orders() {
     if (s.stage != SeasonStage::Planning || s.finished) return Status::err(make_err(ErrorCode::WrongPhase, "phase", "wrong_phase", to_string(s.stage)));
     if (s.pending_event.active && s.pending_event.chosen < 0) {
         return Status::err(make_err(ErrorCode::InvalidArgument, "event_choice", "event_choice_required", s.pending_event.event_key));
+    }
+    const CampaignPoliticalEvent& political = s.country(s.player_country).event;
+    if (!political.key.empty() && political.chosen < 0 && !s.style_of(s.player_country)) {
+        return Status::err(make_err(ErrorCode::InvalidArgument, "event_choice", "event_choice_required", political.key));
     }
     s.plan_ai_orders();
     s.plan_styled_orders();
@@ -767,6 +788,9 @@ Status Campaign::advance_work() {
             // then AI development, before movement opens in March.
             Status st = s.apply_pending_event();
             if (!st.ok()) return st;
+            if (s.politics.enabled && !s.style_of(s.player_country) && s.country(s.player_country).event.chosen >= 0) {
+                s.resolve_political_event(s.country(s.player_country), static_cast<std::size_t>(s.country(s.player_country).event.chosen));
+            }
             s.apply_pending_orders();
             if (s.ai_develop) s.plan_ai_development();
             s.run_ai_policy();
@@ -867,6 +891,22 @@ CampaignView Campaign::Impl::build_view() const {
     }
     std::vector<RealmBudget> budgets;  // realm layer, by country
     std::vector<RealmEffects> effects;
+    if (politics.enabled && !pending_event.active) {
+        const CampaignCountryState& me = country(player_country);
+        if (const PolEvent* pe = politics.event(me.event.key)) {
+            v.event.pending = me.event.chosen < 0;
+            v.event.event_key = pe->key;
+            v.event.title_key = "pol.event." + pe->key;
+            v.event.chosen_choice = me.event.chosen;
+            v.event.house = me.event.house;
+            v.event.person = me.event.person;
+            v.event.city = me.event.city;
+            for (std::size_t i = 0; i < pe->choices.size(); ++i) {
+                v.event.choice_keys.push_back("pol.event." + pe->key + "." + std::to_string(i + 1));
+                v.event.choice_available.push_back(outcome_affordable(me, pe->choices[i]));
+            }
+        }
+    }
     for (const CampaignCountryState& c : countries) {
         CampaignCountryView cv;
         cv.id = c.id;
@@ -912,6 +952,44 @@ CampaignView Campaign::Impl::build_view() const {
             cv.budget.research = b.research;
             cv.budget.influence = b.influence;
             cv.budget.piety = b.piety;
+            cv.budget.waste = b.waste;
+            cv.budget.spoiled = b.spoiled;
+            if (const RealmReform* r = realm.reform(c.reform)) cv.reform_cost = reform_cost(c, *r);
+        }
+        if (politics.enabled) {
+            cv.government = c.government;
+            cv.concord = c.concord;
+            cv.next_election = c.next_election;
+            cv.backed_house = c.backed_house;
+            cv.games_cost_milli = games_cost(c);
+            cv.games_ready = c.games_season == 0 ? 0 : c.games_season + 4;
+            for (const CampaignHouse& h : c.houses) {
+                cv.houses.push_back(CampaignHouseView{h.key, politics.interests[static_cast<std::size_t>(h.interest)], h.influence, h.favour, h.plot, h.privileges});
+            }
+            for (const CampaignPerson& p : people) {
+                if (p.country != c.id) continue;
+                CampaignPersonView pv;
+                pv.id = p.id;
+                pv.house = p.house;
+                pv.name = p.name;
+                pv.target = p.target;
+                pv.years = p.age / 4;
+                pv.victories = p.victories;
+                for (int k = 0; k < kSkillCount; ++k) pv.skills.push_back(skill(p, k));
+                pv.trait = p.trait;
+                pv.office = office_name(p.office);
+                cv.people.push_back(std::move(pv));
+            }
+            if (const PolGoal* g = politics.demand(c.demand)) {
+                cv.demand = CampaignGoalView{c.demand, goal_progress(c, *g), c.demand_goal};
+                cv.demand_house = c.demand_house;
+                cv.demand_until = c.demand_until;
+            }
+            for (const std::string& key : c.ambitions) {
+                const PolGoal* g = politics.ambition(key);
+                if (g) cv.ambitions.push_back(CampaignGoalView{key, goal_progress(c, *g), g->count});
+            }
+            cv.ambitions_done = c.ambitions_done;
         }
         v.countries.push_back(std::move(cv));
     }
@@ -1251,6 +1329,45 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             u32(p.policy_season);
             i32(p.unrest);
             for (std::int32_t f : p.faith) i32(f);
+        }
+    }
+    if (politics.enabled) {
+        u32(0x504f4c49U);
+        u32(next_person_id);
+        for (const CampaignCountryState& c : countries) {
+            i32(c.concord);
+            boolean(c.has_ruler);
+            u32(c.ruling_house);
+            u32(c.next_election);
+            i32(c.backed_house);
+            i32(c.victories);
+            u32(c.games_season);
+            str(c.demand);
+            u32(c.demand_house);
+            i32(c.demand_goal);
+            u32(c.demand_until);
+            for (const std::string& a : c.ambitions) str(a);
+            for (const std::string& a : c.ambitions_done) str(a);
+            str(c.event.key);
+            u32(c.event.house);
+            u32(c.event.person);
+            u32(c.event.city);
+            i32(c.event.chosen);
+            for (const auto& kv : c.event_ready) { str(kv.first); u32(kv.second); }
+            for (const CampaignHouse& house : c.houses) {
+                i32(house.influence);
+                i32(house.favour);
+                i32(house.plot);
+                for (const std::string& p : house.privileges) str(p);
+            }
+        }
+        for (const CampaignPerson& p : people) {
+            u32(p.id); u32(p.country); u32(p.house); u32(p.name); i32(p.age);
+            for (std::int32_t s : p.skills) i32(s);
+            str(p.trait);
+            u32(static_cast<std::uint32_t>(p.office));
+            u32(p.target);
+            i32(p.victories);
         }
     }
     for (const CampaignWarState& w : wars) {

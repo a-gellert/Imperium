@@ -139,6 +139,8 @@ Result<CampaignBattle> Campaign::build_battle() const {
                                             static_cast<std::uint32_t>(req.encounter_id))
                         .next_u64();
 
+    constexpr std::int32_t kNoMorale = -1000000;
+    std::vector<std::int32_t> realm_morale(s.countries.size() + 1, kNoMorale);  // by country, computed once
     const std::int64_t xs[6] = {60000, 110000, 160000, 210000, 260000, 310000};
     auto fill_side = [&](const std::vector<Slot>& slots, Side side, BattlePlan& plan) {
         plan.side = side;
@@ -184,7 +186,9 @@ Result<CampaignBattle> Campaign::build_battle() const {
             if (!sl.army->supplied) morale -= 15000;
             if (c.crisis) morale -= 15000;
             if (s.realm.enabled) {
-                morale += static_cast<std::int64_t>(s.country_effects(c.id)[static_cast<int>(RealmEffect::Morale)]) * 1000;
+                if (realm_morale[c.id] == kNoMorale) realm_morale[c.id] = s.country_effects(c.id)[static_cast<int>(RealmEffect::Morale)];
+                morale += static_cast<std::int64_t>(realm_morale[c.id] +
+                                                    s.general_morale(sl.army->id, c.id)) * 1000;
             }
             rs.start_morale_milli = morale;
             out.spec.regiments.push_back(rs);
@@ -391,6 +395,11 @@ Status Campaign::accept_battle(const BattleResult& result) {
             s.award_glory(winner_country, s.glory.battle + (outnumbered ? s.glory.outnumbered : 0),
                           outnumbered ? "outnumbered" : "battle", battle_province);
         }
+    }
+
+    if (winning_side >= 0) {
+        s.politics_after_battle(winning_side == 0 ? attackers : defenders, winning_side == 0 ? defenders : attackers,
+                                static_cast<std::uint32_t>(req.encounter_id));
     }
 
     // 4. Mirror the outcome in StrategyCore (the campaign remains the authority for control).

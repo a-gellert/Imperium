@@ -99,6 +99,7 @@ int exit_for_error(const Error& e) {
 }
 
 struct Summary {
+    std::map<std::string, int> events;  // journal entries of the whole game by kind
     std::uint64_t seed = 0;
     std::uint32_t seasons_played = 0;
     View view;
@@ -151,6 +152,7 @@ private:
             return Status::success();
         };
         std::uint32_t played = 0;
+        std::map<std::string, int> totals;
         for (std::uint32_t s = 1; s <= seasons; ++s) {
             View v = session.query().value();
             if (v.phase == SessionPhase::Finished) break;
@@ -197,6 +199,13 @@ private:
                     break;
                 }
             }
+            {
+                // The journal is trimmed over a long campaign: count the season just played.
+                const std::vector<std::string>& log = v.campaign.log;
+                std::size_t from = log.size(), marks = 0;
+                while (from > 0 && marks < 2) marks += log[--from].compare(0, 7, "season:") == 0 ? 1 : 0;
+                for (std::size_t i = from; i < log.size(); ++i) ++totals[log[i].substr(0, log[i].find(':'))];
+            }
             if (guard >= 1000) {
                 return make_error(ErrorCode::InvariantFailed, "simulator", "season_loop_stuck", scenario_);
             }
@@ -204,6 +213,7 @@ private:
         }
         Summary out;
         out.seasons_played = played;
+        out.events = std::move(totals);
         out.view = session.query().value();
         out.seed = out.view.seed;
         if (capture_snapshot) {
@@ -260,6 +270,17 @@ void print_text(const Summary& s) {
                     k.budget.taxes / 1000.0, k.budget.industry / 1000.0, k.budget.trade / 1000.0, k.budget.administration / 1000.0,
                     k.budget.buildings / 1000.0, k.budget.army / 1000.0, k.budget.grain / 1000.0, static_cast<long long>(k.budget.research), reforms.c_str());
     }
+    for (const auto& k : c.countries) {
+        if (k.houses.empty()) continue;  // no politics in this scenario
+        std::string houses, done;
+        for (const auto& h : k.houses) houses += " " + h.key + "=" + std::to_string(h.influence) + "/" + std::to_string(h.favour);
+        for (const std::string& d : k.ambitions_done) done += (done.empty() ? "" : ",") + d;
+        std::printf("  politics %s: concord=%d people=%zu houses(influence/favour):%s ambitions=%s\n", k.key.c_str(), k.concord, k.people.size(),
+                    houses.c_str(), done.c_str());
+    }
+    std::printf("  events");
+    for (const auto& kv : s.events) std::printf(" %s=%d", kv.first.c_str(), kv.second);
+    std::printf("\n");
     for (const std::string& line : c.log) std::printf("  log %s\n", line.c_str());
     if (c.finished) {
         std::printf("  result winner_country=%u reason=%s\n", c.winner_country, c.end_reason.c_str());

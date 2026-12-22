@@ -108,8 +108,21 @@ RealmEffects Campaign::Impl::country_effects(u32 country_id) const {
     if (!c.rite.empty() && season < c.rite_until) {
         if (const RealmGod* g = realm.god(c.rite)) sum += g->rite;
     }
+    if (politics.enabled) sum += politics_effects(c);
+    // Own land and partners of recent paid agreements (the rule of has_good_access, in one pass).
+    std::vector<std::uint8_t> source(countries.size() + 1, 0);
+    source[country_id] = 1;
+    for (const CampaignTradeState& t : trades) {
+        if (!t.active || !t.paid || t.last_paid_season == 0 || season > t.last_paid_season + 1) continue;
+        if (t.buyer == country_id) source[t.seller] = 1;
+        if (t.seller == country_id) source[t.buyer] = 1;
+    }
     for (const auto& [goods, effects] : realm.goods) {
-        if (has_good_access(country_id, goods)) sum += effects;
+        for (const CampaignProvinceState& p : provinces) {
+            if (p.owner != p.controller || !source[p.owner] || p.goods != goods) continue;
+            sum += effects;
+            break;
+        }
     }
     if (c.piety >= realm.piety_high) sum[static_cast<int>(RealmEffect::Loyalty)] += 1;
     if (c.piety <= realm.piety_low) sum[static_cast<int>(RealmEffect::Loyalty)] -= 1;
@@ -139,6 +152,9 @@ RealmEffects Campaign::Impl::city_effects(const CampaignProvinceState& p, const 
     RealmEffects sum = building_effects(p);
     for (int i = 0; i < kRealmEffectCount; ++i) {
         if (!country_wide(static_cast<RealmEffect>(i))) sum[i] += of_country[i];
+    }
+    if (politics.enabled) {
+        if (const CampaignPerson* g = holder(p.owner, Office::Governor, p.id)) sum[static_cast<int>(RealmEffect::Gold)] += skill(*g, kStewardship);
     }
     return sum;
 }
@@ -202,12 +218,22 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
     for (std::size_t i = 0; i < pay.size(); ++i) b.army += pay[i].first * (static_cast<i64>(i) < 4 + 2 * controlled ? 1 : 2);
     b.army = b.army * (100 - std::min<i64>(50, of(RealmEffect::UpkeepDiscount))) / 100;
     if (c.crisis) b.army /= 2;
-    b.research = realm.research_base + of(RealmEffect::Research);
+    if (realm.hoard_from > 0) {
+        b.waste = std::max<i64>(0, ledger.balance(c.gold_account) - realm.hoard_from * 1000LL) * realm.hoard_loss_pct / 100;
+    }
+    if (realm.granary_from > 0) {
+        b.spoiled = std::max<i64>(0, ledger.balance(c.grain_account) - realm.granary_from * 1000LL) * realm.granary_loss_pct / 100;
+    }
+    b.research = std::max<i64>(1, realm.research_base + of(RealmEffect::Research));
     b.influence = 2 + of(RealmEffect::Influence);
     const u32 cap = effective_capital(c.id);
     if (cap != 0 && province(cap).owner == c.id && province(cap).controller == c.id) b.influence += 1;
     b.piety = std::min<i64>(realm.piety_gain_cap, of(RealmEffect::Piety)) - realm.piety_decay;
     return b;
+}
+
+std::int32_t Campaign::Impl::reform_cost(const CampaignCountryState& c, const RealmReform& r) const {
+    return r.cost * (100 + realm.reform_step_pct * static_cast<std::int32_t>(c.reforms.size())) / 100;
 }
 
 void Campaign::Impl::run_realm_budget() {
@@ -229,6 +255,8 @@ void Campaign::Impl::run_realm_budget() {
         pay(b.administration, "administration");
         pay(b.buildings, "buildings");
         pay(b.army, "upkeep");
+        pay(b.waste, "embezzled");
+        if (b.spoiled > 0) (void)ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, b.spoiled, "spoiled", season);
         if (b.harvest > 0) (void)ledger.post(strategy::Currency::Grain, sys_grain, c.grain_account, b.harvest, "harvest", season);
         c.influence = clamp32(static_cast<i64>(c.influence) + b.influence, 0, 50);
         c.piety = clamp32(static_cast<i64>(c.piety) + b.piety, 0, 100);
@@ -242,8 +270,8 @@ void Campaign::Impl::run_realm_budget() {
         const RealmReform* r = c.reform.empty() ? nullptr : realm.reform(c.reform);
         if (!r) {
             c.reform_points = std::min<std::int32_t>(c.reform_points, static_cast<std::int32_t>(2 * b.research));
-        } else if (c.reform_points >= r->cost) {
-            c.reform_points -= r->cost;
+        } else if (c.reform_points >= reform_cost(c, *r)) {
+            c.reform_points -= reform_cost(c, *r);
             c.reforms.push_back(r->key);
             std::sort(c.reforms.begin(), c.reforms.end());
             c.reform.clear();
@@ -306,6 +334,9 @@ std::vector<std::pair<std::string, std::int32_t>> Campaign::Impl::loyalty_parts(
         for (const CampaignRegimentState& r : regiments) garrison += r.army == a.id && r.men > 0 ? 1 : 0;
     }
     if (garrison >= 2) add("garrison", 2);
+    if (politics.enabled) {
+        if (const CampaignPerson* g = holder(c.id, Office::Governor, p.id)) add("governor", 1 + skill(*g, kCharm) / 2);
+    }
     if (c.tax_rate_bp <= 7500) add("taxes", 2);
     else if (c.tax_rate_bp >= 12500) add("taxes", -2);
     const std::int32_t foreign = 100 - p.faith[static_cast<std::size_t>(realm.tradition_of(c.culture))];
@@ -317,7 +348,8 @@ std::vector<std::pair<std::string, std::int32_t>> Campaign::Impl::loyalty_parts(
     if (p.prosperity < 60) add("poverty", -1);
     add("crowding", -std::max(0, (p.population - 20000) / 10000));
     // People get used to a good life: the happier the city, the more it takes to please it further.
-    if (p.loyalty > 60) add("expectations", -((p.loyalty - 60 + 11) / 12));
+    if (p.loyalty > 60) add("expectations", -((p.loyalty - 60 + realm.expectation_step - 1) / realm.expectation_step));
+    if (realm.hoard_from > 0) add("luxury", -std::max(0, (p.prosperity - 100) / 15));  // riches breed envy in a long campaign
     return parts;
 }
 
@@ -635,14 +667,19 @@ void Campaign::Impl::run_ai_realm_building(u32 cid, const CampaignAiStyle& style
         return x->population != y->population ? x->population > y->population : x->id < y->id;
     });
     int orders = 0;
+    const i64 off = std::min(50, country_effects(cid)[static_cast<int>(RealmEffect::BuildDiscount)]);
     for (std::int32_t step = 0; step < 3 && orders < 2; ++step) {
         const std::int32_t level = style.tall ? 2 - step : step;
         for (const std::string& key : plan) {
             bool placed = false;
             for (const CampaignProvinceState* p : cities) {
                 if (building_level(*p, key) != level || !p->build_type.empty()) continue;
-                const i64 cost = realm_build_cost(*p, key);
-                if (cost == 0 || ledger.balance(c.gold_account) - cost < reserve) continue;
+                const RealmChain* chain = realm.chain(key);
+                if (!chain || level >= static_cast<std::int32_t>(chain->levels.size())) continue;
+                const RealmLevel& next = chain->levels[static_cast<std::size_t>(level)];
+                // Cheap checks first; exec_realm_build decides.
+                if (ledger.balance(c.gold_account) - next.cost_milli * (100 - off) / 100 < reserve || p->population < next.population) continue;
+                if (!next.reform.empty() && !contains(c.reforms, next.reform)) continue;
                 if (exec_realm_build(cid, p->id, key).ok()) {
                     placed = true;
                     break;

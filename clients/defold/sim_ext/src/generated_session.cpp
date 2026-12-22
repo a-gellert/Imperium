@@ -282,6 +282,39 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             st = ctx.campaign.hold_rite(*value);
         }
         if (!st.ok()) return st;
+    } else if (env.kind == "appoint" || env.kind == "grant_privilege" || env.kind == "revoke_privilege" || env.kind == "back_house" ||
+               env.kind == "hold_games" || env.kind == "marriage") {
+        if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
+        auto number = [&](const char* field, std::uint32_t& out) {
+            const std::string* p = payload_of(field);
+            return p && parse_u32_text(*p, out);
+        };
+        auto missing = [&](const char* field) { return Status::err(make_err(ErrorCode::InvalidArgument, field, "missing_field", field)); };
+        Status st;
+        std::uint32_t id = 0;
+        if (env.kind == "appoint") {
+            std::uint32_t target = 0;
+            const std::string* office = payload_of("office");
+            if (!number("person", id)) return missing("person");
+            if (!office) return missing("office");
+            if (payload_of("target") && !number("target", target)) return missing("target");
+            st = ctx.campaign.appoint(id, *office, target);
+        } else if (env.kind == "hold_games") {
+            st = ctx.campaign.hold_games();
+        } else if (env.kind == "marriage") {
+            if (!number("enemy", id)) return missing("enemy");
+            st = ctx.campaign.marriage(id);
+        } else {
+            if (!number("house", id)) return missing("house");
+            const std::string* privilege = payload_of("privilege");
+            if (env.kind == "back_house") {
+                st = ctx.campaign.back_house(id);
+            } else {
+                if (!privilege) return missing("privilege");
+                st = ctx.campaign.set_privilege(id, *privilege, env.kind == "grant_privilege");
+            }
+        }
+        if (!st.ok()) return st;
     } else if (env.kind == "commit_orders") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         Status st = ctx.campaign.commit_orders();
@@ -464,12 +497,35 @@ Result<std::unique_ptr<Session>> Session::create_campaign(const StartSpec& spec,
     if (!is_campaign_scenario(spec.scenario_json)) {
         return make_err(ErrorCode::InvalidArgument, "scenario_json", "not_a_campaign_scenario", spec.scenario);
     }
-    auto created = Campaign::create(spec.scenario_json, spec.seed, events);
+    std::string scenario_json = spec.scenario_json;
+    if (!spec.player.empty()) {
+        // The choice becomes part of the scenario, so saves and restores need nothing else.
+        auto parsed = content::Json::parse(scenario_json);
+        if (!parsed.ok()) return parsed.error();
+        content::Json root = std::move(parsed.value());
+        content::Json countries = root["countries"];
+        bool found = false;
+        for (content::Json& c : countries.items()) {
+            const bool mine = c["key"].as_string() == spec.player;
+            found = found || mine;
+            c.set("player", content::Json(mine));
+        }
+        if (!found) return make_err(ErrorCode::InvalidReference, "player", "unknown_country", spec.player);
+        content::Json victory = root["victory"];
+        if (victory["mode"].as_string() != "glory") {
+            return make_err(ErrorCode::InvalidArgument, "player", "fixed_player", spec.scenario);  // objectives are written for one side
+        }
+        victory.set("player_country", content::Json(spec.player));
+        root.set("countries", std::move(countries));
+        root.set("victory", std::move(victory));
+        scenario_json = root.dump();
+    }
+    auto created = Campaign::create(scenario_json, spec.seed, events);
     if (!created.ok()) return created.error();
     auto impl = std::make_unique<Impl>();
     impl->session_id = spec.session_id.empty() ? std::string("s1") : spec.session_id;
     impl->scenario = spec.scenario;
-    impl->scenario_json = spec.scenario_json;
+    impl->scenario_json = std::move(scenario_json);
     impl->seed = spec.seed;
     impl->campaign_mode = true;
     impl->campaign = std::make_unique<Campaign>(std::move(created.value()));
@@ -488,9 +544,13 @@ Result<Progress> Session::advance(std::uint32_t work_units) {
     if (s.campaign_mode) {
         if (s.phase == SessionPhase::Resolving) {
             while (work_units > 0 && s.phase == SessionPhase::Resolving) {
-                Status st = s.campaign->advance_work();
-                if (!st.ok()) return st.error();
-                --work_units;
+                // One march step may bring several encounters: all of them are fought before the season
+                // moves on, whatever portions of work the caller asks for.
+                if (!s.campaign->battle_ready()) {
+                    Status st = s.campaign->advance_work();
+                    if (!st.ok()) return st.error();
+                    --work_units;
+                }
                 if (s.campaign->battle_ready()) {
                     if (!s.campaign->battle_involves_player()) {
                         // AI-AI encounters resolve internally without leaving Resolving (architecture §5).
@@ -604,7 +664,7 @@ Result<Receipt> Session::submit(const CommandEnvelope& env) {
             s.battle.reset();
             if (s.campaign->finished()) {
                 phase = SessionPhase::Finished;
-            } else if (s.campaign->battle_ready()) {
+            } else if (s.campaign->battle_ready() && s.campaign->battle_involves_player()) {
                 Status b = s.start_campaign_battle();
                 if (!b.ok()) return b;
                 phase = SessionPhase::Deployment;

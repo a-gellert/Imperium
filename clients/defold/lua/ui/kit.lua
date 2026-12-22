@@ -107,7 +107,9 @@ end
 -- o = { parent, x, y, w, h, text, style, icon, on_click, group, scale, font }
 function M.button(o)
 	local b = { style = o.style or "normal", enabled = o.enabled ~= false, on_click = o.on_click, group = o.group, w = o.w, h = o.h }
-	b.node = M.box({ parent = o.parent, x = o.x, y = o.y, w = o.w, h = o.h, image = o.image or "button", slice = 14 })
+	-- the framed texture needs some height; low rows use the plain rounded bar
+	local low = o.h < 28 and not o.image
+	b.node = M.box({ parent = o.parent, x = o.x, y = o.y, w = o.w, h = o.h, image = o.image or (low and "bar" or "button"), slice = low and 8 or 14 })
 	local text_x = 0
 	if o.icon then
 		local isz = math.min(o.h - 8, 26)

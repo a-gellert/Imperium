@@ -57,9 +57,9 @@ function App:start_campaign(scenario)
 end
 
 -- What the player starts from the menu: a fresh seed and the goal of the scenario first.
-function App:new_campaign(scenario)
+function App:new_campaign(scenario, country)
 	self:show("campaign")
-	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true })
+	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country })
 end
 
 function App:open_skirmish()
@@ -198,7 +198,10 @@ function on_input(self, action_id, action)
 	if action_id == A.italy_campaign then app:start_campaign("italy") return true end
 	if action_id == A.slice_campaign then app:start_campaign("italy_slice") return true end
 	if action_id == A.back then
-		if app.screen == "campaign" and kit.modal_open() then
+		if app.screen == "menu" and app.menu.picking then
+			app.menu.picking = nil
+			menu.refresh(app.menu)
+		elseif app.screen == "campaign" and kit.modal_open() then
 			campaign.modal_key(app.campaign, false)
 		elseif app.screen == "campaign" and app.campaign.sel_army then
 			campaign.select_army(app.campaign, nil)

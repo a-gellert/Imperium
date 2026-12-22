@@ -36,7 +36,7 @@ const play = (seed) => new Promise((resolve, reject) => {
 
 (async () => {
   const keys = scenario.countries.map((c) => c.key);
-  const stat = Object.fromEntries(keys.map((k) => [k, { wins: 0, glory: 0, best: 0, land: 0, gold: 0, out: 0, levels: 0, reforms: 0, prosperity: 0 }]));
+  const stat = Object.fromEntries(keys.map((k) => [k, { wins: 0, glory: 0, best: 0, land: 0, gold: 0, out: 0, levels: 0, reforms: 0, prosperity: 0, concord: 0, ambitions: 0 }]));
   const events = {};
   const reasons = {};
   let ties = 0;
@@ -56,22 +56,26 @@ const play = (seed) => new Promise((resolve, reject) => {
         const s = stat[m[1]];
         s.levels += Number(m[2]); s.prosperity += Number(m[3]); s.reforms += m[4] ? m[4].split(',').length : 0;
       }
+      for (const m of text.matchAll(/politics (\w+): concord=(\d+) .*ambitions=(\S*)/g)) {
+        stat[m[1]].concord += Number(m[2]);
+        stat[m[1]].ambitions += m[3] ? m[3].split(',').length : 0;
+      }
       g.sort((a, b) => b - a);
       if (g[0] === g[1]) ties++;
       const win = text.match(/winner_country=(\d+) reason=(\w+)/);
       stat[keys[win[1] - 1]].wins++;
       reasons[win[2]] = (reasons[win[2]] || 0) + 1;
-      for (const m of text.matchAll(/log (\w+):/g)) events[m[1]] = (events[m[1]] || 0) + 1;
+      for (const m of text.match(/^  events(.*)$/m)[1].matchAll(/(\w+)=(\d+)/g)) events[m[1]] = (events[m[1]] || 0) + Number(m[2]);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(8, os.cpus().length - 2)) }, worker));
   console.log(`${name}, ${seeds} seeds, Rome: ${rome}; ends: ${JSON.stringify(reasons)}; ties for the first place: ${ties}`);
-  console.log('country      wins  glory  best  land  gold  levels  reforms  prosperity  eliminated');
+  console.log('country      wins  glory  best  land  gold  levels  reforms  prosperity  concord  ambitions  eliminated');
   for (const k of keys) {
     const s = stat[k];
     const avg = (v) => (v / seeds).toFixed(1).padStart(5);
-    console.log(`${k.padEnd(12)}${String(s.wins).padStart(4)}  ${avg(s.glory)} ${String(s.best).padStart(5)} ${avg(s.land)} ${avg(s.gold)}  ${avg(s.levels)}    ${avg(s.reforms)}       ${avg(s.prosperity)} ${String(s.out).padStart(5)}`);
+    console.log(`${k.padEnd(12)}${String(s.wins).padStart(4)}  ${avg(s.glory)} ${String(s.best).padStart(5)} ${avg(s.land)} ${avg(s.gold)}  ${avg(s.levels)}    ${avg(s.reforms)}       ${avg(s.prosperity)}    ${avg(s.concord)}      ${avg(s.ambitions)} ${String(s.out).padStart(5)}`);
   }
-  const show = ['battle', 'capture', 'surrender', 'war_declared', 'treaty', 'treaty_white', 'peace_demand', 'peace_sought', 'trade_by', 'alliance_by', 'embassy_by', 'claim_by', 'glory', 'hunger', 'recruit_done', 'rite', 'unrest', 'uprising', 'uprising_crushed'];
-  console.log('per game (as far as the journal reaches): ' + show.map((k) => `${k} ${((events[k] || 0) / seeds).toFixed(1)}`).join(', '));
+  const show = ['battle', 'capture', 'surrender', 'war_declared', 'treaty', 'treaty_white', 'peace_demand', 'peace_sought', 'trade_by', 'alliance_by', 'embassy_by', 'claim_by', 'glory', 'hunger', 'recruit_done', 'rite', 'unrest', 'uprising', 'uprising_crushed', 'civil_strife', 'ambition', 'marriage'];
+  console.log('per game: ' + show.map((k) => `${k} ${((events[k] || 0) / seeds).toFixed(1)}`).join(', '));
 })().catch((e) => { console.error(e.message); process.exit(1); });

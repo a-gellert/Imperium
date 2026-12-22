@@ -238,16 +238,142 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             {"research_base", &realm.research_base}, {"trade_base", &realm.trade_base},     {"trade_cap", &realm.trade_cap},
             {"piety_start", &realm.piety_start},     {"piety_decay", &realm.piety_decay},   {"piety_gain_cap", &realm.piety_gain_cap},
             {"piety_high", &realm.piety_high},       {"piety_low", &realm.piety_low},       {"rite_piety", &realm.rite_piety},
+            {"hoard_loss_pct", &realm.hoard_loss_pct}, {"granary_loss_pct", &realm.granary_loss_pct},
+            {"reform_step_pct", &realm.reform_step_pct}, {"expectation_step", &realm.expectation_step},
         };
         std::int64_t v = 0;
         for (const auto& [name, value] : numbers) {
             if (Error e = int_field(rj, name, 0, 100, *value, "/realm", v); failed(e)) return e;
             *value = static_cast<std::int32_t>(v);
         }
+        if (realm.expectation_step < 1) return err("/realm/expectation_step", "out_of_range", "1..100");
+        if (Error e = int_field(rj, "hoard_from", 0, 1000000, 0, "/realm", v); failed(e)) return e;
+        realm.hoard_from = static_cast<std::int32_t>(v);
+        if (Error e = int_field(rj, "granary_from", 0, 1000000, 0, "/realm", v); failed(e)) return e;
+        realm.granary_from = static_cast<std::int32_t>(v);
         if (Error e = int_field(rj, "rite_gold", 0, 10000, 25, "/realm", v); failed(e)) return e;
         realm.rite_gold_milli = v * strategy::kMoneyUnit;
         if (Error e = int_field(rj, "rite_seasons", 1, 40, 4, "/realm", v); failed(e)) return e;
         realm.rite_seasons = static_cast<std::uint32_t>(v);
+
+        // --- politics: governments, traits, privileges, demands, ambitions, events ---
+        if (j.contains("politics")) {
+            const Json& pj = j["politics"];
+            CampaignPolitics& pol = impl->politics;
+            pol.enabled = true;
+            auto read_outcome = [&](const Json& ej, const std::string& ptr, PolOutcome& out) -> Error {
+                if (ej.is_null()) return Error{};
+                int found = 0;
+                for (int i = 0; i < kPolOutcomeCount; ++i) {
+                    const char* name = pol_outcome_name(i);
+                    if (!ej.contains(name)) continue;
+                    std::int64_t x = 0;
+                    if (!read_int(ej, name, -10000, 10000, x)) return err(ptr + "/" + name, "out_of_range", "");
+                    out[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(x);
+                    ++found;
+                }
+                if (found != static_cast<int>(ej.size())) return err(ptr, "unknown_effect", "");
+                return Error{};
+            };
+            auto strings = [](const Json& a) {
+                std::vector<std::string> out;
+                for (std::size_t i = 0; i < a.size(); ++i) out.push_back(a[i].as_string());
+                return out;
+            };
+            auto num = [](const Json& o, const char* name, std::int64_t def) { return static_cast<std::int32_t>(o[name].as_int(def)); };
+            for (std::size_t i = 0; i < pj["interests"].size(); ++i) {
+                pol.interests.push_back(pj["interests"][i]["key"].as_string());
+                pol.interest_effects.emplace_back();
+                if (Error e = read_effects(pj["interests"][i]["effects"], "/politics/interests/" + std::to_string(i), pol.interest_effects.back()); failed(e)) return e;
+            }
+            for (std::size_t i = 0; i < pj["traits"].size(); ++i) {
+                const Json& o = pj["traits"][i];
+                PolTrait t;
+                t.key = o["key"].as_string();
+                for (std::size_t k = 0; k < t.skills.size(); ++k) t.skills[k] = static_cast<std::int32_t>(o["skills"][k].as_int(0));
+                if (Error e = read_effects(o["effects"], "/politics/traits/" + std::to_string(i), t.effects); failed(e)) return e;
+                pol.traits.push_back(std::move(t));
+            }
+            for (std::size_t i = 0; i < pj["governments"].size(); ++i) {
+                const Json& o = pj["governments"][i];
+                PolGovernment g;
+                g.key = o["key"].as_string();
+                g.term = static_cast<std::uint32_t>(num(o, "term", 0));
+                g.hereditary = o["hereditary"].as_bool(false);
+                if (Error e = read_effects(o["effects"], "/politics/governments/" + std::to_string(i), g.effects); failed(e)) return e;
+                pol.governments.push_back(std::move(g));
+            }
+            for (std::size_t i = 0; i < pj["privileges"].size(); ++i) {
+                const Json& o = pj["privileges"][i];
+                PolPrivilege p;
+                p.key = o["key"].as_string();
+                p.influence = num(o, "influence", 5);
+                p.favour = num(o, "favour", 10);
+                if (Error e = read_effects(o["effects"], "/politics/privileges/" + std::to_string(i), p.effects); failed(e)) return e;
+                pol.privileges.push_back(std::move(p));
+            }
+            static const char* const kGoals[] = {"build", "own", "cities", "capitals", "flourishing", "great_works", "reforms", "trades", "alliances",
+                                                 "victories", "treasury", "piety", "concord", "low_tax", "war", "peace", "council"};
+            for (const char* section : {"demands", "ambitions"}) {
+                std::vector<PolGoal>& out = section == std::string("demands") ? pol.demands : pol.ambitions;
+                for (std::size_t i = 0; i < pj[section].size(); ++i) {
+                    const Json& o = pj[section][i];
+                    const std::string ptr = std::string("/politics/") + section + "/" + std::to_string(i);
+                    PolGoal g;
+                    g.key = o["key"].as_string();
+                    g.type = o["type"].as_string();
+                    g.param = o["param"].is_string() ? o["param"].as_string() : "";
+                    g.list = strings(o["list"]);
+                    g.count = num(o, "count", 1);
+                    g.relative = o["relative"].as_bool(false);
+                    g.countries = strings(o["countries"]);
+                    bool known = false;
+                    for (const char* k : kGoals) known = known || g.type == k;
+                    if (!known) return err(ptr + "/type", "unknown_goal", g.type);
+                    if (g.type == "build" && !realm.chain(g.param)) return err(ptr + "/param", "unknown_building", g.param);
+                    if (o["interest"].is_string()) {
+                        const auto it = std::find(pol.interests.begin(), pol.interests.end(), o["interest"].as_string());
+                        if (it == pol.interests.end()) return err(ptr + "/interest", "unknown_interest", o["interest"].as_string());
+                        g.interest = static_cast<std::int32_t>(it - pol.interests.begin());
+                    }
+                    if (Error e = read_outcome(o["reward"], ptr + "/reward", g.reward); failed(e)) return e;
+                    out.push_back(std::move(g));
+                }
+            }
+            for (std::size_t i = 0; i < pj["events"].size(); ++i) {
+                const Json& o = pj["events"][i];
+                const std::string ptr = "/politics/events/" + std::to_string(i);
+                PolEvent ev;
+                ev.key = o["key"].as_string();
+                ev.weight = static_cast<std::uint32_t>(num(o, "weight", 10));
+                ev.min_season = static_cast<std::uint32_t>(num(o, "min_season", 2));
+                ev.concord_min = num(o, "concord_min", 0);
+                ev.concord_max = num(o, "concord_max", 100);
+                ev.favour_min = num(o, "favour_min", 0);
+                ev.favour_max = num(o, "favour_max", 100);
+                ev.war = num(o, "war", 0);
+                ev.person = o["person"].as_bool(false);
+                ev.governments = strings(o["governments"]);
+                if (o["choices"].size() < 2 || o["choices"].size() > 4) return err(ptr + "/choices", "out_of_range", "2..4");
+                bool free_choice = false;
+                for (std::size_t k = 0; k < o["choices"].size(); ++k) {
+                    ev.choices.emplace_back();
+                    if (Error e = read_outcome(o["choices"][k], ptr + "/choices/" + std::to_string(k), ev.choices.back()); failed(e)) return e;
+                    const PolOutcome& c = ev.choices.back();
+                    free_choice = free_choice || (c[static_cast<std::size_t>(PolOut::Gold)] >= 0 && c[static_cast<std::size_t>(PolOut::Influence)] >= 0 &&
+                                                  c[static_cast<std::size_t>(PolOut::Piety)] >= 0);
+                }
+                // The player must always be able to answer.
+                if (!free_choice) return err(ptr + "/choices", "no_free_choice", ev.key);
+                pol.events.push_back(std::move(ev));
+            }
+            pol.concord_start = num(pj, "concord_start", pol.concord_start);
+            pol.event_chance = num(pj, "event_chance", pol.event_chance);
+            pol.ambition_count = num(pj, "ambition_count", pol.ambition_count);
+            pol.event_cooldown = static_cast<std::uint32_t>(num(pj, "event_cooldown", 14));
+            pol.demand_seasons = static_cast<std::uint32_t>(num(pj, "demand_seasons", 6));
+            if (pol.interests.empty() || pol.traits.empty() || pol.governments.empty()) return err("/politics", "missing_field", "interests/traits/governments");
+        }
     }
 
     // --- countries (2..8 for the campaign engine; Italy slice uses 6) ---
@@ -288,6 +414,21 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         c.influence = static_cast<std::int32_t>(v);
         c.next_crisis = cj["crisis"].as_bool(false);  // optional starting crisis (tests/scenarios)
         c.piety = impl->realm.enabled ? impl->realm.piety_start : 0;
+        if (impl->politics.enabled) {
+            c.government = cj["government"].as_string();
+            if (!impl->politics.government(c.government)) return err(ptr + "/government", "unknown_government", c.government);
+            const Json& hj = cj["houses"];
+            if (hj.size() < 2 || hj.size() > 6) return err(ptr + "/houses", "out_of_range", "2..6");
+            for (std::size_t k = 0; k < hj.size(); ++k) {
+                CampaignHouse h;
+                h.key = hj[k]["key"].as_string();
+                const std::vector<std::string>& all = impl->politics.interests;
+                const auto it = std::find(all.begin(), all.end(), hj[k]["interest"].as_string());
+                if (it == all.end()) return err(ptr + "/houses/" + std::to_string(k), "unknown_interest", hj[k]["interest"].as_string());
+                h.interest = static_cast<std::int32_t>(it - all.begin());
+                c.houses.push_back(std::move(h));
+            }
+        }
         if (!read_int(cj, "gold", 0, 100000000, v)) return err(ptr + "/gold", "out_of_range", "");
         c.scenario_gold_milli = v * strategy::kMoneyUnit;
         if (!read_int(cj, "grain", 0, 100000000, v)) return err(ptr + "/grain", "out_of_range", "");
@@ -772,6 +913,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             impl->provinces[i].resilience = impl->provinces[i].max_resilience;
         }
     }
+    impl->setup_politics();
     impl->open_season();
     impl->world_sync();
     return Result<Campaign>(Campaign(std::move(impl)));

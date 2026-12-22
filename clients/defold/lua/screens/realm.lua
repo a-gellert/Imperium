@@ -5,13 +5,17 @@
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
+local politics = require("lua.screens.politics")
 
 local M = {}
 local T, F = fmt.t, fmt.f
 local v3 = kit.v3
 local api -- helpers of screens/campaign.lua, see M.init
 
-function M.init(helpers) api = helpers end
+function M.init(helpers)
+	api = helpers
+	politics.init(helpers, M)
+end
 
 local ROMAN = { "I", "II", "III", "IV", "V" }
 local EFFECTS = {
@@ -136,6 +140,8 @@ local function faith_bar(parent, x, y, w, realm, p)
 	end
 end
 
+local function owner_of(cv, p) return api.country_by_id(cv, p.owner) end
+
 local function city_status(S, cv, realm, p, win, mine)
 	local x, w, y = -526, 316, 226
 	local function row(icon, label, value, color)
@@ -174,6 +180,11 @@ local function city_status(S, cv, realm, p, win, mine)
 	faith_bar(win, x, y, w, realm, p)
 	y = y - 42
 
+	local governor = politics.holder(owner_of(cv, p), "governor", p.id)
+	if governor then
+		text(win, x, y + 4, w, F("cl.city.governor", "Governor: %s", politics.person_name(S, cv, owner_of(cv, p), governor.house, governor.name)), { color = theme.ink_soft, scale = 0.9 })
+		y = y - 22
+	end
 	heading(win, x, y, w, F("cl.city.policy", "Rule · autonomy %d%%", p.autonomy or 0))
 	y = y - 32
 	for i = 1, 3 do
@@ -311,12 +322,14 @@ local function economy(S, cv, realm, me, win)
 	line(T("cl.budget.administration", "Administration"), -(b.administration or 0))
 	line(T("cl.budget.buildings", "Upkeep of buildings"), -(b.buildings or 0))
 	line(T("cl.budget.army", "Army"), -(b.army or 0))
+	if (b.waste or 0) > 0 then line(T("cl.budget.waste", "Embezzled from a full treasury"), -b.waste) end
 	line(T("cl.budget.total", "Total"), b.gold or 0, true)
 	y = y - 28
 	heading(win, x, y, w, T("cl.realm.grain", "Grain per season"))
 	line(T("cl.budget.harvest", "Harvest"), b.harvest or 0)
 	line(T("cl.budget.cities", "Cities eat"), -(b.cities or 0))
 	line(T("cl.budget.rations", "Army rations"), -(b.rations or 0))
+	if (b.spoiled or 0) > 0 then line(T("cl.budget.spoiled", "Spoiled in the granaries"), -b.spoiled) end
 	line(T("cl.budget.total", "Total"), b.grain or 0, true)
 	y = y - 30
 	heading(win, x, y, w, T("cl.realm.taxes", "Taxes"))
@@ -387,6 +400,8 @@ local function reforms(S, cv, realm, me, win)
 		for _, r in ipairs(realm.reforms) do
 			if r.branch == branch then
 				local done, current = has(me.reforms, r.key), me.reform == r.key
+				-- every adopted reform makes the next one dearer (reform_cost in the core)
+				local cost = math.floor(r.cost * (100 + (realm.reform_step_pct or 0) * #(me.reforms or {})) / 100)
 				local locked = {}
 				for _, need in ipairs(r.requires or {}) do
 					if not has(me.reforms, need) then locked[#locked + 1] = T("cl.reform." .. need, need) end
@@ -401,11 +416,11 @@ local function reforms(S, cv, realm, me, win)
 				text(b.node, -122, 20, 230, T("cl.reform." .. r.key, r.key), { scale = 1.02 })
 				text(b.node, -122, 1, 282, effects_text(r.effects), { scale = 0.84, color = theme.ink_soft })
 				if current then
-					local got = math.min(me.reform_points or 0, r.cost)
-					bar(b.node, -122, -20, 200, got / r.cost, theme.rgb(120, 70, 20))
-					text(b.node, 158, -20, 70, string.format("%d / %d", got, r.cost), { pivot = gui.PIVOT_E, scale = 0.86 })
+					local got = math.min(me.reform_points or 0, cost)
+					bar(b.node, -122, -20, 200, got / cost, theme.rgb(120, 70, 20))
+					text(b.node, 158, -20, 70, string.format("%d / %d", got, cost), { pivot = gui.PIVOT_E, scale = 0.86 })
 				elseif not done then
-					text(b.node, 158, 20, 60, tostring(r.cost), { pivot = gui.PIVOT_E, scale = 1 })
+					text(b.node, 158, 20, 60, tostring(cost), { pivot = gui.PIVOT_E, scale = 1 })
 					if #locked > 0 then text(b.node, -122, -20, 282, F("cl.reforms.after", "After: %s", table.concat(locked, ", ")), { scale = 0.8, color = theme.ink_faint }) end
 				end
 				y = y - 78
@@ -464,7 +479,13 @@ local function religion(S, cv, realm, me, win)
 		{ scale = 0.88, color = theme.ink_soft })
 end
 
-local TABS = { { "economy", "gold", economy }, { "reforms", "reform", reforms }, { "religion", "piety", religion } }
+-- shared with screens/politics.lua
+M.text, M.heading, M.card, M.bar, M.button, M.effects_text = text, heading, card, bar, button, effects_text
+
+local TABS = {
+	{ "economy", "gold", economy }, { "reforms", "reform", reforms }, { "religion", "piety", religion },
+	{ "houses", "influence", politics.houses }, { "people", "recruits", politics.people },
+}
 
 function M.open(S, tab, quiet)
 	local cv = api.cv_of(S)
@@ -476,7 +497,8 @@ function M.open(S, tab, quiet)
 	local win = api.modal(S, 1100, 640, T("cl.realm.title", "The realm"), "realm", quiet)
 	S.modal_enter = function() api.close(S) end
 	for i, t in ipairs(TABS) do
-		button(win, -130 + (i - 1) * 190, 284, 180, 38, T("cl.realm." .. t[1], t[1]), tab == t[1] and "active" or "normal", true, function()
+		button(win, -210 + (i - 1) * 164, 284, 158, 38, T("cl.realm." .. t[1], t[1]), tab == t[1] and "active" or "normal", i <= 3 or #(me.houses or {}) > 0, function()
+			S.pol_grant = nil
 			if tab ~= t[1] then M.open(S, t[1], true) end
 		end, t[2])
 		if tab == t[1] then t[3](S, cv, realm, me, win) end

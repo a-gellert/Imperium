@@ -22,7 +22,8 @@ local function indexes(cv)
 end
 
 -- Returns { {icon=, text=, tone="good"|"bad"|"info"} ... } for the latest season.
-function M.season_lines(cv)
+-- opts = { house = function(index), person = function(house, name) } names the player's own people.
+function M.season_lines(cv, opts)
 	local log = cv.log or {}
 	local start, stop = 1, #log
 	local found = 0
@@ -46,6 +47,9 @@ function M.season_lines(cv)
 	local function cname(key) return by_country[key] and fmt.country(by_country[key]) or tostring(key) end
 	local function pname(key) return by_province[key] and fmt.province(by_province[key]) or tostring(key) end
 	local function mine_prov(key) return by_province[key] and by_province[key].owner == me end
+	local names = opts or {}
+	local function house(i) return names.house and names.house(tonumber(i) or 0) or tostring(i) end
+	local function person(h, n) return names.person and names.person(tonumber(h) or 0, tonumber(n) or 0) or "?" end
 	local lines = {}
 	local function add(icon, tone, text) lines[#lines + 1] = { icon = icon, tone = tone, text = text } end
 	local our_retreat = false -- the core logs the loser's retreat right before the battle line
@@ -131,6 +135,32 @@ function M.season_lines(cv)
 			add(p[3] or "farm", "good", fmt.f("cl.chr.build_done", "%s: %s built", pname(p[2]), fmt.building(p[3]) .. level))
 		elseif kind == "reform_done" and p[2] == my_key then
 			add("reform", "good", fmt.f("cl.chr.reform_done", "Reform adopted: %s", fmt.t("cl.reform." .. tostring(p[3]), tostring(p[3]))))
+		elseif kind == "ruler" and p[2] == my_key then
+			add("glory", "good", fmt.f("cl.chr.ruler", "New ruler: %s", person(p[3], p[4])))
+		elseif kind == "succession" and p[2] == my_key then
+			add("influence", "bad", fmt.t("cl.chr.succession", "The strong houses contest the succession: concord −15"))
+		elseif kind == "died" and p[2] == my_key then
+			add("cross", "bad", fmt.f("cl.chr.died_" .. tostring(p[5]), "%s is dead", person(p[3], p[4])))
+		elseif kind == "came_of_age" and p[2] == my_key then
+			add("recruits", "info", fmt.f("cl.chr.came_of_age", "A new man in politics: %s", person(p[3], p[4])))
+		elseif kind == "demand" and p[2] == my_key then
+			add("influence", "bad", fmt.f("cl.chr.demand", "The house %s demands: %s", house(p[3]), fmt.t("pol.demand." .. tostring(p[4]), tostring(p[4]))))
+		elseif kind == "demand_met" and p[2] == my_key then
+			add("influence", "good", fmt.f("cl.chr.demand_met", "The house %s is satisfied", house(p[3])))
+		elseif kind == "demand_failed" and p[2] == my_key then
+			add("influence", "bad", fmt.f("cl.chr.demand_failed", "The house %s was ignored: favour −15", house(p[3])))
+		elseif kind == "plot" and p[2] == my_key then
+			add("siege", "bad", fmt.f("cl.chr.plot", "The house %s is plotting! Seasons left: %s", house(p[3]), tostring(p[4])))
+		elseif kind == "civil_strife" then
+			if p[2] == my_key then
+				add("siege", "bad", fmt.f("cl.chr.strife", "Civil strife! The house %s rises against the state", house(p[3])))
+			else
+				add("siege", "info", fmt.f("cl.chr.strife_other", "Civil strife: %s", cname(p[2])))
+			end
+		elseif kind == "ambition" then
+			add("glory", p[2] == my_key and "good" or "info", fmt.f("cl.chr.ambition", "%s — ambition achieved: %s", cname(p[2]), fmt.t("pol.amb." .. tostring(p[3]), tostring(p[3]))))
+		elseif kind == "marriage" then
+			if p[2] == my_key or p[3] == my_key then add("alliance", "good", fmt.f("cl.chr.marriage", "Ruling houses are related: %s and %s", cname(p[2]), cname(p[3]))) end
 		elseif kind == "rite" then
 			add("piety", p[2] == my_key and "good" or "info", fmt.f("cl.chr.rite", "%s honours a god: %s", cname(p[2]), fmt.t("cl.god." .. tostring(p[3]), tostring(p[3]))))
 		elseif kind == "rite_ended" and p[2] == my_key then

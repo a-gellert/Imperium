@@ -256,6 +256,18 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "hold_rite:" + draft.text;
         case CampaignPendingOrder::Kind::Raze:
             return "raze:" + prov_key(draft.province) + ":" + draft.text;
+        case CampaignPendingOrder::Kind::Appoint:
+            return "appoint:" + std::to_string(draft.number) + ":" + draft.text + ":" + std::to_string(draft.enemy);
+        case CampaignPendingOrder::Kind::GrantPrivilege:
+            return "grant_privilege:" + std::to_string(draft.number) + ":" + draft.text;
+        case CampaignPendingOrder::Kind::RevokePrivilege:
+            return "revoke_privilege:" + std::to_string(draft.number) + ":" + draft.text;
+        case CampaignPendingOrder::Kind::BackHouse:
+            return "back_house:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::HoldGames:
+            return "hold_games";
+        case CampaignPendingOrder::Kind::Marriage:
+            return "marriage:" + country_key(draft.enemy);
     }
     return "unknown";
 }
@@ -299,6 +311,18 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
             return exec_hold_rite(player_country, draft.text);
         case CampaignPendingOrder::Kind::Raze:
             return exec_raze(player_country, draft.province, draft.text);
+        case CampaignPendingOrder::Kind::Appoint:
+            return exec_appoint(player_country, static_cast<std::uint32_t>(draft.number), draft.text, draft.enemy);
+        case CampaignPendingOrder::Kind::GrantPrivilege:
+        case CampaignPendingOrder::Kind::RevokePrivilege:
+            return exec_privilege(player_country, static_cast<std::uint32_t>(draft.number), draft.text,
+                                  draft.kind == CampaignPendingOrder::Kind::GrantPrivilege);
+        case CampaignPendingOrder::Kind::BackHouse:
+            return exec_back_house(player_country, static_cast<std::uint32_t>(draft.number));
+        case CampaignPendingOrder::Kind::HoldGames:
+            return exec_hold_games(player_country);
+        case CampaignPendingOrder::Kind::Marriage:
+            return exec_marriage(player_country, draft.enemy);
     }
     return Status::err(s5err(ErrorCode::InvariantFailed, "draft", "unknown_draft_kind",
                              std::to_string(static_cast<int>(draft.kind))));
@@ -460,6 +484,43 @@ Status Campaign::hold_rite(const std::string& god) {
     CampaignPendingOrder draft;
     draft.kind = CampaignPendingOrder::Kind::HoldRite;
     draft.text = god;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::appoint(std::uint32_t person, const std::string& office, std::uint32_t target) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Appoint;
+    draft.number = static_cast<std::int32_t>(person);
+    draft.text = office;
+    draft.enemy = target;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::set_privilege(std::uint32_t house, const std::string& privilege, bool grant) {
+    CampaignPendingOrder draft;
+    draft.kind = grant ? CampaignPendingOrder::Kind::GrantPrivilege : CampaignPendingOrder::Kind::RevokePrivilege;
+    draft.number = static_cast<std::int32_t>(house);
+    draft.text = privilege;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::back_house(std::uint32_t house) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::BackHouse;
+    draft.number = static_cast<std::int32_t>(house);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::hold_games() {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::HoldGames;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::marriage(std::uint32_t country_id) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Marriage;
+    draft.enemy = country_id;
     return impl_->stage_pending_order(draft);
 }
 
