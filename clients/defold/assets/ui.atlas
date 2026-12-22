@@ -71,6 +71,24 @@ images {
   image: "/assets/ui/focus.png"
 }
 images {
+  image: "/assets/ui/map_camp.png"
+}
+images {
+  image: "/assets/ui/map_tower.png"
+}
+images {
+  image: "/assets/ui/map_fire.png"
+}
+images {
+  image: "/assets/ui/puff.png"
+}
+images {
+  image: "/assets/ui/cloud.png"
+}
+images {
+  image: "/assets/ui/boat.png"
+}
+images {
   image: "/assets/ui/arrow.png"
 }
 images {

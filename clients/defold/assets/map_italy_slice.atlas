@@ -2,6 +2,9 @@ images {
   image: "/assets/maps/italy_slice_base.png"
 }
 images {
+  image: "/assets/maps/italy_slice_snow.png"
+}
+images {
   image: "/assets/maps/italy_slice_p1.png"
 }
 images {

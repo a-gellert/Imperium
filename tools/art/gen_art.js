@@ -31,140 +31,7 @@ const CLIENT = path.resolve(ROOT, flag('--client', 'clients/defold'));
 const PREVIEW = flag('--preview', path.join('out', 'art_preview.png'));
 const ASSETS = path.join(CLIENT, 'assets');
 
-// ------------------------------------------------------------------ helpers
-const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const smooth = (e0, e1, x) => {
-  const t = clamp((x - e0) / (e1 - e0), 0, 1);
-  return t * t * (3 - 2 * t);
-};
-const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-
-function rng(seed) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hash2(x, y, seed) {
-  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 2147483647)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-function vnoise(x, y, seed) {
-  const xi = Math.floor(x), yi = Math.floor(y);
-  const xf = x - xi, yf = y - yi;
-  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  const a = hash2(xi, yi, seed), b = hash2(xi + 1, yi, seed);
-  const c = hash2(xi, yi + 1, seed), d = hash2(xi + 1, yi + 1, seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-function fbm(x, y, seed, oct = 4) {
-  let s = 0, amp = 0.5, f = 1;
-  for (let i = 0; i < oct; i++) {
-    s += amp * vnoise(x * f, y * f, seed + i * 17);
-    f *= 2;
-    amp *= 0.5;
-  }
-  return s / (1 - Math.pow(0.5, oct));
-}
-
-// RGBA float image with straight alpha.
-class Img {
-  constructor(w, h) {
-    this.w = w;
-    this.h = h;
-    this.d = new Float32Array(w * h * 4);
-  }
-  fill(fn) {
-    for (let y = 0; y < this.h; y++) {
-      for (let x = 0; x < this.w; x++) {
-        const c = fn(x + 0.5, y + 0.5);
-        const i = (y * this.w + x) * 4;
-        this.d[i] = c[0];
-        this.d[i + 1] = c[1];
-        this.d[i + 2] = c[2];
-        this.d[i + 3] = c.length > 3 ? c[3] : 1;
-      }
-    }
-    return this;
-  }
-  // Composites colour `col` with coverage cov(x, y) in 0..1 (over operator).
-  paint(cov, col, alpha = 1, x0 = 0, y0 = 0, x1 = this.w, y1 = this.h) {
-    x0 = Math.max(0, Math.floor(x0));
-    y0 = Math.max(0, Math.floor(y0));
-    x1 = Math.min(this.w, Math.ceil(x1));
-    y1 = Math.min(this.h, Math.ceil(y1));
-    for (let y = y0; y < y1; y++) {
-      for (let x = x0; x < x1; x++) {
-        const a = cov(x + 0.5, y + 0.5) * alpha;
-        if (a <= 0) continue;
-        const i = (y * this.w + x) * 4;
-        const da = this.d[i + 3];
-        const oa = a + da * (1 - a);
-        const c = typeof col === 'function' ? col(x + 0.5, y + 0.5) : col;
-        for (let k = 0; k < 3; k++) this.d[i + k] = (c[k] * a + this.d[i + k] * da * (1 - a)) / oa;
-        this.d[i + 3] = oa;
-      }
-    }
-    return this;
-  }
-  save(file) {
-    const buf = Buffer.alloc(this.w * this.h * 4);
-    for (let i = 0; i < this.w * this.h * 4; i++) {
-      buf[i] = Math.round(clamp((i & 3) === 3 ? this.d[i] * 255 : this.d[i], 0, 255));
-    }
-    write(file, this.w, this.h, buf);
-  }
-}
-
-// Signed distance helpers (pixel space, negative inside).
-const S = {
-  circle: (cx, cy, r) => (x, y) => Math.hypot(x - cx, y - cy) - r,
-  ellipse: (cx, cy, rx, ry) => (x, y) => (Math.hypot((x - cx) / rx, (y - cy) / ry) - 1) * Math.min(rx, ry),
-  rect: (cx, cy, hw, hh, r = 0) => (x, y) => {
-    const qx = Math.abs(x - cx) - hw + r, qy = Math.abs(y - cy) - hh + r;
-    return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
-  },
-  line: (ax, ay, bx, by, t) => (x, y) => {
-    const px = x - ax, py = y - ay, ex = bx - ax, ey = by - ay;
-    const h = clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0, 1);
-    return Math.hypot(px - ex * h, py - ey * h) - t / 2;
-  },
-  poly: (pts) => (x, y) => {
-    let d = Infinity, inside = false;
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const [ax, ay] = pts[j], [bx, by] = pts[i];
-      const ex = bx - ax, ey = by - ay, px = x - ax, py = y - ay;
-      const h = clamp((px * ex + py * ey) / (ex * ex + ey * ey), 0, 1);
-      d = Math.min(d, Math.hypot(px - ex * h, py - ey * h));
-      if ((ay > y) !== (by > y) && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-    }
-    return inside ? -d : d;
-  },
-  ring: (cx, cy, r, t) => (x, y) => Math.abs(Math.hypot(x - cx, y - cy) - r) - t / 2,
-  arc: (cx, cy, r, t, a0, a1) => (x, y) => {
-    let a = Math.atan2(y - cy, x - cx);
-    if (a < a0) a += Math.PI * 2;
-    if (a >= a0 && a <= a1) return Math.abs(Math.hypot(x - cx, y - cy) - r) - t / 2;
-    const e0 = [cx + Math.cos(a0) * r, cy + Math.sin(a0) * r];
-    const e1 = [cx + Math.cos(a1) * r, cy + Math.sin(a1) * r];
-    return Math.min(Math.hypot(x - e0[0], y - e0[1]), Math.hypot(x - e1[0], y - e1[1])) - t / 2;
-  },
-  union: (...fs) => (x, y) => {
-    let m = Infinity;
-    for (const f of fs) m = Math.min(m, f(x, y));
-    return m;
-  },
-  sub: (a, b) => (x, y) => Math.max(a(x, y), -b(x, y)),
-  inter: (a, b) => (x, y) => Math.max(a(x, y), b(x, y)),
-};
-const cov1 = (sd) => (x, y) => clamp(0.5 - sd(x, y), 0, 1);
+const { clamp, smooth, hex, mix, rng, hash2, vnoise, fbm, Img, S, cov1 } = require('./canvas.js');
 
 // ------------------------------------------------------------------ icons
 // Authored on a 64x64 grid; parts are drawn in order, the outline hugs the union of body parts.
@@ -696,6 +563,63 @@ UI.focus = () => {
   img.paint(cov1((x, y) => Math.abs(edge(x, y)) - 1.7), [255, 255, 255]);
   return img;
 };
+// The living map: a camp and a tower before a besieged city, smoke, fire, ships and the shadow of clouds.
+UI.map_camp = () => {
+  const img = new Img(84, 44), ink = hex('#2a1a0e');
+  const tent = (x, y, k) => {
+    const box = [x - 16 * k, y - 22 * k, x + 16 * k, y + 3];
+    img.paint(cov1((px, py) => S.poly([[x - 13 * k, y], [x, y - 16 * k], [x + 13 * k, y]])(px, py) - 1.1), ink, 1, ...box);
+    img.paint(cov1(S.poly([[x - 13 * k, y], [x, y - 16 * k], [x + 13 * k, y]])), (px) => (px < x ? hex('#f0e0bc') : hex('#b99a6c')), 1, ...box);
+    img.paint(cov1(S.poly([[x - 3 * k, y], [x, y - 9 * k], [x + 3 * k, y]])), hex('#4a2f1c'), 1, ...box);
+    img.paint(cov1(S.line(x, y - 16 * k, x, y - 22 * k, 1.1)), ink, 1, ...box);
+    img.paint(cov1(S.poly([[x, y - 22 * k], [x + 7 * k, y - 20 * k], [x, y - 17.4 * k]])), hex('#b3271d'), 1, ...box);
+  };
+  tent(24, 27, 0.8); tent(60, 27, 0.8); tent(42, 34, 1);
+  for (let x = 3; x < 83; x += 5.4) {
+    const y = 36 + Math.sin((x / 84) * Math.PI) * 5;
+    img.paint(cov1(S.line(x, y + 2, x, y - 7, 2.6)), ink, 1);
+    img.paint(cov1(S.line(x, y + 1.4, x, y - 6.4, 1.4)), hex('#a5794a'), 1);
+  }
+  return img;
+};
+UI.map_tower = () => {
+  const img = new Img(30, 46), ink = hex('#2a1a0e');
+  const body = S.poly([[7, 39], [9.5, 8], [20.5, 8], [23, 39]]);
+  img.paint(cov1((x, y) => body(x, y) - 1.2), ink);
+  img.paint(cov1(body), (x, y) => mix(hex('#c39458'), hex('#74502c'), clamp((x - 7) / 16, 0, 1) * 0.8 + ((y % 6) < 1.2 ? 0.4 : 0)));
+  for (const y of [15, 24]) img.paint(cov1(S.rect(15, y, 2.4, 2.6)), ink);
+  for (const x of [10, 15, 20]) img.paint(cov1(S.rect(x, 6, 1.7, 2.4)), ink);
+  img.paint(cov1(S.poly([[21, 12], [29, 9], [29, 11.4], [21, 16]])), hex('#8a6238'));
+  for (const x of [9, 21]) { img.paint(cov1(S.circle(x, 40, 4.4)), ink); img.paint(cov1(S.circle(x, 40, 2)), hex('#a5794a')); }
+  return img;
+};
+UI.map_fire = () => {
+  const img = new Img(18, 26);
+  img.paint(cov1(S.poly([[3, 23], [1.6, 15], [5, 10], [6, 4], [9.6, 1], [10, 8], [13, 7], [16.4, 15], [14.6, 23], [9, 25]])), (x, y) => mix(hex('#ffb347'), hex('#c8321a'), y / 26));
+  img.paint(cov1(S.poly([[5.6, 23], [6, 16], [9, 11], [12, 16], [12, 23], [9, 24.6]])), hex('#ffe9a0'));
+  return img;
+};
+UI.puff = () => new Img(48, 48).fill((x, y) => {
+  const d = Math.hypot(x - 24, y - 24) / 23;
+  return [255, 255, 255, Math.pow(clamp(1 - d, 0, 1), 0.9) * clamp(fbm(x * 0.11, y * 0.11, 29, 4) * 1.9 - 0.4, 0, 1)];
+});
+UI.cloud = () => new Img(256, 144).fill((x, y) => {
+  const d = Math.hypot((x - 128) / 122, (y - 72) / 66);
+  return [255, 255, 255, smooth(0.42, 0.72, fbm(x * 0.022, y * 0.034, 57, 4) + 0.34 - d * 0.5) * clamp((1 - d) * 3, 0, 1)];
+});
+UI.boat = () => {
+  const img = new Img(44, 40), ink = hex('#1c120a');
+  for (const [y, a] of [[33, 0.55], [36, 0.3]]) img.paint(cov1(S.line(4, y, 40, y, 1.3)), hex('#cfe6e6'), a);
+  const hull = S.poly([[5, 24], [3, 17], [8, 23], [34, 23], [40, 16], [39, 25], [33, 32], [11, 32]]);
+  img.paint(cov1((x, y) => hull(x, y) - 0.9), ink);
+  img.paint(cov1(hull), (x, y) => mix(hex('#a8743c'), hex('#5d3a1c'), clamp((y - 22) / 10, 0, 1)));
+  img.paint(cov1(S.line(21, 24, 21, 3, 1.7)), ink);
+  const sail = S.poly([[11, 6], [32, 6], [34, 12], [31.6, 19], [11.6, 19], [13.4, 12]]);
+  img.paint(cov1((x, y) => sail(x, y) - 0.9), ink);
+  img.paint(cov1(sail), (x, y) => ((x > 18.4 && x < 24.6) ? hex('#b3271d') : mix(hex('#f7ead0'), hex('#d3ba8c'), y / 24)));
+  for (let x = 12; x < 34; x += 5) img.paint(cov1(S.line(x, 27, x - 3, 34, 1)), ink, 0.8);
+  return img;
+};
 UI.arrow = () => new Img(32, 32).paint(cov1(S.poly([[4, 4], [30, 16], [4, 28], [10, 16]])), [255, 255, 255]);
 UI.dash = () => new Img(16, 8).paint(cov1(S.rect(8, 4, 6, 2.2, 2.2)), [255, 255, 255]);
 UI.star = () => {
@@ -924,6 +848,11 @@ const LAYOUTS = {
       [[15.9, 40.4], [16.5, 40.35], [16.85, 40.3]],
     ],
     fat: 9, relax: 14, ui: 0.78,
+    lanes: [
+      [[520, 330], [560, 420], [700, 470], [820, 505], [760, 560], [580, 590], [505, 480]],
+      [[320, 300], [255, 290], [225, 400], [290, 620], [345, 600], [340, 420]],
+      [[740, 95], [850, 140], [960, 235], [1100, 310], [1210, 370], [1090, 325], [950, 250], [830, 170]],
+    ],
     // label shifts in pixels where names and army tokens would collide
     nudge: { mediolanum: [0, 8], bovianum: [8, -9], beneventum: [16, 2], caudium: [-14, 14], paestum: [-16, 8], volcei: [-2, 2], ostia: [0, 5],
       potentia: [6, -12], metapontum: [-12, 20], tarentum: [2, -8], brundisium: [14, 14], hydruntum: [2, 10], grumentum: [6, 16], veii: [2, 8], tarquinii: [0, 4] },
@@ -944,6 +873,10 @@ const LAYOUTS = {
     ox: 346, oy: 8,
     rivers: [[[12.35, 43.2], [12.35, 42.75], [12.65, 42.35], [12.5, 41.95], [12.25, 41.72]], [[14.35, 41.45], [14.3, 41.2], [13.95, 41.03]], [[15.3, 41.0], [15.8, 41.2], [16.2, 41.35]]],
     fat: 6, relax: 0, ui: 1,
+    lanes: [
+      [[90, 200], [230, 260], [420, 380], [600, 470], [760, 560], [860, 620], [600, 600], [330, 540], [210, 380]],
+      [[860, 40], [960, 140], [1130, 180], [1230, 190], [1240, 90], [1050, 60]],
+    ],
     playable: (lon, lat) => Math.min((lat - 40.45) * 190, (15.95 - lon) * 190, (42.62 - lat) * 190),
     sites: {
       roma: [12.72, 42.12], ostia: [12.75, 41.55], tibur: [13.45, 42.1], capua: [13.95, 41.35], beneventum: [14.85, 40.95],
@@ -1437,6 +1370,33 @@ function buildMap(name, scenario) {
   const outlines = provs.map((_, i) => halfMask((k) => owner[k] === i && Math.min(bis[k], land[k]) < 6, (k) => clamp(5 - Math.min(bis[k], land[k]), 0, 1)));
 
   // coarse ownership grid for picking: one character per cell, '.' = nobody, 'A' = province 1
+  // winter: snow over the land, deeper in the north, on high ground and around the peaks
+  const high = new Float32Array((W >> 1) * (H >> 1));
+  for (const [kind, px, py, size] of relief) {
+    if (kind !== 'peak') continue;
+    const r = size * 2.6;
+    for (let y = Math.max(0, (py - r) >> 1); y < Math.min(H >> 1, (py + r) / 2); y++) for (let x = Math.max(0, (px - r) >> 1); x < Math.min(W >> 1, (px + r) / 2); x++) {
+      const j = y * (W >> 1) + x;
+      high[j] = Math.max(high[j], 1 - Math.hypot(x * 2 - px, y * 2 - py + size * 0.4) / r);
+    }
+  }
+  const snow = new Img(W >> 1, H >> 1).fill((x, y) => {
+    const k = Math.floor(y) * 2 * W + Math.floor(x) * 2;
+    const deep = fbm(x * 0.05, y * 0.05, 63, 4) * 0.7 + (1 - (y * 2) / H) * 0.32 + high[Math.floor(y) * (W >> 1) + Math.floor(x)] * 0.55;
+    return [244, 248, 252, smooth(0, 7, land[k]) * (0.08 + 0.6 * smooth(0.42, 0.9, deep))];
+  });
+  // sea lanes of the ships: always clear of the coast
+  const lanes = (L.lanes || []).map((lane) => {
+    lane.forEach((p, i) => {
+      const q = lane[(i + 1) % lane.length];
+      for (let t = 0; t < 1; t += 0.05) {
+        const x = Math.round(p[0] + (q[0] - p[0]) * t), y = Math.round(p[1] + (q[1] - p[1]) * t);
+        if (!(land[y * W + x] < -14)) throw new Error(`${name}: a sea lane runs aground at ${x},${y}`);
+      }
+    });
+    return lane;
+  });
+
   const PICK = 6;
   const pick = [];
   for (let gy = 0; gy < Math.ceil(H / PICK); gy++) {
@@ -1467,13 +1427,15 @@ function buildMap(name, scenario) {
       mask: { image: `${name}_p${i + 1}`, x: masks[i].x, y: masks[i].y, w: masks[i].w, h: masks[i].h },
     })),
     borders: borders.map((b) => ({ a: b.pair[0], b: b.pair[1], image: `${name}_b${b.pair[0]}_${b.pair[1]}`, x: b.x, y: b.y, w: b.w, h: b.h })),
+    snow: `${name}_snow`,
+    lanes,
     pick: { cell: PICK, rows: pick },
   };
   layout.provinces.forEach((p, i) => {
     const o = outlines[i];
     p.outline = { image: `${name}_o${i + 1}`, x: o.x, y: o.y, w: o.w, h: o.h };
   });
-  return { img, masks, borders, outlines, layout, adjacency, areas };
+  return { img, snow, masks, borders, outlines, layout, adjacency, areas };
 }
 
 // ------------------------------------------------------------------ battle art
@@ -1766,7 +1728,7 @@ function main() {
       fs.writeFileSync(path.join(ROOT, 'content', 'scenarios', name, `${name}.json`), JSON.stringify(scenario, null, 2) + '\n');
       built = buildMap(name, scenario);
     }
-    const { img, masks, borders, outlines, layout, adjacency, areas } = built;
+    const { img, snow, masks, borders, outlines, layout, adjacency, areas } = built;
     scenario.provinces.forEach((p, i) => {
       const missing = p.neighbors.filter((nb) => !adjacency[i].includes(nb));
       if (missing.length) console.warn(`warning: ${name}: ${p.key} has roads without a shared border: ${missing.join(', ')}`);
@@ -1774,7 +1736,8 @@ function main() {
     if (process.argv.includes('--stats')) scenario.provinces.forEach((p, i) => console.log(p.key, areas[i], adjacency[i].join(',')));
     const dir = path.join(ASSETS, 'maps');
     img.save(path.join(dir, `${name}_base.png`));
-    const files = [`/assets/maps/${name}_base.png`];
+    snow.save(path.join(dir, `${name}_snow.png`));
+    const files = [`/assets/maps/${name}_base.png`, `/assets/maps/${name}_snow.png`];
     masks.forEach((m, i) => {
       m.img.save(path.join(dir, `${name}_p${i + 1}.png`));
       files.push(`/assets/maps/${name}_p${i + 1}.png`);

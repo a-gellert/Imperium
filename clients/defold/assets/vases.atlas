@@ -1,0 +1,66 @@
+images {
+  image: "/assets/vases/vase_council.png"
+}
+images {
+  image: "/assets/vases/vase_envoys.png"
+}
+images {
+  image: "/assets/vases/vase_feast.png"
+}
+images {
+  image: "/assets/vases/vase_duel.png"
+}
+images {
+  image: "/assets/vases/vase_omen.png"
+}
+images {
+  image: "/assets/vases/vase_harvest.png"
+}
+images {
+  image: "/assets/vases/vase_famine.png"
+}
+images {
+  image: "/assets/vases/vase_veterans.png"
+}
+images {
+  image: "/assets/vases/vase_loot.png"
+}
+images {
+  image: "/assets/vases/vase_coins.png"
+}
+images {
+  image: "/assets/vases/vase_sage.png"
+}
+images {
+  image: "/assets/vases/vase_mourning.png"
+}
+images {
+  image: "/assets/vases/vase_games.png"
+}
+images {
+  image: "/assets/vases/vase_raid.png"
+}
+images {
+  image: "/assets/vases/vase_works.png"
+}
+images {
+  image: "/assets/vases/vase_revolt.png"
+}
+images {
+  image: "/assets/vases/vase_dagger.png"
+}
+images {
+  image: "/assets/vases/vase_wedding.png"
+}
+images {
+  image: "/assets/vases/vase_victory.png"
+}
+images {
+  image: "/assets/vases/vase_defeat.png"
+}
+images {
+  image: "/assets/vases/vase_battle.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

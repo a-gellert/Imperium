@@ -162,11 +162,16 @@ $runs.leaders = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;cli
 # The market and the laws: borrow from a house, propose a law, win two houses over by a gift and by pressure; the bill
 # survives Menu and Continue and is voted on at the end of the second season.
 $runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:468,76;wait:0.6;click:996,274;wait:0.6;shot:50_market;click:828,76;wait:0.6;click:1077,269;wait:0.6;click:219,561;wait:0.6;click:430,594;wait:0.6;shot:51_bill;" +
-    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,331;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:828,76;wait:0.6;shot:56_law_in_force"
+    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,424;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:828,76;wait:0.6;shot:56_law_in_force"
 
 # Diplomacy: choose Tarentum in the list, send an embassy, marry into their houses; one click on "Declare war" only asks;
 # then make peace with Samnium.
 $runs.diplomacy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:1001,28;wait:0.8;shot:40_diplomacy;click:231,358;wait:0.6;shot:41_tarentum;click:983,154;wait:0.6;click:983,204;wait:0.6;click:983,304;wait:0.6;click:983,604;wait:0.6;shot:42_embassy_and_marriage;click:231,226;wait:0.6;click:983,204;wait:0.6;shot:43_peace;key:Escape;wait:0.4;click:76,690;wait:0.6;shot:43b_map_of_relations;key:E;wait:4;shot:44_season2"
+
+# The turn played out on the map: marches, battles, captured cities, camps before the besieged ones; then what the
+# treasury and the loyalty of a city are made of.
+$runs.living = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;key:E;wait:2;key:E;wait:2;key:E;wait:7;shot:57_winter_sieges;click:$endSeason;wait:1.4;shot:57b_marches;until:SMOKE:BATTLE_PROMPT,20;wait:1;shot:58_prompt;" +
+    "click:640,530;wait:1.6;shot:58b_captured;wait:3;key:Enter;wait:1.2;click:640,490;wait:1.5;wait:0.8;move:300,28;wait:0.6;shot:59_treasury;click:$(Spot italy_slice roma);wait:0.8;move:150,264;wait:0.6;shot:59b_loyalty"
 
 # The tutorial from the menu to its last step: the driver presses what the adviser points at.
 $runs.tutorial = "until:SMOKE:READY,60;wait:1;click:$menuFirst;follow:4;shot:60_tutorial_march;follow:4;shot:61_tutorial_city;follow:3;wait:1;shot:62_tutorial_battle;follow:all;wait:0.5;shot:63_tutorial_done"
@@ -214,6 +219,8 @@ Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"
 Expect $logs.routes 'SMOKE:ORDER set_order ok' 2 "WAYPOINT"
 Expect $logs.routes 'SMOKE:ROUTE_LEG army=2 steps=1 of 1' 1 "SECOND LEG OF A LONG MARCH"
 
+Expect $logs.living 'SMOKE:REPLAY captured=\d+ battles=\d+' 2 "TURN SHOWN ON THE MAP"
+Expect $logs.living 'SMOKE:TIP rows=[1-9]' 2 "NUMBERS EXPLAINED"
 Expect $logs.tutorial 'SMOKE:TUTORIAL done' 1 "TUTORIAL TO THE END"
 Expect $logs.tutorial 'the adviser is silent' 0 "TUTORIAL NEVER STUCK"
 Expect $logs.phone 'SMOKE:ORDER (set_order|build) ok' 2 "ORDERS BY TOUCH"

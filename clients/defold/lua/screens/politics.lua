@@ -375,6 +375,17 @@ end
 
 -- ---------------------------------------------------------------------- events
 
+-- The painted scene that goes with an event.
+local SCENE = {
+	scandal = "council", feast = "feast", duel = "duel", omen = "omen", harvest = "harvest", bad_harvest = "famine", young_talent = "sage",
+	veterans = "veterans", foreign_envoys = "envoys", war_weariness = "mourning", war_loot = "loot", debt = "coins", philosopher = "sage",
+	plague = "mourning", dowry = "wedding", assassins = "dagger", games = "games", mercenaries = "veterans", border_quarrel = "envoys",
+	reformer = "council", discord = "council", treasure = "loot", chief_challenge = "duel", tribunes = "council", grain_ring = "coins",
+	grain_riot = "revolt", grain_trial = "council", prophet = "omen", prophet_power = "omen", prophet_temple = "omen", hostage = "envoys",
+	hostage_return = "envoys", pirate_raid = "raid", canal = "works", canal_done = "works", canal_private = "works", bad_coin = "coins",
+	coin_crisis = "revolt",
+}
+
 -- Returns true when the pending event is a political one and its window was opened.
 function M.open_event(S, cv)
 	local ev = cv.event
@@ -390,11 +401,12 @@ function M.open_event(S, cv)
 		}
 		return (string.gsub(s, "{(%w+)}", vars))
 	end
-	local h = 180 + #data.choices * 66
+	local h = 326 + #data.choices * 66
 	local win = api.modal(S, 660, h, fill(T(ev.title_key, ev.event_key)), "influence")
 	S.modal_escape = nil
-	ui.text(win, -300, h / 2 - 74, 600, fill(T(ev.title_key .. ".text", "")), { wrap = true, h = 60, scale = 1.05 })
-	local y = h / 2 - 160
+	api.vase(win, h / 2 - 146, SCENE[ev.event_key] or "council")
+	ui.text(win, -300, h / 2 - 240, 600, fill(T(ev.title_key .. ".text", "")), { wrap = true, h = 60, scale = 1.05 })
+	local y = h / 2 - 326
 	for i, o in ipairs(data.choices) do
 		local ok = ev.choice_available and ev.choice_available[i]
 		local b = kit.button({ parent = win, x = 0, y = y, w = 600, h = 58, text = "", group = "modal", enabled = ok == true, on_click = function()

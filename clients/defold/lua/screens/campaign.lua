@@ -22,6 +22,9 @@ local politics_ui = require("lua.screens.politics")
 local laws_ui = require("lua.screens.laws")
 local diplomacy_ui = require("lua.screens.diplomacy")
 local army_ui = require("lua.screens.army")
+local living = require("lua.screens.living_map")
+local breakdown = require("lua.screens.breakdown")
+local tips = require("lua.ui.tips")
 
 local M = {}
 
@@ -98,6 +101,15 @@ local function truce_with(cv, a, b)
 	return nil
 end
 
+-- The core marks sieges while it resolves a turn and clears the marks for the next one; between the
+-- turns a city is under siege when an army at war with its ruler stands before it.
+local function mark_sieges(cv)
+	for _, a in ipairs(cv and cv.armies or {}) do
+		local p = a.alive and province(cv, a.province)
+		if p and not p.besieged and a.country ~= p.controller and at_war(cv, a.country, p.controller) then p.besieged = true end
+	end
+end
+
 local function is_capital(cv, pid)
 	for _, c in ipairs(cv.countries or {}) do
 		if (c.capital == pid or c.original_capital == pid) and not c.eliminated then return true end
@@ -154,16 +166,21 @@ function M.new(app)
 	S.world = kit.layer(S.root)
 	S.cam = { x = theme.MAP_W / 2, y = theme.MAP_H / 2, z = 1 }
 	S.map_root = kit.layer(S.world)
+	local sea_root = kit.layer(S.world)
 	S.tint_root = kit.layer(S.world)
 	S.border_root = kit.layer(S.world)
+	local sky_root, name_root = kit.layer(S.world), kit.layer(S.world)
 	S.path_root = kit.layer(S.world)
+	local siege_root = kit.layer(S.world)
 	S.token_root = kit.layer(S.world)
 	S.label_root = kit.layer(S.world)  -- names stay readable over the standards
+	living.attach(S, { sea_root = sea_root, sky_root = sky_root, name_root = name_root, siege_root = siege_root, fx = kit.layer(S.world) })
 	S.badge_root = kit.layer(S.world)
 	S.chrome_root = kit.layer(S.root)
 	S.panel_dyn = kit.layer(S.root)
 	S.toast_root = kit.layer(S.root)
 	S.modal_root = kit.layer(S.root)
+	S.tip_root = kit.layer(S.root)
 
 	-- top bar
 	local top_y = theme.TOP_Y + theme.TOP_H / 2
@@ -181,6 +198,13 @@ function M.new(app)
 		local txt = kit.text({ parent = S.g_left, x = chip_x + 20, y = top_y + 9, w = 80, h = 22, scale = 1.12, color = theme.cream })
 		local delta = kit.text({ parent = S.g_left, x = chip_x + 20, y = top_y - 12, w = 80, h = 16, scale = 0.77, color = theme.good })
 		S.top.chips[k] = { icon = icon, text = txt, delta = delta }
+		tips.area({ parent = S.g_left, x = chip_x + 32, y = top_y, w = 100, h = 48 }, function()
+			local cv = cv_of(S)
+			local me = cv and player(cv)
+			if not me then return nil end
+			if k == "glory" then return breakdown.glory(cv, me) end
+			return breakdown[k](me)
+		end)
 		chip_x = chip_x + 104
 	end
 	local bx = 1280 - 6
@@ -300,6 +324,7 @@ function M.move_camera(S, x, y, z)
 	S.cam.z = z
 	gui.set_position(S.world, v3((x0 + x1) / 2 - S.cam.x * z, (y0 + y1) / 2 - S.cam.y * z))
 	gui.set_scale(S.world, vmath.vector3(z, z, 1))
+	living.zoomed(S, z, least)
 	M.place_march(S)
 end
 
@@ -339,7 +364,20 @@ function M.show_point(S, x, y)
 	if dx ~= 0 or dy ~= 0 then S.glide = { x = S.cam.x + dx / S.cam.z, y = S.cam.y + dy / S.cam.z } end
 end
 
+-- The treasury counts to its new value instead of jumping.
+local function roll_numbers(S, dt)
+	for _, chip in pairs(S.top.chips) do
+		if chip.shown and chip.shown ~= chip.value then
+			chip.shown = chip.shown + (chip.value - chip.shown) * math.min(1, dt * 7)
+			if math.abs(chip.value - chip.shown) < chip.near then chip.shown = chip.value end
+			gui.set_text(chip.text, chip.write(chip.shown))
+		end
+	end
+end
+
 function M.update(S, dt)
+	roll_numbers(S, dt)
+	living.update(S, cv_of(S), dt)
 	local g = S.glide
 	if not g then return end
 	local k = math.min(1, dt * 9)
@@ -378,6 +416,10 @@ local function build_map(S, scenario)
 	local base = kit.box({ parent = S.map_root, x = theme.MAP_X + theme.MAP_W / 2, y = theme.MAP_Y + theme.MAP_H / 2,
 		w = theme.MAP_W, h = theme.MAP_H, image = scenario .. "_base", texture = tex })
 	S.map_nodes[#S.map_nodes + 1] = base
+	local snow = kit.box({ parent = S.map_root, x = theme.MAP_X + theme.MAP_W / 2, y = theme.MAP_Y + theme.MAP_H / 2,
+		w = theme.MAP_W, h = theme.MAP_H, image = S.layout.snow, texture = tex })
+	S.map_nodes[#S.map_nodes + 1] = snow
+	living.built(S, base, snow)
 	for _, p in ipairs(S.layout.provinces) do
 		local m = p.mask
 		local x, y = to_screen(S, m.x + m.w / 2, m.y + m.h / 2)
@@ -424,6 +466,9 @@ function M.open(S, scenario, restored_view, o)
 	S.prev_cv = nil
 	S.token_pos = {}
 	S.message = nil
+	S.turn_from, S.fought = nil, nil
+	S.life.sacked = {}
+	for _, chip in pairs(S.top.chips) do chip.shown = nil end
 	S.way, S.peek, S.glide, S.card_rect = nil, nil, nil, nil
 	M.close_modals(S)
 	local g = S.gateway
@@ -449,6 +494,7 @@ function M.open(S, scenario, restored_view, o)
 		end
 	end
 	S.view = view
+	mark_sieges(view.campaign)
 	S.app.store:apply(view.revision, view, scenario)
 	build_map(S, scenario)
 	local cv = cv_of(S)
@@ -476,6 +522,7 @@ function M.sync(S)
 		M.toast(S, tostring(err), true)
 		return nil
 	end
+	mark_sieges(view.campaign)
 	S.app.store:apply(view.revision, view, S.scenario)
 	S.view = view
 	return view
@@ -509,15 +556,17 @@ local function refresh_top(S, cv)
 	S.top.standard = kit.standard(S.g_left, { x = 30, y = theme.TOP_Y + theme.TOP_H / 2 + 1, w = 36, country = me })
 	gui.set_text(S.top.name, me and fmt.country(me) or "-")
 	gui.set_text(S.top.season, F("cl.top.season", "Season %d of %d · %s", cv.season, cv.seasons_total, fmt.season(cv.season_name)))
-	local values = {
-		gold = me and fmt.milli(me.gold_milli) or "-",
-		grain = me and fmt.milli(me.grain_milli) or "-",
-		recruits = me and fmt.int(me.recruits) or "-",
-		influence = me and fmt.int(me.influence) or "-",
-		glory = me and fmt.int(me.glory) or "-",
-	}
 	for k, chip in pairs(S.top.chips) do
-		gui.set_text(chip.text, values[k])
+		local thousandths = k == "gold" or k == "grain"
+		chip.value = me and (thousandths and me[k .. "_milli"] or me[k]) or 0
+		chip.write, chip.near = thousandths and fmt.milli or fmt.int, thousandths and 60 or 0.6
+		if not chip.shown or S.replay then  -- a number that has not been seen yet; during the replay the old one waits
+			chip.shown = chip.shown or chip.value
+			if S.replay then chip.value = chip.shown end
+			gui.set_text(chip.text, chip.write(chip.shown))
+		elseif chip.shown == chip.value then
+			gui.set_text(chip.text, chip.write(chip.value))
+		end
 		local warn = (k == "gold" and me and me.gold_milli < 0) or (k == "grain" and me and me.grain_milli <= 0)
 		gui.set_color(chip.text, warn and theme.red or theme.cream)
 	end
@@ -724,12 +773,20 @@ mode_color = function(S, cv, p)
 	return vmath.vector4(0.78 - 0.5 * v, 0.2 + 0.42 * v, 0.14 + 0.06 * v, 1)
 end
 
-local function refresh_map(S, cv)
+-- `fade`: seconds in which the colours and state borders flow to the new ones.
+local function refresh_map(S, cv, fade)
 	local me = cv.player_country
+	local function paint(node, col)
+		gui.cancel_animations(node, "color")
+		if fade then gui.animate(node, "color", col, gui.EASING_INOUTQUAD, fade) else gui.set_color(node, col) end
+	end
+	living.season(S, cv)
+	living.names(S, cv)
+	living.sieges(S, cv)
 	for _, p in ipairs(cv.provinces or {}) do
 		local tint = S.tints[p.id]
 		if tint then
-			local owner = country_by_id(cv, p.controller)
+			local owner = country_by_id(cv, living.ruler(S, p))
 			local col = mode_color(S, cv, p) or theme.country_color(owner)
 			local a = p.id == S.hover_prov and 0.66 or 0.5
 			if S.reach then
@@ -741,7 +798,7 @@ local function refresh_map(S, cv)
 					a = p.id == S.hover_prov and 0.7 or 0.6
 				end
 			end
-			gui.set_color(tint, theme.with_alpha(col, a))
+			paint(tint, theme.with_alpha(col, a))
 		end
 		local lab = S.labels[p.id]
 		if lab then
@@ -769,8 +826,16 @@ local function refresh_map(S, cv)
 	end
 	for _, b in ipairs(S.borders or {}) do
 		local pa, pb = province(cv, b.a), province(cv, b.b)
-		gui.set_enabled(b.node, pa ~= nil and pb ~= nil and pa.controller ~= pb.controller)
-		gui.set_color(b.node, theme.rgb(58, 14, 10, 0.92))
+		local on = pa ~= nil and pb ~= nil and living.ruler(S, pa) ~= living.ruler(S, pb)
+		if on ~= b.on and fade then
+			gui.set_enabled(b.node, true)
+			gui.set_color(b.node, theme.rgb(58, 14, 10, on and 0 or 0.92))
+			paint(b.node, theme.rgb(58, 14, 10, on and 0.92 or 0))
+		elseif not fade then
+			gui.set_enabled(b.node, on)
+			paint(b.node, theme.rgb(58, 14, 10, 0.92))
+		end
+		b.on = on
 	end
 end
 
@@ -780,7 +845,7 @@ local function center_of(S, pid)
 	return to_screen(S, p.center[1], p.center[2])
 end
 
-local TOKEN_DY = -34  -- army standards stand below the city
+local TOKEN_DY = -34  -- army standards stand below the city (also in living_map.lua)
 
 local function refresh_tokens(S, cv)
 	kit.delete(S.token_dyn)
@@ -832,9 +897,12 @@ local function refresh_tokens(S, cv)
 			S.token_nodes[#S.token_nodes + 1] = { node = cloth, army = a }
 			-- slide from the previous position after a season
 			local old = S.token_pos and S.token_pos[a.id]
-			if old and (old.x ~= x or old.y ~= y) then
+			local walk = old and S.replay and S.replay.walks[a.id]
+			if walk then
+				living.walk(S, g, walk, old.x, old.y, x, y)
+			elseif old and (old.x ~= x or old.y ~= y) then
 				gui.set_position(g, v3(old.x, old.y))
-				gui.animate(g, "position", v3(x, y), gui.EASING_INOUTQUAD, 0.7)
+				gui.animate(g, "position", v3(x, y), gui.EASING_INOUTQUAD, 0.4)
 			end
 			new_pos[a.id] = { x = x, y = y }
 		end
@@ -956,6 +1024,7 @@ local function refresh_paths(S, cv)
 			if path then draw_route(S, sel.province, path, 1, theme.with_alpha(theme.gold_soft, 0.7)) end
 		end
 	end
+	if S.replay then return end  -- the turn is being shown; new orders come after it
 	for _, a in ipairs(cv.armies or {}) do
 		if a.alive and a.country == cv.player_country then
 			local col = (S.sel_army == a.id) and theme.gold_soft or theme.rgb(255, 240, 210, 0.85)
@@ -1043,6 +1112,7 @@ local function province_panel(S, cv, P)
 	if scenario_info(S, cv).realm then
 		y = y - 26
 		stat_row(P, y, "prosperity", T("cl.stat.prosperity", "Prosperity"), string.format("%d%%", p.prosperity or 0))
+		tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.prosperity(p) end)
 	end
 	y = y - 26
 	kit.icon(P, LEFT + 10, y, 22, "temple")
@@ -1050,6 +1120,9 @@ local function province_panel(S, cv, P)
 	local loy = p.loyalty or 0
 	bar(P, LEFT + 126, y, PW - 210, loy, 100, loy >= 60 and theme.green or (loy >= 35 and theme.gold or theme.red))
 	kit.text({ parent = P, x = PX + PW - 20, y = y, w = 40, h = 18, text = tostring(loy), pivot = gui.PIVOT_E, scale = 1.1 })
+	if #(p.loyalty_parts or {}) > 0 then
+		tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.loyalty(p) end)
+	end
 	y = y - 26
 	if (p.max_resilience or 0) > 0 then
 		kit.icon(P, LEFT + 10, y, 22, "fort")
@@ -1057,6 +1130,7 @@ local function province_panel(S, cv, P)
 		bar(P, LEFT + 126, y, PW - 222, p.resilience or 0, p.max_resilience, theme.blue)
 		kit.text({ parent = P, x = PX + PW - 20, y = y, w = 60, h = 18, text = string.format("%d/%d", p.resilience or 0, p.max_resilience),
 			pivot = gui.PIVOT_E, scale = 1.0 })
+		tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.defence(p) end)
 		y = y - 26
 	end
 
@@ -1189,6 +1263,7 @@ local function army_panel(S, cv, P)
 	kit.text({ parent = P, x = LEFT + 78, y = top - 45, w = 90, h = 18, text = fmt.int(army_men(a)), scale = 1.05 })
 	kit.icon(P, LEFT + 150, top - 45, 20, "battle")
 	kit.text({ parent = P, x = LEFT + 164, y = top - 45, w = 120, h = 18, text = F("cl.army.power", "strength %s", fmt.int(army_power(S, cv, a))) })
+	tips.area({ parent = P, x = LEFT + 172, y = top - 45, w = 230, h = 24 }, function() return breakdown.strength(a, army_men(a), army_power(S, cv, a)) end)
 	local y = top - 72
 	-- the general, struck on a coin
 	if #(c.houses or {}) > 0 then
@@ -1379,6 +1454,18 @@ local function refresh_panel(S, cv)
 		local s = math.min(v.k, (S.top_y - 18 - v.y0) / (CARD_TOP - bottom))
 		local place = kit.anchor(C, PX, CARD_TOP, v.x0 + PX, S.top_y - 12, s)
 		S.card_rect = place(PX, bottom, PX + PW, CARD_TOP)
+		-- another card slides in; the same one is only redrawn
+		local key = S.sel_army and "a" .. S.sel_army or "p" .. S.sel_prov
+		if key ~= S.card_key then
+			local at = gui.get_position(C)
+			gui.set_position(C, v3(at.x - 26, at.y))
+			gui.animate(C, "position", at, gui.EASING_OUTQUAD, 0.18)
+			gui.set_color(C, vmath.vector4(1, 1, 1, 0.2))
+			gui.animate(C, "color.w", 1, gui.EASING_OUTQUAD, 0.16)
+		end
+		S.card_key = key
+	else
+		S.card_key = nil
 	end
 	-- a phone has no room for both the card and the map modes
 	local modes = S.has_realm and not (v.touch and S.card_rect)
@@ -1536,6 +1623,27 @@ function M.refresh(S)
 	refresh_tokens(S, cv)
 	refresh_panel(S, cv)
 	refresh_tip(S, cv)
+	if S.tip_zone and not kit.view.touch then
+		M.hide_tip(S)
+		M.tip_at(S, S.mouse_x or 0, S.mouse_y or 0)
+	end
+end
+
+-- The explanation of the number under (x, y); returns true when there is one.
+function M.tip_at(S, x, y)
+	S.mouse_x, S.mouse_y = x, y
+	local zone = not kit.over_guide(x, y) and kit.tip_at(x, y) or nil
+	if zone ~= S.tip_zone then
+		M.hide_tip(S)
+		S.tip_zone = zone
+		if zone then S.tip_note = tips.draw(S.tip_root, zone, x, y) end
+	end
+	return zone ~= nil
+end
+
+function M.hide_tip(S)
+	kit.delete(S.tip_note)
+	S.tip_note, S.tip_zone = nil, nil
 end
 
 -- ---------------------------------------------------------------------- commands
@@ -1882,10 +1990,22 @@ end
 -- ---------------------------------------------------------------------- modals
 
 function M.close_modals(S)
-	kit.delete(S.modal_node)
+	living.drop(S)
+	M.hide_tip(S)
+	kit.delete(S.closing)  -- a window that has not faded yet makes room for the next one
+	S.closing = S.modal_node
 	S.modal_node, S.modal_win, S.window = nil, nil, nil
 	S.modal_enter, S.modal_escape = nil, nil
 	kit.clear_modals()
+	local root = S.closing
+	if not root then return end
+	kit.detach(root)
+	gui.animate(root, "color.w", 0, gui.EASING_OUTQUAD, 0.14, 0, function()
+		if S.closing == root then
+			S.closing = nil
+			gui.delete_node(root)
+		end
+	end)
 end
 
 -- Keyboard for the open window: Enter runs its main action; Esc closes it, runs the window's
@@ -1903,10 +2023,13 @@ end
 -- Opens a centred modal window; returns the window group and its content origin.
 local function modal(S, w, h, title, icon, quiet)
 	M.close_modals(S)
+	local follows = S.closing ~= nil  -- one window gives way to another: the shade stays
+	kit.delete(S.closing)
+	S.closing = nil
 	local root = kit.group(S.modal_root, 0, 0)
 	S.modal_node = root
 	local shade = kit.box({ parent = root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.overlay })
-	if not quiet then kit.fade_in(shade, 0.2) end  -- quiet: the same window is only redrawn
+	if not quiet and not follows then kit.fade_in(shade, 0.2) end  -- quiet: the same window is only redrawn
 	local cx, cy, scale = kit.window_fit(w, h)
 	local win = kit.group(root, cx, cy)
 	gui.set_scale(win, vmath.vector3(scale, scale, 1))
@@ -1916,7 +2039,10 @@ local function modal(S, w, h, title, icon, quiet)
 	local tt = kit.text({ parent = win, x = icon and (-w / 2 + 68) or (-w / 2 + 28), y = h / 2 - 36, w = w - 100, h = 34, font = "heading",
 		scale = 0.95, text = title })
 	kit.fit_text(tt, w - 110, 0.95, 0.5)
-	if not quiet then kit.pop_in(win, 0.22, scale) end
+	if not quiet then
+		kit.pop_in(win, 0.22, scale)
+		kit.fade_in(win, 0.16)
+	end
 	kit.push_modal("modal")
 	return win
 end
@@ -1936,12 +2062,21 @@ function M.place_window(S, slide)
 	end
 end
 
+-- An illustration in the manner of vase painting, across a window under its title.
+local function vase(win, y, name, w)
+	w = w or 612
+	kit.box({ parent = win, x = 0, y = y, w = w + 6, h = w * 156 / 612 + 6, image = "white", color = theme.rgb(24, 14, 8) })
+	return kit.box({ parent = win, x = 0, y = y, w = w, h = w * 156 / 612, image = "vase_" .. name, texture = "vases" })
+end
+
 local helpers = {
 	modal = modal, preview_ok = preview_ok, planning = planning, cv_of = cv_of, country_by_id = country_by_id, player = player, province = province,
 	scenario_info = scenario_info, campaign = M, close = function(S) M.close_modals(S) end,
 	at_war = at_war, allied = allied, relation = relation, trade_with = trade_with, truce_with = truce_with,
 	army_men = army_men, army_power = army_power, odds = odds,
+	center_of = center_of, to_screen = to_screen, ui_scale = ui_scale, recolor = refresh_map, vase = vase,
 }
+living.init(helpers)
 realm_ui.init(helpers)
 diplomacy_ui.init(helpers)
 army_ui.init(helpers, realm_ui)
@@ -2194,12 +2329,13 @@ function M.open_game_over(S)
 		if (a.gold_milli or 0) ~= (b.gold_milli or 0) then return (a.gold_milli or 0) > (b.gold_milli or 0) end
 		return a.id < b.id
 	end)
-	local h = 220 + #others * 30
-	local win = modal(S, 560, h, won and T("cl.end.victory", "Victory!") or T("cl.end.defeat", "Defeat"), won and "glory" or "cross")
+	local h = 370 + #others * 30
+	local win = modal(S, 600, h, won and T("cl.end.victory", "Victory!") or T("cl.end.defeat", "Defeat"), won and "glory" or "cross")
 	S.window = "over"
-	kit.text({ parent = win, x = -250, y = h / 2 - 82, w = 500, h = 22,
+	vase(win, h / 2 - 136, won and "victory" or "defeat", 552)
+	kit.text({ parent = win, x = -250, y = h / 2 - 232, w = 500, h = 22,
 		text = F("cl.end.summary", "Winner: %s (%s)", winner and fmt.country(winner) or "-", fmt.reason(cv.end_reason)) })
-	local y = h / 2 - 116
+	local y = h / 2 - 266
 	for i, c in ipairs(others) do
 		kit.standard(win, { x = -230, y = y, w = 20, country = c })
 		kit.text({ parent = win, x = -212, y = y, w = 260, h = 20, text = string.format("%d. %s%s", i, fmt.country(c), c.eliminated and (" — " .. T("cl.diplo.eliminated", "eliminated")) or "") })
@@ -2224,6 +2360,45 @@ end
 
 -- ---------------------------------------------------------------------- season flow
 
+-- Plays on the map what has changed since the last look at it, then calls `done`.
+function M.show_turn(S, done, battle_at)
+	local cv = cv_of(S)
+	local from = S.turn_from
+	S.turn_from = living.look(cv)
+	S.replay = from and not S.batch and living.plan(S, cv, from, battle_at, not battle_at and S.fought or nil) or nil
+	M.refresh(S)
+	if S.replay then
+		print("SMOKE:REPLAY captured=" .. #S.replay.captured .. " battles=" .. #S.replay.battles)
+		living.begin(S, cv, done)
+	else
+		done()
+	end
+end
+
+-- Who meets whom: side leads and strengths from the first battle frame.
+local function battle_info(S, cv)
+	local reg = {}
+	for _, a in ipairs(cv.armies or {}) do
+		for _, r in ipairs(a.regiments or {}) do reg[r.id] = a end
+	end
+	local sides = { [0] = { men = 0 }, [1] = { men = 0 } }
+	local flat = S.gateway:frame()
+	if flat then
+		local idx = 4
+		for _ = 1, flat[3] do
+			local token, side, men = flat[idx], flat[idx + 5], flat[idx + 7]
+			local a = reg[token]
+			local sd = sides[side]
+			if sd then
+				sd.men = sd.men + (men or 0)
+				if a and not sd.army then sd.army = a end
+			end
+			idx = idx + 10
+		end
+	end
+	return sides
+end
+
 -- Resolves the season after commit_orders. Player battles stop at Deployment and ask the
 -- player; `auto` resolves them automatically (scripted runs and the "auto" answer).
 function M.resolve(S, auto)
@@ -2241,8 +2416,9 @@ function M.resolve(S, auto)
 			M.sync(S)
 		elseif v.phase == "deployment" then
 			if not auto then
-				M.refresh(S)
-				M.open_battle_prompt(S)
+				local sides = battle_info(S, cv_of(S))
+				S.fought = sides[1].army and sides[1].army.province
+				M.show_turn(S, function() M.open_battle_prompt(S) end, S.fought)
 				return "battle"
 			end
 			if not S.gateway:submit("auto_battle", {}) then return false end
@@ -2273,9 +2449,11 @@ function M.season_done(S, show_report)
 	S.prev_cv = M.snapshot(cv)
 	M.continue_routes(S)
 	S.app:autosave()
-	M.refresh(S)
 	if S.batch then return end
-	if show_report then M.open_report(S, before) else M.after_report(S) end
+	M.show_turn(S, function()
+		if show_report then M.open_report(S, before) else M.after_report(S) end
+	end)
+	S.turn_from, S.fought = nil, nil
 end
 
 function M.end_season(S)
@@ -2290,6 +2468,7 @@ function M.end_season(S)
 		M.check_event(S)
 		return
 	end
+	S.turn_from = living.look(v.campaign)
 	if not M.command(S, "commit_orders", {}) then return end
 	S.sel_army, S.sel_prov, S.march, S.way = nil, nil, nil, nil
 	S.auto_season = false
@@ -2301,31 +2480,7 @@ end
 function M.continue_after_battle(S)
 	M.sync(S)
 	local r = M.resolve(S, S.auto_season == true)
-	if r == true then M.season_done(S, true) else M.refresh(S) end
-end
-
--- Who meets whom: side leads and strengths from the first battle frame.
-local function battle_info(S, cv)
-	local reg = {}
-	for _, a in ipairs(cv.armies or {}) do
-		for _, r in ipairs(a.regiments or {}) do reg[r.id] = a end
-	end
-	local sides = { [0] = { men = 0 }, [1] = { men = 0 } }
-	local flat = S.gateway:frame()
-	if flat then
-		local idx = 4
-		for _ = 1, flat[3] do
-			local token, side, men = flat[idx], flat[idx + 5], flat[idx + 7]
-			local a = reg[token]
-			local sd = sides[side]
-			if sd then
-				sd.men = sd.men + (men or 0)
-				if a and not sd.army then sd.army = a end
-			end
-			idx = idx + 10
-		end
-	end
-	return sides
+	if r == true then M.season_done(S, true) elseif not r then M.refresh(S) end
 end
 
 function M.open_battle_prompt(S)
@@ -2338,33 +2493,34 @@ function M.open_battle_prompt(S)
 	end
 	local where = sides[1].army and province(cv, sides[1].army.province)
 	local title = where and F("cl.battle.at", "Battle at %s", fmt.province(where)) or T("cl.battle.title", "Battle!")
-	local win = modal(S, 600, 340, title, "battle")
+	local win = modal(S, 640, 450, title, "battle")
 	S.window = "battle_prompt"
+	vase(win, 82, "battle", 584)
 	for side = 0, 1 do
 		local sd = sides[side]
 		local c = sd.army and country_by_id(cv, sd.army.country)
-		local y = 78 - side * 40
+		local y = -18 - side * 40
 		kit.standard(win, { x = -262, y = y, w = 24, country = c })
 		kit.text({ parent = win, x = -242, y = y, w = 300, h = 22, scale = 1.15,
 			text = string.format("%s · %s", side_name(sd), side == 0 and T("cl.battle.attacker", "Attacker") or T("cl.battle.defender", "Defender")) })
 		kit.text({ parent = win, x = 270, y = y, w = 160, h = 22, pivot = gui.PIVOT_E, scale = 1.15, text = F("cl.army.men", "%s men", fmt.int(sd.men)) })
 	end
-	kit.text({ parent = win, x = -270, y = -10, w = 540, h = 40, wrap = true, color = theme.ink_soft,
+	kit.text({ parent = win, x = -270, y = -106, w = 540, h = 40, wrap = true, color = theme.ink_soft,
 		text = T("cl.battle.prompt", "Command the battle yourself or let the generals decide?") })
 	local function command()
 		M.close_modals(S)
 		S.app:open_campaign_battle(cv)
 	end
-	modal_button(win, -190, -100, 170, T("cl.battle.command", "Command"), "primary", command, "battle", nil, "command")
+	modal_button(win, -190, -170, 170, T("cl.battle.command", "Command"), "primary", command, "battle", nil, "command")
 	S.modal_enter, S.modal_escape = command, false  -- the season cannot go on without an answer
-	modal_button(win, 0, -100, 170, T("cl.battle.auto", "Auto-resolve"), "normal", function()
+	modal_button(win, 0, -170, 170, T("cl.battle.auto", "Auto-resolve"), "normal", function()
 		M.close_modals(S)
 		if S.gateway:submit("auto_battle", {}) then
 			M.sync(S)
 			M.continue_after_battle(S)
 		end
 	end, "hourglass")
-	modal_button(win, 190, -100, 170, T("cl.battle.auto_all", "Auto all season"), "dark", function()
+	modal_button(win, 190, -170, 170, T("cl.battle.auto_all", "Auto all season"), "dark", function()
 		M.close_modals(S)
 		S.auto_season = true
 		if S.gateway:submit("auto_battle", {}) then

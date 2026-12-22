@@ -1023,6 +1023,7 @@ function M.open_report(S)
 	kit.button({ id = "continue", parent = win, x = 0, y = -h / 2 + 36, w = 300, h = 44, text = label, style = "primary", group = "battle", scale = 1.1,
 		on_click = function() M.finish(S) end })
 	kit.pop_in(win, 0.22, scale)
+	kit.fade_in(root, 0.18)
 	kit.push_modal("battle")
 end
 

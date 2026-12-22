@@ -261,7 +261,10 @@ function App:on_map() return self.screen == "campaign" and not kit.modal_open() 
 
 function App:press(x, y)
 	local c = self.campaign
-	if self.screen == "campaign" then campaign.end_peek(c) end
+	if self.screen == "campaign" then
+		campaign.end_peek(c)
+		campaign.hide_tip(c)
+	end
 	local b = kit.find_button(x, y)
 	local over = kit.over_guide(x, y)
 	self.pointer = { x = x, y = y, x0 = x, y0 = y, t = 0, button = b, over = over,
@@ -291,6 +294,8 @@ function App:release(x, y)
 		if self.touch then kit.unhover() end
 	elseif p.field then
 		if self.screen == "battle" then battle.release(self.battle, x, y, p.moved) end
+	elseif self.touch and not p.moved and self.screen == "campaign" and campaign.tip_at(self.campaign, x, y) then
+		return  -- the finger asked what a number is made of
 	elseif p.map and not p.moved and not p.peek and self:on_map() then
 		campaign.map_click(self.campaign, x, y)
 	end
@@ -342,7 +347,10 @@ function on_input(self, action_id, action)
 	if action_id == nil then
 		if x and not app.touch then
 			kit.hover(x, y)
-			if app.screen == "campaign" then campaign.map_hover(app.campaign, x, y) end
+			if app.screen == "campaign" then
+				campaign.tip_at(app.campaign, x, y)
+				campaign.map_hover(app.campaign, x, y)
+			end
 		end
 		return false
 	end

@@ -93,7 +93,11 @@
   экран кампании и экран боя. Карта кампании — Италия с реальной береговой линией, нарисована
   процедурно (`tools/art/gen_art.js`) на весь экран: глубины моря, горные хребты, леса, реки, дороги, цветные маски
   провинций по владельцу, границы держав толще провинциальных; у каждой державы своя геральдика, армии —
-  знамёна с численностью. Карточка слева открывается по выбору: провинция (население, лояльность,
+  знамёна с численностью. Карта живая (`lua/screens/living_map.lua`): ход перед отчётом разыгрывается на ней — армии идут
+  по дорогам, в местах битв скрещиваются мечи, взятые города горят и меняют цвет вместе с границей (щелчок или клавиша
+  пропускает показ); у осаждённых городов лагерь, башня и полоска обороны, имена держав лежат вдоль их земель, зимой
+  ложится снег, по морю ходят корабли. Наведение на число (на телефоне — касание) показывает, из чего оно сложилось
+  (`lua/ui/tips.lua`, `lua/screens/breakdown.lua`). Карточка слева открывается по выбору: провинция (население, лояльность,
   оборона, постройки, очереди) или армия (полководец на монете, полки, опыт, снабжение), окна стройки и найма
   (недоступные варианты серые с причиной из `preview`), дипломатия (`lua/screens/diplomacy.lua`: слева
   список держав, в центре сведения о выбранной, справа действия с ценой или причиной отказа; война — со второго щелчка), событие, отчёт сезона
@@ -230,7 +234,8 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   [--rome passive|conqueror|schemer|...]`.
 - Арт: `node tools/art/gen_art.js` пересобирает `clients/defold/assets/*.png`, атласы и
   `data/maps/<сценарий>.json` (раскладка и маски провинций); вывод детерминирован, превью —
-  `out/art_preview.png`.
+  `out/art_preview.png`. `node tools/art/vases.js` рисует иллюстрации событий в духе греческой вазописи
+  (атлас `assets/vases.atlas`, превью — `out/vases.png`); какая сцена к какому событию — `SCENE` в `lua/screens/politics.lua`.
 
 
 ## Структура
@@ -255,7 +260,7 @@ content/examples/campanian_guard/  пример мода (§9): манифест
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (кампания: сезон/партии),
-                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), art/ (gen_art.js, png.js)
+                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), art/ (gen_art.js, vases.js, canvas.js, png.js)
 clients/defold/ Клиент Defold: main/ (hud.gui + hud.gui_script — приложение), lua/screens/ (menu, campaign, battle),
                 lua/ui/ (theme, kit, fmt), lua/ (gateway, store, l10n, chronicle), assets/ (арт и атласы),
                 fonts/ (Source Sans Pro + OFL), sim_ext/ (нативное расширение), data/ (сценарии, maps/, locales/)

@@ -158,7 +158,7 @@ function G:layout() self.shown = nil end
 function G:current()
 	local app = self.app
 	local C = app.campaign
-	if app.screen == "menu" or not C.view then return nil end
+	if app.screen == "menu" or not C.view or C.replay then return nil end
 	local phase = app.screen == "battle" and app.battle.view and app.battle.view.phase
 	if app.screen == "battle" and not (app.battle.ctx and app.battle.ctx.kind == "campaign") then return nil end
 	if self.step then

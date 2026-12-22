@@ -67,6 +67,7 @@ function M.window_fit(w, h)
 end
 
 local buttons = {}      -- registered buttons in creation order
+local tips = {}         -- areas with an explanation, see ui/tips.lua
 local modal_stack = {}  -- groups; only the top group receives clicks while open
 local hovered = nil
 
@@ -85,6 +86,7 @@ end
 function M.group(parent, x, y)
 	local n = gui.new_box_node(v3(x or 0, y or 0), v3(1, 1))
 	gui.set_visible(n, false)
+	gui.set_inherit_alpha(n, true)  -- a whole group fades with its root
 	if parent then gui.set_parent(n, parent) end
 	return n
 end
@@ -256,11 +258,9 @@ function M.set_button(b, o)
 	apply_style(b)
 end
 
--- Deletes the subtree of `node` and forgets buttons that lived in it.
-function M.delete(node)
-	if not node then return end
+local function outside(list, node)
 	local keep = {}
-	for _, b in ipairs(buttons) do
+	for _, b in ipairs(list) do
 		local alive = true
 		local p = b.node
 		while p do
@@ -269,15 +269,39 @@ function M.delete(node)
 		end
 		if alive then keep[#keep + 1] = b end
 	end
-	buttons = keep
+	return keep
+end
+
+-- Forgets the buttons and explanations of a subtree that stays on the screen a little longer.
+function M.detach(node)
+	buttons, tips = outside(buttons, node), outside(tips, node)
 	if hovered then
 		local found = false
-		for _, b in ipairs(keep) do
+		for _, b in ipairs(buttons) do
 			if b == hovered then found = true end
 		end
 		if not found then hovered = nil end
 	end
+end
+
+-- Deletes the subtree of `node` and forgets buttons that lived in it.
+function M.delete(node)
+	if not node then return end
+	M.detach(node)
 	gui.delete_node(node)
+end
+
+-- Registers an explanation for a node; `group` as for buttons.
+function M.tip(node, group, build) tips[#tips + 1] = { node = node, group = group, build = build } end
+
+-- The explanation under (x, y) that the player can reach now.
+function M.tip_at(x, y)
+	local top = modal_stack[#modal_stack]
+	for i = #tips, 1, -1 do
+		local t = tips[i]
+		if t.group == top and gui.is_enabled(t.node, true) and M.pick(t.node, x, y) then return t end
+	end
+	return nil
 end
 
 function M.push_modal(group) modal_stack[#modal_stack + 1] = group end
