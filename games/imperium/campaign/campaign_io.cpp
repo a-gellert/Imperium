@@ -1,4 +1,4 @@
-// Campaign snapshot section: binary state (version 9; decodes versions 2-8 for older
+// Campaign snapshot section: binary state (version 12; decodes versions 2-11 for older
 // snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
 // JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
 // relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 11;
+constexpr std::uint32_t kStateVersion = 12;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -444,6 +444,9 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
             w.u32(kv.second);
         }
     }
+    // Version 12: orders of single regiments in the pending battle.
+    w.str(battle_plan);
+    w.b(old_battle_rules);
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -925,7 +928,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         s.pending_orders.clear();
     }
     s.battle_stance = version >= 5 ? r.u8() : 0;
-    if (s.battle_stance > 3 || (s.battle_stance != 0 && s.pending_encounters.empty())) {
+    if (s.battle_stance > (version >= 12 ? 4 : 3) || (s.battle_stance != 0 && s.pending_encounters.empty())) {
         return io_error("invalid_battle_stance");
     }
     for (CampaignWarState& ws : s.wars) {
@@ -1173,6 +1176,14 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         }
     } else {
         for (CampaignCountryState& c : s.countries) s.new_ruler_authority(c);  // an older campaign: as if just elected
+    }
+    // Version 12: orders of the player's regiments in the pending battle.
+    s.battle_plan.clear();
+    s.old_battle_rules = version < 12 && !s.pending_encounters.empty();
+    if (version >= 12) {
+        s.battle_plan = r.str();
+        s.old_battle_rules = r.b();
+        if ((!s.battle_plan.empty() || s.old_battle_rules) && s.pending_encounters.empty()) return io_error("invalid_battle_plan");
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

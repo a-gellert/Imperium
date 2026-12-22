@@ -341,26 +341,38 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         Status st = ctx.campaign.commit_orders();
         if (!st.ok()) return st;
         ctx.phase = SessionPhase::Resolving;
-    } else if (env.kind == "commit_plan" || env.kind == "auto_battle") {
+    } else if (env.kind == "deploy" || env.kind == "commit_plan" || env.kind == "auto_battle") {
         if (ctx.phase != SessionPhase::Deployment || (ctx.model_battle && !ctx.has_battle)) {
             return Status::err(wrong_phase());
         }
-        // commit_plan may carry the player's tactic; auto_battle always fights with the default.
-        auto st_it = env.payload.find("stance");
-        if (env.kind == "commit_plan" && st_it != env.payload.end() && st_it->second != "standard") {
-            Status st = ctx.campaign.set_battle_stance(st_it->second);
-            if (!st.ok()) return st;
-            if (ctx.rebuild_battle) {
-                Status rb = ctx.rebuild_battle();
-                if (!rb.ok()) {
-                    (void)ctx.campaign.set_battle_stance("standard");  // keep the command atomic
-                    return rb;
-                }
-            }
-        } else if (st_it != env.payload.end() && !Campaign::known_battle_stance(st_it->second)) {
-            return Status::err(make_err(ErrorCode::InvalidArgument, "stance", "unknown_stance", st_it->second));
+        // deploy and commit_plan may carry the player's tactic and the orders of his regiments (a new
+        // tactic without orders drops the old ones); deploy leaves the battle waiting. auto_battle
+        // leaves everything to the generals.
+        const std::string* stance = payload_of("stance");
+        const std::string* plan = payload_of("plan");
+        if (stance && !Campaign::known_battle_stance(*stance)) {
+            return Status::err(make_err(ErrorCode::InvalidArgument, "stance", "unknown_stance", *stance));
         }
-        ctx.phase = SessionPhase::Fighting;
+        const std::string old_stance = ctx.campaign.view().battle_stance;
+        const std::string old_plan = ctx.campaign.battle_plan();
+        Status st = Status::success();
+        if (env.kind == "auto_battle") {
+            st = ctx.campaign.let_generals_decide();
+        } else {
+            if (stance) st = ctx.campaign.set_battle_stance(*stance);
+            if (st.ok() && (plan || stance)) st = ctx.campaign.set_battle_plan(plan ? *plan : std::string());
+        }
+        const bool changed = ctx.campaign.view().battle_stance != old_stance || ctx.campaign.battle_plan() != old_plan;
+        if (st.ok() && changed) {
+            if (ctx.rebuild_battle) st = ctx.rebuild_battle();
+            else if (auto built = ctx.campaign.build_battle(); !built.ok()) st = Status::err(built.error());
+        }
+        if (!st.ok()) {  // keep the command atomic
+            (void)ctx.campaign.set_battle_stance(old_stance);
+            (void)ctx.campaign.set_battle_plan(old_plan);
+            return st;
+        }
+        if (env.kind != "deploy") ctx.phase = SessionPhase::Fighting;
     } else if (env.kind == "accept_report") {
         if (ctx.phase != SessionPhase::Report) return Status::err(wrong_phase());
         if (ctx.model_battle) {
@@ -404,6 +416,7 @@ struct Session::Impl {
     bool campaign_mode = false;
     std::unique_ptr<Campaign> campaign;
     std::int32_t campaign_battle_max_ticks = 0;
+    BattlePlanView plan_view;  // of the battle above
 
     foundation::Status start_campaign_battle() {
         auto built = campaign->build_battle();
@@ -412,6 +425,12 @@ struct Session::Impl {
         auto created = tactics::Battle::create(cb.spec, cb.plan_a, cb.plan_b);
         if (!created.ok()) return foundation::Status::err(created.error());
         campaign_battle_max_ticks = cb.spec.max_ticks;
+        plan_view = BattlePlanView{cb.player_side, cb.enemy_array, cb.spec.field, {}};
+        for (const tactics::RegimentPlan& rp : (cb.player_side == 1 ? cb.plan_b : cb.plan_a).regiments) {
+            if (std::find(cb.player_regiments.begin(), cb.player_regiments.end(), rp.token) != cb.player_regiments.end()) {
+                plan_view.regiments.push_back(rp);
+            }
+        }
         battle = std::make_unique<tactics::Battle>(std::move(created.value()));
         return foundation::Status::success();
     }
@@ -643,6 +662,15 @@ Status Session::write_frame(tactics::Frame& out) const {
     impl_->battle->write_frame(out);
     return Status::success();
 }
+
+Result<BattlePlanView> Session::battle_plan() const {
+    if (!impl_->campaign_mode || !impl_->battle) {
+        return make_err(ErrorCode::WrongPhase, "phase", "no_battle_yet", to_string(impl_->phase));
+    }
+    return impl_->plan_view;
+}
+
+const tactics::BattleResult* Session::battle_result() const { return impl_->battle ? &impl_->battle->result() : nullptr; }
 
 Result<Receipt> Session::submit(const CommandEnvelope& env) {
     Impl& s = *impl_;

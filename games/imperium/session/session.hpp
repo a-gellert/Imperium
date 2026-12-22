@@ -84,7 +84,7 @@ struct CommandEnvelope {
     std::string session_id;
     std::uint32_t expected_revision = 0;
     std::string request_id;
-    std::string kind;                              // set_plan, commit_orders, commit_plan, auto_battle, accept_report
+    std::string kind;                              // set_plan, commit_orders, deploy, commit_plan, auto_battle, accept_report
     std::map<std::string, std::string> payload;    // flat string key/value pairs
 };
 
@@ -96,6 +96,14 @@ struct Forecast {
     SessionPhase phase = SessionPhase::Planning;
     std::uint32_t revision = 0;
     std::string variant;
+};
+
+// The battle before and after the fight, for the deployment screen and the report.
+struct BattlePlanView {
+    std::int32_t player_side = -1;
+    std::string enemy_array;
+    tactics::FieldSpec field;
+    std::vector<tactics::RegimentPlan> regiments;  // the player's own: place, ranks and orders
 };
 
 class Session {
@@ -123,6 +131,10 @@ public:
     foundation::Result<Progress> advance(std::uint32_t work_units);
     // Writes the current battle frame (WRONG_PHASE before a battle exists).
     foundation::Status write_frame(tactics::Frame& out) const;
+    // The player's plan of the current campaign battle (WRONG_PHASE without one).
+    foundation::Result<BattlePlanView> battle_plan() const;
+    // What every regiment has done so far; nullptr before a battle exists.
+    const tactics::BattleResult* battle_result() const;
 
     const std::string& session_id() const;
 

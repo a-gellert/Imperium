@@ -32,5 +32,7 @@ add_library(sim::imperium ALIAS imperium_game)
 sim_add_test(imperium_tests tests/imperium_tests.cpp)
 target_link_libraries(imperium_tests PRIVATE imperium_game)
 
+set(SIM_TEST_PARTS 8)
 sim_add_test(campaign_tests tests/campaign_tests.cpp)
+unset(SIM_TEST_PARTS)
 target_link_libraries(campaign_tests PRIVATE imperium_game)

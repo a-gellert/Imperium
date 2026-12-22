@@ -922,8 +922,9 @@ CampaignView Campaign::Impl::build_view() const {
     v.finished = finished;
     v.winner_country = winner_country;
     v.end_reason = end_reason;
-    static const char* const kStances[] = {"standard", "attack", "hold", "flank"};
-    v.battle_stance = kStances[battle_stance <= 3 ? battle_stance : 0];
+    static const char* const kStances[] = {"standard", "attack", "hold", "flank", "generals"};
+    v.battle_stance = kStances[battle_stance <= 4 ? battle_stance : 0];
+    v.battle_orders = !battle_plan.empty();
     v.season = season;
     v.seasons_total = seasons_total;
     {
@@ -1451,6 +1452,10 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
     if (battle_stance != 0) {
         u32(0x5354414eU);
         u32(battle_stance);
+    }
+    if (!battle_plan.empty()) {
+        u32(0x504c414eU);
+        str(battle_plan);
     }
     if (realm.enabled) {
         u32(0x5245414cU);

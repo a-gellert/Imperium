@@ -118,8 +118,14 @@ $runs.italy = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;shot:7_campaign;key:
 # Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua. Esc must not
 # dismiss the question; the battle is left for the menu and continued twice: before and during the fight.
 $runs.stance = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;click:$endSeason;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
-    "key:Escape;wait:1;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:998,351;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
+    "key:Escape;wait:1;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:998,337;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
     "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Space;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
+
+# Drawing up the army: Samnium attacks Capua in the slice. One regiment is dragged to the wing and sent round it
+# in wide ranks, one waits in deep ranks until its neighbour wavers; then the fight and its statistics.
+$runs.deploy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:$endSeason;wait:3;key:Enter;wait:2.5;drag:497,548,250,600;wait:0.6;click:970,201;wait:0.4;" +
+    "click:998,302;wait:0.4;click:180,420;wait:0.3;click:200,280;wait:0.3;click:279,200;wait:0.6;shot:70_deploy_route;click:619,548;wait:0.4;click:1198,201;wait:0.4;click:998,340;wait:0.4;" +
+    "click:998,440;wait:0.4;click:741,548;wait:0.6;shot:71_deploy_reserve;click:1090,677;wait:1;click:1114,620;wait:14;shot:72_deploy_fight;key:Space;wait:4;shot:73_aftermath;key:Enter;wait:2;shot:74_after"
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
 $runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
@@ -186,6 +192,9 @@ Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=deployment' 1 "CONTINUE BEFOR
 Expect $logs.stance 'SMOKE:STANCE hold' 1 "BATTLE STANCE"
 Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=fighting' 1 "CONTINUE IN BATTLE"
 Expect $logs.stance 'SMOKE:BATTLE_DONE phase=report' 1 "CAMPAIGN BATTLE"
+Expect $logs.deploy 'SMOKE:DEPLOY ok orders' 8 "ORDERS OF SINGLE REGIMENTS"
+Expect $logs.deploy 'SMOKE:DEPLOY refused' 0 "NO ORDER REFUSED"
+Expect $logs.deploy 'SMOKE:AFTERMATH regiments=9' 1 "STATISTICS OF THE BATTLE"
 if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }
 Expect $logs.slice 'SMOKE:ORDER recruit' 1 "RECRUIT ORDER"
 Expect $logs.slice 'SMOKE:CONTINUE season=2' 1 "CONTINUE FROM SAVE"

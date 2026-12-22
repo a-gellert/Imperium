@@ -17,13 +17,20 @@ function(sim_default_options target)
     endif()
 endfunction()
 
-# Declares a test executable, links the test harness and registers it in CTest.
+# Declares a test executable, links the test harness and registers it in CTest. SIM_TEST_PARTS set by the
+# caller splits a slow suite into parts that CTest runs in parallel.
 function(sim_add_test name)
     add_executable(${name} ${ARGN})
     target_link_libraries(${name} PRIVATE sim_foundation)
     sim_default_options(${name})
     set_target_properties(${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
-    add_test(NAME ${name} COMMAND ${name})
+    if(SIM_TEST_PARTS)
+        foreach(_part RANGE 1 ${SIM_TEST_PARTS})
+            add_test(NAME ${name}_${_part} COMMAND ${name} "#${_part}/${SIM_TEST_PARTS}")
+        endforeach()
+    else()
+        add_test(NAME ${name} COMMAND ${name})
+    endif()
     set(_tests ${SIM_TEST_TARGETS})
     list(APPEND _tests ${name})
     set(SIM_TEST_TARGETS "${_tests}" CACHE INTERNAL "All registered test executables" FORCE)

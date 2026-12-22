@@ -98,7 +98,7 @@ function Gateway:advance(units)
 end
 
 -- Flat presentation frame: { tick, finished, count, then 10 values per item:
--- token, x_mm, y_mm, heading_mdeg, formation, side, status, men, morale_milli, flags }.
+-- token, x_mm, y_mm, heading_mdeg, formation + 4 * ranks, side, status, men, morale_milli, flags }.
 function Gateway:frame()
 	if self.handle == nil then return nil, "no active session" end
 	local flat, err = self.sim.write_frame(self.handle)
@@ -107,6 +107,16 @@ function Gateway:frame()
 		return nil, self.last_error
 	end
 	return flat
+end
+
+-- The player's plan of the current campaign battle, and what every regiment has done in it.
+function Gateway:battle_plan()
+	if self.handle == nil then return nil end
+	return self.sim.battle_plan(self.handle)
+end
+function Gateway:battle_report()
+	if self.handle == nil then return nil end
+	return self.sim.battle_report(self.handle)
 end
 
 -- Previews a batch of envelope tables without mutating the session.

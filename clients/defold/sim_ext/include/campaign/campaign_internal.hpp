@@ -655,9 +655,11 @@ struct Campaign::Impl {
     EventState event_state;
     CampaignPendingEvent pending_event;
     std::vector<CampaignPendingOrder> pending_orders;  // P1 drafts, applied in P2 in submission order
-    // Player's tactic for the pending battle (0 standard, 1 attack, 2 hold, 3 flank); set by
-    // commit_plan, used by build_battle for the player's own regiments, cleared by accept_battle.
+    // Player's tactic for the pending battle (0 standard, 1 attack, 2 hold, 3 flank, 4 generals); set by
+    // deploy or commit_plan, used by build_battle for the player's own regiments, cleared by accept_battle.
     std::uint8_t battle_stance = 0;
+    std::string battle_plan;  // orders of single regiments on top of the tactic, see set_battle_plan
+    bool old_battle_rules = false;  // this battle was begun by a save older than the extended battle rules
 
     strategy::Ledger ledger;
     strategy::World world;

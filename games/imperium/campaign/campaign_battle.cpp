@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <set>
@@ -27,6 +28,223 @@ namespace {
 
 Error battle_err(const std::string& field, const std::string& key, const std::string& detail = {}) {
     return foundation::make_error(ErrorCode::ValidationFailed, field, key, detail);
+}
+
+std::vector<std::string> split(const std::string& text, char by) {
+    std::vector<std::string> out(1);
+    for (char c : text) {
+        if (c == by) out.emplace_back();
+        else out.back() += c;
+    }
+    return out;
+}
+
+bool read_uint(const std::string& text, std::int64_t most, std::int64_t& out) {
+    if (text.empty() || text.size() > 12) return false;
+    out = 0;
+    for (char c : text) {
+        if (c < '0' || c > '9') return false;
+        out = out * 10 + (c - '0');
+    }
+    return out <= most;
+}
+
+// The text of set_battle_plan. Headings, sides and the meaning of the tokens are left to build_battle.
+bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) {
+    out.clear();
+    if (text.empty()) return true;
+    if (text.size() > 8000) return false;
+    constexpr std::int64_t kFar = 1000000, kToken = 0xFFFFFFFFLL;
+    for (const std::string& record : split(text, ';')) {
+        const std::vector<std::string> f = split(record, ' ');
+        if (f.size() != 9) return false;
+        std::int64_t token = 0, x = 0, y = 0, ranks = 0, delay = 0, focus = 0;
+        if (!read_uint(f[0], kToken, token) || token == 0 || !read_uint(f[1], kFar, x) || !read_uint(f[2], kFar, y) ||
+            !read_uint(f[3], 2, ranks) || !read_uint(f[5], 30, delay) || delay % 10 != 0 || !read_uint(f[7], kToken, focus)) {
+            return false;
+        }
+        for (const RegimentPlan& other : out) if (other.token == static_cast<std::uint64_t>(token)) return false;
+        RegimentPlan rp;
+        rp.token = static_cast<std::uint64_t>(token);
+        rp.pos = Vec2{x, y};
+        rp.ranks = static_cast<Ranks>(ranks);
+        rp.order.delay_ticks = static_cast<std::int32_t>(delay) * kTicksPerSecond;
+        if (f[8] != "-") {
+            for (const std::string& point : split(f[8], '/')) {
+                const std::vector<std::string> xy = split(point, ',');
+                if (xy.size() != 2 || !read_uint(xy[0], kFar, x) || !read_uint(xy[1], kFar, y)) return false;
+                rp.order.waypoints.push_back(Vec2{x, y});
+            }
+            if (rp.order.waypoints.size() > 6) return false;
+        }
+        const std::string& when = f[6];
+        if (f[4] == "hold") rp.order.type = OrderType::Hold;
+        else if (f[4] == "advance") rp.order.type = rp.order.waypoints.empty() ? OrderType::Advance : OrderType::Flank;
+        else if (f[4] == "screen") rp.order.type = OrderType::Screen;
+        else if (f[4] == "reserve") rp.order.type = OrderType::Reserve;
+        else return false;
+        if (rp.order.type == OrderType::Advance || rp.order.type == OrderType::Flank) rp.order.focus_token = static_cast<std::uint64_t>(focus);
+        else if (rp.order.type == OrderType::Screen) rp.order.screen_token = static_cast<std::uint64_t>(focus);
+        else if (focus != 0) return false;
+        if (rp.order.type != OrderType::Flank && !rp.order.waypoints.empty()) return false;
+        if (rp.order.type == OrderType::Reserve) {
+            ReserveSpec& r = rp.order.reserve;
+            std::int64_t n = 0;
+            if (when == "line") {
+                r.has_line = true;
+            } else if (when[0] == 't' && read_uint(when.substr(1), 90, n) && (n == 30 || n == 45 || n == 60 || n == 90)) {
+                r.has_timer = true;
+                r.timer_ticks = static_cast<std::int32_t>(n) * kTicksPerSecond;
+            } else if (when.compare(0, 4, "ally") == 0 && read_uint(when.substr(4), kToken, n) && n > 0) {
+                r.watch_token = static_cast<std::uint64_t>(n);
+            } else if (when.compare(0, 4, "near") == 0 && read_uint(when.substr(4), 200, n) && n > 0) {
+                r.near_mm = n * 1000;
+            } else {
+                return false;
+            }
+        } else if (when != "-") {
+            return false;
+        }
+        out.push_back(std::move(rp));
+    }
+    return true;
+}
+
+// How a general draws up an army: foot in the middle, horse on the wings, marksmen behind and the rest
+// of the foot in reserve; the array decides who goes first and how deep they stand.
+enum class Array : std::uint8_t { Line = 0, Oblique = 1, Crescent = 2, Wedge = 3, Wall = 4 };
+constexpr const char* kArrayNames[] = {"line", "oblique", "crescent", "wedge", "wall"};
+
+struct Drawn {
+    RegimentPlan* plan = nullptr;
+    const CampaignUnitType* unit = nullptr;
+    std::int32_t men = 0;
+};
+
+void draw_up(std::vector<Drawn> all, Side side, Array array, bool attacks, bool mirrored) {
+    constexpr std::int64_t kFieldW = 360000, kFieldH = 240000, kMid = kFieldW / 2, kStep = 46000;
+    constexpr std::int64_t kSkirmish = 55000, kFront = 43000, kSecond = 27000, kThird = 11000;
+    auto place = [&](Drawn& d, std::int64_t x, std::int64_t y) {
+        d.plan->pos = Vec2{x, side == Side::A ? y : kFieldH - y};
+        d.plan->ranks = Ranks::Normal;
+        d.plan->order = OrderSpec{};
+        d.plan->order.type = attacks ? OrderType::Advance : OrderType::Hold;
+    };
+    std::vector<Drawn> foot, horse, light, back;
+    for (Drawn& d : all) {
+        const std::uint32_t t = d.unit->traits;
+        if (t & kTraitCavalry) horse.push_back(d);
+        else if (t & kTraitSkirmisher) light.push_back(d);
+        else if (t & (kTraitRanged | kTraitGuard)) back.push_back(d);
+        else foot.push_back(d);
+    }
+    auto strength = [](const Drawn& d) { return static_cast<std::int64_t>(d.men) * (d.unit->attack_milli + d.unit->defense_milli + d.unit->armour_milli); };
+    auto stronger = [&](const Drawn& a, const Drawn& b) {
+        const std::int64_t x = strength(a), y = strength(b);
+        return x != y ? x > y : a.plan->token < b.plan->token;
+    };
+    std::sort(foot.begin(), foot.end(), stronger);
+    std::sort(horse.begin(), horse.end(), stronger);
+    // Nobody but marksmen and horse: they make the line themselves.
+    if (foot.empty()) {
+        foot.swap(back);
+        if (foot.empty()) foot.swap(light);
+        if (foot.empty()) foot.swap(horse);
+    }
+    const std::size_t widest = horse.empty() ? 6 : 5;
+    const std::size_t line = std::min(widest, foot.size() > 4 ? std::max<std::size_t>(3, foot.size() * 2 / 3) : foot.size());
+    // Places of the line from the middle outwards; the oblique order fills it from the strong wing.
+    std::vector<std::int64_t> xs(line);
+    for (std::size_t i = 0; i < line; ++i) xs[i] = kMid + (static_cast<std::int64_t>(i) * 2 - static_cast<std::int64_t>(line) + 1) * kStep / 2;
+    std::vector<std::size_t> order(line);
+    for (std::size_t i = 0; i < line; ++i) order[i] = i;
+    if (array == Array::Oblique) {
+        if (!mirrored) std::reverse(order.begin(), order.end());
+    } else {
+        std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return std::llabs(xs[a] - kMid) < std::llabs(xs[b] - kMid); });
+        if (array == Array::Crescent) std::reverse(order.begin(), order.end());
+    }
+    for (std::size_t i = 0; i < line; ++i) {
+        Drawn& d = foot[i];
+        place(d, xs[order[i]], kFront);
+        const std::int32_t rank = static_cast<std::int32_t>(i);
+        if (attacks && array == Array::Oblique) d.plan->order.delay_ticks = std::min(3, rank) * 200;
+        if (attacks && array == Array::Crescent && i >= 2) d.plan->order.delay_ticks = 400;
+        if (attacks && array == Array::Wedge) d.plan->order.delay_ticks = std::min(2, (rank + 1) / 2) * 200;
+        if ((array == Array::Oblique && i < 2) || (array == Array::Wedge && i < 1)) d.plan->ranks = Ranks::Deep;
+        if (array == Array::Wall && (d.unit->traits & kTraitPike) == 0 && line < widest) d.plan->ranks = Ranks::Wide;
+    }
+    if (array == Array::Wall) {  // the wide line needs more room
+        for (std::size_t i = 0; i < line; ++i) {
+            const std::int64_t gap = line < widest ? 60000 : kStep;
+            foot[i].plan->pos.x = kMid + (static_cast<std::int64_t>(order[i]) * 2 - static_cast<std::int64_t>(line) + 1) * gap / 2;
+        }
+    }
+    // The second line: every regiment watches the one in front of it.
+    std::vector<std::int64_t> seconds;
+    auto free_second = [&](std::int64_t want) {
+        std::int64_t best = -1;
+        for (std::int64_t x = kMid - 3 * kStep; x <= kMid + 3 * kStep; x += kStep / 2) {
+            bool free = true;
+            for (std::int64_t taken : seconds) free = free && std::llabs(taken - x) >= kStep;
+            if (free && (best < 0 || std::llabs(x - want) < std::llabs(best - want))) best = x;
+        }
+        if (best >= 0) seconds.push_back(best);
+        return best;
+    };
+    std::vector<Drawn> rest;
+    auto second_line = [&](Drawn& d, const Drawn& ahead) {
+        const std::int64_t x = free_second(ahead.plan->pos.x);
+        if (x < 0) {
+            rest.push_back(d);
+            return;
+        }
+        place(d, x, kSecond);
+        d.plan->order.type = OrderType::Reserve;
+        d.plan->order.reserve.watch_token = ahead.plan->token;
+        d.plan->order.reserve.near_mm = 30000;
+        if (attacks) d.plan->order.reserve.has_timer = true, d.plan->order.reserve.timer_ticks = 1800;  // it does not stand idle for ever
+    };
+    for (std::size_t i = line; i < foot.size(); ++i) second_line(foot[i], foot[(i - line) % line]);
+    for (Drawn& d : back) {
+        if (d.unit->traits & kTraitGuard) {
+            second_line(d, foot[0]);
+            continue;
+        }
+        const std::int64_t x = free_second(kMid);
+        if (x < 0) rest.push_back(d);
+        else place(d, x, kSecond);
+        if (x >= 0 && (d.unit->traits & kTraitArtillery)) d.plan->order.type = OrderType::Hold;
+    }
+    // Skirmishers in front of the line, in its gaps.
+    for (std::size_t i = 0; i < light.size(); ++i) {
+        if (i >= 6) {
+            rest.push_back(light[i]);
+            continue;
+        }
+        place(light[i], kMid + (static_cast<std::int64_t>(i) * 2 - static_cast<std::int64_t>(std::min<std::size_t>(6, light.size())) + 1) * 50000 / 2, kSkirmish);
+    }
+    // Horse on the wings, on the strong one only in the oblique order; two to a wing, the others behind.
+    for (std::size_t i = 0; i < horse.size(); ++i) {
+        const bool left = array == Array::Oblique ? (i % 4 < 2) == mirrored : i % 2 == 0;
+        const std::int64_t y = (array == Array::Oblique ? i % 2 : (i / 2) % 2) == 0 ? kFront : kThird;
+        if (i >= 4) {
+            rest.push_back(horse[i]);
+            continue;
+        }
+        place(horse[i], left ? 22000 : kFieldW - 22000, y);
+        OrderSpec& o = horse[i].plan->order;
+        if (attacks && (horse[i].unit->traits & kTraitSkirmisher) == 0) {
+            const std::int64_t wing = left ? 24000 : kFieldW - 24000;
+            o.type = OrderType::Flank;
+            o.waypoints = {Vec2{wing, side == Side::A ? 170000 : 70000}, Vec2{wing + (left ? 50000 : -50000), side == Side::A ? 222000 : 18000}};
+            if (array != Array::Oblique) o.delay_ticks = 200;
+        } else if (!attacks) {
+            o.type = OrderType::Reserve;
+            o.reserve.near_mm = 70000;
+        }
+    }
+    for (std::size_t i = 0; i < rest.size(); ++i) place(rest[i], kMid + (static_cast<std::int64_t>(i) * 2 - static_cast<std::int64_t>(rest.size()) + 1) * kStep / 2, kThird);
 }
 
 }  // namespace
@@ -135,6 +353,8 @@ Result<CampaignBattle> Campaign::build_battle() const {
     out.spec.field = FieldSpec{};  // 360 x 240 m, deployment depth 60 m
     out.spec.max_ticks = kMaxTicks;
     out.spec.defender_side = 1;  // side B defends
+    const bool generals = s.politics.leaders.enabled && !s.old_battle_rules;
+    out.spec.extended = generals;
     out.spec.rules_version = kTacticsRulesVersion;
     out.spec.seed = foundation::Rng::derive(s.seed, foundation::RngTask::Battle, s.season,
                                             static_cast<std::uint32_t>(req.encounter_id))
@@ -232,7 +452,7 @@ Result<CampaignBattle> Campaign::build_battle() const {
             // regiments only.
             const CampaignAiStyle* style = s.style_of(sl.army->country);
             const std::uint8_t tactic = sl.army->country == s.player_country && !style ? s.battle_stance : style ? style->battle : 0;
-            if (tactic != 0) {
+            if (tactic != 0 && tactic != 4) {
                 const bool cavalry = (u->traits & kTraitCavalry) != 0;
                 if (tactic == 1) {  // attack: the whole line advances
                     rp.order.type = OrderType::Advance;
@@ -258,6 +478,72 @@ Result<CampaignBattle> Campaign::build_battle() const {
     fill_side(b_slots, Side::B, out.plan_b);
     if (out.plan_a.regiments.size() != a_slots.size() || out.plan_b.regiments.size() != b_slots.size()) {
         return battle_err("/encounter", "deployment_overflow", std::to_string(req.encounter_id));
+    }
+    if (!battle_involves_player()) return out;
+
+    for (int side = 0; side < 2; ++side) {
+        for (const Slot& sl : side == 0 ? a_slots : b_slots) {
+            if (sl.army->country != s.player_country) continue;
+            out.player_side = side;
+            out.player_regiments.push_back(sl.reg->id);
+        }
+    }
+    // Against the player the generals draw up the enemy's army; in balance runs both sides fight as usual.
+    auto by_general = [&](int side, Array array, bool attacks, std::uint64_t dice) {
+        std::vector<Drawn> all;
+        const std::vector<Slot>& slots = side == 0 ? a_slots : b_slots;
+        BattlePlan& plan = side == 0 ? out.plan_a : out.plan_b;
+        for (std::size_t i = 0; i < slots.size(); ++i) all.push_back(Drawn{&plan.regiments[i], s.unit(slots[i].reg->unit_key), slots[i].reg->men});
+        draw_up(std::move(all), side == 0 ? Side::A : Side::B, array, attacks, dice % 2 == 1);
+    };
+    if (generals && out.player_side >= 0 && !s.style_of(s.player_country)) {
+        const int enemy = 1 - out.player_side;
+        const std::uint64_t dice = out.spec.seed / 16;
+        const CampaignAiStyle* style = s.style_of((enemy == 0 ? a_slots : b_slots).front().army->country);
+        const std::uint8_t taste = style ? style->battle : 0;
+        Array array = static_cast<Array>(dice / 2 % 4);
+        bool attacks = enemy == 0;
+        if (enemy == 1) {  // the defender may wait: time is on his side
+            attacks = taste == 1;
+            if (!attacks) array = taste == 2 || dice / 2 % 2 == 0 ? Array::Wall : Array::Line;
+        } else if (taste == 3 && dice / 8 % 2 == 0) {
+            array = Array::Crescent;
+        }
+        by_general(enemy, array, attacks, dice);
+        out.enemy_array = kArrayNames[static_cast<int>(array)];
+        if (s.battle_stance == 4) {
+            const bool forward = out.player_side == 0;
+            by_general(out.player_side, forward ? static_cast<Array>(dice / 32 % 4) : Array::Line, forward, dice / 128);
+        }
+    }
+
+    // The player's own orders.
+    std::vector<RegimentPlan> orders;
+    if (!parse_battle_plan(s.battle_plan, orders)) return battle_err("/plan", "invalid_battle_plan", "");
+    if (!orders.empty() && out.player_side < 0) return battle_err("/plan", "not_your_regiment", "");
+    BattlePlan& mine = out.player_side == 1 ? out.plan_b : out.plan_a;
+    const std::vector<std::uint64_t>& own = out.player_regiments;
+    for (RegimentPlan& o : orders) {
+        const std::string ptr = "/plan/" + std::to_string(o.token);
+        if (std::find(own.begin(), own.end(), o.token) == own.end()) return battle_err(ptr, "not_your_regiment", "");
+        if (o.order.focus_token != 0) {
+            const bool foe = std::any_of(out.spec.regiments.begin(), out.spec.regiments.end(), [&](const RegimentSpec& r) {
+                return r.token == o.order.focus_token && static_cast<int>(r.side) != out.player_side;
+            });
+            if (!foe) return battle_err(ptr, "invalid_battle_target", std::to_string(o.order.focus_token));
+        }
+        for (RegimentPlan& rp : mine.regiments) {
+            if (rp.token != o.token) continue;
+            o.heading_mdeg = rp.heading_mdeg;
+            o.formation = rp.formation;
+            o.order.reserve.sector_heading_mdeg = rp.heading_mdeg;
+            if (o.order.reserve.has_line) {
+                const std::int64_t y = out.player_side == 0 ? out.spec.field.deployment_depth_mm : out.spec.field.height_mm - out.spec.field.deployment_depth_mm;
+                o.order.reserve.line_a = Vec2{0, y};
+                o.order.reserve.line_b = Vec2{out.spec.field.width_mm, y};
+            }
+            rp = o;
+        }
     }
     return out;
 }
@@ -306,7 +592,26 @@ bool Campaign::Impl::retreat_army(CampaignArmyState& a, std::uint32_t battle_pro
 }
 
 bool Campaign::known_battle_stance(const std::string& stance) {
-    return stance == "standard" || stance == "attack" || stance == "hold" || stance == "flank";
+    return stance == "standard" || stance == "attack" || stance == "hold" || stance == "flank" || stance == "generals";
+}
+
+const std::string& Campaign::battle_plan() const { return impl_->battle_plan; }
+
+Status Campaign::set_battle_plan(const std::string& plan) {
+    Impl& s = *impl_;
+    if (s.pending_encounters.empty() || !battle_involves_player()) {
+        return Status::err(foundation::make_error(ErrorCode::WrongPhase, "phase", "no_pending_battle", ""));
+    }
+    std::vector<RegimentPlan> orders;
+    if (!parse_battle_plan(plan, orders)) return Status::err(battle_err("plan", "invalid_battle_plan", ""));
+    s.battle_plan = plan;
+    return Status::success();
+}
+
+Status Campaign::let_generals_decide() {
+    impl_->battle_plan.clear();
+    impl_->battle_stance = impl_->politics.leaders.enabled && !impl_->old_battle_rules ? 4 : 0;
+    return Status::success();
 }
 
 Status Campaign::set_battle_stance(const std::string& stance) {
@@ -317,7 +622,7 @@ Status Campaign::set_battle_stance(const std::string& stance) {
     if (!known_battle_stance(stance)) {
         return Status::err(foundation::make_error(ErrorCode::InvalidArgument, "stance", "unknown_stance", stance));
     }
-    s.battle_stance = stance == "attack" ? 1 : stance == "hold" ? 2 : stance == "flank" ? 3 : 0;
+    s.battle_stance = stance == "attack" ? 1 : stance == "hold" ? 2 : stance == "flank" ? 3 : stance == "generals" ? 4 : 0;
     return Status::success();
 }
 
@@ -327,6 +632,8 @@ Status Campaign::accept_battle(const BattleResult& result) {
         return Status::err(foundation::make_error(ErrorCode::WrongPhase, "phase", "no_pending_battle", ""));
     }
     s.battle_stance = 0;  // the tactic belongs to one battle
+    s.battle_plan.clear();
+    s.old_battle_rules = false;
     const strategy::EncounterRequest req = s.pending_encounters.front();
     if (s.applied_encounters.count(req.encounter_id) != 0) {
         s.pending_encounters.erase(s.pending_encounters.begin());

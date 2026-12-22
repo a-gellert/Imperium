@@ -28,10 +28,11 @@ std::string read_text(const std::string& path) {
 
 // Runs the remaining season (P2-P9) without a session, playing any campaign battles with the
 // standard fixed plans. Returns when the next season opens in Planning or the campaign ends.
-bool finish_season(Campaign& c, int* battles = nullptr) {
+bool finish_season(Campaign& c, int* battles = nullptr, bool generals = false) {
     int guard = 0;
     while (!c.finished() && c.stage() != SeasonStage::Planning && guard++ < 500) {
         if (c.battle_ready()) {
+            if (generals) (void)c.let_generals_decide();  // as "auto_battle" of the session does
             auto built = c.build_battle();
             if (!built.ok()) return false;
             auto created = Battle::create(built.value().spec, built.value().plan_a, built.value().plan_b);
@@ -568,7 +569,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 12;
+    bad_version[0] = 13;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -926,7 +927,7 @@ bool play_season(Campaign& c) {
             break;
         }
     }
-    return c.commit_orders().ok() && finish_season(c);
+    return c.commit_orders().ok() && finish_season(c, nullptr, true);
 }
 }  // namespace
 
@@ -964,7 +965,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x23a0105782c67fcaULL);
+    SIM_CHECK_EQ(sums[0], 0x506d48348b7ee7d2ULL);
 }
 
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
@@ -1404,6 +1405,8 @@ std::vector<std::uint8_t> drop_state_tail(const std::vector<std::uint8_t>& state
 }
 // Diplomacy, and the leaders that came after it.
 std::vector<std::uint8_t> downgrade_state_v10_to_v9(const std::vector<std::uint8_t>& v10, std::size_t tail = 1) { return drop_state_tail(v10, 9, tail); }
+// Without a battle version 12 adds an empty text and a flag.
+std::vector<std::uint8_t> downgrade_state_v12_to_v11(const std::vector<std::uint8_t>& v12) { return drop_state_tail(v12, 11, 5); }
 std::vector<std::uint8_t> downgrade_state_v11_to_v10(const std::vector<std::uint8_t>& v11, std::size_t tail = 1) { return drop_state_tail(v11, 10, tail); }
 // A first-season campaign: the flag, two numbers a country, nothing earned by its people, no hired bands.
 std::size_t leaders_tail(const CampaignView& v) {
@@ -1614,13 +1617,13 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 10 is current; versions 9 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 12 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(fresh.value().encode_state());
+        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(fresh.value().encode_state()));
         SIM_CHECK(!state_v10.empty());
         SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v10[0]), 10U);
         SIM_CHECK(Campaign::decode_state(text, 42, {}, state_v10).ok());
@@ -1669,7 +1672,7 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
         std::vector<std::uint8_t> bad_version = state_v9;
-        bad_version[0] = 12;
+        bad_version[0] = 13;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -2631,6 +2634,107 @@ SIM_TEST(campaign_battle_stance_changes_player_orders_and_survives_snapshot) {
     SIM_CHECK(held->query().value().campaign.battle_stance == "standard");
 }
 
+SIM_TEST(campaign_battle_orders_of_single_regiments) {
+    static const std::vector<EventDef> kNoEvents;
+    StartSpec spec;
+    spec.session_id = "plan";
+    spec.scenario = "italy_slice";
+    spec.scenario_json = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    spec.seed = 42;
+    auto created = Session::create_campaign(spec, kNoEvents);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    std::unique_ptr<Session> session = std::move(created.value());
+    int request = 0;
+    auto send = [&](Session& s, const std::string& kind, std::map<std::string, std::string> payload = {}) {
+        const View cur = s.query().value();
+        CommandEnvelope e;
+        e.session_id = cur.session_id;
+        e.expected_revision = cur.revision;
+        e.request_id = "r" + std::to_string(++request);
+        e.kind = kind;
+        e.payload = std::move(payload);
+        return s.submit(e);
+    };
+    // Wait until somebody attacks.
+    for (int season = 0; season < 40 && session->query().value().phase == SessionPhase::Planning; ++season) {
+        const View v = session->query().value();
+        for (std::size_t i = 0; v.campaign.event.pending && i < v.campaign.event.choice_available.size(); ++i) {
+            if (v.campaign.event.choice_available[i] && send(*session, "choose_event", {{"choice", std::to_string(i)}}).ok()) break;
+        }
+        SIM_CHECK(send(*session, "commit_orders").ok());
+        for (int guard = 0; guard < 500 && session->query().value().phase == SessionPhase::Resolving; ++guard) SIM_CHECK(session->advance(1).ok());
+    }
+    SIM_CHECK(session->query().value().phase == SessionPhase::Deployment);
+    if (session->query().value().phase != SessionPhase::Deployment) return;
+    const BattlePlanView start = session->battle_plan().value();
+    SIM_CHECK(!start.enemy_array.empty());  // an enemy general has drawn up his army
+    SIM_CHECK(!start.regiments.empty());
+    SIM_CHECK(!session->query().value().campaign.battle_orders);
+    Frame frame;
+    SIM_CHECK(session->write_frame(frame).ok());
+    std::uint64_t foe = 0;
+    for (const FrameItem& it : frame.items) if (static_cast<int>(it.side) != start.player_side) foe = it.token;
+
+    // One regiment goes to the corner, stands deep and attacks a chosen enemy after a delay.
+    const RegimentPlan& first = start.regiments.front();
+    const std::int64_t y = start.player_side == 0 ? 11000 : 229000;
+    const std::string id = std::to_string(first.token);
+    const std::string order = id + " 22000 " + std::to_string(y) + " 2 advance 20 - " + std::to_string(foe) + " 60000,120000/90000,125000";
+    SIM_CHECK(send(*session, "deploy", {{"plan", order}}).ok());
+    SIM_CHECK(session->query().value().phase == SessionPhase::Deployment);
+    SIM_CHECK(session->query().value().campaign.battle_orders);
+    auto mine = [&](Session& s) {
+        const BattlePlanView now = s.battle_plan().value();
+        for (const RegimentPlan& rp : now.regiments) if (rp.token == first.token) return rp;
+        return RegimentPlan{};
+    };
+    const RegimentPlan moved = mine(*session);
+    SIM_CHECK_EQ(moved.pos.x, 22000);
+    SIM_CHECK(moved.ranks == Ranks::Deep);
+    SIM_CHECK(moved.order.type == OrderType::Flank);
+    SIM_CHECK_EQ(moved.order.delay_ticks, 400);
+    SIM_CHECK_EQ(moved.order.focus_token, foe);
+    SIM_CHECK_EQ(moved.order.waypoints.size(), 2U);
+
+    // Wrong orders are refused and leave the accepted ones as they were.
+    const std::uint64_t before = session->query().value().campaign.checksum;
+    const std::string at = id + " 22000 " + std::to_string(y);
+    for (const std::string& bad : {std::string("rubbish"), id + " 22000 120000 0 hold 0 - 0 -", std::to_string(foe) + " 22000 11000 0 hold 0 - 0 -",
+                                   at + " 3 hold 0 - 0 -", at + " 0 hold 5 - 0 -", at + " 0 reserve 0 - 0 -", at + " 0 reserve 0 ally" + id + " 0 -",
+                                   at + " 0 advance 0 - " + id + " -", at + " 0 hold 0 - 0 1,1", at + " 0 hold 0 - 0 -;" + at + " 0 hold 0 - 0 -"}) {
+        SIM_CHECK(!send(*session, "deploy", {{"plan", bad}}).ok());
+        SIM_CHECK_EQ(session->query().value().campaign.checksum, before);
+    }
+    for (const char* when : {"t45", "line", "near60"}) SIM_CHECK(send(*session, "deploy", {{"plan", at + " 0 reserve 0 " + when + " 0 -"}}).ok());
+    SIM_CHECK(mine(*session).order.reserve.near_mm == 60000);
+    SIM_CHECK(send(*session, "deploy", {{"plan", order}}).ok());
+
+    // The orders survive a save before and during the battle.
+    auto reload = [&](Session& s, const char* name) {
+        auto image = s.snapshot();
+        SIM_CHECK(image.ok());
+        auto again = Session::restore_campaign(image.value(), name, kNoEvents);
+        SIM_CHECK(again.ok());
+        return std::move(again.value());
+    };
+    std::unique_ptr<Session> copy = reload(*session, "copy");
+    SIM_CHECK_EQ(mine(*copy).pos.x, 22000);
+    SIM_CHECK(send(*session, "commit_plan").ok());
+    SIM_CHECK(send(*copy, "commit_plan").ok());
+    SIM_CHECK(session->advance(300).ok());
+    copy = reload(*session, "fight");
+    SIM_CHECK(session->advance(100000).ok());
+    SIM_CHECK(copy->advance(100000).ok());
+    SIM_CHECK(session->battle_result() != nullptr && copy->battle_result() != nullptr);
+    SIM_CHECK_EQ(session->battle_result()->checksum, copy->battle_result()->checksum);
+    std::int64_t dead = 0, kills = 0;
+    for (const RegimentOutcome& o : session->battle_result()->outcomes) dead += o.dead, kills += o.kills;
+    SIM_CHECK(dead > 0 && kills <= dead + 2 && kills + 60 >= dead);
+    SIM_CHECK(send(*session, "accept_report").ok());
+    SIM_CHECK(!session->query().value().campaign.battle_orders);
+}
+
 namespace {
 std::string slice_with(const std::string& from, const std::string& to) {
     std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
@@ -3487,7 +3591,7 @@ SIM_TEST(diplomacy_state_roundtrip_and_old_saves) {
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
     // A save of the previous version: the same without the block at the end (flag, fear, three numbers a country, two empty lists).
-    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(c.encode_state(), leaders_tail(c.view())), 1 + 36 * 4 + 6 * 12 + 8));
+    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(c.encode_state()), leaders_tail(c.view())), 1 + 36 * 4 + 6 * 12 + 8));
     SIM_CHECK(old.ok());
     for (int i = 0; i < 6; ++i) SIM_CHECK(next_season(c));
     (void)c.diplomacy_order("send_gift", kLucania);

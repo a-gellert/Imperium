@@ -136,7 +136,7 @@ function App:toggle_language()
 	self:store_settings()
 	if self.screen == "menu" then menu.refresh(self.menu)
 	elseif self.screen == "campaign" then campaign.refresh(self.campaign)
-	elseif self.screen == "battle" then battle.refresh_panel(self.battle) end
+	elseif self.screen == "battle" then battle.relabel(self.battle) end
 end
 
 function App:unit_costs(scenario)
@@ -265,6 +265,7 @@ function App:press(x, y)
 	local b = kit.find_button(x, y)
 	local over = kit.over_guide(x, y)
 	self.pointer = { x = x, y = y, x0 = x, y0 = y, t = 0, button = b, over = over,
+		field = not b and not over and self.screen == "battle" and battle.press(self.battle, x, y),
 		map = not b and not over and self:on_map() and not campaign.over_ui(c, x, y) }
 	if b then kit.press(b) end
 end
@@ -274,6 +275,7 @@ function App:drag(x, y)
 	if not p then return end
 	if not p.moved and math.abs(x - p.x0) + math.abs(y - p.y0) > (self.touch and 16 or 8) then p.moved = true end
 	if p.moved and p.map and not p.peek and self:on_map() then campaign.pan(self.campaign, x - p.x, y - p.y) end
+	if p.moved and p.field and self.screen == "battle" then battle.drag(self.battle, x, y) end
 	p.x, p.y = x, y
 end
 
@@ -287,6 +289,8 @@ function App:release(x, y)
 		-- a panel redrawn meanwhile has new buttons in the old places
 		if b and (b == p.button or (not kit.alive(p.button) and not p.moved)) and b.on_click then b.on_click(b) end
 		if self.touch then kit.unhover() end
+	elseif p.field then
+		if self.screen == "battle" then battle.release(self.battle, x, y, p.moved) end
 	elseif p.map and not p.moved and not p.peek and self:on_map() then
 		campaign.map_click(self.campaign, x, y)
 	end
@@ -311,6 +315,7 @@ function App:pinch(touches)
 	end
 	if self.pointer then
 		if self.pointer.button then kit.unpress(self.pointer.button) end
+		if self.pointer.field then battle.cancel(self.battle) end
 		self.pointer = nil
 	end
 	local ax, ay = kit.to_plane(live[1].x, live[1].y)
@@ -373,6 +378,8 @@ function on_input(self, action_id, action)
 		elseif app.screen == "campaign" and kit.modal_open() then
 			campaign.modal_key(app.campaign, false)
 		elseif app.screen == "campaign" and campaign.escape(app.campaign) then
+			return true
+		elseif app.screen == "battle" and battle.escape(app.battle) then
 			return true
 		elseif app.screen ~= "menu" then
 			app:open_menu()

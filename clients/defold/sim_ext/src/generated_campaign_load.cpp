@@ -925,7 +925,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             st.tall = sj["tall"].as_bool(false);
             if (sj.contains("battle")) {
                 const std::string& b = sj["battle"].as_string();
-                if (!Campaign::known_battle_stance(b)) return err(ptr + "/battle", "unknown_stance", b);
+                if (!Campaign::known_battle_stance(b) || b == "generals") return err(ptr + "/battle", "unknown_stance", b);
                 st.battle = b == "attack" ? 1 : b == "hold" ? 2 : b == "flank" ? 3 : 0;
             }
             for (std::size_t k = 0; k < sj["build"].size(); ++k) {

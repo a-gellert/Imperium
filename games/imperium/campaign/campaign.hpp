@@ -332,8 +332,9 @@ struct CampaignView {
     // Planning drafts queued for P2, in submission order (e.g. "order_build:capua:market").
     // The rest of the view is projected as if the drafts had been applied.
     std::vector<std::string> pending_orders;
-    // Player's tactic for the pending battle: standard, attack, hold or flank.
+    // Player's tactic for the pending battle: standard, attack, hold, flank or generals.
     std::string battle_stance = "standard";
+    bool battle_orders = false;  // the player has given orders of his own on top of the tactic
     std::uint64_t checksum = 0;
     std::vector<std::string> log;  // recent journal entries, oldest first
 };
@@ -345,6 +346,9 @@ struct CampaignBattle {
     sim::tactics::BattlePlan plan_b;
     std::vector<std::string> variants{"standard"};
     std::map<std::string, std::string> descriptions{{"standard", "Campaign field battle"}};
+    std::int32_t player_side = -1;                 // 0 or 1; -1 when the player does not take part
+    std::vector<std::uint64_t> player_regiments;   // the player's own: only they take his orders
+    std::string enemy_array;                       // how the enemy general has drawn up his army; empty = plain rows
 };
 
 class Campaign {
@@ -426,6 +430,16 @@ public:
     // battle with the player is pending. The session rebuilds the battle after a change.
     foundation::Status set_battle_stance(const std::string& stance);
     static bool known_battle_stance(const std::string& stance);
+    // Orders of the player's regiments on top of the tactic, one record per regiment joined by ';':
+    //   "token x_mm y_mm ranks order delay_s condition focus waypoints"
+    // ranks 0 normal, 1 wide, 2 deep; order hold|advance|screen|reserve; condition for a reserve:
+    // - | t30 t45 t60 t90 | line | ally<token> | near<metres>; focus = the enemy to attack or the regiment
+    // to screen, 0 = none; waypoints "x,y/x,y" or -. An empty text removes the orders. The command only
+    // checks the text; whether the regiments fit on the field is checked by build_battle.
+    foundation::Status set_battle_plan(const std::string& plan);
+    const std::string& battle_plan() const;
+    // Lets the generals draw up the player's army when the rules have generals; otherwise the standard tactic.
+    foundation::Status let_generals_decide();
 
     // --- Persistence (binary state section, versioned) ---
     std::vector<std::uint8_t> encode_state() const;

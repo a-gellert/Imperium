@@ -7,6 +7,8 @@
 //   sim.submit(handle, envelope)         -> receipt | nil, error
 //   sim.advance(handle, units)           -> progress | nil, error
 //   sim.write_frame(handle)              -> flat array | nil, error
+//   sim.battle_plan(handle)              -> the player's plan of a campaign battle | nil, error
+//   sim.battle_report(handle)            -> what every regiment has done | nil, error
 //   sim.close(handle)                    -> true
 //   sim.preview / sim.save / sim.restore -> nil, {code="UNSUPPORTED"} (next stages)
 //
@@ -179,6 +181,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_setfield(L, -2, "winner_country");
     push_string_field(L, "end_reason", cv.end_reason);
     push_string_field(L, "battle_stance", cv.battle_stance);
+    lua_pushboolean(L, cv.battle_orders ? 1 : 0);
+    lua_setfield(L, -2, "battle_orders");
     lua_pushinteger(L, static_cast<lua_Integer>(cv.season));
     lua_setfield(L, -2, "season");
     lua_pushinteger(L, static_cast<lua_Integer>(cv.seasons_total));
@@ -970,7 +974,7 @@ int l_advance(lua_State* L) {
 }
 
 // Returns a flat array: { tick, finished, count, token, x_mm, y_mm, heading_mdeg,
-//   formation, side, status, men, morale_milli, flags, ... } with 10 values per item.
+//   formation + 4 * ranks, side, status, men, morale_milli, flags, ... } with 10 values per item.
 int l_write_frame(lua_State* L) {
     sim::imperium::Session* s = get_session(L, 1);
     if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
@@ -994,7 +998,7 @@ int l_write_frame(lua_State* L) {
         lua_rawseti(L, -2, n++);
         lua_pushinteger(L, static_cast<lua_Integer>(it.heading_mdeg));
         lua_rawseti(L, -2, n++);
-        lua_pushinteger(L, static_cast<lua_Integer>(it.formation));
+        lua_pushinteger(L, static_cast<lua_Integer>(it.formation) + 4 * static_cast<lua_Integer>(it.ranks));
         lua_rawseti(L, -2, n++);
         lua_pushinteger(L, static_cast<lua_Integer>(it.side));
         lua_rawseti(L, -2, n++);
@@ -1007,6 +1011,107 @@ int l_write_frame(lua_State* L) {
         lua_pushinteger(L, static_cast<lua_Integer>(it.flags));
         lua_rawseti(L, -2, n++);
     }
+    return 1;
+}
+
+// sim.battle_plan(handle) -> { player_side, enemy_array, width, height, depth, regiments = { { token, x, y,
+//   ranks, order, delay, condition, focus, waypoints = { x, y, ... } }, ... } } | nil, error
+// The words are those of the "deploy" command (see Campaign::set_battle_plan).
+int l_battle_plan(lua_State* L) {
+    sim::imperium::Session* s = get_session(L, 1);
+    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
+    auto res = s->battle_plan();
+    if (!res.ok()) return push_foundation_error(L, res.error());
+    const sim::imperium::BattlePlanView& v = res.value();
+    lua_newtable(L);
+    push_int_field(L, "player_side", v.player_side);
+    push_string_field(L, "enemy_array", v.enemy_array);
+    push_int_field(L, "width", v.field.width_mm);
+    push_int_field(L, "height", v.field.height_mm);
+    push_int_field(L, "depth", v.field.deployment_depth_mm);
+    lua_newtable(L);
+    int n = 1;
+    for (const sim::tactics::RegimentPlan& rp : v.regiments) {
+        const sim::tactics::OrderSpec& o = rp.order;
+        lua_newtable(L);
+        push_int_field(L, "token", static_cast<std::int64_t>(rp.token));
+        push_int_field(L, "x", rp.pos.x);
+        push_int_field(L, "y", rp.pos.y);
+        push_int_field(L, "ranks", static_cast<std::int64_t>(rp.ranks));
+        push_string_field(L, "order", o.type == sim::tactics::OrderType::Flank ? "advance" : sim::tactics::to_string(o.type));
+        push_int_field(L, "delay", o.delay_ticks / sim::tactics::kTicksPerSecond);
+        std::string when = "-";
+        if (o.type == sim::tactics::OrderType::Reserve) {
+            const sim::tactics::ReserveSpec& r = o.reserve;
+            if (r.watch_token != 0) when = "ally" + std::to_string(r.watch_token);
+            else if (r.near_mm > 0) when = "near" + std::to_string(r.near_mm / 1000);
+            else if (r.has_line) when = "line";
+            else when = "t" + std::to_string(r.timer_ticks / sim::tactics::kTicksPerSecond);
+        }
+        push_string_field(L, "condition", when);
+        push_int_field(L, "focus", static_cast<std::int64_t>(o.type == sim::tactics::OrderType::Screen ? o.screen_token : o.focus_token));
+        lua_newtable(L);
+        int k = 1;
+        for (const sim::math::Vec2& w : o.waypoints) {
+            lua_pushnumber(L, static_cast<lua_Number>(w.x));
+            lua_rawseti(L, -2, k++);
+            lua_pushnumber(L, static_cast<lua_Number>(w.y));
+            lua_rawseti(L, -2, k++);
+        }
+        lua_setfield(L, -2, "waypoints");
+        lua_rawseti(L, -2, n++);
+    }
+    lua_setfield(L, -2, "regiments");
+    return 1;
+}
+
+// sim.battle_report(handle) -> { regiments = { { token, side, men, dead, kills, status, morale, fatigue, rout,
+//   flank, rear, surrounded, reserve, causes = { reason = lost morale } }, ... }, events = { { tick, token,
+//   kind, detail }, ... } } | nil, error. Moments are ticks, 0 = never.
+int l_battle_report(lua_State* L) {
+    sim::imperium::Session* s = get_session(L, 1);
+    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
+    const sim::tactics::BattleResult* r = s->battle_result();
+    if (!r) return push_error(L, "WRONG_PHASE", "phase", "no_battle_yet", "");
+    lua_newtable(L);
+    lua_newtable(L);
+    int n = 1;
+    for (const sim::tactics::RegimentOutcome& o : r->outcomes) {
+        lua_newtable(L);
+        push_int_field(L, "token", static_cast<std::int64_t>(o.token));
+        push_int_field(L, "side", static_cast<std::int64_t>(o.side));
+        push_int_field(L, "men", o.initial_men);
+        push_int_field(L, "dead", o.dead);
+        push_int_field(L, "kills", o.kills);
+        push_string_field(L, "status", sim::tactics::to_string(o.status));
+        push_int_field(L, "morale", o.morale_milli);
+        push_int_field(L, "fatigue", o.fatigue_milli);
+        push_int_field(L, "rout", o.first_rout_tick);
+        push_int_field(L, "flank", o.first_flank_tick);
+        push_int_field(L, "rear", o.first_rear_tick);
+        push_int_field(L, "surrounded", o.first_surrounded_tick);
+        push_int_field(L, "reserve", o.reserve_activation_tick);
+        std::map<std::string, std::int64_t> causes;
+        for (const sim::tactics::MoraleChange& c : o.morale_log) {
+            if (c.delta_milli < 0) causes[c.reason] -= c.delta_milli;
+        }
+        lua_newtable(L);
+        for (const auto& kv : causes) push_int_field(L, kv.first.c_str(), kv.second);
+        lua_setfield(L, -2, "causes");
+        lua_rawseti(L, -2, n++);
+    }
+    lua_setfield(L, -2, "regiments");
+    lua_newtable(L);
+    n = 1;
+    for (const sim::tactics::BattleEvent& e : r->events) {
+        lua_newtable(L);
+        push_int_field(L, "tick", e.tick);
+        push_int_field(L, "token", static_cast<std::int64_t>(e.token));
+        push_string_field(L, "kind", e.kind);
+        push_string_field(L, "detail", e.detail);
+        lua_rawseti(L, -2, n++);
+    }
+    lua_setfield(L, -2, "events");
     return 1;
 }
 
@@ -1023,6 +1128,7 @@ const luaL_reg Module_methods[] = {
     {"open", l_open},         {"query", l_query},     {"preview", l_preview},
     {"submit", l_submit},     {"advance", l_advance}, {"write_frame", l_write_frame},
     {"save", l_save},         {"restore", l_restore}, {"close", l_close},
+    {"battle_plan", l_battle_plan}, {"battle_report", l_battle_report},
     {0, 0},
 };
 

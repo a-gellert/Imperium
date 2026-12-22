@@ -506,6 +506,154 @@ SIM_TEST(bodyguard_keeps_neighbours_in_line) {
     SIM_CHECK(routed_at(true) > routed_at(false));
 }
 
+// --- extended rules: ranks, conditions of a reserve, encirclement, the running ---
+
+SIM_TEST(ranks_trade_width_for_weight) {
+    SIM_CHECK_EQ(formation_extent(Formation::Line, Ranks::Wide).half_w, 28000);
+    SIM_CHECK_EQ(formation_extent(Formation::Line, Ranks::Deep).half_w, 14000);
+    auto duel = [](Ranks ranks) {
+        Duel d;
+        d.spec.extended = true;
+        d.add(Side::A, 0, {150 * kM, 100 * kM}, advance_order()).mass = 100;
+        d.a.regiments.back().ranks = ranks;
+        d.add(Side::B, 0, {150 * kM, 135 * kM}, hold_order()).mass = 100;
+        Battle battle = d.start();
+        for (int i = 0; i < 700; ++i) battle.step();
+        return std::make_pair(battle.unit_view(1).men, battle.unit_view(1).y_mm);
+    };
+    const auto normal = duel(Ranks::Normal), wide = duel(Ranks::Wide), deep = duel(Ranks::Deep);
+    SIM_CHECK(wide.first < normal.first);      // laps round and kills more
+    SIM_CHECK(deep.first > normal.first);      // fewer men strike
+    SIM_CHECK(deep.second > normal.second);    // but they push the enemy off his place
+}
+
+SIM_TEST(reserve_helps_the_regiment_it_watches) {
+    for (int by = 0; by < 2; ++by) {
+        Duel d;
+        d.spec.extended = true;
+        d.add(Side::A, 0, {150 * kM, 100 * kM}, hold_order());
+        OrderSpec wait;
+        wait.type = OrderType::Reserve;
+        if (by == 0) wait.reserve.watch_token = 1;
+        else wait.reserve.near_mm = 60000;
+        d.add(Side::A, 1, {150 * kM, 60 * kM}, wait);
+        d.add(Side::B, 1, {150 * kM, 200 * kM}, advance_order());
+        d.add(Side::B, 1, {200 * kM, 200 * kM}, advance_order());
+        Battle battle = d.start();
+        while (!battle.finished() && !battle.unit_view(1).reserve_activated) battle.step();
+        SIM_CHECK(battle.unit_view(1).reserve_activated);
+        SIM_CHECK(has_event(battle.result(), battle.tick(), 2, "reserve_activated"));
+        const bool wavers = battle.unit_view(0).morale_milli < 40000 || battle.unit_view(0).status != UnitOutcome::Active;
+        SIM_CHECK_EQ(wavers, by == 0);
+        for (int i = 0; i < 300; ++i) battle.step();
+        SIM_CHECK(battle.unit_view(1).y_mm != 60 * kM);
+    }
+    Duel wrong;
+    wrong.add(Side::A, 0, {150 * kM, 100 * kM}, hold_order());
+    wrong.add(Side::B, 0, {150 * kM, 200 * kM}, hold_order());
+    wrong.a.regiments[0].order.type = OrderType::Reserve;
+    wrong.a.regiments[0].order.reserve.watch_token = 2;  // an enemy
+    SIM_CHECK(!Battle::create(wrong.spec, wrong.a, wrong.b).ok());
+}
+
+SIM_TEST(surrounded_regiment_breaks_sooner_and_the_running_are_cut_down) {
+    auto fight = [](bool extended) {
+        Duel d;
+        d.spec.extended = extended;
+        d.spec.field.deployment_depth_mm = 120000;
+        d.add(Side::A, 0, {150 * kM, 100 * kM}, hold_order());
+        d.add(Side::B, 0, {150 * kM, 135 * kM}, advance_order());
+        OrderSpec round = advance_via({{230 * kM, 100 * kM}, {200 * kM, 60 * kM}, {150 * kM, 60 * kM}});
+        d.add(Side::B, 3, {230 * kM, 135 * kM}, round);
+        Battle battle = d.start();
+        battle.run();
+        return battle;
+    };
+    const Battle plain = fight(false), full = fight(true);
+    const RegimentOutcome& a = plain.result().outcomes[0];
+    const RegimentOutcome& b = full.result().outcomes[0];
+    SIM_CHECK(b.first_surrounded_tick > 0);
+    SIM_CHECK(b.first_rout_tick > 0);
+    SIM_CHECK(b.first_rout_tick < a.first_rout_tick);
+    SIM_CHECK_EQ(a.first_surrounded_tick, 0);
+    const std::int32_t kills = full.result().outcomes[1].kills + full.result().outcomes[2].kills;
+    SIM_CHECK(kills >= b.dead - 2 && kills <= b.dead + 2);
+}
+
+// The promise of the game: 600 men beat 900 of the same kind when they are drawn up better, and lose to
+// them in plain rows. The plans were found by a search over random deployments (1-2 of a hundred win).
+SIM_TEST(six_hundred_beat_nine_hundred_by_deployment) {
+    struct Post { std::int64_t x, y; Ranks ranks; OrderSpec order; };
+    auto wing = [](std::int64_t x, std::int64_t y, std::int32_t delay) {
+        OrderSpec o = advance_via({{x * kM, y * kM}}, delay);
+        o.type = OrderType::Flank;
+        return o;
+    };
+    auto wait = [](std::int64_t near_m) {
+        OrderSpec o;
+        o.type = OrderType::Reserve;
+        o.reserve.near_mm = near_m * kM;
+        return o;
+    };
+    OrderSpec hold_late;
+    hold_late.delay_ticks = 600;
+    auto fight = [&](const std::vector<Post>& posts, bool enemy_comes) {
+        Duel d;
+        d.spec.extended = true;
+        d.spec.field.deployment_depth_mm = 60000;
+        auto dress = [](RegimentSpec& r, int kind) {  // the real qualities of the campaign troops
+            r.volley = VolleySpec{};
+            if (kind == 0) r.men = 100, r.attack_milli = 11000, r.defense_milli = 7000, r.start_morale_milli = 65000, r.speed_mm_per_tick = 75, r.traits = 0, r.armour_milli = 2000, r.pierce_milli = 2000, r.charge_pct = 10, r.mass = 90, r.discipline = 60, r.stamina = 110;
+            if (kind == 1) r.men = 100, r.attack_milli = 8000, r.defense_milli = 9000, r.start_morale_milli = 60000, r.speed_mm_per_tick = 65, r.traits = kTraitSpearmen, r.armour_milli = 1000, r.mass = 100, r.discipline = 60, r.agility = 90;
+            if (kind == 2) r.men = 60, r.attack_milli = 10000, r.defense_milli = 7000, r.start_morale_milli = 62000, r.speed_mm_per_tick = 160, r.traits = kTraitCavalry, r.charge_pct = 60, r.mass = 90, r.stamina = 120, r.agility = 130;
+            if (kind == 3) r.men = 80, r.attack_milli = 6000, r.defense_milli = 5000, r.start_morale_milli = 50000, r.speed_mm_per_tick = 80, r.traits = kTraitRanged, r.pierce_milli = 1000, r.mass = 45, r.discipline = 45, r.volley = VolleySpec{true, 100000, 8000, 12, 100};
+        };
+        for (std::size_t i = 0; i < 7; ++i) {
+            dress(d.add(Side::A, 0, {posts[i].x * kM, posts[i].y * kM}, posts[i].order), i < 4 ? 0 : i < 6 ? 2 : 3);
+            d.a.regiments.back().ranks = posts[i].ranks;
+        }
+        for (int i = 0; i < 9; ++i) {
+            const std::int64_t x = 60 + (i % 6) * 50 + (i > 5 ? 50 : 0);
+            dress(d.add(Side::B, 0, {x * kM, (i < 6 ? 186 : 216) * kM}, enemy_comes ? advance_order() : hold_order()), i % 2);
+        }
+        Battle battle = d.start();
+        battle.run();
+        std::int32_t men[2] = {0, 0};
+        for (const RegimentSpec& r : d.spec.regiments) men[static_cast<int>(r.side)] += r.men;
+        SIM_CHECK_EQ(men[0], 600);
+        SIM_CHECK_EQ(men[1], 900);
+        return battle;
+    };
+    const std::vector<Post> plain = {{110, 54, Ranks::Normal, advance_order()}, {160, 54, Ranks::Normal, advance_order()}, {210, 54, Ranks::Normal, advance_order()},
+                                     {260, 54, Ranks::Normal, advance_order()}, {60, 24, Ranks::Normal, hold_order()}, {310, 24, Ranks::Normal, hold_order()}, {160, 24, Ranks::Normal, hold_order()}};
+    SIM_CHECK_EQ(fight(plain, false).result().winner, 1);
+    SIM_CHECK_EQ(fight(plain, true).result().winner, 1);
+    const std::vector<Post> one_wing = {{116, 50, Ranks::Deep, advance_order(200)}, {162, 34, Ranks::Deep, wait(60)}, {162, 18, Ranks::Deep, advance_order(400)},
+                                        {116, 34, Ranks::Normal, advance_order()}, {199, 18, Ranks::Normal, wing(22, 155, 600)}, {336, 34, Ranks::Deep, wing(22, 155, 200)}, {71, 50, Ranks::Normal, advance_order(200)}};
+    const Battle won = fight(one_wing, false);
+    SIM_CHECK_EQ(won.result().winner, 0);
+    SIM_CHECK(won.result().reason == BattleEndReason::TimeoutAttacker);
+    const std::vector<Post> both_wings = {{215, 18, Ranks::Normal, advance_order(400)}, {169, 18, Ranks::Deep, hold_late}, {123, 18, Ranks::Normal, wait(20)},
+                                          {169, 34, Ranks::Deep, advance_order(200)}, {72, 18, Ranks::Wide, wing(22, 101, 0)}, {310, 34, Ranks::Normal, wing(338, 118, 0)}, {283, 50, Ranks::Normal, advance_order()}};
+    SIM_CHECK_EQ(fight(both_wings, true).result().winner, 0);
+}
+
+SIM_TEST(archers_shoot_over_their_own) {
+    auto volleys = [](bool extended) {
+        Duel d;
+        d.spec.extended = extended;
+        d.add(Side::A, 0, {150 * kM, 100 * kM}, hold_order());
+        d.add(Side::A, 2, {150 * kM, 85 * kM}, hold_order());
+        d.add(Side::B, 0, {150 * kM, 140 * kM}, hold_order());
+        d.spec.max_ticks = 600;
+        Battle battle = d.start();
+        battle.run();
+        return battle.result().outcomes[1].volleys_fired;
+    };
+    SIM_CHECK_EQ(volleys(false), 0);
+    SIM_CHECK(volleys(true) > 3);
+}
+
 SIM_TEST(full_battle_runtime_is_bounded) {
     TwoFords f = make_two_fords(true);
     const auto t0 = std::chrono::steady_clock::now();

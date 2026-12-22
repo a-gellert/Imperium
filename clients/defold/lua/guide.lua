@@ -267,7 +267,9 @@ function G:draw(cur, windowed)
 		campaign.place_window(C, true)
 	elseif app.screen == "battle" then
 		-- the armies meet in the middle of the field, so at its side
-		gui.set_position(card, kit.v3(v.x0 + 8 + w * s / 2, v.y0 + 12 + h * s / 2))
+		-- (at deployment the lower part of it is where the player draws up his army)
+		local deploying = app.battle.plan ~= nil
+		gui.set_position(card, kit.v3(v.x0 + 8 + w * s / 2, deploying and app.battle.bar_bottom - 12 - h * s / 2 or v.y0 + 12 + h * s / 2))
 	else
 		local left, right = v.x0 + 344 * math.min(v.k, 1.15), v.x1 - 344 * math.min(v.k, 1.2)
 		s = math.min(s, (right - left) / w)

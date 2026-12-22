@@ -36,13 +36,17 @@ enum class Side : std::uint8_t { A = 0, B = 1 };
 
 enum class Formation : std::uint8_t { Line = 0, Column = 1, Phalanx = 2 };
 
+// How deep the men stand: Wide laps round the enemy's flanks and strikes with more men, Deep pushes
+// harder and bears shocks better but fights on a narrow front.
+enum class Ranks : std::uint8_t { Normal = 0, Wide = 1, Deep = 2 };
+
 struct FormationExtent {
     std::int64_t half_w = 20000;
     std::int64_t half_d = 4000;
 };
 
-// Line 40x8 m, column 16x20 m, phalanx 36x10 m (GDD §11).
-FormationExtent formation_extent(Formation f);
+// Line 40x8 m, column 16x20 m, phalanx 36x10 m (GDD §11); Wide takes 7/5 of the front, Deep 7/10.
+FormationExtent formation_extent(Formation f, Ranks ranks = Ranks::Normal);
 
 // Trait flags used by the prototype rules. They describe behaviour, not unit names.
 enum TraitFlags : std::uint32_t {
@@ -133,6 +137,10 @@ struct ReserveSpec {
     std::int32_t timer_ticks = 0;
     // Direction of the counter-advance when activated by the timer.
     std::int32_t sector_heading_mdeg = 90000;
+    // The reserve also goes in when this friendly regiment wavers, is surrounded or runs (0 = none)...
+    std::uint64_t watch_token = 0;
+    // ...or when an enemy comes this close (0 = never).
+    std::int64_t near_mm = 0;
 };
 
 struct OrderSpec {
@@ -150,6 +158,7 @@ struct RegimentPlan {
     std::int32_t heading_mdeg = 0;
     Formation formation = Formation::Line;
     OrderSpec order;
+    Ranks ranks = Ranks::Normal;
 };
 
 struct BattlePlan {
@@ -164,6 +173,10 @@ struct BattleSpec {
     std::int32_t defender_side = -1;  // -1 meeting engagement, 0 = A defends, 1 = B defends
     std::uint64_t seed = 0;
     std::uint32_t rules_version = kTacticsRulesVersion;
+    // Rules beyond the reference set: surrounded regiments lose heart, the running are cut down,
+    // marksmen shoot over their own and halt to shoot on the advance, a regiment caught from behind
+    // turns round.
+    bool extended = false;
 };
 
 enum class UnitOutcome : std::uint8_t {
@@ -194,6 +207,8 @@ struct RegimentOutcome {
     std::int32_t first_rear_tick = 0;
     std::int32_t reserve_activation_tick = 0;
     std::int32_t volleys_fired = 0;
+    std::int32_t kills = 0;                // men it struck down (rounded down)
+    std::int32_t first_surrounded_tick = 0;
     std::vector<MoraleChange> morale_log;
 };
 
@@ -203,12 +218,14 @@ enum class BattleEndReason : std::uint8_t {
     MutualRout = 2,        // both sides lost all combat-capable regiments
     TimeoutDefender = 3,   // time expired, defender wins
     TimeoutMeeting = 4,    // time expired in a meeting engagement
+    TimeoutAttacker = 5,   // extended rules: time expired, but the attacker has half as many men again in line
 };
 
 struct BattleEvent {
     std::int32_t tick = 0;
     std::uint64_t token = 0;
-    std::string kind;    // breakthrough, reserve_activated, rout, destroyed, escaped
+    // breakthrough, reserve_activated, rout, destroyed, escaped, trample; extended rules: surrounded, broke_in
+    std::string kind;
     std::string detail;
     std::int64_t value = 0;
 };
@@ -233,7 +250,10 @@ struct FrameItem {
     UnitOutcome status = UnitOutcome::Active;
     std::int32_t men = 0;
     std::int32_t morale_milli = 0;
-    std::uint32_t flags = 0;  // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back
+    // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back, bit 4: surrounded,
+    // bit 5: still waits for its moment (a delay or a reserve)
+    std::uint32_t flags = 0;
+    Ranks ranks = Ranks::Normal;
 };
 
 struct Frame {

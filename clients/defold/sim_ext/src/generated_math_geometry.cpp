@@ -85,18 +85,24 @@ std::int32_t heading_between(Vec2 from, Vec2 to) {
     const std::int64_t dx = to.x - from.x;
     const std::int64_t dy = to.y - from.y;
     if (dx == 0 && dy == 0) return 0;
-    // Maximise the dot product with the discrete table (ties: smaller index).
+    // Maximise the dot product with the discrete table (ties: smaller index). Along the circle it has one
+    // peak, so a sparse look at the table finds the place and only its surroundings are searched in full.
+    constexpr std::uint32_t kSparse = 64;
+    static_assert(kDirCount % kSparse == 0, "the sparse steps must close the circle");
     std::int64_t best = INT64_MIN;
-    std::uint16_t best_idx = 0;
-    for (std::uint32_t i = 0; i < kDirCount; ++i) {
+    std::uint32_t best_idx = 0;
+    auto look = [&](std::uint32_t i) {
         const DirEntry& e = kDirectionTable[i];
         const std::int64_t d = dx * static_cast<std::int64_t>(e.cos_q) + dy * static_cast<std::int64_t>(e.sin_q);
-        if (d > best) {
+        if (d > best || (d == best && i < best_idx)) {
             best = d;
-            best_idx = static_cast<std::uint16_t>(i);
+            best_idx = i;
         }
-    }
-    return heading_from_dir_index(best_idx);
+    };
+    for (std::uint32_t i = 0; i < kDirCount; i += kSparse) look(i);
+    const std::uint32_t around = best_idx + kDirCount;
+    for (std::uint32_t i = around - kSparse; i <= around + kSparse; ++i) look(i % kDirCount);
+    return heading_from_dir_index(static_cast<std::uint16_t>(best_idx));
 }
 
 Vec2 unit_dir(Vec2 delta, std::int64_t& length_mm) {
