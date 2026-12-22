@@ -585,6 +585,7 @@ void Campaign::Impl::run_summary() {
                 }
                 pts += std::min(glory.flourishing_max, flourishing);
             }
+            if (diplomacy.enabled) pts += diplomacy.vassal_season_glory * static_cast<std::int32_t>(vassals_of(c.id).size());
             c.glory += pts;
         }
     }
@@ -610,6 +611,7 @@ void Campaign::Impl::run_summary() {
                                        }),
                         alliances.end());
     }
+    run_diplomacy_season();
     // Early victory (glory mode, GDD §02): every non-eliminated country counts the regional
     // capitals (each country's original capital province) it both owns and controls. Holding at
     // least ceil(2/3 * country_count) for 8 consecutive seasons wins immediately.

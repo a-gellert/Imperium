@@ -154,6 +154,11 @@ bool Campaign::Impl::truce_active(std::uint32_t a, std::uint32_t b) const {
 
 bool Campaign::Impl::allied(std::uint32_t a, std::uint32_t b) const {
     if (a == b) return false;
+    // A lord and its vassals march through each other's land and fight side by side.
+    if (diplomacy.enabled) {
+        const std::uint32_t la = country(a).overlord, lb = country(b).overlord;
+        if (la == b || lb == a || (la != 0 && la == lb)) return true;
+    }
     const auto pair = std::make_pair(std::min(a, b), std::max(a, b));
     return std::find(alliances.begin(), alliances.end(), pair) != alliances.end();
 }
@@ -585,21 +590,57 @@ Status Campaign::propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t 
     return impl_->stage_pending_order(draft);
 }
 
-Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id) {
+Status Campaign::demand_peace(std::uint32_t enemy_id, bool submission) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::ProposePeace;
+    draft.enemy = enemy_id;
+    draft.number = submission ? 2 : 1;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id, std::int32_t terms) {
     Impl& s = *this;
     if (enemy_id == 0 || enemy_id > s.countries.size() || enemy_id == s.player_country) {
         return Status::err(make_err(ErrorCode::InvalidReference, "enemy", "unknown_country", std::to_string(enemy_id)));
     }
     CampaignWarState* w = s.find_war(s.player_country, enemy_id);
     if (!w || !w->active) return Status::err(make_err(ErrorCode::InvalidArgument, "war", "no_active_war", std::to_string(enemy_id)));
+    if (s.lord_decides(s.player_country, enemy_id)) {
+        const std::uint32_t lord = s.country(enemy_id).overlord;
+        return Status::err(make_err(ErrorCode::InvalidArgument, "enemy", "lord_decides", lord != 0 ? s.country(lord).key : ""));
+    }
     const CampaignCountryState& ai = s.country(enemy_id);
+    if (terms != 0) {
+        if (!s.diplomacy.enabled) return Status::err(make_err(ErrorCode::InvalidArgument, "terms", "diplomacy_disabled", ""));
+        if (terms == 2) {
+            if (s.count_cities(enemy_id) > s.diplomacy.vassal_cities) {
+                return Status::err(make_err(ErrorCode::InvalidArgument, "enemy", "vassal_too_big", std::to_string(s.diplomacy.vassal_cities)));
+            }
+            if (!s.can_subjugate(s.player_country, enemy_id)) {
+                return Status::err(make_err(ErrorCode::InsufficientResource, "terms", "peace_refused",
+                                            "cost " + std::to_string(s.diplomacy.vassal_cost) + " > ai_limit " + std::to_string(s.peace_limit(enemy_id, s.player_country))));
+            }
+            s.make_vassal(s.player_country, enemy_id);
+            return Status::success();
+        }
+        const std::int32_t most = s.peace_limit(enemy_id, s.player_country);
+        const std::int64_t gold = s.peace_gold(enemy_id);
+        if (gold == 0 || most < s.diplomacy.peace_gold_cost) {
+            return Status::err(make_err(ErrorCode::InsufficientResource, "terms", "peace_refused",
+                                        "cost " + std::to_string(s.diplomacy.peace_gold_cost) + " > ai_limit " + std::to_string(most)));
+        }
+        (void)s.ledger.post(strategy::Currency::Gold, ai.gold_account, s.country(s.player_country).gold_account, gold, "contribution", s.season);
+        s.add_log("peace_gold:" + s.country(s.player_country).key + ":" + ai.key + ":" + std::to_string(gold / 1000));
+        s.end_war(s.player_country, enemy_id);
+        return Status::success();
+    }
     int32_t cost = 0;
     if (cede) {
         if (province_id == 0 || province_id > s.provinces.size()) {
             return Status::err(make_err(ErrorCode::InvalidReference, "province", "unknown_province", std::to_string(province_id)));
         }
         const CampaignProvinceState& p = s.province(province_id);
-        if (p.owner != enemy_id || p.controller != s.player_country) {
+        if (p.owner != enemy_id || !s.holds(s.player_country, p)) {
             return Status::err(make_err(ErrorCode::InvalidArgument, "province", "province_not_occupied", p.key));
         }
         if (province_id == ai.original_capital) cost = 40;
@@ -674,6 +715,10 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
     CampaignProvinceState& p = province(province_id);
     bool regional_capital = false;
     for (const CampaignCountryState& c : countries) regional_capital = regional_capital || c.original_capital == p.id;
+    if (diplomacy.enabled) {
+        const std::int32_t points = diplomacy.threat_city + (regional_capital ? diplomacy.threat_capital : 0);
+        spread_fear(to, p.owner, has_active_claim(to, province_id) ? points / 2 : points);
+    }
     transfer_city(p, to);
     p.loyalty = 35;
     p.autonomy = 40;
@@ -687,6 +732,19 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
 }
 
 void Campaign::Impl::end_war(std::uint32_t a, std::uint32_t b) {
+    if (diplomacy.enabled) {
+        // Vassals lay down arms with their lords.
+        const std::vector<std::uint32_t> of_a = vassals_of(a), of_b = vassals_of(b);
+        for (std::uint32_t v : of_a) {
+            if (v != b && at_war(v, b)) end_war(v, b);
+            for (std::uint32_t u : of_b) {
+                if (at_war(v, u)) end_war(v, u);
+            }
+        }
+        for (std::uint32_t u : of_b) {
+            if (u != a && at_war(a, u)) end_war(a, u);
+        }
+    }
     // Occupied lands between the two belligerents return to their owners.
     for (CampaignProvinceState& p : provinces) {
         if ((p.owner == a && p.controller == b) || (p.owner == b && p.controller == a)) {
@@ -955,6 +1013,7 @@ CampaignView Campaign::Impl::build_view() const {
             cv.budget.waste = b.waste;
             cv.budget.goods = b.goods;
             cv.budget.loans = b.loans;
+            cv.budget.tribute = b.tribute;
             cv.budget.spoiled = b.spoiled;
             if (const RealmReform* r = realm.reform(c.reform)) cv.reform_cost = reform_cost(c, *r);
         }
@@ -1138,6 +1197,20 @@ CampaignView Campaign::Impl::build_view() const {
     }
     for (const auto& pr : alliances) {
         v.alliances.push_back(CampaignAllianceView{pr.first, pr.second});
+    }
+    if (diplomacy.enabled) {
+        v.diplomacy = true;
+        v.coalition_from = diplomacy.coalition_from;
+        v.gift_milli = country_gift(player_country);
+        for (const CampaignPact& p : pacts) v.pacts.push_back(CampaignPactView{p.a, p.b, p.until_season});
+        for (const CampaignGuarantee& g : guarantees) v.guarantees.push_back(CampaignGuaranteeView{g.by, g.of, g.until_season});
+        for (CampaignCountryView& c : v.countries) {
+            c.overlord = country(c.id).overlord;
+            c.coalition = country(c.id).coalition;
+            c.fears_us = fear(c.id, player_country);
+            c.feared = fear(player_country, c.id);
+            c.peace_gold_milli = peace_gold(c.id);
+        }
     }
     for (const CampaignTradeState& tr : trades) {
         CampaignTradeView tv;
@@ -1442,6 +1515,15 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             u32(c.chain_city);
             for (const CampaignHouse& house : c.houses) { i64(house.loan_milli); i64(house.loan_payment_milli); }
         }
+    }
+    if (diplomacy.enabled) {
+        u32(0x4449504cU);
+        for (std::int32_t t : threat) i32(t);
+        for (const CampaignCountryState& c : countries) { u32(c.overlord); u32(c.vassal_since); u32(c.coalition); }
+        u32(static_cast<std::uint32_t>(pacts.size()));
+        for (const CampaignPact& p : pacts) { u32(p.a); u32(p.b); u32(p.until_season); }
+        u32(static_cast<std::uint32_t>(guarantees.size()));
+        for (const CampaignGuarantee& g : guarantees) { u32(g.by); u32(g.of); u32(g.until_season); }
     }
     return h.value();
 }

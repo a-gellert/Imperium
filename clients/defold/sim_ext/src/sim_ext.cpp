@@ -252,6 +252,11 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         push_int_field(L, "games_cost_milli", c.games_cost_milli);
         push_int_field(L, "games_ready", c.games_ready);
         push_int_field(L, "trade_value_milli", c.trade_value_milli);
+        push_int_field(L, "overlord", c.overlord);
+        push_int_field(L, "coalition", c.coalition);
+        push_int_field(L, "fears_us", c.fears_us);
+        push_int_field(L, "feared", c.feared);
+        push_int_field(L, "peace_gold_milli", c.peace_gold_milli);
         lua_newtable(L);
         for (std::size_t k = 0; k < c.laws.size(); ++k) {
             lua_newtable(L);
@@ -332,6 +337,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             {"rations", c.budget.rations},   {"grain", c.budget.grain},         {"research", c.budget.research},
             {"influence", c.budget.influence}, {"piety", c.budget.piety}, {"waste", c.budget.waste}, {"spoiled", c.budget.spoiled},
             {"goods", c.budget.goods},       {"loans", c.budget.loans},
+            {"tribute", c.budget.tribute},
         };
         for (const auto& line : budget) push_int_field(L, line.first, line.second);
         lua_setfield(L, -2, "budget");
@@ -557,6 +563,29 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_rawseti(L, -2, static_cast<int>(i + 1));
     }
     lua_setfield(L, -2, "relations");
+
+    lua_pushboolean(L, cv.diplomacy ? 1 : 0);
+    lua_setfield(L, -2, "diplomacy");
+    push_int_field(L, "coalition_from", cv.coalition_from);
+    push_int_field(L, "gift_milli", cv.gift_milli);
+    lua_newtable(L);  // pacts
+    for (std::size_t i = 0; i < cv.pacts.size(); ++i) {
+        lua_newtable(L);
+        push_int_field(L, "a", cv.pacts[i].a);
+        push_int_field(L, "b", cv.pacts[i].b);
+        push_int_field(L, "until_season", cv.pacts[i].until_season);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "pacts");
+    lua_newtable(L);  // guarantees
+    for (std::size_t i = 0; i < cv.guarantees.size(); ++i) {
+        lua_newtable(L);
+        push_int_field(L, "by", cv.guarantees[i].by);
+        push_int_field(L, "of", cv.guarantees[i].of);
+        push_int_field(L, "until_season", cv.guarantees[i].until_season);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "guarantees");
 
     lua_newtable(L);  // alliances
     for (std::size_t i = 0; i < cv.alliances.size(); ++i) {

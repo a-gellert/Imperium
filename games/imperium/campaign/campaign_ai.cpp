@@ -336,12 +336,12 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
 
     // Everyone else covers the most threatened border, or rests at the nearest safe own city.
     u32 post = capital;
-    i64 threat = 0;
+    i64 danger = 0;
     for (const CampaignProvinceState& p : provinces) {
         if (p.owner != cid || p.controller != cid || enemy[p.id] > 0) continue;
         const i64 near = enemy_nearby(p.id) * (p.id == capital ? 2 : 1);
-        if (near > threat) {
-            threat = near;
+        if (near > danger) {
+            danger = near;
             post = p.id;
         }
     }
@@ -379,7 +379,7 @@ std::vector<u32> Campaign::Impl::peace_demands(u32 winner, u32 loser) const {
     for (const CampaignProvinceState& p : provinces) {
         if (p.owner != loser) continue;
         ++owned;
-        if (p.controller == winner) held.push_back(&p);
+        if (holds(winner, p)) held.push_back(&p);
     }
     const u32 capital = country(loser).original_capital;
     std::sort(held.begin(), held.end(), [&](const CampaignProvinceState* x, const CampaignProvinceState* y) {
@@ -416,10 +416,15 @@ void Campaign::Impl::run_ai_peace() {
     }
     for (const auto& [a, b] : active) {
         CampaignWarState& w = *find_war(a, b);
-        if (!w.active) continue;
+        if (!w.active || lord_decides(a, b)) continue;
         const CampaignAiStyle* sa = style_of(a);
         const CampaignAiStyle* sb = style_of(b);
         if (!sa && !sb) continue;
+        // The members of a coalition forget their quarrels for a while.
+        if (sa && sb && country(a).coalition != 0 && country(a).coalition == country(b).coalition) {
+            conclude_peace(a, b, {});
+            continue;
+        }
         const u32 duration = season - w.started_season;
         auto tired = [&](u32 id, const CampaignAiStyle* s) { return s && country(id).war_exhaustion >= s->peace_exhaustion; };
         const u32 winner = w.score >= 0 ? a : b;
@@ -428,9 +433,21 @@ void Campaign::Impl::run_ai_peace() {
         const std::vector<u32> demands = ws && w.score != 0 ? peace_demands(winner, loser) : std::vector<u32>{};
         const bool has_capital = std::find(demands.begin(), demands.end(), country(loser).original_capital) != demands.end();
         const bool settle = !demands.empty() && (has_capital || demands.size() >= 2 || duration >= 6 || tired(winner, ws));
+        // One vassal is worth more than a pile of burnt cities to some rulers.
+        if (ws && ws->vassals && w.score != 0 && duration >= 2 && can_subjugate(winner, loser)) {
+            make_vassal(winner, loser);
+            continue;
+        }
         if (sa && sb) {
+            const bool pays = diplomacy.enabled && demands.empty() && duration >= 4 && w.score != 0 && tired(winner, ws) &&
+                              peace_limit(loser, winner) >= diplomacy.peace_gold_cost && peace_gold(loser) > 0;
             if (settle) conclude_peace(winner, loser, demands);
-            else if (duration >= 4 && tired(a, sa) && tired(b, sb)) conclude_peace(winner, loser, {});
+            else if (pays) {
+                const i64 gold = peace_gold(loser);
+                (void)ledger.post(strategy::Currency::Gold, country(loser).gold_account, country(winner).gold_account, gold, "contribution", season);
+                add_log("peace_gold:" + country(winner).key + ":" + country(loser).key + ":" + std::to_string(gold / 1000));
+                end_war(winner, loser);
+            } else if (duration >= 4 && tired(a, sa) && tired(b, sb)) conclude_peace(winner, loser, {});
             continue;
         }
         // A war with the player: the demand is announced and enforced only if it still stands
@@ -458,7 +475,9 @@ void Campaign::Impl::run_ai_peace() {
 void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll) {
     const CampaignCountryState& c = country(cid);
     const std::vector<u32> foes = enemies_of(cid);
-    if (static_cast<int>(foes.size()) >= style.max_wars || c.war_exhaustion > style.war_exhaustion_limit) return;
+    if (c.overlord != 0) return;
+    if (foes.size() < 2 && c.war_exhaustion <= 5 && !c.crisis && ai_coalition_war(cid)) return;
+    if (static_cast<int>(foes.size()) >= style.max_wars || (style.careful && feared_too_much(cid)) || c.war_exhaustion > style.war_exhaustion_limit) return;
     if (c.crisis || season < 3 || season + 3 > seasons_total) return;
 
     i64 own = country_strength(cid);
@@ -466,7 +485,8 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
     u32 target = 0;
     i64 best = std::numeric_limits<i64>::min();
     for (const CampaignCountryState& e : countries) {
-        if (e.id == cid || e.eliminated || at_war(cid, e.id) || truce_active(cid, e.id) || allied(cid, e.id)) continue;
+        if (e.id == cid || e.eliminated || at_war(cid, e.id) || truce_active(cid, e.id) || allied(cid, e.id) || pact_active(cid, e.id)) continue;
+        if (c.coalition != 0 && c.coalition == e.coalition) continue;
         const std::int32_t rel = relation_value(cid, e.id);
         if (rel > style.war_relation) continue;
         const std::size_t its_wars = enemies_of(e.id).size();
@@ -479,8 +499,8 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
         if (!border) continue;
         i64 against = country_strength(e.id);
         if (its_wars > 0) against = against * (100 - style.opportunism) / 100;
-        for (u32 ally : allies_of(e.id)) {
-            if (!at_war(cid, ally) && !truce_active(ally, cid)) against += country_strength(ally) / 2;
+        for (u32 ally : defenders_of(e.id, cid)) {
+            if (!at_war(cid, ally) && !truce_active(ally, cid)) against += country_strength(ally) / (e.overlord == ally ? 1 : 2);
         }
         const i64 ratio = std::min<i64>(400, own * 100 / std::max<i64>(against, 1));
         if (ratio < style.war_ratio) continue;
@@ -647,11 +667,14 @@ void Campaign::Impl::run_ai_policy() {
         // A different stream from the one P1 used for this country and season.
         foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, season, 1000 + cid);
         if (politics.enabled) run_ai_politics(cid, *style);
+        run_ai_vassal(cid);
         run_ai_war(cid, tempered(*style, cid), rng.bounded(1000));
         run_ai_diplomacy(cid, *style);
+        run_ai_treaties(cid, *style);
         if (realm.enabled) run_ai_realm(cid, *style);
         run_ai_economy(cid, *style);
     }
+    sync_vassal_wars();
 }
 
 }  // namespace sim::imperium

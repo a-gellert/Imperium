@@ -119,6 +119,29 @@ function M.season_lines(cv, opts)
 			add("trade", p[3] == my_key and "good" or "info", fmt.f("cl.chr.trade_by", "Trade: %s and %s", cname(p[2]), cname(p[3])))
 		elseif kind == "alliance_by" then
 			add("alliance", "info", fmt.f("cl.chr.alliance_by", "New alliance: %s and %s", cname(p[2]), cname(p[3])))
+		elseif kind == "coalition" then
+			if p[2] == my_key then add("war", "bad", fmt.f("cl.chr.coalition_us", "Our neighbours fear us: a coalition of %s against us", tostring(p[3])))
+			else add("alliance", "info", fmt.f("cl.chr.coalition", "A coalition gathers against %s", cname(p[2]))) end
+		elseif kind == "coalition_over" then
+			add("peace", p[2] == my_key and "good" or "info", fmt.f("cl.chr.coalition_over", "The coalition against %s has broken up", cname(p[2])))
+		elseif kind == "coalition_joined" then
+			add("alliance", "good", fmt.f("cl.chr.coalition_joined", "%s joined the coalition against %s", cname(p[2]), cname(p[3])))
+		elseif kind == "coalition_left" then
+			add("alliance", "info", fmt.f("cl.chr.coalition_left", "%s left the coalition against %s", cname(p[2]), cname(p[3])))
+		elseif kind == "vassal" then
+			add("capital", p[2] == my_key and "good" or "info", fmt.f("cl.chr.vassal", "%s is now a vassal of %s", cname(p[3]), cname(p[2])))
+		elseif kind == "vassal_released" then
+			add("capital", "info", fmt.f("cl.chr.vassal_released", "%s is free again", cname(p[3])))
+		elseif kind == "freedom_war" then
+			add("war", p[3] == my_key and "bad" or "info", fmt.f("cl.chr.freedom_war", "%s rises against its lord: %s", cname(p[2]), cname(p[3])))
+		elseif kind == "pact" then
+			add("peace", (p[2] == my_key or p[3] == my_key) and "good" or "info", fmt.f("cl.chr.pact", "Non-aggression pact: %s and %s", cname(p[2]), cname(p[3])))
+		elseif kind == "guarantee" then
+			add("fort", p[3] == my_key and "good" or "info", fmt.f("cl.chr.guarantee", "%s vouches for the independence of %s", cname(p[2]), cname(p[3])))
+		elseif kind == "gift" then
+			if p[2] == my_key or p[3] == my_key then add("gold", p[3] == my_key and "good" or "info", fmt.f("cl.chr.gift", "A gift: %s to %s, %s gold", cname(p[2]), cname(p[3]), tostring(p[4]))) end
+		elseif kind == "peace_gold" then
+			add("peace", p[2] == my_key and "good" or (p[3] == my_key and "bad" or "info"), fmt.f("cl.chr.peace_gold", "Peace: %s pays %s %s gold", cname(p[3]), cname(p[2]), tostring(p[4])))
 		elseif kind == "embassy_by" then
 			if p[3] == my_key then add("embassy", "good", fmt.f("cl.chr.embassy_by", "An embassy arrived: %s", cname(p[2]))) end
 		elseif kind == "claim_by" then

@@ -81,6 +81,6 @@ const play = (seed) => new Promise((resolve, reject) => {
     console.log(`${k.padEnd(12)}${String(s.wins).padStart(4)}  ${avg(s.glory)} ${String(s.best).padStart(5)} ${avg(s.land)} ${avg(s.gold)}  ${avg(s.levels)}    ${avg(s.reforms)}       ${avg(s.prosperity)}    ${avg(s.concord)}      ${avg(s.ambitions)} ${String(s.out).padStart(5)}`);
   }
   if (Object.keys(governments).length) console.log('governments: ' + JSON.stringify(governments) + '; laws (option) at the end: ' + JSON.stringify(laws));
-  const show = ['battle', 'capture', 'surrender', 'war_declared', 'treaty', 'treaty_white', 'peace_demand', 'peace_sought', 'trade_by', 'alliance_by', 'embassy_by', 'claim_by', 'glory', 'hunger', 'recruit_done', 'rite', 'unrest', 'uprising', 'uprising_crushed', 'civil_strife', 'ambition', 'marriage', 'law_passed', 'loan_repudiated', 'market'];
+  const show = ['battle', 'capture', 'surrender', 'war_declared', 'treaty', 'treaty_white', 'peace_demand', 'peace_sought', 'trade_by', 'alliance_by', 'embassy_by', 'claim_by', 'glory', 'hunger', 'recruit_done', 'rite', 'unrest', 'uprising', 'uprising_crushed', 'civil_strife', 'ambition', 'marriage', 'law_passed', 'loan_repudiated', 'market', 'coalition', 'coalition_joined', 'vassal', 'vassal_released', 'freedom_war', 'pact', 'guarantee', 'gift', 'peace_gold', 'call_to_arms'];
   console.log('per game: ' + show.map((k) => `${k} ${((events[k] || 0) / seeds).toFixed(1)}`).join(', '));
 })().catch((e) => { console.error(e.message); process.exit(1); });

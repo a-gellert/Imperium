@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 9;
+constexpr std::uint32_t kStateVersion = 10;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -403,6 +403,28 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
                 w.i64(house.loan_milli);
                 w.i64(house.loan_payment_milli);
             }
+        }
+    }
+    // Version 10: fear, coalitions, vassals, pacts and guarantees.
+    w.b(diplomacy.enabled);
+    if (diplomacy.enabled) {
+        for (std::int32_t t : threat) w.i32(t);
+        for (const CampaignCountryState& c : countries) {
+            w.u32(c.overlord);
+            w.u32(c.vassal_since);
+            w.u32(c.coalition);
+        }
+        w.u32(static_cast<std::uint32_t>(pacts.size()));
+        for (const CampaignPact& p : pacts) {
+            w.u32(p.a);
+            w.u32(p.b);
+            w.u32(p.until_season);
+        }
+        w.u32(static_cast<std::uint32_t>(guarantees.size()));
+        for (const CampaignGuarantee& g : guarantees) {
+            w.u32(g.by);
+            w.u32(g.of);
+            w.u32(g.until_season);
         }
     }
 
@@ -796,7 +818,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             d.text = r.str();
             d.number = r.i32();
             d.cede = r.b();
-            if (!r.ok || kind_raw < 1 || kind_raw > static_cast<std::uint8_t>(CampaignPendingOrder::Kind::RepudiateLoan)) return io_error("invalid_pending_orders");
+            if (!r.ok || kind_raw < 1 || kind_raw > static_cast<std::uint8_t>(CampaignPendingOrder::Kind::LeaveCoalition)) return io_error("invalid_pending_orders");
             d.kind = static_cast<CampaignPendingOrder::Kind>(kind_raw);
             const bool province_ok = d.province >= 1 && d.province <= s.provinces.size();
             const bool enemy_ok = d.enemy >= 1 && d.enemy <= s.countries.size() && d.enemy != s.player_country;
@@ -824,8 +846,8 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                     valid = enemy_ok && d.province == 0 && d.text.empty() && d.number >= 2 && d.number <= 8 && !d.cede;
                     break;
                 case CampaignPendingOrder::Kind::ProposePeace:
-                    valid = enemy_ok && d.text.empty() && d.number == 0 &&
-                            ((d.cede && province_ok) || (!d.cede && d.province == 0));
+                    valid = enemy_ok && d.text.empty() && d.number >= 0 && d.number <= 2 &&
+                            ((d.cede && province_ok && d.number == 0) || (!d.cede && d.province == 0));
                     break;
                 case CampaignPendingOrder::Kind::SetTax:
                     valid = d.province == 0 && d.enemy == 0 && d.text.empty() && !d.cede;
@@ -855,6 +877,13 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                     valid = d.province == 0 && d.enemy == 0 && d.number == 0 && d.text.empty() && !d.cede;
                     break;
                 case CampaignPendingOrder::Kind::Marriage:
+                case CampaignPendingOrder::Kind::SendGift:
+                case CampaignPendingOrder::Kind::ProposePact:
+                case CampaignPendingOrder::Kind::Guarantee:
+                case CampaignPendingOrder::Kind::OfferVassal:
+                case CampaignPendingOrder::Kind::ReleaseVassal:
+                case CampaignPendingOrder::Kind::JoinCoalition:
+                case CampaignPendingOrder::Kind::LeaveCoalition:
                     valid = enemy_ok && d.province == 0 && d.number == 0 && d.text.empty() && !d.cede;
                     break;
                 case CampaignPendingOrder::Kind::ProposeLaw:
@@ -1054,6 +1083,48 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                     h.loan_payment_milli = r.i64();
                     if (h.loan_milli < 0 || h.loan_payment_milli < 0) return io_error("invalid_house", c.key + ":" + h.key);
                 }
+            }
+        }
+    }
+    if (version >= 10) {
+        if (r.b() != s.diplomacy.enabled) return io_error("diplomacy_mismatch");
+        if (s.diplomacy.enabled) {
+            const std::uint32_t n = static_cast<std::uint32_t>(s.countries.size());
+            for (std::int32_t& t : s.threat) {
+                t = r.i32();
+                if (t < 0 || t > 100) return io_error("invalid_threat");
+            }
+            for (CampaignCountryState& c : s.countries) {
+                c.overlord = r.u32();
+                c.vassal_since = r.u32();
+                c.coalition = r.u32();
+                if (c.overlord > n || c.coalition > n || c.overlord == c.id || c.coalition == c.id) return io_error("invalid_vassal", c.key);
+            }
+            for (const CampaignCountryState& c : s.countries) {
+                if (c.overlord != 0 && s.country(c.overlord).overlord != 0) return io_error("invalid_vassal", c.key);
+            }
+            auto pair_ok = [&](std::uint32_t a, std::uint32_t b) { return a >= 1 && a <= n && b >= 1 && b <= n && a != b; };
+            s.pacts.clear();
+            s.guarantees.clear();
+            const std::uint32_t pact_count = r.u32();
+            if (!r.ok || pact_count > n * n) return io_error("invalid_pacts");
+            for (std::uint32_t i = 0; i < pact_count; ++i) {
+                CampaignPact p;
+                p.a = r.u32();
+                p.b = r.u32();
+                p.until_season = r.u32();
+                if (!pair_ok(p.a, p.b) || p.a > p.b) return io_error("invalid_pacts");
+                s.pacts.push_back(p);
+            }
+            const std::uint32_t guarantee_count = r.u32();
+            if (!r.ok || guarantee_count > n * n) return io_error("invalid_guarantees");
+            for (std::uint32_t i = 0; i < guarantee_count; ++i) {
+                CampaignGuarantee g;
+                g.by = r.u32();
+                g.of = r.u32();
+                g.until_season = r.u32();
+                if (!pair_ok(g.by, g.of)) return io_error("invalid_guarantees");
+                s.guarantees.push_back(g);
             }
         }
     }

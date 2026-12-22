@@ -568,7 +568,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 10;
+    bad_version[0] = 11;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -963,7 +963,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0xd48217fcac8003d1ULL);
+    SIM_CHECK_EQ(sums[0], 0xa6d54eb403efbfceULL);
 }
 
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
@@ -1388,6 +1388,18 @@ std::string six_country_glory_fixture() {
 // Converts a version-4 campaign state with no pending drafts into the version-3 layout
 // (drops the trailing pending-draft block) and recomputes the trailing FNV-1a checksum.
 // Converts a version-9 state of a scenario without a market and politics into the version-8 layout.
+std::vector<std::uint8_t> downgrade_state_v9_to_v8(const std::vector<std::uint8_t>& v9);
+// Converts a version-10 state into the version-9 layout by dropping the last `tail` bytes (the diplomacy block).
+std::vector<std::uint8_t> downgrade_state_v10_to_v9(const std::vector<std::uint8_t>& v10, std::size_t tail = 1) {
+    if (v10.size() < 8 + tail) return {};
+    std::vector<std::uint8_t> out(v10.begin(), v10.end() - static_cast<std::ptrdiff_t>(8 + tail));
+    out[0] = 9;
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
 std::vector<std::uint8_t> downgrade_state_v9_to_v8(const std::vector<std::uint8_t>& v9) {
     if (v9.size() < 12) return {};
     for (std::size_t i = v9.size() - 12; i < v9.size() - 8; ++i) {
@@ -1591,15 +1603,19 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 9 is current; versions 8 to 2 decode with no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 10 is current; versions 9 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v9 = fresh.value().encode_state();
-        SIM_CHECK(!state_v9.empty());
-        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v9[0]), 9U);
+        const std::vector<std::uint8_t> state_v10 = fresh.value().encode_state();
+        SIM_CHECK(!state_v10.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v10[0]), 10U);
+        const std::vector<std::uint8_t> state_v9 = downgrade_state_v10_to_v9(state_v10);
+        auto decoded_v9 = Campaign::decode_state(text, 42, {}, state_v9);
+        SIM_CHECK(decoded_v9.ok());
+        if (decoded_v9.ok()) SIM_CHECK_EQ(decoded_v9.value().view().checksum, fresh.value().view().checksum);
         const std::vector<std::uint8_t> state_v8 = downgrade_state_v9_to_v8(state_v9);
         auto decoded_v8 = Campaign::decode_state(text, 42, {}, state_v8);
         SIM_CHECK(decoded_v8.ok());
@@ -1641,7 +1657,7 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
         std::vector<std::uint8_t> bad_version = state_v9;
-        bad_version[0] = 10;
+        bad_version[0] = 11;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -3299,3 +3315,189 @@ SIM_TEST(session_result_does_not_depend_on_portions_of_work) {
 }
 
 SIM_TEST_MAIN("sim_campaign")
+
+namespace {
+// The slice with a rich Rome and changed numbers in the block "diplomacy".
+std::string diplomacy_slice(const std::vector<std::pair<std::string, std::string>>& fields) {
+    std::string text = rich_slice();
+    const std::size_t block = text.find("\"diplomacy\": {");
+    for (const auto& [name, value] : fields) {
+        const std::size_t at = text.find("\"" + name + "\": ", block);
+        if (at >= text.find('}', block)) {
+            text.insert(block + 14, "\"" + name + "\": " + value + ",");
+            continue;
+        }
+        const std::size_t from = at + name.size() + 4;
+        text.replace(from, text.find_first_of(",\n", from) - from, value);
+    }
+    return text;
+}
+bool view_at_war(const CampaignView& v, std::uint32_t a, std::uint32_t b) {
+    for (const CampaignWarView& w : v.wars) {
+        if (w.a == std::min(a, b) && w.b == std::max(a, b)) return w.active;
+    }
+    return false;
+}
+constexpr std::uint32_t kRome = 1, kEtruria = 2, kSamnium = 3, kLucania = 4, kTarentum = 5, kSenones = 6;
+}  // namespace
+
+SIM_TEST(diplomacy_gifts_pacts_and_guarantees) {
+    auto created = Campaign::create(diplomacy_slice({}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignView before = c.view();
+    SIM_CHECK(before.diplomacy && before.gift_milli > 20000);
+    SIM_CHECK(c.diplomacy_order("send_gift", kEtruria).ok());
+    const CampaignView gift = c.view();
+    SIM_CHECK_EQ(gift.countries[0].gold_milli, before.countries[0].gold_milli - before.gift_milli);
+    SIM_CHECK_EQ(gift.countries[1].gold_milli, before.countries[1].gold_milli + before.gift_milli);
+    SIM_CHECK_EQ(view_relation(gift, kRome, kEtruria), view_relation(before, kRome, kEtruria) + 12);
+    SIM_CHECK_EQ(c.diplomacy_order("send_gift", kEtruria).error().key, std::string("gift_cooldown"));
+    SIM_CHECK_EQ(c.diplomacy_order("send_gift", kSamnium).error().key, std::string("at_war"));
+    SIM_CHECK_EQ(c.diplomacy_order("bow", kEtruria).error().key, std::string("unknown_action"));
+    // A pact keeps both sides from attacking.
+    SIM_CHECK_EQ(c.diplomacy_order("propose_pact", kSenones).error().key, std::string("pact_refused"));  // relations -20
+    SIM_CHECK(c.diplomacy_order("propose_pact", kEtruria).ok());
+    SIM_CHECK_EQ(c.diplomacy_order("propose_pact", kEtruria).error().key, std::string("pact_exists"));
+    SIM_CHECK_EQ(c.declare_war(kEtruria).error().key, std::string("pact_active"));
+    SIM_CHECK(c.diplomacy_order("guarantee", kTarentum).ok());
+    SIM_CHECK_EQ(c.diplomacy_order("guarantee", kTarentum).error().key, std::string("guarantee_exists"));
+    const CampaignView v = c.view();
+    SIM_CHECK(v.pacts.size() == 1 && v.pacts[0].a == kRome && v.pacts[0].b == kEtruria && v.pacts[0].until_season == 9);
+    SIM_CHECK(v.guarantees.size() == 1 && v.guarantees[0].by == kRome && v.guarantees[0].of == kTarentum);
+    SIM_CHECK_EQ(v.countries[0].influence, before.countries[0].influence - 3 - 4);
+    // Both run out after eight seasons.
+    for (int i = 0; i < 8; ++i) SIM_CHECK(next_season(c));
+    for (const CampaignPactView& p : c.view().pacts) SIM_CHECK(!(p.a == kRome && p.b == kEtruria));
+    for (const CampaignGuaranteeView& g : c.view().guarantees) SIM_CHECK(g.by != kRome);
+}
+
+SIM_TEST(diplomacy_vassals_pay_and_fight_together) {
+    auto created = Campaign::create(diplomacy_slice({{"vassals", "[[\"rome\", \"etruria\"], [\"tarentum\", \"senones\"]]"}}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.countries[1].overlord, kRome);
+    SIM_CHECK(v.countries[0].budget.tribute > 0);
+    SIM_CHECK_EQ(v.countries[0].budget.tribute, -v.countries[1].budget.tribute);
+    SIM_CHECK_EQ(v.countries[0].budget.tribute, v.countries[1].budget.taxes * 15 / 100);
+    SIM_CHECK(c.allied(kRome, kEtruria));
+    SIM_CHECK_EQ(c.declare_war(kEtruria).error().key, std::string("own_vassal"));
+    SIM_CHECK_EQ(c.propose_alliance(kSenones).error().key, std::string("is_vassal"));
+    // A war with the lord is a war with its vassal, for both sides.
+    SIM_CHECK(c.declare_war(kTarentum).ok());
+    v = c.view();
+    SIM_CHECK(view_at_war(v, kRome, kTarentum) && view_at_war(v, kRome, kSenones));
+    SIM_CHECK(view_at_war(v, kEtruria, kTarentum) && view_at_war(v, kEtruria, kSenones) && view_at_war(v, kEtruria, kSamnium));
+    // The vassal makes no peace of its own; peace with the lord ends its war too.
+    SIM_CHECK_EQ(c.propose_peace(kSenones, false, 0).error().key, std::string("lord_decides"));
+    SIM_CHECK(c.propose_peace(kTarentum, false, 0).ok());
+    v = c.view();
+    SIM_CHECK(!view_at_war(v, kRome, kTarentum) && !view_at_war(v, kRome, kSenones) && !view_at_war(v, kEtruria, kTarentum) && !view_at_war(v, kEtruria, kSenones));
+    SIM_CHECK(c.diplomacy_order("release_vassal", kEtruria).ok());
+    SIM_CHECK_EQ(c.view().countries[1].overlord, 0U);
+    SIM_CHECK_EQ(c.diplomacy_order("release_vassal", kEtruria).error().key, std::string("not_our_vassal"));
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(logged(c.view(), "vassal_released:rome:etruria"));
+}
+
+SIM_TEST(diplomacy_peace_for_gold_or_submission) {
+    // Free of charge, so that the first season is enough.
+    auto created = Campaign::create(diplomacy_slice({{"vassal_cost", "0"}, {"vassal_cities", "5"}, {"peace_gold_cost", "0"}}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    auto twin = created.value().clone();
+    SIM_CHECK(twin.ok());
+    Campaign c = std::move(created.value());
+    const CampaignView before = c.view();
+    const std::int64_t ransom = before.countries[kSamnium - 1].peace_gold_milli;
+    SIM_CHECK(ransom >= 30000);
+    SIM_CHECK(c.demand_peace(kSamnium, false).ok());
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.countries[0].gold_milli, before.countries[0].gold_milli + ransom);
+    SIM_CHECK(!view_at_war(v, kRome, kSamnium));
+    SIM_CHECK_EQ(c.demand_peace(kSamnium, false).error().key, std::string("no_active_war"));
+
+    Campaign& t = twin.value();
+    SIM_CHECK(t.demand_peace(kSamnium, true).ok());
+    v = t.view();
+    SIM_CHECK_EQ(v.countries[kSamnium - 1].overlord, kRome);
+    SIM_CHECK(!view_at_war(v, kRome, kSamnium));
+    SIM_CHECK(v.countries[0].glory > before.countries[0].glory);
+    SIM_CHECK(v.countries[kTarentum - 1].fears_us > 0);
+    // With the real prices nobody bows in the first season.
+    auto strict = Campaign::create(diplomacy_slice({}), 42);
+    SIM_CHECK(strict.ok());
+    if (strict.ok()) {
+        SIM_CHECK_EQ(strict.value().demand_peace(kSamnium, true).error().key, std::string("vassal_too_big"));
+        SIM_CHECK_EQ(strict.value().demand_peace(kSamnium, false).error().key, std::string("peace_refused"));
+    }
+}
+
+SIM_TEST(diplomacy_coalitions_gather_against_the_feared) {
+    // Everybody looks like a giant: the frightened gather within a few seasons.
+    auto created = Campaign::create(diplomacy_slice({{"giant_pct", "10"}, {"giant_step", "10"}}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    SIM_CHECK_EQ(c.diplomacy_order("join_coalition", kSamnium).error().key, std::string("no_coalition"));
+    std::uint32_t target = 0;
+    bool against_us = false;
+    for (int i = 0; i < 10 && (target == 0 || !against_us); ++i) {
+        SIM_CHECK(next_season(c));
+        const CampaignView v = c.view();
+        std::map<std::uint32_t, int> members;
+        for (const CampaignCountryView& x : v.countries) {
+            if (x.coalition != 0) ++members[x.coalition];
+            if (x.coalition == kRome) SIM_CHECK(x.fears_us >= 18);
+        }
+        for (const auto& [t, n] : members) {
+            SIM_CHECK(n >= 2);
+            if (t == kRome) against_us = true;
+            else if (v.countries[0].feared == 0 || v.countries[t - 1].feared >= 18) target = t;
+        }
+    }
+    SIM_CHECK(target != 0);
+    if (target != 0 && c.diplomacy_order("join_coalition", target).ok()) {
+        SIM_CHECK_EQ(c.view().countries[0].coalition, target);
+        SIM_CHECK_EQ(c.diplomacy_order("join_coalition", target).error().key, std::string("in_coalition"));
+        SIM_CHECK(c.diplomacy_order("leave_coalition", target).ok());
+        SIM_CHECK_EQ(c.view().countries[0].coalition, 0U);
+    }
+}
+
+SIM_TEST(diplomacy_state_roundtrip_and_old_saves) {
+    const std::string text = diplomacy_slice({{"vassals", "[[\"tarentum\", \"senones\"]]"}, {"giant_pct", "50"}, {"giant_step", "10"}});
+    auto created = Campaign::create(text, 7);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    // A save of the previous version: the same without the block at the end (flag, fear, three numbers a country, two empty lists).
+    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(c.encode_state(), 1 + 36 * 4 + 6 * 12 + 8));
+    SIM_CHECK(old.ok());
+    for (int i = 0; i < 6; ++i) SIM_CHECK(next_season(c));
+    (void)c.diplomacy_order("send_gift", kLucania);
+    (void)c.diplomacy_order("guarantee", kLucania);
+    SIM_CHECK(!c.view().pending_orders.empty());
+    auto loaded = Campaign::decode_state(text, 7, {}, c.encode_state());
+    SIM_CHECK(loaded.ok());
+    if (!loaded.ok()) return;
+    SIM_CHECK_EQ(loaded.value().view().checksum, c.view().checksum);
+    for (int i = 0; i < 3; ++i) SIM_CHECK(next_season(c) && next_season(loaded.value()));
+    SIM_CHECK_EQ(loaded.value().view().checksum, c.view().checksum);
+}
+
+SIM_TEST(diplomacy_scenario_errors_are_reported) {
+    auto fails = [](const std::vector<std::pair<std::string, std::string>>& fields, const std::string& key) {
+        auto c = Campaign::create(diplomacy_slice(fields), 42);
+        SIM_CHECK(!c.ok());
+        if (!c.ok()) SIM_CHECK_EQ(c.error().key, key);
+    };
+    fails({{"vassal_tribute_pct", "200"}}, "out_of_range");
+    fails({{"coalition_until", "90"}}, "out_of_range");
+    fails({{"pact_seasons", "0"}}, "out_of_range");
+    fails({{"vassals", "[[\"etruria\", \"rome\"]]"}}, "invalid_pair");
+    fails({{"vassals", "[[\"rome\", \"etruria\"], [\"etruria\", \"senones\"]]"}}, "vassal_of_vassal");
+}

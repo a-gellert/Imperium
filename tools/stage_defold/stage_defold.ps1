@@ -53,6 +53,7 @@ $sources = @(
     @("games\imperium\campaign\campaign_realm.cpp", "generated_campaign_realm.cpp"),
     @("games\imperium\campaign\campaign_politics.cpp", "generated_campaign_politics.cpp"),
     @("games\imperium\campaign\campaign_laws.cpp", "generated_campaign_laws.cpp"),
+    @("games\imperium\campaign\campaign_diplomacy.cpp", "generated_campaign_diplomacy.cpp"),
     @("games\imperium\campaign\campaign_io.cpp", "generated_campaign_io.cpp"),
     @("games\imperium\session\session.cpp", "generated_session.cpp")
 )

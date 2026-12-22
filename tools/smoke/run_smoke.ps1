@@ -152,7 +152,7 @@ $runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:
 
 # Diplomacy: choose Tarentum in the list, send an embassy, marry into their houses; one click on "Declare war" only asks;
 # then make peace with Samnium.
-$runs.diplomacy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:980,26;wait:0.8;shot:40_diplomacy;click:255,363;wait:0.6;shot:41_tarentum;click:963,175;wait:0.6;click:963,281;wait:0.6;click:963,386;wait:0.6;shot:42_embassy_and_marriage;click:255,239;wait:0.6;click:963,386;wait:0.6;shot:43_peace;key:Escape;wait:0.4;key:E;wait:4;shot:44_season2"
+$runs.diplomacy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:980,26;wait:0.8;shot:40_diplomacy;click:255,337;wait:0.6;shot:41_tarentum;click:963,145;wait:0.6;click:963,192;wait:0.6;click:963,286;wait:0.6;click:963,569;wait:0.6;shot:42_embassy_and_marriage;click:255,213;wait:0.6;click:963,192;wait:0.6;shot:43_peace;key:Escape;wait:0.4;click:109,650;wait:0.6;shot:43b_map_of_relations;key:E;wait:4;shot:44_season2"
 
 $logs = Run-All $runs
 foreach ($name in $runs.Keys) {
@@ -175,7 +175,7 @@ foreach ($order in 'hold_games', 'grant_privilege', 'appoint') { Expect $logs.po
 foreach ($order in 'take_loan', 'propose_law') { Expect $logs.laws "SMOKE:ORDER $order ok" 1 "LAWS ORDER $order" }
 Expect $logs.laws 'SMOKE:ORDER persuade ok' 2 "LAWS PERSUADE"
 Expect $logs.diplomacy 'SMOKE:ORDER declare_war' 0 "WAR NEEDS A SECOND CLICK"
-foreach ($order in 'embassy', 'marriage', 'propose_peace') { Expect $logs.diplomacy "SMOKE:ORDER $order ok" 1 "DIPLOMACY ORDER $order" }
+foreach ($order in 'embassy', 'send_gift', 'marriage', 'propose_peace') { Expect $logs.diplomacy "SMOKE:ORDER $order ok" 1 "DIPLOMACY ORDER $order" }
 Expect $logs.stance 'SMOKE:FIELD plains' 3 "BATTLEFIELD OF THE PROVINCE"
 Expect $logs.orders 'SMOKE:CONTINUE season=1 phase=planning' 2 "CONTINUE TWICE"
 Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"

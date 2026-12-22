@@ -755,6 +755,69 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         }
     }
 
+    // --- fear, coalitions, vassals, pacts ---
+    if (j.contains("diplomacy")) {
+        const Json& dj = j["diplomacy"];
+        if (!dj.is_object()) return err("/diplomacy", "expected_object", "");
+        if (!impl->realm.enabled) return err("/diplomacy", "realm_required", "");
+        CampaignDiplomacy& d = impl->diplomacy;
+        d.enabled = true;
+        struct Field {
+            const char* name;
+            std::int32_t* value;
+            std::int64_t lo, hi;
+        };
+        const Field fields[] = {
+            {"threat_city", &d.threat_city, 0, 100},           {"threat_capital", &d.threat_capital, 0, 100},
+            {"threat_unjust_war", &d.threat_unjust_war, 0, 100}, {"threat_vassal", &d.threat_vassal, 0, 100},
+            {"threat_decay", &d.threat_decay, 0, 100},         {"threat_decay_war", &d.threat_decay_war, 0, 100},
+            {"giant_pct", &d.giant_pct, 0, 1000},              {"giant_step", &d.giant_step, 0, 100},
+            {"coalition_from", &d.coalition_from, 1, 100},     {"coalition_until", &d.coalition_until, 0, 100},
+            {"coalition_min", &d.coalition_min, 2, 16},        {"coalition_ratio", &d.coalition_ratio, 10, 1000},
+            {"pact_influence", &d.pact_influence, 0, 50},      {"pact_relation", &d.pact_relation, -100, 100},
+            {"guarantee_influence", &d.guarantee_influence, 0, 50}, {"gift_relation", &d.gift_relation, 0, 100},
+            {"gift_calm", &d.gift_calm, 0, 100}, {"gift_pct", &d.gift_pct, 0, 100},               {"vassal_cities", &d.vassal_cities, 1, 100},
+            {"vassal_cost", &d.vassal_cost, 0, 100},           {"vassal_tribute_pct", &d.vassal_tribute_pct, 0, 100},
+            {"vassal_influence", &d.vassal_influence, 0, 50},  {"vassal_relation", &d.vassal_relation, -100, 100},
+            {"vassal_ratio", &d.vassal_ratio, 10, 1000},       {"vassal_glory", &d.vassal_glory, 0, 100},
+            {"vassal_season_glory", &d.vassal_season_glory, 0, 100}, {"vassal_relation_bonus", &d.vassal_relation_bonus, -100, 100},
+            {"freedom_relation", &d.freedom_relation, -100, 100}, {"peace_gold_pct", &d.peace_gold_pct, 0, 100},
+            {"peace_gold_cost", &d.peace_gold_cost, 0, 100},
+        };
+        std::int64_t v = 0;
+        for (const Field& f : fields) {
+            if (!dj.contains(f.name)) continue;
+            if (!read_int(dj, f.name, f.lo, f.hi, v)) return err(std::string("/diplomacy/") + f.name, "out_of_range", "");
+            *f.value = static_cast<std::int32_t>(v);
+        }
+        for (const auto& [name, value] : {std::pair<const char*, std::uint32_t*>{"pact_seasons", &d.pact_seasons}, {"guarantee_seasons", &d.guarantee_seasons}}) {
+            if (!dj.contains(name)) continue;
+            if (!read_int(dj, name, 1, 1000, v)) return err(std::string("/diplomacy/") + name, "out_of_range", "");
+            *value = static_cast<std::uint32_t>(v);
+        }
+        for (const auto& [name, value] : {std::pair<const char*, std::int64_t*>{"gift_gold", &d.gift_gold_milli}, {"gift_from", &d.gift_from_milli}, {"peace_gold", &d.peace_gold_milli}}) {
+            if (!dj.contains(name)) continue;
+            if (!read_int(dj, name, 1, 100000, v)) return err(std::string("/diplomacy/") + name, "out_of_range", "");
+            *value = v * 1000;
+        }
+        if (d.coalition_until > d.coalition_from) return err("/diplomacy/coalition_until", "out_of_range", "above coalition_from");
+        // Vassals from the start: [["lord", "vassal"], ...]
+        for (std::size_t i = 0; i < dj["vassals"].size(); ++i) {
+            const Json& pair = dj["vassals"][i];
+            const std::string ptr = "/diplomacy/vassals/" + std::to_string(i);
+            auto lord = pair.size() == 2 ? country_by_key.find(pair[0].as_string()) : country_by_key.end();
+            auto vassal = pair.size() == 2 ? country_by_key.find(pair[1].as_string()) : country_by_key.end();
+            if (lord == country_by_key.end() || vassal == country_by_key.end() || lord == vassal || vassal->second == impl->player_country) {
+                return err(ptr, "invalid_pair", "");
+            }
+            impl->country(vassal->second).overlord = lord->second;
+        }
+        for (const CampaignCountryState& c : impl->countries) {
+            if (c.overlord != 0 && impl->country(c.overlord).overlord != 0) return err("/diplomacy/vassals", "vassal_of_vassal", c.key);
+        }
+        impl->threat.assign(impl->countries.size() * impl->countries.size(), 0);
+    }
+
     // --- ruling styles of the AI ---
     if (j.contains("ai_styles")) {
         const Json& styles = j["ai_styles"];
@@ -774,6 +837,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 std::int64_t lo, hi;
             };
             const Field fields[] = {
+                {"pacts", &st.pacts, 0, 8},
                 {"attack_ratio", &st.attack_ratio, 10, 1000},     {"war_ratio", &st.war_ratio, 10, 1000},
                 {"war_relation", &st.war_relation, -100, 100},    {"max_wars", &st.max_wars, 0, 8},
                 {"war_exhaustion_limit", &st.war_exhaustion_limit, 0, 10}, {"opportunism", &st.opportunism, 0, 90},
@@ -788,6 +852,9 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 if (!read_int(sj, f.name, f.lo, f.hi, v)) return err(ptr + "/" + f.name, "out_of_range", "");
                 *f.value = static_cast<std::int32_t>(v);
             }
+            st.vassals = sj["vassals"].as_bool(false);
+            st.guarantees = sj["guarantees"].as_bool(false);
+            st.careful = sj["careful"].as_bool(false);
             st.embassies = sj["embassies"].as_bool(false);
             st.claims = sj["claims"].as_bool(false);
             st.tall = sj["tall"].as_bool(false);

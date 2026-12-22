@@ -167,7 +167,7 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         const std::string* p_terms = payload_of("terms");
         const std::string terms = p_terms ? *p_terms : "white";
-        if (terms != "white" && terms != "cede") {
+        if (terms != "white" && terms != "cede" && terms != "gold" && terms != "vassal") {
             return Status::err(make_err(ErrorCode::InvalidArgument, "terms", "unknown_terms", terms));
         }
         std::uint32_t province_id = 0;
@@ -178,13 +178,17 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             }
         }
         const std::string* p_enemy = payload_of("enemy");
+        if (!p_enemy && (terms == "gold" || terms == "vassal")) {
+            return Status::err(make_err(ErrorCode::InvalidArgument, "enemy", "invalid_enemy_id", ""));
+        }
         Status st;
         if (p_enemy) {
             std::uint32_t enemy_id = 0;
             if (!parse_u32_text(*p_enemy, enemy_id) || enemy_id == 0) {
                 return Status::err(make_err(ErrorCode::InvalidArgument, "enemy", "invalid_enemy_id", *p_enemy));
             }
-            st = ctx.campaign.propose_peace(enemy_id, terms == "cede", province_id);
+            st = terms == "gold" || terms == "vassal" ? ctx.campaign.demand_peace(enemy_id, terms == "vassal")
+                                                      : ctx.campaign.propose_peace(enemy_id, terms == "cede", province_id);
         } else {
             st = ctx.campaign.propose_peace(terms == "cede", province_id);
         }
@@ -192,7 +196,7 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
     } else if (env.kind == "order_build" || env.kind == "order_recruit" || env.kind == "cancel_build" ||
                env.kind == "cancel_recruit" || env.kind == "set_claim" || env.kind == "declare_war" ||
                env.kind == "embassy" || env.kind == "propose_trade" || env.kind == "propose_alliance" ||
-               env.kind == "set_policy" || env.kind == "raze_building") {
+               env.kind == "set_policy" || env.kind == "raze_building" || Campaign::known_diplomacy_order(env.kind)) {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         auto read_id = [&](const char* field, const char* err_key, bool allow_zero) -> std::pair<bool, std::uint32_t> {
             (void)err_key;
@@ -255,6 +259,9 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
                 if (!st.ok()) return st;
             } else if (env.kind == "propose_alliance") {
                 Status st = ctx.campaign.propose_alliance(enemy.second);
+                if (!st.ok()) return st;
+            } else if (Campaign::known_diplomacy_order(env.kind)) {
+                Status st = ctx.campaign.diplomacy_order(env.kind, enemy.second);
                 if (!st.ok()) return st;
             } else {
                 const std::string* p_gold = payload_of("gold");

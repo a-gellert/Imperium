@@ -283,6 +283,11 @@ void print_text(const Summary& s) {
         for (const auto& h : k.houses) debt += h.loan_milli;
         std::printf("  laws %s: government=%s%s debt=%.1f\n", k.key.c_str(), k.government.c_str(), laws.c_str(), debt / 1000.0);
     }
+    for (const auto& k : c.countries) {
+        if (!c.diplomacy || k.eliminated) continue;
+        std::printf("  diplomacy %s: overlord=%u coalition=%u tribute=%.1f fears_us=%d feared=%d\n", k.key.c_str(), k.overlord, k.coalition,
+                    k.budget.tribute / 1000.0, k.fears_us, k.feared);
+    }
     for (const auto& m : c.market) {
         std::printf("  market %s: price=%d%% target=%d%% leader=%u share=%d%%\n", m.goods.c_str(), m.price, m.target, m.leader, m.share);
     }

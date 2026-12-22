@@ -239,6 +239,10 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
     if (realm.granary_from > 0) {
         b.spoiled = std::max<i64>(0, ledger.balance(c.grain_account) - realm.granary_from * 1000LL) * realm.granary_loss_pct / 100;
     }
+    if (diplomacy.enabled) {
+        if (c.overlord != 0) b.tribute = -b.taxes * diplomacy.vassal_tribute_pct / 100;
+        for (u32 v : vassals_of(c.id)) b.tribute += realm_budget(v).taxes * diplomacy.vassal_tribute_pct / 100;
+    }
     b.research = std::max<i64>(1, realm.research_base + of(RealmEffect::Research));
     b.influence = 2 + of(RealmEffect::Influence);
     const u32 cap = effective_capital(c.id);
@@ -268,6 +272,8 @@ void Campaign::Impl::run_realm_budget() {
         gain(b.industry, "industry");
         pay(-b.industry, "industry");
         gain(b.goods, "goods");
+        gain(b.tribute, "tribute");
+        pay(-b.tribute, "tribute");
         pay(b.loans, "creditors");
         pay(b.administration, "administration");
         pay(b.buildings, "buildings");

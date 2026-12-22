@@ -245,7 +245,7 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "propose_alliance:" + country_key(draft.enemy);
         case CampaignPendingOrder::Kind::ProposePeace:
             return "propose_peace:" + country_key(draft.enemy) +
-                   (draft.cede ? ":cede:" + prov_key(draft.province) : ":white");
+                   (draft.cede ? ":cede:" + prov_key(draft.province) : draft.number == 1 ? ":gold" : draft.number == 2 ? ":vassal" : ":white");
         case CampaignPendingOrder::Kind::SetTax:
             return "set_tax:" + std::to_string(draft.number);
         case CampaignPendingOrder::Kind::SetPolicy:
@@ -278,6 +278,20 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "repay_loan:" + std::to_string(draft.number);
         case CampaignPendingOrder::Kind::RepudiateLoan:
             return "repudiate_loan:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::SendGift:
+            return "send_gift:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposePact:
+            return "propose_pact:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::Guarantee:
+            return "guarantee:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::OfferVassal:
+            return "offer_vassal:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::ReleaseVassal:
+            return "release_vassal:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::JoinCoalition:
+            return "join_coalition:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::LeaveCoalition:
+            return "leave_coalition:" + country_key(draft.enemy);
     }
     return "unknown";
 }
@@ -310,7 +324,7 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
         case CampaignPendingOrder::Kind::ProposeAlliance:
             return exec_propose_alliance(player_country, draft.enemy);
         case CampaignPendingOrder::Kind::ProposePeace:
-            return exec_propose_peace(draft.enemy, draft.cede, draft.province);
+            return exec_propose_peace(draft.enemy, draft.cede, draft.province, draft.number);
         case CampaignPendingOrder::Kind::SetTax:
             return exec_set_tax(player_country, draft.number);
         case CampaignPendingOrder::Kind::SetPolicy:
@@ -342,6 +356,14 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
         case CampaignPendingOrder::Kind::RepayLoan:
         case CampaignPendingOrder::Kind::RepudiateLoan:
             return exec_repay_loan(player_country, static_cast<std::uint32_t>(draft.number), draft.kind == CampaignPendingOrder::Kind::RepudiateLoan);
+        case CampaignPendingOrder::Kind::SendGift:
+        case CampaignPendingOrder::Kind::ProposePact:
+        case CampaignPendingOrder::Kind::Guarantee:
+        case CampaignPendingOrder::Kind::OfferVassal:
+        case CampaignPendingOrder::Kind::ReleaseVassal:
+        case CampaignPendingOrder::Kind::JoinCoalition:
+        case CampaignPendingOrder::Kind::LeaveCoalition:
+            return exec_diplomacy(player_country, draft.kind, draft.enemy);
     }
     return Status::err(s5err(ErrorCode::InvariantFailed, "draft", "unknown_draft_kind",
                              std::to_string(static_cast<int>(draft.kind))));
@@ -793,19 +815,17 @@ Status Campaign::Impl::exec_set_claim(std::uint32_t actor, std::uint32_t provinc
 }
 
 void Campaign::Impl::call_allies_into_war(std::uint32_t defender, std::uint32_t attacker) {
-    for (std::uint32_t ally : allies_of(defender)) {
+    for (std::uint32_t ally : defenders_of(defender, attacker)) {
         if (ally == attacker || ally == defender) continue;
         if (ally > countries.size() || country(ally).eliminated) continue;
         if (at_war(ally, attacker)) continue;
         if (truce_active(ally, attacker)) continue;
-        CampaignWarState& w = ensure_war(ally, attacker);
-        w.active = true;
-        w.started_season = season;
-        w.ended_season = 0;
-        w.truce_until = 0;
-        w.score = 0;
-        w.battle_balance = 0;
-        w.demand_season = 0;
+        if (diplomacy.enabled) {
+            // Whoever is bound to both sides picks the attacked one.
+            const auto pair = std::make_pair(std::min(ally, attacker), std::max(ally, attacker));
+            alliances.erase(std::remove(alliances.begin(), alliances.end(), pair), alliances.end());
+        }
+        start_war(ally, attacker);
         add_log("call_to_arms:" + country(ally).key + ":" + country(defender).key + ":" + country(attacker).key);
     }
 }
@@ -825,6 +845,26 @@ Status Campaign::Impl::exec_declare_war(std::uint32_t actor, std::uint32_t enemy
         return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "truce_active", std::to_string(enemy_id)));
     }
     bool has_casus_belli = false;
+    if (s.diplomacy.enabled) {
+        const std::uint32_t lord = s.country(actor).overlord, its_lord = s.country(enemy_id).overlord;
+        if (its_lord == actor) return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "own_vassal", std::to_string(enemy_id)));
+        if (lord != 0 && lord != enemy_id) return Status::err(s5err(ErrorCode::InvalidArgument, "kind", "vassal_bound", ""));
+        if (s.pact_active(actor, enemy_id)) return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "pact_active", std::to_string(enemy_id)));
+        if (its_lord != 0 && s.truce_active(actor, its_lord)) return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "truce_active", std::to_string(its_lord)));
+        if (lord == enemy_id) {
+            // A war of freedom: the bond is broken and nobody calls it unjust.
+            CampaignCountryState& c = s.country(actor);
+            c.overlord = 0;
+            s.remove_relation_effects(actor, enemy_id, "vassal");
+            s.add_relation_effect(actor, enemy_id, -30, "violation", s.season, s.season + 12);
+            s.add_log("freedom_war:" + c.key + ":" + s.country(enemy_id).key);
+            has_casus_belli = true;
+        }
+        if (s.country(actor).coalition == enemy_id) has_casus_belli = true;
+        if (std::any_of(s.guarantees.begin(), s.guarantees.end(), [&](const CampaignGuarantee& g) { return g.by == actor && g.of == enemy_id; })) {
+            s.add_relation_effect(actor, enemy_id, -30, "violation", s.season, s.season + 12);
+        }
+    }
     for (const CampaignClaimState& cl : s.claims) {
         if (cl.country != actor) continue;
         if (s.season < cl.active_from_season || s.season >= cl.until_season) continue;
@@ -852,17 +892,12 @@ Status Campaign::Impl::exec_declare_war(std::uint32_t actor, std::uint32_t enemy
             }
         }
         if (actor == s.player_country) s.add_log("war_without_claim:" + s.country(enemy_id).key);
+        s.spread_fear(actor, enemy_id, s.diplomacy.threat_unjust_war);
     }
-    CampaignWarState& w = s.ensure_war(actor, enemy_id);
-    w.active = true;
-    w.started_season = s.season;
-    w.ended_season = 0;
-    w.truce_until = 0;
-    w.score = 0;
-    w.battle_balance = 0;
-    w.demand_season = 0;
+    s.start_war(actor, enemy_id);
     s.add_log("war_declared:" + s.country(actor).key + ":" + s.country(enemy_id).key);
     s.call_allies_into_war(enemy_id, actor);
+    s.sync_vassal_wars();
     return Status::success();
 }
 
@@ -954,6 +989,10 @@ Status Campaign::Impl::exec_propose_alliance(std::uint32_t actor, std::uint32_t 
     if (s.allied(actor, enemy_id)) {
         return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "already_allied", std::to_string(enemy_id)));
     }
+    if (s.country(actor).overlord != 0) return Status::err(s5err(ErrorCode::InvalidArgument, "kind", "vassal_bound", ""));
+    if (s.country(enemy_id).overlord != 0) {
+        return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "is_vassal", s.country(s.country(enemy_id).overlord).key));
+    }
     if (s.allies_of(actor).size() >= 2) {
         return Status::err(s5err(ErrorCode::InsufficientResource, "alliance", "too_many_alliances", "player"));
     }
@@ -961,7 +1000,7 @@ Status Campaign::Impl::exec_propose_alliance(std::uint32_t actor, std::uint32_t 
         return Status::err(s5err(ErrorCode::InsufficientResource, "alliance", "too_many_alliances", s.country(enemy_id).key));
     }
     const std::int32_t rel = s.relation_value(actor, enemy_id);
-    if (rel < 35) {
+    if (rel + s.common_cause(actor, enemy_id) < 35) {
         return Status::err(s5err(ErrorCode::InsufficientResource, "alliance", "alliance_refused",
                                  "relations " + std::to_string(rel) + " < 35"));
     }

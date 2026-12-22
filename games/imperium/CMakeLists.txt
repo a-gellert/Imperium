@@ -18,6 +18,7 @@ add_library(imperium_game STATIC
     campaign/campaign_realm.cpp
     campaign/campaign_politics.cpp
     campaign/campaign_laws.cpp
+    campaign/campaign_diplomacy.cpp
     campaign/campaign_io.cpp
     session/session.cpp
 )

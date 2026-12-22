@@ -42,6 +42,7 @@ struct CampaignBudgetView {
     std::int64_t research = 0, influence = 0, piety = 0;
     std::int64_t waste = 0, spoiled = 0;
     std::int64_t goods = 0, loans = 0;
+    std::int64_t tribute = 0;
 };
 
 // The market: one good of the world.
@@ -142,6 +143,12 @@ struct CampaignCountryView {
     std::vector<CampaignLawView> laws;
     CampaignBillView bill;
     std::int64_t trade_value_milli = 0;  // what the player earns (or would earn) a season by trading with it
+    // diplomacy
+    std::uint32_t overlord = 0;          // 0 = independent
+    std::uint32_t coalition = 0;         // stands against this country together with others
+    std::int32_t fears_us = 0;           // how much it fears the player, 0..100
+    std::int32_t feared = 0;             // how much the player's people fear it
+    std::int64_t peace_gold_milli = 0;   // what it would pay for peace
     CampaignBudgetView budget;
 };
 
@@ -250,6 +257,14 @@ struct CampaignAllianceView {
     std::uint32_t b = 0;
 };
 
+struct CampaignPactView {
+    std::uint32_t a = 0, b = 0, until_season = 0;
+};
+
+struct CampaignGuaranteeView {
+    std::uint32_t by = 0, of = 0, until_season = 0;
+};
+
 struct CampaignTradeView {
     std::uint32_t buyer = 0;
     std::uint32_t seller = 0;
@@ -297,6 +312,11 @@ struct CampaignView {
     std::vector<CampaignWarView> wars;           // all wars, sorted by (a, b)
     std::vector<CampaignRelationView> relations; // all pairs, sorted by (a, b)
     std::vector<CampaignAllianceView> alliances;
+    std::vector<CampaignPactView> pacts;
+    std::vector<CampaignGuaranteeView> guarantees;
+    bool diplomacy = false;                      // pacts, vassals and coalitions are in the rules
+    std::int32_t coalition_from = 0;             // fear that makes a country join a coalition
+    std::int64_t gift_milli = 0;                 // the size of a gift from the player
     std::vector<CampaignTradeView> trades;
     std::vector<CampaignClaimView> claims;
     std::vector<CampaignMarketView> market;
@@ -364,6 +384,12 @@ public:
     foundation::Status embassy(std::uint32_t enemy_id);
     foundation::Status propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season);
     foundation::Status propose_alliance(std::uint32_t enemy_id);
+    // Diplomacy layer: send_gift, propose_pact, guarantee, offer_vassal, release_vassal,
+    // join_coalition, leave_coalition.
+    static bool known_diplomacy_order(const std::string& kind);
+    foundation::Status diplomacy_order(const std::string& kind, std::uint32_t country_id);
+    // Peace for the enemy's gold or for its submission.
+    foundation::Status demand_peace(std::uint32_t enemy_id, bool submission);
     // Realm layer.
     foundation::Status set_tax(std::int32_t rate_bp);  // 7500, 10000 or 12500
     foundation::Status set_policy(std::uint32_t province_id, std::int32_t policy);  // 1 self-rule, 2 ordinary, 3 direct

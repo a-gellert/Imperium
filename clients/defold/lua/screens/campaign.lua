@@ -56,7 +56,13 @@ local function at_war(cv, a, b)
 	return false
 end
 
+-- Allies, and a lord with its vassals: they share roads and wars.
 local function allied(cv, a, b)
+	local la, lb = 0, 0
+	for _, c in ipairs(cv.countries or {}) do
+		if c.id == a then la = c.overlord or 0 elseif c.id == b then lb = c.overlord or 0 end
+	end
+	if a ~= b and (la == b or lb == a or (la ~= 0 and la == lb)) then return true end
 	for _, p in ipairs(cv.alliances or {}) do
 		if (p.a == a and p.b == b) or (p.a == b and p.b == a) then return true end
 	end
@@ -179,12 +185,12 @@ function M.new(app)
 	S.top.diplo = top_button(152, "embassy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end)
 	S.top.realm = top_button(132, "realm", T("cl.btn.realm", "Realm"), function() realm_ui.open(S) end)
 
-	-- map modes: who rules, how content, how rich, whose gods
-	S.mode_bg = kit.box({ parent = S.chrome_root, x = 96, y = 30, w = 184, h = 52, image = "panel_dark", slice = 18 })
+	-- map modes: who rules, who is our friend, how content, how rich, whose gods
+	S.mode_bg = kit.box({ parent = S.chrome_root, x = 116, y = 30, w = 224, h = 52, image = "panel_dark", slice = 18 })
 	S.mode_btns = {}
-	for i, m in ipairs({ "politics", "loyalty", "prosperity", "faith" }) do
+	for i, m in ipairs({ "politics", "diplomacy", "loyalty", "prosperity", "faith" }) do
 		S.mode_btns[m] = kit.button({ parent = S.chrome_root, x = 36 + (i - 1) * 40, y = 30, w = 38, h = 36,
-			icon = ({ politics = "occupied", loyalty = "alliance", prosperity = "prosperity", faith = "piety" })[m], style = "dark", on_click = function()
+			icon = ({ politics = "occupied", diplomacy = "embassy", loyalty = "alliance", prosperity = "prosperity", faith = "piety" })[m], style = "dark", on_click = function()
 				S.map_mode = m
 				M.refresh(S)
 				M.toast(S, T("cl.mode." .. m, m))
@@ -200,7 +206,7 @@ function M.new(app)
 	S.end_btn = kit.button({ parent = S.chrome_root, x = 1168, y = 40, w = 192, h = 52, icon = "hourglass", text = T("cl.btn.end_season", "End season"),
 		style = "primary", scale = 1.15, on_click = function() M.end_season(S) end })
 	S.orders_text = kit.text({ parent = S.chrome_root, x = 1168, y = 86, w = 190, h = 18, pivot = gui.PIVOT_CENTER, scale = 0.95, color = theme.ink_soft })
-	S.solid = { { 0, 660, 1280, 720 }, { 1062, 4, 1274, 108 }, { 4, 4, 188, 56 } }  -- clicks here never reach the map
+	S.solid = { { 0, 660, 1280, 720 }, { 1062, 4, 1274, 108 }, { 4, 4, 228, 56 } }  -- clicks here never reach the map
 	gui.set_enabled(S.root, false)
 	return S
 end
@@ -425,6 +431,7 @@ scenario_info = function(S, cv)
 	if ok and type(t) == "table" then
 		info.victory = t.victory or {}
 		info.realm = t.realm
+		info.diplomacy = t.diplomacy
 		info.politics = t.politics
 		info.countries = t.countries
 		info.units = t.unit_types or {}
@@ -560,6 +567,7 @@ mode_color = function(S, cv, p)
 	local mode = S.map_mode or "politics"
 	local realm = scenario_info(S, cv).realm
 	if mode == "politics" or not realm then return nil end
+	if mode == "diplomacy" then return diplomacy_ui.stance_color(cv, p.controller) end
 	if mode == "faith" then
 		local best, share = nil, -1
 		for i, t in ipairs(realm.traditions) do

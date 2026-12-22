@@ -866,7 +866,7 @@
       }
     ],
     "hoard_from": 200,
-    "hoard_loss_pct": 15,
+    "hoard_loss_pct": 20,
     "granary_from": 60,
     "granary_loss_pct": 25,
     "reform_step_pct": 20,
@@ -3131,11 +3131,48 @@
       }
     }
   },
+  "diplomacy": {
+    "threat_city": 15,
+    "threat_capital": 10,
+    "threat_unjust_war": 15,
+    "threat_vassal": 15,
+    "threat_decay": 2,
+    "threat_decay_war": 0,
+    "coalition_from": 32,
+    "coalition_until": 18,
+    "coalition_min": 2,
+    "coalition_ratio": 100,
+    "pact_influence": 3,
+    "pact_relation": 0,
+    "pact_seasons": 8,
+    "guarantee_influence": 4,
+    "guarantee_seasons": 8,
+    "gift_gold": 20,
+    "gift_from": 150,
+    "gift_relation": 12,
+    "gift_calm": 8,
+    "vassal_cities": 4,
+    "vassal_cost": 30,
+    "vassal_tribute_pct": 15,
+    "vassal_influence": 10,
+    "vassal_relation": 50,
+    "vassal_ratio": 250,
+    "vassal_glory": 6,
+    "vassal_season_glory": 1,
+    "vassal_relation_bonus": 10,
+    "freedom_relation": 0,
+    "peace_gold": 30,
+    "peace_gold_pct": 20,
+    "peace_gold_cost": 15,
+    "gift_pct": 15,
+    "giant_pct": 140,
+    "giant_step": 2
+  },
   "ai_styles": [
     {
       "key": "conqueror",
       "attack_ratio": 125,
-      "war_ratio": 105,
+      "war_ratio": 115,
       "war_relation": 25,
       "max_wars": 2,
       "war_exhaustion_limit": 3,
@@ -3143,7 +3180,7 @@
       "garrison": 0,
       "capital_value": 30,
       "weak_value": 4,
-      "regiments_per_province": 220,
+      "regiments_per_province": 210,
       "gold_reserve": 8,
       "trades": 1,
       "claims": true,
@@ -3179,18 +3216,20 @@
         "army:paid",
         "land:land_limit",
         "citizens:closed"
-      ]
+      ],
+      "pacts": 1,
+      "vassals": true
     },
     {
       "key": "raider",
       "attack_ratio": 120,
-      "war_ratio": 95,
+      "war_ratio": 105,
       "war_relation": 40,
-      "max_wars": 2,
+      "max_wars": 1,
       "war_exhaustion_limit": 4,
       "opportunism": 20,
       "peace_exhaustion": 5,
-      "garrison": 10,
+      "garrison": 20,
       "capital_value": 10,
       "weak_value": 16,
       "regiments_per_province": 210,
@@ -3198,11 +3237,12 @@
       "battle": "attack",
       "build": [
         "farm",
-        "barracks",
         "market",
-        "temple_jupiter",
+        "barracks",
         "workshop",
-        "roads"
+        "temple_jupiter",
+        "roads",
+        "theatre"
       ],
       "units": [
         "base:swordsmen",
@@ -3223,7 +3263,9 @@
         "army:levy",
         "land:land_limit",
         "constitution:league"
-      ]
+      ],
+      "pacts": 0,
+      "trades": 2
     },
     {
       "key": "merchant",
@@ -3274,7 +3316,11 @@
         "courts:written",
         "faith:free_worship",
         "citizens:allies"
-      ]
+      ],
+      "pacts": 3,
+      "guarantees": true,
+      "vassals": true,
+      "careful": true
     },
     {
       "key": "guardian",
@@ -3324,7 +3370,10 @@
         "faith:state_cult",
         "land:great_estates",
         "courts:written"
-      ]
+      ],
+      "pacts": 2,
+      "guarantees": true,
+      "careful": true
     },
     {
       "key": "schemer",
@@ -3378,7 +3427,9 @@
         "trade:tolls",
         "citizens:allies",
         "constitution:oligarchy"
-      ]
+      ],
+      "pacts": 1,
+      "vassals": true
     },
     {
       "key": "consular",
@@ -3433,7 +3484,10 @@
         "courts:written",
         "citizens:allies",
         "army:paid"
-      ]
+      ],
+      "pacts": 1,
+      "vassals": true,
+      "careful": true
     }
   ],
   "unit_types": {
@@ -3817,10 +3871,10 @@
       "culture": "gallic",
       "capital": "senagallia",
       "player": false,
-      "gold": 150,
+      "gold": 170,
       "grain": 60,
       "recruits": 120,
-      "influence": 5,
+      "influence": 7,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
       "hill_infantry_speed": false,
@@ -3962,7 +4016,7 @@
         "caudium",
         "grumentum"
       ],
-      "population": 20000,
+      "population": 23000,
       "loyalty": 72,
       "autonomy": 25,
       "buildings": [
@@ -4006,7 +4060,7 @@
         "mediolanum",
         "pisae"
       ],
-      "population": 16000,
+      "population": 20000,
       "loyalty": 70,
       "autonomy": 28,
       "buildings": [
@@ -4100,7 +4154,7 @@
         "paestum",
         "grumentum"
       ],
-      "population": 15000,
+      "population": 17000,
       "loyalty": 72,
       "autonomy": 28,
       "buildings": [
@@ -4243,7 +4297,7 @@
         "volcei",
         "grumentum"
       ],
-      "population": 22000,
+      "population": 25000,
       "loyalty": 75,
       "autonomy": 18,
       "buildings": [
@@ -4389,7 +4443,7 @@
         "paestum",
         "consilinum"
       ],
-      "population": 14000,
+      "population": 16000,
       "loyalty": 70,
       "autonomy": 28,
       "buildings": [
@@ -4531,7 +4585,7 @@
         "grumentum",
         "thourioi"
       ],
-      "population": 13000,
+      "population": 15000,
       "loyalty": 68,
       "autonomy": 30,
       "buildings": [

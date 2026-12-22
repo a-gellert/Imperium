@@ -112,9 +112,10 @@ struct RealmBudget {
     std::int64_t harvest = 0, cities = 0, rations = 0;         // grain
     std::int64_t waste = 0, spoiled = 0;                       // embezzled gold, rotten grain
     std::int64_t goods = 0, loans = 0;                         // sold goods, payments to creditors
+    std::int64_t tribute = 0;                                  // from vassals (+) or to the overlord (-)
     std::int64_t research = 0, influence = 0, piety = 0;
     std::vector<std::int64_t> city_gold, city_grain;  // by province id
-    std::int64_t gold() const { return taxes + industry + goods + trade - administration - buildings - army - waste - loans; }
+    std::int64_t gold() const { return taxes + industry + goods + trade - administration - buildings - army - waste - loans + tribute; }
     std::int64_t grain() const { return harvest - cities - rations - spoiled; }
 };
 
@@ -214,6 +215,33 @@ struct CampaignPolitics {
     const PolGoal* ambition(const std::string& key) const;
     const PolEvent* event(const std::string& key) const;
 };
+// --- diplomacy beyond pairs (scenario "diplomacy", campaign_diplomacy.cpp) ---
+struct CampaignDiplomacy {
+    bool enabled = false;
+    // Fear of a conqueror, 0..100, felt by its neighbours (half as much by the rest).
+    std::int32_t threat_city = 12, threat_capital = 8, threat_unjust_war = 15, threat_vassal = 15;
+    std::int32_t threat_decay = 2, threat_decay_war = 1;
+    std::int32_t giant_pct = 0, giant_step = 2;  // a neighbour this much stronger frightens by itself, 0 = never
+    std::int32_t coalition_from = 40, coalition_until = 25, coalition_min = 3, coalition_ratio = 110;
+    std::int32_t pact_influence = 3, pact_relation = 0;
+    std::uint32_t pact_seasons = 8;
+    std::int32_t guarantee_influence = 4;
+    std::uint32_t guarantee_seasons = 8;
+    std::int64_t gift_gold_milli = 20000, gift_from_milli = 150000;  // at least; the AI gives when it has this much
+    std::int32_t gift_pct = 10, gift_relation = 15, gift_calm = 8;
+    std::int32_t vassal_cities = 3, vassal_cost = 70, vassal_tribute_pct = 15;
+    std::int32_t vassal_influence = 10, vassal_relation = 50, vassal_ratio = 250;  // the peaceful way
+    std::int32_t vassal_glory = 6, vassal_season_glory = 1, vassal_relation_bonus = 10;
+    std::int32_t freedom_relation = -30;
+    std::int64_t peace_gold_milli = 30000;
+    std::int32_t peace_gold_pct = 20, peace_gold_cost = 15;
+};
+struct CampaignPact {
+    std::uint32_t a = 0, b = 0, until_season = 0;  // a < b
+};
+struct CampaignGuarantee {
+    std::uint32_t by = 0, of = 0, until_season = 0;
+};
 struct CampaignPerson {
     std::uint32_t id = 0;
     std::uint32_t country = 0;
@@ -308,6 +336,10 @@ struct CampaignCountryState {
     std::vector<std::int32_t> laws;    // option in force, by law
     std::vector<std::uint32_t> law_ready;  // season from which it may be put to the vote again
     CampaignBill bill;
+    // diplomacy
+    std::uint32_t overlord = 0;            // 0 = independent
+    std::uint32_t vassal_since = 0;
+    std::uint32_t coalition = 0;           // the country it stands against together with others
 };
 
 struct CampaignProvinceState {
@@ -468,6 +500,10 @@ struct CampaignAiStyle {
     std::int32_t gold_reserve = 15;
     std::int32_t trades = 0;
     std::int32_t alliances = 0;
+    std::int32_t pacts = 0;                     // non-aggression pacts it keeps
+    bool vassals = false;                       // prefers vassals to small conquests
+    bool guarantees = false;
+    bool careful = false;                       // starts no wars while the neighbours are afraid
     bool embassies = false;
     bool claims = false;
     bool tall = false;                          // raise great buildings before spreading small ones
@@ -515,12 +551,19 @@ struct CampaignPendingOrder {
         TakeLoan = 24,         // number: house
         RepayLoan = 25,
         RepudiateLoan = 26,
+        SendGift = 27,         // enemy: country, for all below
+        ProposePact = 28,
+        Guarantee = 29,
+        OfferVassal = 30,
+        ReleaseVassal = 31,
+        JoinCoalition = 32,
+        LeaveCoalition = 33,
     };
     Kind kind = Kind::OrderBuild;
     std::uint32_t province = 0;
     std::uint32_t enemy = 0;
     std::string text;        // building key or unit key
-    std::int32_t number = 0; // gold per season (trade)
+    std::int32_t number = 0; // gold per season (trade); peace: 0 as above, 1 gold, 2 submission
     bool cede = false;       // peace terms
 };
 
@@ -545,6 +588,10 @@ struct Campaign::Impl {
     CampaignGloryRules glory;
     CampaignRealm realm;
     CampaignPolitics politics;
+    CampaignDiplomacy diplomacy;
+    std::vector<std::int32_t> threat;    // fear of country b felt by a: (a-1)*n + (b-1)
+    std::vector<CampaignPact> pacts;            // sorted
+    std::vector<CampaignGuarantee> guarantees;  // sorted
     std::vector<std::int32_t> prices;    // % of the usual price, by good (market)
     std::vector<CampaignPerson> people;  // in order of appearance
     std::uint32_t next_person_id = 1;
@@ -719,6 +766,30 @@ struct Campaign::Impl {
     void run_ai_realm(std::uint32_t cid, const CampaignAiStyle& style);
     void run_ai_realm_building(std::uint32_t cid, const CampaignAiStyle& style);
     void end_war(std::uint32_t a, std::uint32_t b);
+    // --- diplomacy (campaign_diplomacy.cpp) ---
+    std::int32_t fear(std::uint32_t who, std::uint32_t of) const;
+    void change_fear(std::uint32_t who, std::uint32_t of, std::int32_t delta);
+    bool borders(std::uint32_t a, std::uint32_t b) const;
+    void spread_fear(std::uint32_t aggressor, std::uint32_t victim, std::int32_t points);
+    std::int32_t count_cities(std::uint32_t id) const;
+    std::vector<std::uint32_t> vassals_of(std::uint32_t id) const;
+    std::vector<std::uint32_t> defenders_of(std::uint32_t victim, std::uint32_t attacker) const;
+    bool pact_active(std::uint32_t a, std::uint32_t b) const;
+    bool holds(std::uint32_t id, const CampaignProvinceState& p) const;
+    void start_war(std::uint32_t a, std::uint32_t b);
+    void sync_vassal_wars();
+    void make_vassal(std::uint32_t lord, std::uint32_t vassal);
+    void run_diplomacy_season();
+    std::int64_t country_gift(std::uint32_t id) const;
+    std::int64_t peace_gold(std::uint32_t loser) const;
+    foundation::Status exec_diplomacy(std::uint32_t actor, CampaignPendingOrder::Kind kind, std::uint32_t other);
+    std::int32_t common_cause(std::uint32_t a, std::uint32_t b) const;
+    bool ai_coalition_war(std::uint32_t cid);
+    void run_ai_vassal(std::uint32_t cid);
+    void run_ai_treaties(std::uint32_t cid, const CampaignAiStyle& style);
+    bool feared_too_much(std::uint32_t cid) const;
+    bool can_subjugate(std::uint32_t winner, std::uint32_t loser) const;
+    bool lord_decides(std::uint32_t a, std::uint32_t b) const;
     void call_allies_into_war(std::uint32_t defender, std::uint32_t attacker);
     void prune_pending_encounters();
     std::uint32_t effective_capital(std::uint32_t country_id) const;
@@ -756,7 +827,7 @@ struct Campaign::Impl {
     foundation::Status exec_embassy(std::uint32_t actor, std::uint32_t enemy_id);
     foundation::Status exec_propose_trade(std::uint32_t actor, std::uint32_t enemy_id, std::int32_t gold_per_season);
     foundation::Status exec_propose_alliance(std::uint32_t actor, std::uint32_t enemy_id);
-    foundation::Status exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id);
+    foundation::Status exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id, std::int32_t terms);
 
     foundation::Status step_march();
     void run_siege();

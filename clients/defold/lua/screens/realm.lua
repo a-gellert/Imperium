@@ -324,6 +324,7 @@ local function economy(S, cv, realm, me, win)
 	line(T("cl.budget.industry", "Markets, workshops, ports"), b.industry or 0)
 	if (b.goods or 0) > 0 then line(T("cl.budget.goods", "Sale of goods"), b.goods) end
 	line(T("cl.budget.trade", "Trade agreements"), b.trade or 0)
+	if (b.tribute or 0) ~= 0 then line(T("cl.budget.tribute", "Tribute of vassals"), b.tribute) end
 	line(T("cl.budget.administration", "Administration"), -(b.administration or 0))
 	line(T("cl.budget.buildings", "Upkeep of buildings"), -(b.buildings or 0))
 	line(T("cl.budget.army", "Army"), -(b.army or 0))
