@@ -74,59 +74,79 @@
         "key": "timber",
         "effects": {
           "build_discount": 5
-        }
+        },
+        "price": 6,
+        "war": 5
       },
       {
         "key": "marble",
         "effects": {
           "prosperity": 4
-        }
+        },
+        "price": 10,
+        "war": -5
       },
       {
         "key": "salt",
         "effects": {
           "growth": 1
-        }
+        },
+        "price": 11,
+        "war": 0
       },
       {
         "key": "wine",
         "effects": {
           "loyalty": 1
-        }
+        },
+        "price": 8,
+        "war": -3
       },
       {
         "key": "olives",
         "effects": {
           "prosperity": 4
-        }
+        },
+        "price": 7,
+        "war": 0
       },
       {
         "key": "wool",
         "effects": {
           "tax_pct": 4
-        }
+        },
+        "price": 6,
+        "war": 3
       },
       {
         "key": "silver",
         "effects": {
           "tax_pct": 6
-        }
+        },
+        "price": 16,
+        "war": 0
       },
       {
         "key": "iron",
         "effects": {
           "recruit_xp": 5
-        }
+        },
+        "price": 12,
+        "war": 10
       },
       {
         "key": "horses",
-        "effects": {}
+        "effects": {},
+        "price": 9,
+        "war": 8
       },
       {
         "key": "grain",
         "effects": {
           "growth": 1
-        }
+        },
+        "price": 5,
+        "war": 5
       }
     ],
     "reforms": [
@@ -846,11 +866,19 @@
       }
     ],
     "hoard_from": 200,
-    "hoard_loss_pct": 10,
+    "hoard_loss_pct": 15,
     "granary_from": 60,
     "granary_loss_pct": 25,
     "reform_step_pct": 20,
-    "expectation_step": 7
+    "expectation_step": 7,
+    "market": {
+      "step": 10,
+      "monopoly_share": 50,
+      "monopoly_pct": 50,
+      "export": 10,
+      "shock_seasons": 6,
+      "shock_pct": 40
+    }
   },
   "politics": {
     "concord_start": 55,
@@ -895,21 +923,27 @@
         "effects": {
           "influence": 1,
           "research": 1
-        }
+        },
+        "ruler_voice": 100,
+        "people_voice": 10
       },
       {
         "key": "league",
         "term": 8,
         "effects": {
           "recruits_pct": 10
-        }
+        },
+        "ruler_voice": 130,
+        "people_voice": 0
       },
       {
         "key": "oligarchy",
         "term": 12,
         "effects": {
           "tax_pct": 5
-        }
+        },
+        "ruler_voice": 100,
+        "people_voice": 0
       },
       {
         "key": "democracy",
@@ -917,7 +951,9 @@
         "effects": {
           "trade": 1,
           "loyalty": 1
-        }
+        },
+        "ruler_voice": 80,
+        "people_voice": 35
       },
       {
         "key": "chieftain",
@@ -925,7 +961,9 @@
         "hereditary": true,
         "effects": {
           "morale": 3
-        }
+        },
+        "ruler_voice": 250,
+        "people_voice": 0
       }
     ],
     "traits": [
@@ -1149,6 +1187,307 @@
         }
       }
     ],
+    "laws": [
+      {
+        "key": "land",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "land_limit",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {
+              "recruits_pct": 12,
+              "loyalty": 1,
+              "tax_pct": -5
+            }
+          },
+          {
+            "key": "great_estates",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "war"
+            ],
+            "effects": {
+              "tax_pct": 10,
+              "loyalty": -1,
+              "recruits_pct": -8
+            }
+          }
+        ]
+      },
+      {
+        "key": "army",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "levy",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "recruits_pct": 20,
+              "upkeep_discount": 6,
+              "prosperity": -6
+            }
+          },
+          {
+            "key": "paid",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {
+              "morale": 4,
+              "recruit_xp": 10,
+              "upkeep_discount": -10
+            }
+          }
+        ]
+      },
+      {
+        "key": "trade",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "free_ports",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {
+              "trade": 2,
+              "prosperity": 4,
+              "tax_pct": -4
+            }
+          },
+          {
+            "key": "tolls",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "tax_pct": 8,
+              "trade": -2
+            }
+          }
+        ]
+      },
+      {
+        "key": "citizens",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "allies",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {
+              "tolerance": 30,
+              "loyalty": 1,
+              "influence": -1
+            }
+          },
+          {
+            "key": "closed",
+            "likes": [
+              "faith"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "influence": 1,
+              "morale": 2,
+              "tolerance": -20
+            }
+          }
+        ]
+      },
+      {
+        "key": "courts",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "debt_relief",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "loyalty": 2,
+              "tax_pct": -7
+            }
+          },
+          {
+            "key": "written",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {
+              "research": 1,
+              "influence": 1,
+              "tax_pct": -3
+            }
+          }
+        ]
+      },
+      {
+        "key": "faith",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "state_cult",
+            "likes": [
+              "faith"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "faith": 2,
+              "piety": 1,
+              "tolerance": -15
+            }
+          },
+          {
+            "key": "free_worship",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {
+              "tolerance": 30,
+              "research": 1,
+              "piety": -1
+            }
+          }
+        ]
+      },
+      {
+        "key": "constitution",
+        "constitution": true,
+        "influence": 8,
+        "majority": 60,
+        "options": [
+          {
+            "key": "republic",
+            "likes": [
+              "faith"
+            ],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "league",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {}
+          },
+          {
+            "key": "oligarchy",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {}
+          },
+          {
+            "key": "democracy",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {}
+          },
+          {
+            "key": "chieftain",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {}
+          }
+        ]
+      }
+    ],
+    "law_cooldown": 10,
+    "law_lost_cooldown": 4,
+    "gift_gold": 10,
+    "pressure_influence": 3,
+    "loans": {
+      "base": 25,
+      "per_city": 8,
+      "interest": 25,
+      "seasons": 8,
+      "favour": 35
+    },
     "demands": [
       {
         "key": "more_farms",
@@ -1362,6 +1701,72 @@
         "interest": "faith",
         "type": "council",
         "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_estates",
+        "interest": "land",
+        "type": "law",
+        "param": "land:great_estates",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_soldiers_land",
+        "interest": "war",
+        "type": "law",
+        "param": "land:land_limit",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_pay",
+        "interest": "war",
+        "type": "law",
+        "param": "army:paid",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_ports",
+        "interest": "trade",
+        "type": "law",
+        "param": "trade:free_ports",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_written",
+        "interest": "trade",
+        "type": "law",
+        "param": "courts:written",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_cult",
+        "interest": "faith",
+        "type": "law",
+        "param": "faith:state_cult",
         "reward": {
           "favour": 20,
           "concord": 4,
@@ -2281,6 +2686,266 @@
             "favour": 4
           }
         ]
+      },
+      {
+        "key": "grain_ring",
+        "min_season": 4,
+        "choices": [
+          {
+            "gold": 30,
+            "loyalty": -3,
+            "next": "grain_riot",
+            "after": 2
+          },
+          {
+            "gold": -25,
+            "loyalty": 2
+          },
+          {
+            "favour": -12,
+            "concord": 3,
+            "next": "grain_trial",
+            "after": 2
+          }
+        ]
+      },
+      {
+        "key": "grain_riot",
+        "weight": 0,
+        "choices": [
+          {
+            "gold": -30,
+            "city_loyalty": 8
+          },
+          {
+            "city_loyalty": -15,
+            "concord": -5,
+            "influence": 3
+          },
+          {
+            "favour": -18,
+            "loyalty": 4,
+            "house_influence": -6
+          }
+        ]
+      },
+      {
+        "key": "grain_trial",
+        "weight": 0,
+        "person": true,
+        "choices": [
+          {
+            "favour": -10,
+            "loyalty": 4,
+            "house_influence": -8
+          },
+          {
+            "gold": 45,
+            "concord": -4,
+            "favour": 4
+          }
+        ]
+      },
+      {
+        "key": "prophet",
+        "min_season": 3,
+        "choices": [
+          {
+            "piety": 8,
+            "reform_points": -3,
+            "next": "prophet_power",
+            "after": 3
+          },
+          {
+            "city_loyalty": -6,
+            "concord": 2
+          },
+          {
+            "influence": -4,
+            "piety": 4,
+            "next": "prophet_temple",
+            "after": 3
+          }
+        ]
+      },
+      {
+        "key": "prophet_power",
+        "weight": 0,
+        "choices": [
+          {
+            "loyalty": 5,
+            "rivals": -5,
+            "favour": -5
+          },
+          {
+            "concord": -6,
+            "influence": 4
+          },
+          {
+            "gold": -25,
+            "piety": 12
+          }
+        ]
+      },
+      {
+        "key": "prophet_temple",
+        "weight": 0,
+        "choices": [
+          {
+            "piety": 12,
+            "city_prosperity": 6
+          },
+          {
+            "reform_points": 8,
+            "piety": -4
+          }
+        ]
+      },
+      {
+        "key": "hostage",
+        "person": true,
+        "min_season": 3,
+        "choices": [
+          {
+            "gold": -30,
+            "favour": 10,
+            "next": "hostage_return",
+            "after": 2
+          },
+          {
+            "favour": -15
+          },
+          {
+            "recruits": -40,
+            "next": "pirate_raid",
+            "after": 2
+          }
+        ]
+      },
+      {
+        "key": "hostage_return",
+        "weight": 0,
+        "person": true,
+        "choices": [
+          {
+            "command": 2,
+            "favour": 6,
+            "gold": -15
+          },
+          {
+            "favour": -6,
+            "concord": 3
+          },
+          {
+            "house_influence": 6,
+            "influence": 2
+          }
+        ]
+      },
+      {
+        "key": "pirate_raid",
+        "weight": 0,
+        "person": true,
+        "choices": [
+          {
+            "glory": 2,
+            "gold": 35
+          },
+          {
+            "favour": 12,
+            "command": 1
+          },
+          {
+            "city_prosperity": 12
+          }
+        ]
+      },
+      {
+        "key": "canal",
+        "min_season": 5,
+        "choices": [
+          {
+            "gold": -40,
+            "next": "canal_done",
+            "after": 6
+          },
+          {
+            "house_influence": 8,
+            "favour": 6,
+            "next": "canal_private",
+            "after": 6
+          },
+          {
+            "favour": -4
+          }
+        ]
+      },
+      {
+        "key": "canal_done",
+        "weight": 0,
+        "choices": [
+          {
+            "city_prosperity": 30,
+            "loyalty": 2
+          },
+          {
+            "city_prosperity": 20,
+            "gold": 50
+          }
+        ]
+      },
+      {
+        "key": "canal_private",
+        "weight": 0,
+        "choices": [
+          {
+            "city_prosperity": 15,
+            "house_influence": 8
+          },
+          {
+            "gold": -30,
+            "city_prosperity": 25
+          },
+          {
+            "favour": -20,
+            "city_prosperity": 20,
+            "concord": -3
+          }
+        ]
+      },
+      {
+        "key": "bad_coin",
+        "min_season": 5,
+        "choices": [
+          {
+            "gold": 60,
+            "next": "coin_crisis",
+            "after": 4
+          },
+          {
+            "favour": -4,
+            "concord": 2
+          }
+        ]
+      },
+      {
+        "key": "coin_crisis",
+        "weight": 0,
+        "choices": [
+          {
+            "gold": -50,
+            "prosperity": 4
+          },
+          {
+            "prosperity": -10,
+            "loyalty": -3
+          },
+          {
+            "favour": -14,
+            "gold": -20,
+            "prosperity": -3
+          }
+        ]
       }
     ],
     "names": {
@@ -2509,6 +3174,11 @@
         "veterans",
         "coinage",
         "siegecraft"
+      ],
+      "laws": [
+        "army:paid",
+        "land:land_limit",
+        "citizens:closed"
       ]
     },
     {
@@ -2548,6 +3218,11 @@
         "professional_army",
         "crop_rotation",
         "coinage"
+      ],
+      "laws": [
+        "army:levy",
+        "land:land_limit",
+        "constitution:league"
       ]
     },
     {
@@ -2593,7 +3268,13 @@
         "land_survey",
         "priesthood"
       ],
-      "tall": true
+      "tall": true,
+      "laws": [
+        "trade:free_ports",
+        "courts:written",
+        "faith:free_worship",
+        "citizens:allies"
+      ]
     },
     {
       "key": "guardian",
@@ -2638,7 +3319,12 @@
         "drill",
         "siegecraft"
       ],
-      "tall": true
+      "tall": true,
+      "laws": [
+        "faith:state_cult",
+        "land:great_estates",
+        "courts:written"
+      ]
     },
     {
       "key": "schemer",
@@ -2686,6 +3372,12 @@
         "citizenship",
         "military_roads",
         "professional_army"
+      ],
+      "laws": [
+        "courts:debt_relief",
+        "trade:tolls",
+        "citizens:allies",
+        "constitution:oligarchy"
       ]
     },
     {
@@ -2735,7 +3427,13 @@
         "engineering"
       ],
       "alliances": 1,
-      "embassies": true
+      "embassies": true,
+      "laws": [
+        "land:land_limit",
+        "courts:written",
+        "citizens:allies",
+        "army:paid"
+      ]
     }
   ],
   "unit_types": {
@@ -2960,7 +3658,11 @@
             "ru": "Цецины"
           }
         }
-      ]
+      ],
+      "laws": {
+        "land": "great_estates",
+        "citizens": "closed"
+      }
     },
     {
       "key": "samnium",
@@ -3003,7 +3705,10 @@
             "ru": "Папии"
           }
         }
-      ]
+      ],
+      "laws": {
+        "army": "levy"
+      }
     },
     {
       "key": "lucania",
@@ -3046,7 +3751,10 @@
             "ru": "Стении"
           }
         }
-      ]
+      ],
+      "laws": {
+        "army": "levy"
+      }
     },
     {
       "key": "tarentum",
@@ -3097,7 +3805,10 @@
             "ru": "Фалантиды"
           }
         }
-      ]
+      ],
+      "laws": {
+        "trade": "free_ports"
+      }
     },
     {
       "key": "senones",

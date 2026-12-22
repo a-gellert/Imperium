@@ -265,9 +265,9 @@ void print_text(const Summary& s) {
         }
         std::string reforms;
         for (const std::string& r : k.reforms) reforms += (reforms.empty() ? "" : ",") + r;
-        std::printf("  realm %s: levels=%d prosperity=%d loyalty=%d piety=%d gold=%.1f (taxes %.1f industry %.1f trade %.1f admin %.1f buildings %.1f army %.1f) grain=%.1f research=%lld reforms=%s\n",
+        std::printf("  realm %s: levels=%d prosperity=%d loyalty=%d piety=%d gold=%.1f (taxes %.1f industry %.1f goods %.1f trade %.1f admin %.1f buildings %.1f army %.1f) grain=%.1f research=%lld reforms=%s\n",
                     k.key.c_str(), levels, cities ? prosperity / cities : 0, cities ? loyalty / cities : 0, k.piety, k.budget.gold / 1000.0,
-                    k.budget.taxes / 1000.0, k.budget.industry / 1000.0, k.budget.trade / 1000.0, k.budget.administration / 1000.0,
+                    k.budget.taxes / 1000.0, k.budget.industry / 1000.0, k.budget.goods / 1000.0, k.budget.trade / 1000.0, k.budget.administration / 1000.0,
                     k.budget.buildings / 1000.0, k.budget.army / 1000.0, k.budget.grain / 1000.0, static_cast<long long>(k.budget.research), reforms.c_str());
     }
     for (const auto& k : c.countries) {
@@ -277,6 +277,14 @@ void print_text(const Summary& s) {
         for (const std::string& d : k.ambitions_done) done += (done.empty() ? "" : ",") + d;
         std::printf("  politics %s: concord=%d people=%zu houses(influence/favour):%s ambitions=%s\n", k.key.c_str(), k.concord, k.people.size(),
                     houses.c_str(), done.c_str());
+        std::string laws;
+        for (const auto& l : k.laws) laws += " " + l.key + "=" + std::to_string(l.option);
+        std::int64_t debt = 0;
+        for (const auto& h : k.houses) debt += h.loan_milli;
+        std::printf("  laws %s: government=%s%s debt=%.1f\n", k.key.c_str(), k.government.c_str(), laws.c_str(), debt / 1000.0);
+    }
+    for (const auto& m : c.market) {
+        std::printf("  market %s: price=%d%% target=%d%% leader=%u share=%d%%\n", m.goods.c_str(), m.price, m.target, m.leader, m.share);
     }
     std::printf("  events");
     for (const auto& kv : s.events) std::printf(" %s=%d", kv.first.c_str(), kv.second);

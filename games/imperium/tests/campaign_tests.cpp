@@ -568,7 +568,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 9;
+    bad_version[0] = 10;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -963,7 +963,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x32cf0f23d7971561ULL);
+    SIM_CHECK_EQ(sums[0], 0xd48217fcac8003d1ULL);
 }
 
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
@@ -1387,6 +1387,21 @@ std::string six_country_glory_fixture() {
 
 // Converts a version-4 campaign state with no pending drafts into the version-3 layout
 // (drops the trailing pending-draft block) and recomputes the trailing FNV-1a checksum.
+// Converts a version-9 state of a scenario without a market and politics into the version-8 layout.
+std::vector<std::uint8_t> downgrade_state_v9_to_v8(const std::vector<std::uint8_t>& v9) {
+    if (v9.size() < 12) return {};
+    for (std::size_t i = v9.size() - 12; i < v9.size() - 8; ++i) {
+        if (v9[i] != 0) return {};
+    }
+    std::vector<std::uint8_t> out(v9.begin(), v9.end() - 12);
+    out[0] = 8;
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
+
 // Converts a version-8 state of a scenario without politics into the version-7 layout.
 std::vector<std::uint8_t> downgrade_state_v8_to_v7(const std::vector<std::uint8_t>& v8) {
     if (v8.size() < 9 || v8[v8.size() - 9] != 0) return {};
@@ -1576,15 +1591,19 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 8 is current; versions 7 to 2 decode with no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 9 is current; versions 8 to 2 decode with no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v8 = fresh.value().encode_state();
-        SIM_CHECK(!state_v8.empty());
-        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v8[0]), 8U);
+        const std::vector<std::uint8_t> state_v9 = fresh.value().encode_state();
+        SIM_CHECK(!state_v9.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v9[0]), 9U);
+        const std::vector<std::uint8_t> state_v8 = downgrade_state_v9_to_v8(state_v9);
+        auto decoded_v8 = Campaign::decode_state(text, 42, {}, state_v8);
+        SIM_CHECK(decoded_v8.ok());
+        if (decoded_v8.ok()) SIM_CHECK_EQ(decoded_v8.value().view().checksum, fresh.value().view().checksum);
         const std::vector<std::uint8_t> state_v7 = downgrade_state_v8_to_v7(state_v8);
         auto decoded_v7 = Campaign::decode_state(text, 42, {}, state_v7);
         SIM_CHECK(decoded_v7.ok());
@@ -1621,8 +1640,8 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK_EQ(decoded_v2.value().view().season, 1U);
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
-        std::vector<std::uint8_t> bad_version = state_v8;
-        bad_version[0] = 9;
+        std::vector<std::uint8_t> bad_version = state_v9;
+        bad_version[0] = 10;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -2962,13 +2981,18 @@ SIM_TEST(politics_events_demands_and_strife_happen_in_a_long_campaign) {
                 for (bool a : v.event.choice_available) any = any || a;
                 SIM_CHECK(any);  // even in debt there is an answer
             }
-            const std::size_t mark = v.log.size();
             if (!next_season(c)) {
                 SIM_CHECK(false);
                 return;
             }
             const CampaignView after = c.view();
-            for (std::size_t i = std::min(mark, after.log.size()); i < after.log.size(); ++i) {
+            std::size_t last = 0;  // the journal is a ring: read the season between its last two marks
+            for (std::size_t i = 0, mark = 0; i < after.log.size(); ++i) {
+                if (after.log[i].compare(0, 7, "season:") != 0) continue;
+                last = mark;
+                mark = i;
+            }
+            for (std::size_t i = last; i < after.log.size(); ++i) {
                 demands += after.log[i].compare(0, 7, "demand:") == 0 ? 1 : 0;
                 ambitions += after.log[i].compare(0, 9, "ambition:") == 0 ? 1 : 0;
                 strife += after.log[i].compare(0, 13, "civil_strife:") == 0 ? 1 : 0;
@@ -2992,6 +3016,194 @@ SIM_TEST(politics_events_demands_and_strife_happen_in_a_long_campaign) {
     SIM_CHECK(demands > 0);
     SIM_CHECK(ambitions > 0);
     SIM_CHECK(strife > 0);
+}
+
+namespace {
+const CampaignLawView* law_of(const CampaignCountryView& c, const std::string& key) {
+    for (const CampaignLawView& l : c.laws) {
+        if (l.key == key) return &l;
+    }
+    return nullptr;
+}
+}  // namespace
+
+SIM_TEST(politics_laws_are_voted_as_forecast) {
+    auto created = Campaign::create(rich_slice(), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    SIM_CHECK_EQ(c.persuade(0, false).error().key, std::string("no_bill"));
+    SIM_CHECK_EQ(c.propose_law("taxes", 1).error().key, std::string("unknown_law"));
+    SIM_CHECK_EQ(c.propose_law("land", 0).error().key, std::string("law_in_force"));
+    SIM_CHECK_EQ(c.propose_law("land", 7).error().key, std::string("out_of_range"));
+    const CampaignCountryView before = c.view().countries[0];
+    SIM_CHECK(law_of(before, "land") && law_of(before, "land")->options.size() == 3U);
+    SIM_CHECK(c.propose_law("land", 1).ok());
+    SIM_CHECK_EQ(c.propose_law("army", 1).error().key, std::string("bill_pending"));
+    CampaignCountryView now = c.view().countries[0];
+    SIM_CHECK_EQ(now.bill.law, std::string("land"));
+    SIM_CHECK(now.influence < before.influence);
+    // A gift costs gold, pressure costs influence and good will; both turn the vote of a house.
+    const CampaignVoteView first = now.bill.vote;
+    SIM_CHECK(c.persuade(0, false).ok());
+    SIM_CHECK(c.persuade(1, true).ok());
+    SIM_CHECK_EQ(c.persuade(0, true).error().key, std::string("already_persuaded"));
+    now = c.view().countries[0];
+    SIM_CHECK_EQ(now.gold_milli, before.gold_milli - before.houses[0].gift_milli);
+    SIM_CHECK_EQ(now.houses[1].favour, before.houses[1].favour - 10);
+    SIM_CHECK(now.bill.vote.scores[0] >= first.scores[0] + 35 && now.bill.vote.scores[1] == first.scores[1] + 25);
+    // Drafts with a bill survive a snapshot.
+    auto copy = Campaign::decode_state(rich_slice(), 42, {}, c.encode_state());
+    SIM_CHECK(copy.ok());
+    if (copy.ok()) SIM_CHECK_EQ(copy.value().view().checksum, c.view().checksum);
+    bool decided = false;
+    for (int i = 0; i < 2 && !decided; ++i) {
+        SIM_CHECK(next_season(c));
+        const CampaignView v = c.view();
+        decided = v.countries[0].bill.law.empty();
+        if (!decided) {
+            SIM_CHECK(!v.countries[0].bill.vote.scores.empty());
+            auto kept = Campaign::decode_state(rich_slice(), 42, {}, c.encode_state());
+            SIM_CHECK(kept.ok());
+            if (kept.ok()) SIM_CHECK_EQ(kept.value().view().checksum, v.checksum);
+        }
+    }
+    SIM_CHECK(decided);
+    const CampaignView after = c.view();
+    const bool passed = logged(after, "law_passed:rome:land:land_limit:");
+    SIM_CHECK(passed != logged(after, "law_failed:rome:land:land_limit:"));
+    SIM_CHECK_EQ(law_of(after.countries[0], "land")->option, passed ? 1 : 0);
+    SIM_CHECK_EQ(c.propose_law("land", 2).error().key, std::string("law_cooldown"));
+}
+
+SIM_TEST(politics_constitution_changes_by_vote_and_survives_a_snapshot) {
+    // Everybody agrees when a simple tenth of the votes is enough.
+    std::string text = rich_slice();
+    const std::size_t at = text.find("\"majority\": 60");
+    SIM_CHECK(at != std::string::npos);
+    if (at == std::string::npos) return;
+    text.replace(at, 14, "\"majority\": 1");
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    SIM_CHECK(c.propose_law("constitution", 4).ok());
+    SIM_CHECK(c.persuade(0, false).ok());
+    SIM_CHECK(c.persuade(1, false).ok());
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(logged(c.view(), "law_passed:rome:constitution:chieftain:"));
+    SIM_CHECK_EQ(c.view().countries[0].government, std::string("chieftain"));
+    auto copy = Campaign::decode_state(text, 42, {}, c.encode_state());
+    SIM_CHECK(copy.ok());
+    if (!copy.ok()) return;
+    SIM_CHECK_EQ(copy.value().view().checksum, c.view().checksum);
+    SIM_CHECK_EQ(copy.value().view().countries[0].government, std::string("chieftain"));
+    SIM_CHECK(next_season(c) && next_season(copy.value()));
+    SIM_CHECK_EQ(copy.value().view().checksum, c.view().checksum);
+}
+
+SIM_TEST(politics_loans_are_repaid_or_repudiated) {
+    auto created = Campaign::create(rich_slice(), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignCountryView before = c.view().countries[0];
+    std::vector<std::uint32_t> kind;
+    for (std::uint32_t h = 0; h < before.houses.size(); ++h) {
+        if (before.houses[h].favour >= 35) kind.push_back(h);
+        else SIM_CHECK_EQ(c.take_loan(h).error().key, std::string("loan_refused"));
+    }
+    SIM_CHECK(kind.size() >= 2U);
+    if (kind.size() < 2) return;
+    SIM_CHECK_EQ(c.repay_loan(kind[0], false).error().key, std::string("no_loan"));
+    SIM_CHECK(c.take_loan(kind[0]).ok());
+    SIM_CHECK_EQ(c.take_loan(kind[0]).error().key, std::string("loan_exists"));
+    SIM_CHECK(c.take_loan(kind[1]).ok());
+    if (kind.size() > 2) SIM_CHECK_EQ(c.take_loan(kind[2]).error().key, std::string("too_many_loans"));
+    CampaignCountryView now = c.view().countries[0];
+    const CampaignHouseView lender = now.houses[kind[0]];
+    SIM_CHECK_EQ(now.gold_milli, before.gold_milli + before.houses[kind[0]].loan_offer_milli + before.houses[kind[1]].loan_offer_milli);
+    SIM_CHECK(lender.loan_milli > before.houses[kind[0]].loan_offer_milli && lender.loan_milli == 8 * lender.loan_payment_milli);
+    SIM_CHECK_EQ(now.budget.loans, lender.loan_payment_milli + now.houses[kind[1]].loan_payment_milli);
+    SIM_CHECK(next_season(c));
+    now = c.view().countries[0];
+    SIM_CHECK_EQ(now.houses[kind[0]].loan_milli, 7 * lender.loan_payment_milli);
+    // One creditor is paid off, the other is cheated and never forgets it.
+    SIM_CHECK(c.repay_loan(kind[0], false).ok());
+    SIM_CHECK_EQ(c.view().countries[0].gold_milli, now.gold_milli - 7 * lender.loan_payment_milli);
+    SIM_CHECK(c.repay_loan(kind[1], true).ok());
+    const CampaignCountryView end = c.view().countries[0];
+    SIM_CHECK_EQ(end.budget.loans, 0);
+    SIM_CHECK(end.concord <= now.concord - 12 && end.houses[kind[1]].favour < 35);
+    SIM_CHECK_EQ(c.take_loan(kind[1]).error().key, std::string("loan_refused"));
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(logged(c.view(), "loan_repudiated:rome:"));
+}
+
+SIM_TEST(market_prices_follow_scarcity_and_reward_a_monopoly) {
+    auto created = Campaign::create(slice_with("", ""), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.market.size(), std::size_t{10});
+    for (const CampaignMarketView& m : v.market) SIM_CHECK(m.price == 100 && m.target >= 50 && m.target <= 220 && m.monopoly == (m.share >= 50));
+    SIM_CHECK(v.countries[0].budget.goods > 0);
+    // A partner is worth the goods it lacks; without prices nothing is earned.
+    SIM_CHECK(v.countries[1].trade_value_milli > 0);
+    bool moved = false, monopoly = false, shock = false;
+    std::vector<int> last;
+    for (const CampaignMarketView& m : v.market) last.push_back(m.price);
+    for (int i = 0; i < 12; ++i) {
+        SIM_CHECK(next_season(c));
+        v = c.view();
+        for (std::size_t g = 0; g < v.market.size(); ++g) {
+            SIM_CHECK(std::abs(v.market[g].price - last[g]) <= 10);  // no jumps
+            moved = moved || v.market[g].price != 100;
+            monopoly = monopoly || v.market[g].monopoly;
+            shock = shock || v.market[g].shock != 0;
+            last[g] = v.market[g].price;
+        }
+    }
+    SIM_CHECK(moved && monopoly && shock);
+    SIM_CHECK(logged(v, "market:"));
+}
+
+SIM_TEST(politics_choices_come_back_as_later_events) {
+    std::map<std::string, int> seen;
+    int stories = 0;
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        auto created = Campaign::create(slice_with("", ""), seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        int guard = 0;
+        while (!c.finished() && guard++ < 40) {
+            const CampaignEventView e = c.view().event;
+            if (e.pending) ++seen[e.event_key];
+            if (!next_season(c)) {
+                SIM_CHECK(false);
+                return;
+            }
+        }
+    }
+    for (const char* later : {"grain_riot", "grain_trial", "prophet_power", "prophet_temple", "hostage_return", "pirate_raid", "canal_done", "canal_private", "coin_crisis"}) {
+        stories += seen[later];
+    }
+    SIM_CHECK(stories > 0);
+    SIM_CHECK(seen["grain_riot"] <= seen["grain_ring"] && seen["coin_crisis"] <= seen["bad_coin"]);
+}
+
+SIM_TEST(politics_law_scenario_errors_are_reported) {
+    auto fails = [](const std::string& from, const std::string& to) {
+        const std::string text = slice_with(from, to);
+        return !text.empty() && !Campaign::create(text, 42).ok();
+    };
+    SIM_CHECK(fails("\"next\": \"grain_riot\"", "\"next\": \"grain_feast\""));
+    SIM_CHECK(fails("\"param\": \"army:paid\"", "\"param\": \"army:robots\""));
+    SIM_CHECK(fails("\"army:paid\"", "\"army:robots\""));
+    SIM_CHECK(fails("\"land\": \"great_estates\"", "\"land\": \"no_estates\""));
 }
 
 SIM_TEST(any_country_can_be_played) {

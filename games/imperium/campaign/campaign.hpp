@@ -41,6 +41,40 @@ struct CampaignBudgetView {
     std::int64_t harvest = 0, cities = 0, rations = 0, grain = 0;
     std::int64_t research = 0, influence = 0, piety = 0;
     std::int64_t waste = 0, spoiled = 0;
+    std::int64_t goods = 0, loans = 0;
+};
+
+// The market: one good of the world.
+struct CampaignMarketView {
+    std::string goods;
+    std::int32_t price = 100, target = 100;  // % of the usual price: now and where it is heading
+    std::int32_t shock = 0;                  // % of the shortage (+) or glut (-) of these years
+    std::int64_t price_milli = 0;            // gold for the work of 10 000 people now
+    std::int64_t output = 0;                 // people at work in the whole world
+    std::uint32_t leader = 0;                // country with the largest share
+    std::int32_t share = 0;                  // of the leader, %
+    bool monopoly = false;
+};
+
+// Politics: laws and the vote on a bill.
+struct CampaignVoteView {
+    std::vector<std::int32_t> scores;  // by house, above zero = for
+    std::int32_t people = 0;           // the assembly
+    std::int32_t yes = 0, no = 0;
+    bool passes = false;
+};
+struct CampaignLawView {
+    std::string key;
+    std::int32_t option = 0;
+    std::uint32_t ready = 0;                // season from which it may be voted on
+    std::vector<CampaignVoteView> options;  // forecast by option; only for the player's country
+};
+struct CampaignBillView {
+    std::string law;  // "" = no bill
+    std::int32_t option = 0;
+    std::uint32_t vote_season = 0;
+    std::vector<std::int32_t> persuaded;
+    CampaignVoteView vote;
 };
 
 // Politics: great houses, their people and the goals of a country.
@@ -49,6 +83,8 @@ struct CampaignHouseView {
     std::string interest;
     std::int32_t influence = 0, favour = 0, plot = 0;
     std::vector<std::string> privileges;
+    std::int64_t gift_milli = 0;                                              // price of a gift before a vote
+    std::int64_t loan_milli = 0, loan_payment_milli = 0, loan_offer_milli = 0;  // debt to it, what it would lend
 };
 struct CampaignPersonView {
     std::uint32_t id = 0, house = 0, name = 0, target = 0;
@@ -103,6 +139,9 @@ struct CampaignCountryView {
     std::uint32_t demand_house = 0, demand_until = 0;
     std::vector<CampaignGoalView> ambitions;
     std::vector<std::string> ambitions_done;
+    std::vector<CampaignLawView> laws;
+    CampaignBillView bill;
+    std::int64_t trade_value_milli = 0;  // what the player earns (or would earn) a season by trading with it
     CampaignBudgetView budget;
 };
 
@@ -260,6 +299,7 @@ struct CampaignView {
     std::vector<CampaignAllianceView> alliances;
     std::vector<CampaignTradeView> trades;
     std::vector<CampaignClaimView> claims;
+    std::vector<CampaignMarketView> market;
     // Planning drafts queued for P2, in submission order (e.g. "order_build:capua:market").
     // The rest of the view is projected as if the drafts had been applied.
     std::vector<std::string> pending_orders;
@@ -336,6 +376,10 @@ public:
     foundation::Status back_house(std::uint32_t house);
     foundation::Status hold_games();
     foundation::Status marriage(std::uint32_t country_id);
+    foundation::Status propose_law(const std::string& law, std::int32_t option);
+    foundation::Status persuade(std::uint32_t house, bool pressure);
+    foundation::Status take_loan(std::uint32_t house);
+    foundation::Status repay_loan(std::uint32_t house, bool repudiate);
 
     // --- Resolving: one elementary step (a stage or one movement step) ---
     foundation::Status advance_work();

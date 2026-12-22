@@ -6,6 +6,8 @@ local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local politics = require("lua.screens.politics")
+local laws = require("lua.screens.laws")
+local market = require("lua.screens.market")
 
 local M = {}
 local T, F = fmt.t, fmt.f
@@ -15,6 +17,8 @@ local api -- helpers of screens/campaign.lua, see M.init
 function M.init(helpers)
 	api = helpers
 	politics.init(helpers, M)
+	laws.init(helpers, M)
+	market.init(helpers, M)
 end
 
 local ROMAN = { "I", "II", "III", "IV", "V" }
@@ -311,17 +315,19 @@ local function economy(S, cv, realm, me, win)
 	local x, w, y = -526, 330, 196
 	heading(win, x, y, w, T("cl.realm.gold", "Gold per season"))
 	local function line(label, v, strong)
-		y = y - 23
+		y = y - 20
 		text(win, x, y, 220, label, { color = strong and theme.ink or theme.ink_soft, scale = strong and 1.05 or 0.95 })
 		text(win, x + w, y, 100, (v > 0 and "+" or "") .. string.format("%.1f", v / 1000), { pivot = gui.PIVOT_E, scale = strong and 1.1 or 0.98,
 			color = v >= 0 and theme.good or theme.red_dark })
 	end
 	line(T("cl.budget.taxes", "Taxes"), b.taxes or 0)
 	line(T("cl.budget.industry", "Markets, workshops, ports"), b.industry or 0)
+	if (b.goods or 0) > 0 then line(T("cl.budget.goods", "Sale of goods"), b.goods) end
 	line(T("cl.budget.trade", "Trade agreements"), b.trade or 0)
 	line(T("cl.budget.administration", "Administration"), -(b.administration or 0))
 	line(T("cl.budget.buildings", "Upkeep of buildings"), -(b.buildings or 0))
 	line(T("cl.budget.army", "Army"), -(b.army or 0))
+	if (b.loans or 0) > 0 then line(T("cl.budget.loans", "Payments to creditors"), -b.loans) end
 	if (b.waste or 0) > 0 then line(T("cl.budget.waste", "Embezzled from a full treasury"), -b.waste) end
 	line(T("cl.budget.total", "Total"), b.gold or 0, true)
 	y = y - 28
@@ -483,8 +489,8 @@ end
 M.text, M.heading, M.card, M.bar, M.button, M.effects_text = text, heading, card, bar, button, effects_text
 
 local TABS = {
-	{ "economy", "gold", economy }, { "reforms", "reform", reforms }, { "religion", "piety", religion },
-	{ "houses", "influence", politics.houses }, { "people", "recruits", politics.people },
+	{ "economy", "gold", economy }, { "market", "market", market.draw }, { "reforms", "reform", reforms }, { "religion", "piety", religion },
+	{ "laws", "law", laws.draw }, { "houses", "influence", politics.houses }, { "people", "recruits", politics.people },
 }
 
 function M.open(S, tab, quiet)
@@ -497,7 +503,11 @@ function M.open(S, tab, quiet)
 	local win = api.modal(S, 1100, 640, T("cl.realm.title", "The realm"), "realm", quiet)
 	S.modal_enter = function() api.close(S) end
 	for i, t in ipairs(TABS) do
-		button(win, -210 + (i - 1) * 164, 284, 158, 38, T("cl.realm." .. t[1], t[1]), tab == t[1] and "active" or "normal", i <= 3 or #(me.houses or {}) > 0, function()
+		local open = true
+		if t[1] == "market" then open = #(cv.market or {}) > 0
+		elseif t[1] == "laws" then open = #(me.laws or {}) > 0
+		elseif t[1] == "houses" or t[1] == "people" then open = #(me.houses or {}) > 0 end
+		button(win, -292 + (i - 1) * 120, 284, 116, 38, T("cl.realm." .. t[1], t[1]), tab == t[1] and "active" or "normal", open, function()
 			S.pol_grant = nil
 			if tab ~= t[1] then M.open(S, t[1], true) end
 		end, t[2])

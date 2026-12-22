@@ -50,6 +50,7 @@ function M.season_lines(cv, opts)
 	local names = opts or {}
 	local function house(i) return names.house and names.house(tonumber(i) or 0) or tostring(i) end
 	local function person(h, n) return names.person and names.person(tonumber(h) or 0, tonumber(n) or 0) or "?" end
+	local function law(key, option) return names.law and names.law(key, option) or tostring(key) .. ": " .. tostring(option) end
 	local lines = {}
 	local function add(icon, tone, text) lines[#lines + 1] = { icon = icon, tone = tone, text = text } end
 	local our_retreat = false -- the core logs the loser's retreat right before the battle line
@@ -135,6 +136,21 @@ function M.season_lines(cv, opts)
 			add(p[3] or "farm", "good", fmt.f("cl.chr.build_done", "%s: %s built", pname(p[2]), fmt.building(p[3]) .. level))
 		elseif kind == "reform_done" and p[2] == my_key then
 			add("reform", "good", fmt.f("cl.chr.reform_done", "Reform adopted: %s", fmt.t("cl.reform." .. tostring(p[3]), tostring(p[3]))))
+		elseif kind == "law_passed" then
+			local what = law(p[3], p[4])
+			if p[2] == my_key then add("law", "good", fmt.f("cl.chr.law_passed", "The law is passed, %s to %s: %s", tostring(p[5]), tostring(p[6]), what))
+			elseif p[3] == "constitution" then add("law", "info", fmt.f("cl.chr.law_other", "%s has a new order. %s", cname(p[2]), what)) end
+		elseif kind == "law_failed" and p[2] == my_key then
+			add("law", "bad", fmt.f("cl.chr.law_failed", "The council voted the law down, %s to %s: %s", tostring(p[5]), tostring(p[6]), law(p[3], p[4])))
+		elseif kind == "loan_taken" and p[2] == my_key then
+			add("gold", "info", fmt.f("cl.chr.loan_taken", "The house %s lent %s gold", house(p[3]), tostring(p[4])))
+		elseif kind == "loan_repaid" and p[2] == my_key then
+			add("gold", "good", fmt.f("cl.chr.loan_repaid", "The debt to the house %s is repaid", house(p[3])))
+		elseif kind == "loan_repudiated" then
+			if p[2] == my_key then add("gold", "bad", fmt.f("cl.chr.loan_repudiated", "We refused to pay the house %s", house(p[3]))) end
+		elseif kind == "market" then
+			local up = (tonumber(p[3]) or 0) > 0
+			add("market", "info", fmt.f(up and "cl.chr.market_up" or "cl.chr.market_down", up and "Shortage: %s is getting dearer" or "Glut: %s is getting cheaper", fmt.goods(p[2]) or p[2]))
 		elseif kind == "ruler" and p[2] == my_key then
 			add("glory", "good", fmt.f("cl.chr.ruler", "New ruler: %s", person(p[3], p[4])))
 		elseif kind == "succession" and p[2] == my_key then

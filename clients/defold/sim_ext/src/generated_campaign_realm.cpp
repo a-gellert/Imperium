@@ -14,6 +14,8 @@ namespace sim::imperium {
 
 using foundation::Error;
 using foundation::ErrorCode;
+using foundation::Rng;
+using foundation::RngTask;
 using foundation::Status;
 
 namespace {
@@ -172,6 +174,13 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
     RealmBudget b;
     b.city_gold.assign(provinces.size() + 1, 0);
     b.city_grain.assign(provinces.size() + 1, 0);
+    std::vector<u32> monopoly(realm.goods.size(), 0);
+    for (std::size_t g = 0; realm.market && g < monopoly.size(); ++g) {
+        std::int32_t share = 0;
+        const u32 leader = market_leader(g, share);
+        if (share >= realm.monopoly_share) monopoly[g] = leader;
+    }
+    for (const CampaignHouse& h : c.houses) b.loans += std::min(h.loan_milli, h.loan_payment_milli);
     i64 controlled = 0;
     for (const CampaignProvinceState& p : provinces) {
         if (p.owner != c.id || p.controller != c.id) continue;
@@ -181,6 +190,12 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
         i64 tax = base * c.tax_rate_bp / 10000 * (100 - p.autonomy) / 100 * p.loyalty / 100;
         tax = tax * p.prosperity / 100 * (100 + e[static_cast<int>(RealmEffect::TaxPct)]) / 100;
         const i64 industry = static_cast<i64>(e[static_cast<int>(RealmEffect::Gold)]) * 1000;
+        i64 goods = 0;
+        if (const int g = realm.market ? goods_index(p.goods) : -1; g >= 0) {
+            const std::size_t at = static_cast<std::size_t>(g);
+            goods = goods_output(p) * realm.goods_price[at] / 10000 * prices[at] / 100;
+            if (monopoly[at] == c.id) goods = goods * (100 + realm.monopoly_pct) / 100;
+        }
         i64 upkeep = 0;
         for (const std::string& key : p.buildings) {
             const RealmChain* chain = realm.chain(key);
@@ -192,17 +207,17 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
         const i64 eaten = p.population / 5;
         b.taxes += tax;
         b.industry += industry;
+        b.goods += goods;
         b.buildings += upkeep;
         b.harvest += grain;
         b.cities += eaten;
-        b.city_gold[p.id] = tax + industry - upkeep;
+        b.city_gold[p.id] = tax + industry + goods - upkeep;
         b.city_grain[p.id] = grain - eaten;
     }
     b.administration = (controlled + 2 * std::max<i64>(0, controlled - 8)) * 1000;
-    const i64 per_trade = (realm.trade_base + std::min<i64>(realm.trade_cap, of(RealmEffect::Trade))) * 1000;
     for (const CampaignTradeState& t : trades) {
         if (!t.active || (t.buyer != c.id && t.seller != c.id)) continue;
-        b.trade += per_trade + (t.seller == c.id ? t.gold_per_season_milli : -t.gold_per_season_milli);
+        b.trade += trade_gain(c.id, t.buyer == c.id ? t.seller : t.buyer, ce[static_cast<int>(RealmEffect::Trade)]) + (t.seller == c.id ? t.gold_per_season_milli : -t.gold_per_season_milli);
     }
     std::vector<std::pair<i64, u32>> pay;
     for (const CampaignRegimentState& r : regiments) {
@@ -252,6 +267,8 @@ void Campaign::Impl::run_realm_budget() {
         gain(b.taxes, "taxes");
         gain(b.industry, "industry");
         pay(-b.industry, "industry");
+        gain(b.goods, "goods");
+        pay(b.loans, "creditors");
         pay(b.administration, "administration");
         pay(b.buildings, "buildings");
         pay(b.army, "upkeep");
@@ -286,9 +303,91 @@ void Campaign::Impl::run_realm_budget() {
     for (const CampaignTradeState& t : trades) {
         if (t.last_paid_season != season) continue;
         for (u32 id : {t.buyer, t.seller}) {
-            const i64 v = (realm.trade_base + std::min<i64>(realm.trade_cap, country_effects(id)[static_cast<int>(RealmEffect::Trade)])) * 1000;
+            const i64 v = trade_gain(id, id == t.buyer ? t.seller : t.buyer, country_effects(id)[static_cast<int>(RealmEffect::Trade)]);
             if (v > 0) (void)ledger.post(strategy::Currency::Gold, sys_gold, country(id).gold_account, v, "merchants", season);
         }
+    }
+    run_market();
+}
+
+// --- the market ---
+
+int Campaign::Impl::goods_index(const std::string& key) const {
+    for (std::size_t i = 0; i < realm.goods.size(); ++i) {
+        if (realm.goods[i].first == key) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+i64 Campaign::Impl::goods_output(const CampaignProvinceState& p) const {
+    if (p.goods.empty() || p.owner != p.controller || p.besieged) return 0;
+    return static_cast<i64>(p.population) * p.prosperity / 100;
+}
+
+// Every few years something is short or plentiful everywhere; which and how depends on the seed only.
+std::int32_t Campaign::Impl::market_shock(std::size_t good, u32 at_season) const {
+    if (!realm.market || realm.shock_seasons == 0 || at_season <= realm.shock_seasons) return 0;
+    Rng rng = Rng::derive(seed, RngTask::Events, at_season / realm.shock_seasons, 9000);
+    const u32 up = rng.bounded(static_cast<u32>(realm.goods.size()));
+    const u32 down = rng.bounded(static_cast<u32>(realm.goods.size()));
+    if (good == up) return realm.shock_pct;
+    return good == down ? -realm.shock_pct / 2 : 0;
+}
+
+// Scarce goods are dear: the price follows the usual share of a good over its present one, wars and shocks.
+std::int32_t Campaign::Impl::price_target(std::size_t good) const {
+    i64 all = 0, own = 0;
+    for (const CampaignProvinceState& p : provinces) {
+        const i64 out = goods_output(p);
+        all += out;
+        if (p.goods == realm.goods[good].first) own += out;
+    }
+    const i64 fair = all / std::max<i64>(1, static_cast<i64>(realm.goods.size()));
+    i64 pct = own > 0 ? 50 + 50 * fair / own : 200;
+    i64 fought = 0;
+    for (const CampaignWarState& w : wars) fought += w.active ? 1 : 0;
+    pct += realm.goods_war[good] * std::min<i64>(4, fought) + market_shock(good, season);
+    return clamp32(pct, 50, 220);
+}
+
+u32 Campaign::Impl::market_leader(std::size_t good, std::int32_t& share) const {
+    std::vector<i64> by(countries.size() + 1, 0);
+    i64 all = 0;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.goods != realm.goods[good].first) continue;
+        const i64 out = goods_output(p);
+        by[p.owner] += out;
+        all += out;
+    }
+    u32 best = 0;
+    for (u32 id = 1; id < by.size(); ++id) {
+        if (by[id] > 0 && (best == 0 || by[id] > by[best])) best = id;
+    }
+    share = best != 0 ? static_cast<std::int32_t>(100 * by[best] / all) : 0;
+    return best;
+}
+
+// What the merchants of a country bring home: more for every good the partner does not have.
+i64 Campaign::Impl::trade_gain(u32 country_id, u32 partner, std::int32_t trade_effect) const {
+    i64 v = (realm.trade_base + std::min(realm.trade_cap, trade_effect)) * 1000LL;
+    for (std::size_t g = 0; realm.market && g < realm.goods.size(); ++g) {
+        bool own = false, theirs = false;
+        for (const CampaignProvinceState& p : provinces) {
+            if (p.goods != realm.goods[g].first || p.owner != p.controller) continue;
+            own = own || p.owner == country_id;
+            theirs = theirs || p.owner == partner;
+        }
+        if (own && !theirs) v += realm.export_milli * prices[g] / 100;
+    }
+    return v;
+}
+
+void Campaign::Impl::run_market() {
+    if (!realm.market) return;
+    for (std::size_t g = 0; g < prices.size(); ++g) {
+        prices[g] += clamp32(price_target(g) - prices[g], -realm.market_step, realm.market_step);
+        const std::int32_t next = market_shock(g, season + 1);
+        if (next != 0 && next != market_shock(g, season)) add_log("market:" + realm.goods[g].first + ":" + std::to_string(next));
     }
 }
 

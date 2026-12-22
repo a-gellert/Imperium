@@ -268,6 +268,16 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "hold_games";
         case CampaignPendingOrder::Kind::Marriage:
             return "marriage:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposeLaw:
+            return "propose_law:" + draft.text + ":" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::Persuade:
+            return std::string(draft.enemy == 2 ? "press_house:" : "gift_house:") + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::TakeLoan:
+            return "take_loan:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::RepayLoan:
+            return "repay_loan:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::RepudiateLoan:
+            return "repudiate_loan:" + std::to_string(draft.number);
     }
     return "unknown";
 }
@@ -323,6 +333,15 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
             return exec_hold_games(player_country);
         case CampaignPendingOrder::Kind::Marriage:
             return exec_marriage(player_country, draft.enemy);
+        case CampaignPendingOrder::Kind::ProposeLaw:
+            return exec_propose_law(player_country, draft.text, draft.number);
+        case CampaignPendingOrder::Kind::Persuade:
+            return exec_persuade(player_country, static_cast<std::uint32_t>(draft.number), draft.enemy);
+        case CampaignPendingOrder::Kind::TakeLoan:
+            return exec_take_loan(player_country, static_cast<std::uint32_t>(draft.number));
+        case CampaignPendingOrder::Kind::RepayLoan:
+        case CampaignPendingOrder::Kind::RepudiateLoan:
+            return exec_repay_loan(player_country, static_cast<std::uint32_t>(draft.number), draft.kind == CampaignPendingOrder::Kind::RepudiateLoan);
     }
     return Status::err(s5err(ErrorCode::InvariantFailed, "draft", "unknown_draft_kind",
                              std::to_string(static_cast<int>(draft.kind))));
@@ -521,6 +540,36 @@ Status Campaign::marriage(std::uint32_t country_id) {
     CampaignPendingOrder draft;
     draft.kind = CampaignPendingOrder::Kind::Marriage;
     draft.enemy = country_id;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::propose_law(const std::string& law, std::int32_t option) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::ProposeLaw;
+    draft.text = law;
+    draft.number = option;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::persuade(std::uint32_t house, bool pressure) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Persuade;
+    draft.number = static_cast<std::int32_t>(house);
+    draft.enemy = pressure ? 2 : 1;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::take_loan(std::uint32_t house) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::TakeLoan;
+    draft.number = static_cast<std::int32_t>(house);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::repay_loan(std::uint32_t house, bool repudiate) {
+    CampaignPendingOrder draft;
+    draft.kind = repudiate ? CampaignPendingOrder::Kind::RepudiateLoan : CampaignPendingOrder::Kind::RepayLoan;
+    draft.number = static_cast<std::int32_t>(house);
     return impl_->stage_pending_order(draft);
 }
 

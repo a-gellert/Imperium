@@ -77,6 +77,7 @@ local function outcome_text(cv, me, o)
 			out[#out + 1] = k == "death" and T("cl.out.death", "death") or string.format(T("cl.out." .. k, k .. " %s"), (v > 0 and "+" or "") .. v)
 		end
 	end
+	if o and o.next then out[#out + 1] = T("cl.out.next", "and it will come back later") end
 	return #out > 0 and table.concat(out, ", ") or T("cl.out.nothing", "nothing changes")
 end
 
@@ -138,7 +139,8 @@ function M.houses(S, cv, realm, me, win)
 		ui.card(win, x + w / 2, 38, w, 236, (h.plot or 0) > 0 and theme.rgb(200, 60, 40, 0.3) or nil)
 		kit.box({ parent = win, x = x + 22, y = 130, w = 26, h = 30, image = "shield", color = HOUSE_COLOR[i] })
 		ui.text(win, x + 42, 138, w - 90, M.house_name(S, cv, me, index), { font = "heading", scale = 0.62 })
-		ui.text(win, x + 42, 118, w - 90, T("pol.interest." .. h.interest, h.interest), { color = theme.ink_soft, scale = 0.86 })
+		ui.text(win, x + 42, 118, w - 90, T("pol.interest." .. h.interest, h.interest) ..
+			((h.loan_milli or 0) > 0 and " · " .. F("cl.pol.creditor", "we owe %s", fmt.milli(h.loan_milli)) or ""), { color = (h.loan_milli or 0) > 0 and BAD or theme.ink_soft, scale = 0.86 })
 		kit.icon(win, x + w - 24, 128, 28, INTEREST_ICON[h.interest] or "influence")
 		ui.text(win, x + 14, 94, 100, T("cl.pol.influence", "Influence"), { color = theme.ink_soft, scale = 0.88 })
 		ui.bar(win, x + 116, 94, w - 162, h.influence / 100, theme.rgb(150, 126, 190))

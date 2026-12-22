@@ -1,4 +1,4 @@
-// Campaign snapshot section: binary state (version 8; decodes versions 2-7 for older
+// Campaign snapshot section: binary state (version 9; decodes versions 2-8 for older
 // snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
 // JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
 // relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 8;
+constexpr std::uint32_t kStateVersion = 9;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -376,6 +376,33 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
             w.u8(static_cast<std::uint8_t>(p.office));
             w.u32(p.target);
             w.i32(p.victories);
+        }
+    }
+    // Version 9: market prices; laws, bills, stories and loans.
+    w.u32(static_cast<std::uint32_t>(prices.size()));
+    for (std::int32_t price : prices) w.i32(price);
+    if (politics.enabled) {
+        w.u32(static_cast<std::uint32_t>(politics.laws.size()));
+        for (const CampaignCountryState& c : countries) {
+            for (std::size_t i = 0; i < politics.laws.size(); ++i) {
+                w.i32(c.laws[i]);
+                w.u32(c.law_ready[i]);
+            }
+            w.i32(c.bill.law);
+            w.i32(c.bill.option);
+            w.u32(c.bill.vote_season);
+            if (c.bill.law >= 0) {
+                for (std::uint8_t p : c.bill.persuaded) w.u8(p);
+            }
+            w.str(c.chain_event);
+            w.u32(c.chain_season);
+            w.u32(c.chain_house);
+            w.u32(c.chain_person);
+            w.u32(c.chain_city);
+            for (const CampaignHouse& house : c.houses) {
+                w.i64(house.loan_milli);
+                w.i64(house.loan_payment_milli);
+            }
         }
     }
 
@@ -769,7 +796,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             d.text = r.str();
             d.number = r.i32();
             d.cede = r.b();
-            if (!r.ok || kind_raw < 1 || kind_raw > 21) return io_error("invalid_pending_orders");
+            if (!r.ok || kind_raw < 1 || kind_raw > static_cast<std::uint8_t>(CampaignPendingOrder::Kind::RepudiateLoan)) return io_error("invalid_pending_orders");
             d.kind = static_cast<CampaignPendingOrder::Kind>(kind_raw);
             const bool province_ok = d.province >= 1 && d.province <= s.provinces.size();
             const bool enemy_ok = d.enemy >= 1 && d.enemy <= s.countries.size() && d.enemy != s.player_country;
@@ -829,6 +856,17 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                     break;
                 case CampaignPendingOrder::Kind::Marriage:
                     valid = enemy_ok && d.province == 0 && d.number == 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::ProposeLaw:
+                    valid = d.province == 0 && d.enemy == 0 && !d.text.empty() && d.number >= 0 && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::Persuade:
+                    valid = d.province == 0 && (d.enemy == 1 || d.enemy == 2) && d.number >= 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::TakeLoan:
+                case CampaignPendingOrder::Kind::RepayLoan:
+                case CampaignPendingOrder::Kind::RepudiateLoan:
+                    valid = d.province == 0 && d.enemy == 0 && d.number >= 0 && d.text.empty() && !d.cede;
                     break;
                 case CampaignPendingOrder::Kind::Raze:
                     valid = province_ok && d.enemy == 0 && s.building_cost_milli(d.text) > 0 && d.number == 0 && !d.cede;
@@ -974,6 +1012,49 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             }
             p.office = static_cast<Office>(office);
             s.people.push_back(std::move(p));
+        }
+    }
+    if (version >= 9) {
+        if (r.u32() != static_cast<std::uint32_t>(s.prices.size())) return io_error("market_mismatch");
+        for (std::int32_t& price : s.prices) {
+            price = r.i32();
+            if (price < 1 || price > 1000) return io_error("invalid_price");
+        }
+        if (has_politics) {
+            const std::size_t laws = s.politics.laws.size();
+            if (r.u32() != static_cast<std::uint32_t>(laws)) return io_error("politics_mismatch");
+            for (CampaignCountryState& c : s.countries) {
+                for (std::size_t i = 0; i < laws; ++i) {
+                    c.laws[i] = r.i32();
+                    c.law_ready[i] = r.u32();
+                    if (!r.ok || c.laws[i] < 0 || c.laws[i] >= static_cast<std::int32_t>(s.politics.laws[i].options.size())) return io_error("invalid_laws", c.key);
+                    if (s.politics.laws[i].constitution) c.government = s.politics.laws[i].options[static_cast<std::size_t>(c.laws[i])].key;
+                }
+                c.bill.law = r.i32();
+                c.bill.option = r.i32();
+                c.bill.vote_season = r.u32();
+                c.bill.persuaded.clear();
+                if (c.bill.law >= 0) {
+                    if (static_cast<std::size_t>(c.bill.law) >= laws || c.bill.option < 0 ||
+                        c.bill.option >= static_cast<std::int32_t>(s.politics.laws[static_cast<std::size_t>(c.bill.law)].options.size())) {
+                        return io_error("invalid_bill", c.key);
+                    }
+                    for (std::size_t h = 0; h < c.houses.size(); ++h) c.bill.persuaded.push_back(r.u8());
+                }
+                c.chain_event = r.str();
+                c.chain_season = r.u32();
+                c.chain_house = r.u32();
+                c.chain_person = r.u32();
+                c.chain_city = r.u32();
+                if (!c.chain_event.empty() && (!s.politics.event(c.chain_event) || c.chain_house >= c.houses.size() || c.chain_city > s.provinces.size())) {
+                    return io_error("invalid_event_state", c.key);
+                }
+                for (CampaignHouse& h : c.houses) {
+                    h.loan_milli = r.i64();
+                    h.loan_payment_milli = r.i64();
+                    if (h.loan_milli < 0 || h.loan_payment_milli < 0) return io_error("invalid_house", c.key + ":" + h.key);
+                }
+            }
         }
     }
     if (!r.ok) return io_error("truncated_state");

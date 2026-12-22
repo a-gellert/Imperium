@@ -953,6 +953,8 @@ CampaignView Campaign::Impl::build_view() const {
             cv.budget.influence = b.influence;
             cv.budget.piety = b.piety;
             cv.budget.waste = b.waste;
+            cv.budget.goods = b.goods;
+            cv.budget.loans = b.loans;
             cv.budget.spoiled = b.spoiled;
             if (const RealmReform* r = realm.reform(c.reform)) cv.reform_cost = reform_cost(c, *r);
         }
@@ -964,7 +966,31 @@ CampaignView Campaign::Impl::build_view() const {
             cv.games_cost_milli = games_cost(c);
             cv.games_ready = c.games_season == 0 ? 0 : c.games_season + 4;
             for (const CampaignHouse& h : c.houses) {
-                cv.houses.push_back(CampaignHouseView{h.key, politics.interests[static_cast<std::size_t>(h.interest)], h.influence, h.favour, h.plot, h.privileges});
+                cv.houses.push_back(CampaignHouseView{h.key, politics.interests[static_cast<std::size_t>(h.interest)], h.influence, h.favour, h.plot, h.privileges, 0, 0, 0, 0});
+                CampaignHouseView& hv = cv.houses.back();
+                const std::uint32_t index = static_cast<std::uint32_t>(cv.houses.size() - 1);
+                hv.gift_milli = gift_cost(c, index);
+                hv.loan_milli = h.loan_milli;
+                hv.loan_payment_milli = h.loan_payment_milli;
+                hv.loan_offer_milli = loan_offer(c, index);
+            }
+            auto vote_view = [](const CampaignVote& vote) { return CampaignVoteView{vote.scores, vote.people, vote.yes, vote.no, vote.passes}; };
+            for (std::size_t i = 0; i < politics.laws.size(); ++i) {
+                CampaignLawView lv;
+                lv.key = politics.laws[i].key;
+                lv.option = c.laws[i];
+                lv.ready = c.law_ready[i];
+                for (std::size_t k = 0; c.is_player && k < politics.laws[i].options.size(); ++k) {
+                    lv.options.push_back(vote_view(law_vote(c, static_cast<std::int32_t>(i), static_cast<std::int32_t>(k), {})));
+                }
+                cv.laws.push_back(std::move(lv));
+            }
+            if (c.bill.law >= 0) {
+                cv.bill.law = politics.laws[static_cast<std::size_t>(c.bill.law)].key;
+                cv.bill.option = c.bill.option;
+                cv.bill.vote_season = c.bill.vote_season;
+                cv.bill.persuaded.assign(c.bill.persuaded.begin(), c.bill.persuaded.end());
+                cv.bill.vote = vote_view(law_vote(c, c.bill.law, c.bill.option, c.bill.persuaded));
             }
             for (const CampaignPerson& p : people) {
                 if (p.country != c.id) continue;
@@ -1134,6 +1160,26 @@ CampaignView Campaign::Impl::build_view() const {
         cv.until_season = c.until_season;
         cv.active_now = season >= c.active_from_season && season < c.until_season;
         v.claims.push_back(cv);
+    }
+    if (realm.market) {
+        for (std::size_t g = 0; g < realm.goods.size(); ++g) {
+            CampaignMarketView m;
+            m.goods = realm.goods[g].first;
+            m.price = prices[g];
+            m.target = price_target(g);
+            m.shock = market_shock(g, season);
+            m.price_milli = realm.goods_price[g] * prices[g] / 100;
+            for (const CampaignProvinceState& p : provinces) {
+                if (p.goods == m.goods) m.output += goods_output(p);
+            }
+            m.leader = market_leader(g, m.share);
+            m.monopoly = m.share >= realm.monopoly_share;
+            v.market.push_back(std::move(m));
+        }
+        const std::int32_t trade = effects[player_country - 1][static_cast<int>(RealmEffect::Trade)];
+        for (CampaignCountryView& c : v.countries) {
+            if (c.id != player_country && !c.eliminated) c.trade_value_milli = trade_gain(player_country, c.id, trade);
+        }
     }
     v.log = log;
     v.pending_orders = pending_order_labels();
@@ -1376,6 +1422,26 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
         u32(w.a);
         u32(w.b);
         u32(w.demand_season);
+    }
+    if (realm.market) {
+        u32(0x4d41524bU);
+        for (std::int32_t price : prices) i32(price);
+    }
+    if (!politics.laws.empty() || politics.loan_base > 0) {
+        u32(0x4c415753U);
+        for (const CampaignCountryState& c : countries) {
+            for (std::size_t i = 0; i < c.laws.size(); ++i) { i32(c.laws[i]); u32(c.law_ready[i]); }
+            i32(c.bill.law);
+            i32(c.bill.option);
+            u32(c.bill.vote_season);
+            for (std::uint8_t p : c.bill.persuaded) u32(p);
+            str(c.chain_event);
+            u32(c.chain_season);
+            u32(c.chain_house);
+            u32(c.chain_person);
+            u32(c.chain_city);
+            for (const CampaignHouse& house : c.houses) { i64(house.loan_milli); i64(house.loan_payment_milli); }
+        }
     }
     return h.value();
 }

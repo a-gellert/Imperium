@@ -14,6 +14,7 @@ local l10n = require("lua.l10n")
 local chronicle = require("lua.chronicle")
 local realm_ui = require("lua.screens.realm")
 local politics_ui = require("lua.screens.politics")
+local laws_ui = require("lua.screens.laws")
 local diplomacy_ui = require("lua.screens.diplomacy")
 
 local M = {}
@@ -1655,6 +1656,7 @@ function M.open_report(S, before)
 	local lines = chronicle.season_lines(cv, {
 		house = function(i) return politics_ui.house_name(S, cv, me, i) end,
 		person = function(h, n) return politics_ui.person_name(S, cv, me, h, n) end,
+		law = laws_ui.title,
 	})
 	local win = modal(S, 640, 520, F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
 	local x0 = -290

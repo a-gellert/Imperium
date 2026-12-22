@@ -188,6 +188,9 @@ images {
   image: "/assets/ui/icon_temple_minerva.png"
 }
 images {
+  image: "/assets/ui/icon_law.png"
+}
+images {
   image: "/assets/ui/icon_reform.png"
 }
 images {

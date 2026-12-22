@@ -44,10 +44,10 @@
   и дипломатии проверяются на копии состояния с прежними черновиками и применяются (списание,
   очереди, договоры, войны, мир) в P2; `view()` показывает проекцию черновиков, отмена постройки/
   найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
-  также в P2. Снимок состояния v8 (читает v2–v7, хранит черновики, тактику боя, требования мира, державу и политику). `Session::preview` в кампании
+  также в P2. Снимок состояния v9 (читает v2–v8, хранит черновики, тактику боя, требования мира, державу, политику, законы, займы и цены). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Контрольные суммы seed 42: сезон 1
-  `0xd0c7f5e3c7f80fb7`, сезон 9 `0x224ff61de6fc5087`, 60 сезонов `0x32cf0f23d7971561`; эталоны
+  `0xf8fa11ad92e86236`, сезон 9 `0x379e370d19370d86`, 60 сезонов `0xd48217fcac8003d1`; эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -77,7 +77,7 @@
   `order_build`, `order_recruit`, `cancel_build`, `cancel_recruit`, `set_claim`, `declare_war`,
   `embassy`, `propose_trade`, `propose_alliance`, `auto_battle`/`commit_plan`, `accept_report`,
   пошаговый `advance(1)` по фазам P2–P9 и восстановление состояния `snapshot`/`restore_campaign`
-  (campaign-секция v8, чтение v2–v7).
+  (campaign-секция v9, чтение v2–v8).
 - **Нативное расширение `sim_ext`** (`clients/defold/sim_ext`) — Lua-модуль `sim` (`open`, `query`,
   `preview`, `submit`, `advance`, `write_frame`, `save`, `restore`, `close`); исходники ядра (17 TU)
   заносятся `tools/stage_defold/stage_defold.ps1`, тест `defold_stage_in_sync` падает, если копии
@@ -104,7 +104,7 @@
   контента — `data/locales/{en,ru}.json`; шрифты `ui`/`label`/`heading` (Source Sans Pro и PT Serif, OFL).
   Headless-смоук Edge (`tools/smoke/run_smoke.ps1`): 0 ошибок Lua/JS (включая RU-режим);
   контрольные суммы боя совпадают с `battle_lab`, «Италии» сезон 1 (`0x293141e04e9225cb`) и среза —
-  сезон 1 (`0xd0c7f5e3c7f80fb7`) и все 60 сезонов (`0x32cf0f23d7971561`) — совпадают с `simulator`;
+  сезон 1 (`0xf8fa11ad92e86236`) и все 60 сезонов (`0xd48217fcac8003d1`) — совпадают с `simulator`;
   проверяются приказ найма через окно, бой кампании с тактикой «Держать строй» и продолжение из сохранения.
   Скриншоты — `docs/screenshots/` и `out/smoke/`.
 
@@ -153,7 +153,7 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, 60 сезонов (checksum 0x32cf0f23d7971561), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, 60 сезонов (checksum 0xd48217fcac8003d1), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
@@ -197,6 +197,10 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
 - Держава большой кампании — блок сценария `realm`: 15 цепочек построек с уровнями, товары, 15 реформ,
   верования, боги и обряды. Экран города — кнопка «Город» у провинции, налоги, реформы и религия — «Держава»
   вверху; справа внизу карты — режимы (правители, лояльность, процветание, вера).
+- Законы, займы и рынок большой кампании — `politics.laws` (варианты, кто за и против, эффекты; закон с `constitution` меняет строй),
+  `politics.loans`, голоса строя `ruler_voice`/`people_voice`, стартовые законы `countries[].laws`, пожелания ИИ `ai_styles[].laws`;
+  цены — `realm.goods[].price` (десятые золота на 10 000 жителей) и `war` (% за каждую войну), правила — `realm.market`.
+  Цепочки событий: `next` и `after` у ответа, событие-продолжение с `weight: 0`. Код — `campaign_laws.cpp` и `run_market`.
 - Политика большой кампании — блок `politics` и `houses` у стран: дома, люди и должности, привилегии,
   требования, великие цели, события. В клиенте — вкладки «Дома» и «Люди» в окне «Держава»; перед новой
   кампанией выбирается одна из шести стран (`StartSpec.player`). Тексты — `data/locales/politics_{en,ru}.json`.

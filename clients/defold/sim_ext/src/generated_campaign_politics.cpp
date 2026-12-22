@@ -136,6 +136,7 @@ void Campaign::Impl::remove_person(u32 id, const std::string& why) {
 
 void Campaign::Impl::setup_politics() {
     if (!politics.enabled) return;
+    setup_laws();
     for (CampaignCountryState& c : countries) {
         Rng rng = Rng::derive(seed, RngTask::Worldgen, 0, kPeopleStream + c.id);
         c.concord = politics.concord_start;
@@ -158,6 +159,7 @@ RealmEffects Campaign::Impl::politics_effects(const CampaignCountryState& c) con
     RealmEffects sum{};
     auto at = [&](RealmEffect e) -> std::int32_t& { return sum[static_cast<std::size_t>(e)]; };
     if (const PolGovernment* g = politics.government(c.government)) sum += g->effects;
+    for (std::size_t i = 0; i < politics.laws.size() && i < c.laws.size(); ++i) sum += politics.laws[i].options[static_cast<std::size_t>(c.laws[i])].effects;
     if (c.concord >= 75) {
         at(RealmEffect::Loyalty) += 1;
         at(RealmEffect::TaxPct) += 5;
@@ -333,6 +335,12 @@ std::int32_t Campaign::Impl::goal_progress(const CampaignCountryState& c, const 
         n = c.piety;
     } else if (g.type == "concord") {
         n = c.concord;
+    } else if (g.type == "law") {
+        for (std::size_t i = 0; i < politics.laws.size(); ++i) {
+            const PolLaw& law = politics.laws[i];
+            if (law.key + ":" + law.options[static_cast<std::size_t>(c.laws[i])].key == g.param) return 1;
+        }
+        return 0;
     } else if (g.type == "low_tax") {
         n = c.tax_rate_bp <= 7500 ? 1 : 0;
     } else if (g.type == "war") {
@@ -426,12 +434,35 @@ bool Campaign::Impl::outcome_affordable(const CampaignCountryState& c, const Pol
 
 bool Campaign::Impl::pick_political_event(CampaignCountryState& c) {
     c.event = CampaignPoliticalEvent{};
+    // A story goes on: the same house and city, the same man if he is still alive.
+    if (!c.chain_event.empty() && season >= c.chain_season) {
+        const std::string key = c.chain_event;
+        c.chain_event.clear();
+        const PolEvent* e = politics.event(key);
+        const CampaignPerson* who = person(c.chain_person);
+        if (!who || who->country != c.id || who->office == Office::Ruler) {
+            who = nullptr;
+            for (const CampaignPerson& p : people) {
+                if (!who && p.country == c.id && p.house == c.chain_house && p.office != Office::Ruler) who = &p;
+            }
+        }
+        u32 city = c.chain_city;
+        if (city == 0 || province(city).owner != c.id || province(city).controller != c.id) city = effective_capital(c.id);
+        if (e && (who || !e->person) && city != 0 && c.chain_house < c.houses.size()) {
+            c.event.key = key;
+            c.event.house = c.chain_house;
+            c.event.person = who ? who->id : 0;
+            c.event.city = city;
+            return true;
+        }
+    }
     Rng rng = Rng::derive(seed, RngTask::Events, season, kEventStream + c.id);
     if (rng.bounded(100) >= static_cast<u32>(politics.event_chance)) return false;
     const bool war = !enemies_of(c.id).empty();
     std::vector<const PolEvent*> pool;
     u32 total = 0;
     for (const PolEvent& e : politics.events) {
+        if (e.weight == 0) continue;  // only as a part of a story
         const auto cd = c.event_ready.find(e.key);
         if (cd != c.event_ready.end() && season < cd->second) continue;
         if (season < e.min_season || c.concord < e.concord_min || c.concord > e.concord_max) continue;
@@ -479,6 +510,13 @@ void Campaign::Impl::resolve_political_event(CampaignCountryState& c, std::size_
     const CampaignPoliticalEvent at = c.event;
     c.event = CampaignPoliticalEvent{};
     apply_outcome(c, e->choices[choice], at.house, at.person, at.city);
+    if (choice < e->next.size() && !e->next[choice].empty()) {
+        c.chain_event = e->next[choice];
+        c.chain_season = season + e->after[choice];
+        c.chain_house = at.house;
+        c.chain_person = at.person;
+        c.chain_city = at.city;
+    }
     add_house_log(c.id, "pol_event:" + e->key + ":" + std::to_string(choice));
 }
 
@@ -505,6 +543,8 @@ void Campaign::Impl::ai_political_event(CampaignCountryState& c) {
 // --- the political season (P8) ---
 
 void Campaign::Impl::run_political_season(CampaignCountryState& c) {
+    run_bill(c);  // first, while everything stands as the player saw it
+    run_loans(c);
     Rng rng = Rng::derive(seed, RngTask::Events, season, kSeasonStream + c.id);
 
     // People: a year older every fourth season; old age, and the young who come of age.
@@ -551,6 +591,8 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
         for (const std::string& key : house.privileges) {
             if (const PolPrivilege* p = politics.privilege(key)) strength += p->influence, content += p->favour;
         }
+        if (house.loan_milli > 0) strength += 6, content += 4;  // a creditor is listened to
+        content += law_content(c, house.interest);
         content -= std::max(0, house.influence - 25) * 2 / 3;
         content += (c.concord - 50) / 10;
         house.influence = step(house.influence, std::min(100, strength), 2);
@@ -680,6 +722,7 @@ void Campaign::Impl::civil_strife(CampaignCountryState& c, u32 h) {
     house.favour = 40;
     house.plot = 0;
     house.privileges.clear();
+    house.loan_milli = house.loan_payment_milli = 0;
 }
 
 // A victory makes the general and his house famous; a lost battle may cost him his life.
@@ -842,6 +885,7 @@ void Campaign::Impl::run_ai_politics(u32 cid, const CampaignAiStyle& style) {
     CampaignCountryState& c = country(cid);
     if (!c.event.key.empty()) ai_political_event(c);
     fill_offices(cid, true);
+    run_ai_laws(cid, style);
     // Buy off the most dangerous house, take a useless privilege back when all is calm.
     const CampaignHouse* worst = nullptr;
     for (const CampaignHouse& h : c.houses) {

@@ -283,7 +283,8 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         }
         if (!st.ok()) return st;
     } else if (env.kind == "appoint" || env.kind == "grant_privilege" || env.kind == "revoke_privilege" || env.kind == "back_house" ||
-               env.kind == "hold_games" || env.kind == "marriage") {
+               env.kind == "hold_games" || env.kind == "marriage" || env.kind == "propose_law" || env.kind == "persuade" || env.kind == "take_loan" ||
+               env.kind == "repay_loan" || env.kind == "repudiate_loan") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         auto number = [&](const char* field, std::uint32_t& out) {
             const std::string* p = payload_of(field);
@@ -304,6 +305,19 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         } else if (env.kind == "marriage") {
             if (!number("enemy", id)) return missing("enemy");
             st = ctx.campaign.marriage(id);
+        } else if (env.kind == "propose_law") {
+            const std::string* law = payload_of("law");
+            if (!law) return missing("law");
+            if (!number("option", id) || id > 100) return missing("option");
+            st = ctx.campaign.propose_law(*law, static_cast<std::int32_t>(id));
+        } else if (env.kind == "persuade") {
+            const std::string* means = payload_of("means");
+            if (!number("house", id)) return missing("house");
+            if (!means || (*means != "gift" && *means != "pressure")) return missing("means");
+            st = ctx.campaign.persuade(id, *means == "pressure");
+        } else if (env.kind == "take_loan" || env.kind == "repay_loan" || env.kind == "repudiate_loan") {
+            if (!number("house", id)) return missing("house");
+            st = env.kind == "take_loan" ? ctx.campaign.take_loan(id) : ctx.campaign.repay_loan(id, env.kind == "repudiate_loan");
         } else {
             if (!number("house", id)) return missing("house");
             const std::string* privilege = payload_of("privilege");

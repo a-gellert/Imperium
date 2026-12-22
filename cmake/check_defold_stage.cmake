@@ -22,6 +22,7 @@ set(pairs
     "games/imperium/campaign/campaign_ai.cpp|src/generated_campaign_ai.cpp"
     "games/imperium/campaign/campaign_realm.cpp|src/generated_campaign_realm.cpp"
     "games/imperium/campaign/campaign_politics.cpp|src/generated_campaign_politics.cpp"
+    "games/imperium/campaign/campaign_laws.cpp|src/generated_campaign_laws.cpp"
     "games/imperium/campaign/campaign_io.cpp|src/generated_campaign_io.cpp"
     "games/imperium/session/session.cpp|src/generated_session.cpp"
     "engine/graph/include/graph/graph.hpp|include/graph/graph.hpp"

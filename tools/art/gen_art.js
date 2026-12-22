@@ -288,6 +288,13 @@ const ICONS = {
   temple_ceres: () => templeWith(GREEN, [P(S.line(32, 62, 32, 36, 3), WHEAT), ...[0, 1, 2].flatMap((i) => [P(S.ellipse(27, 38 + i * 7, 4, 3), WHEAT), P(S.ellipse(37, 38 + i * 7, 4, 3), WHEAT)]), P(S.ellipse(32, 32, 3.5, 5), WHEAT)]),
   temple_mercury: () => templeWith(BRONZE, [P(S.circle(32, 46, 12), GOLD), D(S.ring(32, 46, 7, 2.4), GOLD_D)]),
   temple_minerva: () => templeWith(BLUE, [P(S.ellipse(32, 46, 10, 13), '#a98b62'), D(S.circle(28, 42, 3.4), WHITE), D(S.circle(36, 42, 3.4), WHITE), D(S.circle(28, 42, 1.5), '#1e140c'), D(S.circle(36, 42, 1.5), '#1e140c'), D(S.poly([[30, 47], [34, 47], [32, 52]]), GOLD)]),
+  law: () => [
+    P(S.rect(32, 34, 3, 24, 1), WOOD),
+    P(S.rect(32, 57, 14, 4, 2), WOOD),
+    P(S.line(12, 16, 52, 16, 4), GOLD),
+    P(S.circle(32, 11, 5), GOLD),
+    ...[14, 50].flatMap((x) => [P(S.line(x, 16, x - 8, 38, 1.8), GOLD_D), P(S.line(x, 16, x + 8, 38, 1.8), GOLD_D), P(S.poly([[x - 11, 37], [x + 11, 37], [x + 6, 45], [x - 6, 45]]), GOLD)]),
+  ],
   reform: () => [
     P(S.rect(32, 34, 20, 24, 8), STONE),
     ...[24, 32, 40, 48].map((y) => D(S.line(20, y, 44, y, 2.4), STONE_D)),

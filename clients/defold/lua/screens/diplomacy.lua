@@ -93,7 +93,9 @@ local function actions(S, cv, c)
 		list[#list + 1] = { icon = icon, title = title, note = note, kind = kind, payload = payload, done = done, style = style }
 	end
 	add("embassy", T("cl.diplo.embassy", "Embassy"), T("cl.diplo.embassy.note", "4 influence · relations +15 for 8 seasons"), "embassy", {}, F("ui.msg.embassy", "Embassy: %s", name))
-	add("trade", T("cl.diplo.trade", "Trade"), T("cl.diplo.trade.note", "3 gold a season to them · 8 seasons of shared goods"), "propose_trade", { gold = "3" }, F("ui.msg.trade", "Trade: %s", name))
+	add("trade", T("cl.diplo.trade", "Trade"), (c.trade_value_milli or 0) > 0
+		and F("cl.diplo.trade.value", "Brings us +%s a season · 3 gold to them · 8 seasons", fmt.milli(c.trade_value_milli))
+		or T("cl.diplo.trade.note", "3 gold a season to them · 8 seasons of shared goods"), "propose_trade", { gold = "3" }, F("ui.msg.trade", "Trade: %s", name))
 	if #(c.houses or {}) > 0 then
 		add("recruits", T("cl.diplo.marriage", "Marriage"), T("cl.diplo.marriage.note", "6 influence · relations +25 for 16 seasons"), "marriage", {}, F("cl.msg.marriage", "The houses are related now: %s", name))
 	end

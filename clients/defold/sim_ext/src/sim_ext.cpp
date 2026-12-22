@@ -137,6 +137,26 @@ void push_string_list(lua_State* L, const char* key, const std::vector<std::stri
     lua_setfield(L, -2, key);
 }
 
+static void push_int_list(lua_State* L, const char* name, const std::vector<std::int32_t>& list) {
+    lua_newtable(L);
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        lua_pushinteger(L, static_cast<lua_Integer>(list[i]));
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, name);
+}
+
+// Leaves the table of a vote on the stack.
+static void push_vote(lua_State* L, const sim::imperium::CampaignVoteView& v) {
+    lua_newtable(L);
+    push_int_list(L, "scores", v.scores);
+    push_int_field(L, "people", v.people);
+    push_int_field(L, "yes", v.yes);
+    push_int_field(L, "no", v.no);
+    lua_pushboolean(L, v.passes ? 1 : 0);
+    lua_setfield(L, -2, "passes");
+}
+
 void push_goal(lua_State* L, const sim::imperium::CampaignGoalView& g) {
     lua_newtable(L);
     push_string_field(L, "key", g.key);
@@ -231,6 +251,30 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         push_int_field(L, "backed_house", c.backed_house);
         push_int_field(L, "games_cost_milli", c.games_cost_milli);
         push_int_field(L, "games_ready", c.games_ready);
+        push_int_field(L, "trade_value_milli", c.trade_value_milli);
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.laws.size(); ++k) {
+            lua_newtable(L);
+            push_string_field(L, "key", c.laws[k].key);
+            push_int_field(L, "option", c.laws[k].option);
+            push_int_field(L, "ready", c.laws[k].ready);
+            lua_newtable(L);
+            for (std::size_t o = 0; o < c.laws[k].options.size(); ++o) {
+                push_vote(L, c.laws[k].options[o]);
+                lua_rawseti(L, -2, static_cast<int>(o + 1));
+            }
+            lua_setfield(L, -2, "options");
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "laws");
+        lua_newtable(L);
+        push_string_field(L, "law", c.bill.law);
+        push_int_field(L, "option", c.bill.option);
+        push_int_field(L, "vote_season", c.bill.vote_season);
+        push_int_list(L, "persuaded", c.bill.persuaded);
+        push_vote(L, c.bill.vote);
+        lua_setfield(L, -2, "vote");
+        lua_setfield(L, -2, "bill");
         push_int_field(L, "demand_house", c.demand_house);
         push_int_field(L, "demand_until", c.demand_until);
         push_goal(L, c.demand);
@@ -252,6 +296,10 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             push_int_field(L, "favour", h.favour);
             push_int_field(L, "plot", h.plot);
             push_string_list(L, "privileges", h.privileges);
+            push_int_field(L, "gift_milli", h.gift_milli);
+            push_int_field(L, "loan_milli", h.loan_milli);
+            push_int_field(L, "loan_payment_milli", h.loan_payment_milli);
+            push_int_field(L, "loan_offer_milli", h.loan_offer_milli);
             lua_rawseti(L, -2, static_cast<int>(k + 1));
         }
         lua_setfield(L, -2, "houses");
@@ -283,6 +331,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             {"gold", c.budget.gold},         {"harvest", c.budget.harvest},     {"cities", c.budget.cities},
             {"rations", c.budget.rations},   {"grain", c.budget.grain},         {"research", c.budget.research},
             {"influence", c.budget.influence}, {"piety", c.budget.piety}, {"waste", c.budget.waste}, {"spoiled", c.budget.spoiled},
+            {"goods", c.budget.goods},       {"loans", c.budget.loans},
         };
         for (const auto& line : budget) push_int_field(L, line.first, line.second);
         lua_setfield(L, -2, "budget");
@@ -546,6 +595,30 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_rawseti(L, -2, static_cast<int>(i + 1));
     }
     lua_setfield(L, -2, "trades");
+
+    lua_newtable(L);  // market
+    for (std::size_t i = 0; i < cv.market.size(); ++i) {
+        const sim::imperium::CampaignMarketView& m = cv.market[i];
+        lua_newtable(L);
+        lua_pushstring(L, m.goods.c_str());
+        lua_setfield(L, -2, "goods");
+        lua_pushinteger(L, m.price);
+        lua_setfield(L, -2, "price");
+        lua_pushinteger(L, m.target);
+        lua_setfield(L, -2, "target");
+        lua_pushinteger(L, m.shock);
+        lua_setfield(L, -2, "shock");
+        lua_pushnumber(L, static_cast<double>(m.price_milli));
+        lua_setfield(L, -2, "price_milli");
+        lua_pushinteger(L, static_cast<int>(m.leader));
+        lua_setfield(L, -2, "leader");
+        lua_pushinteger(L, m.share);
+        lua_setfield(L, -2, "share");
+        lua_pushboolean(L, m.monopoly);
+        lua_setfield(L, -2, "monopoly");
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    lua_setfield(L, -2, "market");
 
     lua_newtable(L);  // claims
     for (std::size_t i = 0; i < cv.claims.size(); ++i) {

@@ -137,13 +137,18 @@ $runs.routes = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;ke
 
 # The realm: choose a reform, raise the tax, hold a rite, found roads in Rome, look at the map of faiths;
 # everything must survive Menu and Continue, then the season is played.
-$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:403,476;wait:0.6;shot:20_realm_economy;click:597,72;wait:0.5;click:304,296;wait:0.6;shot:21_realm_reforms;" +
-    "click:751,72;wait:0.5;click:240,512;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:685,271;wait:0.6;shot:23_city;click:1043,537;wait:0.8;shot:24_city_building;" +
+$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:403,463;wait:0.6;shot:20_realm_economy;click:591,72;wait:0.5;click:304,296;wait:0.6;shot:21_realm_reforms;" +
+    "click:704,72;wait:0.5;click:240,512;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:685,271;wait:0.6;shot:23_city;click:1043,537;wait:0.8;shot:24_city_building;" +
     "key:Escape;wait:0.4;click:184,650;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:851,26;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
 
 # Politics: a privilege, games, a new treasurer; then a few seasons to meet events and reports.
-$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:905,72;wait:0.6;shot:30_houses;click:1043,156;wait:0.6;click:209,394;wait:0.6;shot:31_privileges;click:391,207;wait:0.6;shot:32_houses_after;" +
-    "click:1060,72;wait:0.6;click:455,185;wait:0.5;shot:33_people;click:883,258;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
+$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:930,72;wait:0.6;shot:30_houses;click:1043,156;wait:0.6;click:209,394;wait:0.6;shot:31_privileges;click:391,207;wait:0.6;shot:32_houses_after;" +
+    "click:1043,72;wait:0.6;click:455,185;wait:0.5;shot:33_people;click:883,258;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
+
+# The market and the laws: borrow from a house, propose a law, win two houses over by a gift and by pressure; the bill
+# survives Menu and Continue and is voted on at the end of the second season.
+$runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:851,26;wait:0.8;click:478,72;wait:0.6;click:975,258;wait:0.6;shot:50_market;click:817,72;wait:0.6;click:1052,253;wait:0.6;click:243,528;wait:0.6;click:442,560;wait:0.6;shot:51_bill;" +
+    "click:260,381;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:851,26;wait:0.8;click:930,72;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,312;wait:1;shot:55b_after_event;click:851,26;wait:0.8;click:817,72;wait:0.6;shot:56_law_in_force"
 
 # Diplomacy: choose Tarentum in the list, send an embassy, marry into their houses; one click on "Declare war" only asks;
 # then make peace with Samnium.
@@ -167,6 +172,8 @@ if (-not (Check-Parity $logs.full 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scena
 foreach ($order in 'set_tax', 'set_reform', 'hold_rite', 'build') { Expect $logs.realm "SMOKE:ORDER $order ok" 1 "REALM ORDER $order" }
 Expect $logs.realm 'SMOKE:CONTINUE season=1 phase=planning' 1 "REALM CONTINUE"
 foreach ($order in 'hold_games', 'grant_privilege', 'appoint') { Expect $logs.politics "SMOKE:ORDER $order ok" 1 "POLITICS ORDER $order" }
+foreach ($order in 'take_loan', 'propose_law') { Expect $logs.laws "SMOKE:ORDER $order ok" 1 "LAWS ORDER $order" }
+Expect $logs.laws 'SMOKE:ORDER persuade ok' 2 "LAWS PERSUADE"
 Expect $logs.diplomacy 'SMOKE:ORDER declare_war' 0 "WAR NEEDS A SECOND CLICK"
 foreach ($order in 'embassy', 'marriage', 'propose_peace') { Expect $logs.diplomacy "SMOKE:ORDER $order ok" 1 "DIPLOMACY ORDER $order" }
 Expect $logs.stance 'SMOKE:FIELD plains' 3 "BATTLEFIELD OF THE PROVINCE"
