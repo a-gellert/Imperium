@@ -41,6 +41,7 @@ struct CampaignCountryView {
     std::string name_key;
     std::string school;
     std::string culture;
+    std::string ai_style;                // ruling style of an AI country, "" when it has none
     std::uint32_t original_capital = 0;  // province id
     std::uint32_t capital = 0;           // effective capital (reassigned when occupied)
     bool is_player = false;

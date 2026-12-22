@@ -97,6 +97,29 @@ function M.season_lines(cv)
 			add("trade", "good", fmt.f("cl.chr.trade", "Trade with %s: %s gold/season", cname(p[2]), tostring(p[3])))
 		elseif kind == "trade_cancelled_by_war" or kind == "trade_ended" then
 			add("trade", "info", fmt.t("cl.chr.trade_ended", "A trade agreement ended"))
+		elseif kind == "glory" then
+			if p[2] == my_key then
+				add("glory", "good", fmt.f("cl.chr.glory", "+%s glory: %s (%s)", tostring(p[3]), fmt.t("cl.glory." .. tostring(p[4]), tostring(p[4])), pname(p[5])))
+			end
+		elseif kind == "treaty" then
+			local tone = p[2] == my_key and "good" or (p[3] == my_key and "bad" or "info")
+			add("peace", tone, fmt.f("cl.chr.treaty", "Peace: %s loses %s to %s", cname(p[3]), pname(p[4]), cname(p[2])))
+		elseif kind == "treaty_white" then
+			add("peace", (p[2] == my_key or p[3] == my_key) and "good" or "info", fmt.f("cl.chr.treaty_white", "Peace: %s and %s", cname(p[2]), cname(p[3])))
+		elseif kind == "peace_demand" then
+			add("war", "bad", fmt.f("cl.chr.peace_demand", "%s demands %s! Retake it next season or it is lost", cname(p[2]), pname(p[3])))
+		elseif kind == "peace_sought" then
+			add("peace", "good", fmt.f("cl.chr.peace_sought", "%s would accept peace now", cname(p[2])))
+		elseif kind == "trade_by" then
+			add("trade", p[3] == my_key and "good" or "info", fmt.f("cl.chr.trade_by", "Trade: %s and %s", cname(p[2]), cname(p[3])))
+		elseif kind == "alliance_by" then
+			add("alliance", "info", fmt.f("cl.chr.alliance_by", "New alliance: %s and %s", cname(p[2]), cname(p[3])))
+		elseif kind == "embassy_by" then
+			if p[3] == my_key then add("embassy", "good", fmt.f("cl.chr.embassy_by", "An embassy arrived: %s", cname(p[2]))) end
+		elseif kind == "claim_by" then
+			if mine_prov(p[3]) then add("claim", "bad", fmt.f("cl.chr.claim_by", "%s claims %s: war is near", cname(p[2]), pname(p[3]))) end
+		elseif kind == "grain_bought" then
+			add("grain", "info", fmt.f("cl.chr.grain_bought", "The granary ran dry: %s grain bought for %s gold", tostring(p[3]), tostring(p[4])))
 		elseif kind == "embassy" then
 			add("embassy", "good", fmt.f("cl.chr.embassy", "Embassy received by %s", cname(p[2])))
 		elseif kind == "claim" then
@@ -122,7 +145,15 @@ function M.season_lines(cv)
 			add("glory", "info", fmt.f("cl.chr.finished", "The campaign is over: %s", fmt.reason(p[2])))
 		end
 	end
-	return lines
+	-- what concerns the player goes first, news about the others after it
+	local sorted = {}
+	for _, ln in ipairs(lines) do
+		if ln.tone ~= "info" then sorted[#sorted + 1] = ln end
+	end
+	for _, ln in ipairs(lines) do
+		if ln.tone == "info" then sorted[#sorted + 1] = ln end
+	end
+	return sorted
 end
 
 return M

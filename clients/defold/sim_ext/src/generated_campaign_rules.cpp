@@ -272,9 +272,14 @@ std::int64_t Campaign::Impl::army_strength(const CampaignArmyState& a) const {
     return total;
 }
 
+void Campaign::Impl::add_house_log(std::uint32_t country_id, std::string entry) {
+    if (ai_styles.empty() || country_id == player_country) add_log(std::move(entry));
+}
+
 void Campaign::Impl::add_log(std::string entry) {
     log.push_back(std::move(entry));
-    if (log.size() > 64) log.erase(log.begin());
+    // Six active countries write far more per season than the short scenario does.
+    if (log.size() > (ai_styles.empty() ? 64U : 400U)) log.erase(log.begin());
 }
 
 std::uint32_t Campaign::Impl::other_country(std::uint32_t id) const { return id == 1 ? 2 : 1; }
@@ -445,7 +450,7 @@ Status Campaign::choose_event(std::size_t choice) {
 void Campaign::Impl::plan_ai_orders() {
     const int n = static_cast<int>(provinces.size());
     for (CampaignArmyState& a : armies) {
-        if (a.country == player_country || !army_alive_check(a)) continue;
+        if (a.country == player_country || !army_alive_check(a) || style_of(a.country)) continue;
         a.has_order = true;
         a.siege = true;
         a.priority = 0;
@@ -504,6 +509,7 @@ Status Campaign::commit_orders() {
         return Status::err(make_err(ErrorCode::InvalidArgument, "event_choice", "event_choice_required", s.pending_event.event_key));
     }
     s.plan_ai_orders();
+    s.plan_styled_orders();
     for (CampaignArmyState& a : s.armies) {
         if (!s.army_alive_check(a)) {
             a.alive = false;
@@ -579,16 +585,7 @@ Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std
         else cost = s.has_active_claim(s.player_country, province_id) ? 20 : 30;
     }
     const std::int32_t ai_war_score = w->a == s.player_country ? -w->score : w->score;  // positive: AI ahead
-    std::int64_t ai_strength = 0, player_strength = 0;
-    for (const CampaignArmyState& a : s.armies) {
-        if (a.country == enemy_id) ai_strength += s.army_strength(a);
-        if (a.country == s.player_country) player_strength += s.army_strength(a);
-    }
-    int32_t limit = 2 * ai.war_exhaustion;
-    if (ai_war_score > 0) limit -= ai_war_score;
-    if (ai_war_score < 0) limit += -ai_war_score;
-    if (ai_strength >= player_strength) limit -= 10;
-    limit = std::max<int32_t>(0, std::min<int32_t>(100, limit));
+    const std::int32_t limit = s.peace_limit(enemy_id, s.player_country);
     bool accepted = cost <= limit;
     if (!cede && ai_war_score >= 20 && ai.war_exhaustion < 5) accepted = false;  // AI ahead refuses white peace
     if (!accepted) {
@@ -596,61 +593,84 @@ Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std
                                     "cost " + std::to_string(cost) + " > ai_limit " + std::to_string(limit)));
     }
     if (cede) {
-        CampaignProvinceState& p = s.province(province_id);
-        // Ownership changes: the old owner's queues are cancelled. Construction gold is not
-        // refunded; reserved recruits return to the country that had paid for them (GDD §08).
-        if (!p.build_type.empty()) {
-            s.add_log("build_cancelled_by_cession:" + p.key + ":" + p.build_type);
-            p.build_type.clear();
-            p.build_left = 0;
-        }
-        if (!p.recruit_unit.empty()) {
-            const std::uint32_t old_country = p.recruit_country != 0 ? p.recruit_country : enemy_id;
-            const CampaignUnitType* u = s.unit(p.recruit_unit);
-            if (u && old_country >= 1 && old_country <= s.countries.size()) {
-                s.country(old_country).recruits += u->men;
+        const CampaignProvinceState& p = s.province(province_id);
+        // With ruling styles the AI keeps every occupied city its victim can be made to give up;
+        // the player gets the same: the named province first, then the rest within the limit.
+        std::vector<std::uint32_t> also;
+        if (!s.ai_styles.empty()) {
+            std::int32_t spent = cost;
+            for (std::uint32_t other : s.peace_demands(s.player_country, enemy_id)) {
+                const std::int32_t price =
+                    other == ai.original_capital ? 40 : s.claim_cost_against(s.player_country, other);
+                if (other == province_id || spent + price > limit) continue;
+                spent += price;
+                also.push_back(other);
             }
-            s.add_log("recruit_cancelled_by_cession:" + p.key + ":" + p.recruit_unit);
-            p.recruit_unit.clear();
-            p.recruit_left = 0;
-            p.recruit_country = 0;
-            p.recruit_cost_gold_milli = 0;
         }
-        p.owner = s.player_country;
-        p.controller = s.player_country;
-        p.loyalty = 35;
-        p.autonomy = 40;
-        p.conquered_season = s.season;
-        p.resilience = p.max_resilience;
+        s.cede_province(province_id, s.player_country);
         s.add_log("peace:cede:" + p.key);
-        // The claim was consumed by the settlement.
-        s.claims.erase(std::remove_if(s.claims.begin(), s.claims.end(), [&](const CampaignClaimState& c) {
-            return c.country == s.player_country && c.province == province_id;
-        }), s.claims.end());
+        for (std::uint32_t other : also) {
+            s.cede_province(other, s.player_country);
+            s.add_log("peace:cede:" + s.province(other).key);
+        }
     } else {
         s.add_log("peace:white:" + ai.key);
     }
-    // Occupied lands between the two belligerents return to their owners unless ceded above.
-    for (CampaignProvinceState& p : s.provinces) {
-        if (p.owner == enemy_id && p.controller == s.player_country && !(cede && p.id == province_id)) {
-            p.controller = enemy_id;
-            p.resilience = p.max_resilience;
-            p.besieged = false;
-        } else if (p.owner == s.player_country && p.controller == enemy_id) {
-            p.controller = s.player_country;
+    s.end_war(s.player_country, enemy_id);
+    return Status::success();
+}
+
+void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) {
+    CampaignProvinceState& p = province(province_id);
+    const std::uint32_t from = p.owner;
+    // Ownership changes: the old owner's queues are cancelled. Construction gold is not
+    // refunded; reserved recruits return to the country that had paid for them (GDD §08).
+    if (!p.build_type.empty()) {
+        add_log("build_cancelled_by_cession:" + p.key + ":" + p.build_type);
+        p.build_type.clear();
+        p.build_left = 0;
+    }
+    if (!p.recruit_unit.empty()) {
+        const std::uint32_t payer = p.recruit_country != 0 ? p.recruit_country : from;
+        const CampaignUnitType* u = unit(p.recruit_unit);
+        if (u && payer >= 1 && payer <= countries.size()) country(payer).recruits += u->men;
+        add_log("recruit_cancelled_by_cession:" + p.key + ":" + p.recruit_unit);
+        p.recruit_unit.clear();
+        p.recruit_left = 0;
+        p.recruit_country = 0;
+        p.recruit_cost_gold_milli = 0;
+    }
+    bool regional_capital = false;
+    for (const CampaignCountryState& c : countries) regional_capital = regional_capital || c.original_capital == p.id;
+    p.owner = to;
+    p.controller = to;
+    p.loyalty = 35;
+    p.autonomy = 40;
+    p.conquered_season = season;
+    p.resilience = p.max_resilience;
+    // The claim was consumed by the settlement.
+    claims.erase(std::remove_if(claims.begin(), claims.end(), [&](const CampaignClaimState& c) {
+        return c.country == to && c.province == province_id;
+    }), claims.end());
+    award_glory(to, regional_capital ? glory.annexed_capital : glory.annexed_city, "annexed", province_id);
+}
+
+void Campaign::Impl::end_war(std::uint32_t a, std::uint32_t b) {
+    // Occupied lands between the two belligerents return to their owners.
+    for (CampaignProvinceState& p : provinces) {
+        if ((p.owner == a && p.controller == b) || (p.owner == b && p.controller == a)) {
+            p.controller = p.owner;
             p.resilience = p.max_resilience;
             p.besieged = false;
         }
     }
-    if (CampaignTradeState* tr = s.find_trade(s.player_country, enemy_id); tr && tr->active) {
-        s.cancel_trade(*tr, false);
-    }
-    // Alliances with the defeated enemy are not possible while at war; nothing else to unwind here.
-    w = s.find_war(s.player_country, enemy_id);
+    if (CampaignTradeState* tr = find_trade(a, b); tr && tr->active) cancel_trade(*tr, false);
+    // Alliances with the enemy are not possible while at war; nothing else to unwind here.
+    CampaignWarState* w = find_war(a, b);
     w->active = false;
-    w->ended_season = s.season;
-    w->truce_until = s.season + 8;
-    return Status::success();
+    w->ended_season = season;
+    w->truce_until = season + truce_seasons;
+    w->demand_season = 0;
 }
 
 // --- P2 and P3 ---
@@ -739,6 +759,7 @@ Status Campaign::advance_work() {
             if (!st.ok()) return st;
             s.apply_pending_orders();
             if (s.ai_develop) s.plan_ai_development();
+            s.run_ai_policy();
             s.stage = SeasonStage::March;
             return Status::success();
         }
@@ -841,6 +862,7 @@ CampaignView Campaign::Impl::build_view() const {
         cv.name_key = c.name_key;
         cv.school = c.school;
         cv.culture = c.culture;
+        cv.ai_style = c.ai_style;
         cv.original_capital = c.original_capital;
         cv.capital = effective_capital(c.id);
         cv.is_player = c.is_player;
@@ -1159,6 +1181,13 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
     if (battle_stance != 0) {
         u32(0x5354414eU);
         u32(battle_stance);
+    }
+    for (const CampaignWarState& w : wars) {
+        if (w.demand_season == 0) continue;
+        u32(0x44454d41U);
+        u32(w.a);
+        u32(w.b);
+        u32(w.demand_season);
     }
     return h.value();
 }

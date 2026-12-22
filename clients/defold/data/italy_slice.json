@@ -4,6 +4,162 @@
   "title_key": "scenario.italy_slice.title",
   "start_season": 1,
   "ai_develop": true,
+  "truce_seasons": 4,
+  "grain_price_milli": 2500,
+  "ai_styles": [
+    {
+      "key": "conqueror",
+      "attack_ratio": 135,
+      "war_ratio": 100,
+      "war_relation": 25,
+      "max_wars": 2,
+      "war_exhaustion_limit": 3,
+      "peace_exhaustion": 3,
+      "garrison": 0,
+      "capital_value": 30,
+      "weak_value": 4,
+      "regiments_per_province": 220,
+      "gold_reserve": 8,
+      "trades": 1,
+      "claims": true,
+      "battle": "flank",
+      "build": [
+        "barracks",
+        "farm",
+        "market",
+        "walls"
+      ],
+      "units": [
+        "base:swordsmen",
+        "base:spearmen",
+        "base:light_cavalry",
+        "base:spearmen",
+        "base:slingers",
+        "base:militia"
+      ]
+    },
+    {
+      "key": "raider",
+      "attack_ratio": 125,
+      "war_ratio": 85,
+      "war_relation": 40,
+      "max_wars": 2,
+      "war_exhaustion_limit": 4,
+      "opportunism": 20,
+      "peace_exhaustion": 2,
+      "garrison": 20,
+      "capital_value": 10,
+      "weak_value": 16,
+      "regiments_per_province": 220,
+      "gold_reserve": 4,
+      "battle": "attack",
+      "build": [
+        "farm",
+        "barracks",
+        "market"
+      ],
+      "units": [
+        "base:swordsmen",
+        "base:militia",
+        "base:light_cavalry",
+        "base:militia"
+      ]
+    },
+    {
+      "key": "merchant",
+      "attack_ratio": 125,
+      "war_ratio": 105,
+      "war_relation": 10,
+      "max_wars": 1,
+      "war_exhaustion_limit": 1,
+      "peace_exhaustion": 2,
+      "garrison": 15,
+      "capital_value": 30,
+      "weak_value": 0,
+      "regiments_per_province": 260,
+      "gold_reserve": 12,
+      "trades": 3,
+      "alliances": 1,
+      "embassies": true,
+      "battle": "flank",
+      "build": [
+        "market",
+        "farm",
+        "temple",
+        "walls"
+      ],
+      "units": [
+        "base:swordsmen",
+        "base:light_cavalry",
+        "base:spearmen",
+        "base:slingers"
+      ]
+    },
+    {
+      "key": "guardian",
+      "attack_ratio": 160,
+      "war_ratio": 170,
+      "war_relation": -10,
+      "max_wars": 1,
+      "war_exhaustion_limit": 1,
+      "peace_exhaustion": 2,
+      "garrison": 45,
+      "capital_value": 15,
+      "weak_value": 0,
+      "regiments_per_province": 160,
+      "gold_reserve": 15,
+      "trades": 1,
+      "alliances": 2,
+      "battle": "standard",
+      "build": [
+        "walls",
+        "farm",
+        "temple",
+        "barracks",
+        "market"
+      ],
+      "units": [
+        "base:spearmen",
+        "base:slingers",
+        "base:spearmen",
+        "base:militia"
+      ]
+    },
+    {
+      "key": "schemer",
+      "attack_ratio": 135,
+      "war_ratio": 100,
+      "war_relation": 35,
+      "max_wars": 2,
+      "war_exhaustion_limit": 3,
+      "opportunism": 45,
+      "peace_exhaustion": 3,
+      "garrison": 15,
+      "capital_value": 25,
+      "weak_value": 8,
+      "regiments_per_province": 230,
+      "gold_reserve": 15,
+      "trades": 2,
+      "alliances": 2,
+      "embassies": true,
+      "claims": true,
+      "battle": "flank",
+      "build": [
+        "market",
+        "temple",
+        "farm",
+        "barracks",
+        "walls"
+      ],
+      "units": [
+        "base:spearmen",
+        "base:swordsmen",
+        "base:light_cavalry",
+        "base:slingers",
+        "base:militia"
+      ]
+    }
+  ],
   "unit_types": {
     "base:militia": {
       "men": 100,
@@ -154,7 +310,8 @@
       "influence": 8,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
-      "hill_infantry_speed": false
+      "hill_infantry_speed": false,
+      "ai_style": "guardian"
     },
     {
       "key": "samnium",
@@ -169,7 +326,8 @@
       "influence": 8,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
-      "hill_infantry_speed": true
+      "hill_infantry_speed": true,
+      "ai_style": "conqueror"
     },
     {
       "key": "lucania",
@@ -178,13 +336,14 @@
       "culture": "lucanian",
       "capital": "potentia",
       "player": false,
-      "gold": 75,
-      "grain": 30,
+      "gold": 100,
+      "grain": 40,
       "recruits": 15,
       "influence": 6,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
-      "hill_infantry_speed": true
+      "hill_infantry_speed": true,
+      "ai_style": "schemer"
     },
     {
       "key": "tarentum",
@@ -193,13 +352,14 @@
       "culture": "greek",
       "capital": "tarentum",
       "player": false,
-      "gold": 90,
+      "gold": 110,
       "grain": 30,
       "recruits": 15,
       "influence": 8,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
-      "hill_infantry_speed": false
+      "hill_infantry_speed": false,
+      "ai_style": "merchant"
     },
     {
       "key": "senones",
@@ -214,7 +374,8 @@
       "influence": 5,
       "tax_rate_bp": 10000,
       "sword_reserve_morale": false,
-      "hill_infantry_speed": false
+      "hill_infantry_speed": false,
+      "ai_style": "raider"
     }
   ],
   "provinces": [
@@ -1349,6 +1510,15 @@
     "original_capital": "roma",
     "fortresses": [],
     "fortresses_needed": 0,
-    "require_original_capital": false
+    "require_original_capital": false,
+    "glory": {
+      "battle": 1,
+      "outnumbered": 2,
+      "battle_min_men": 150,
+      "city": 3,
+      "capital": 6,
+      "annexed_city": 5,
+      "annexed_capital": 10
+    }
   }
 }

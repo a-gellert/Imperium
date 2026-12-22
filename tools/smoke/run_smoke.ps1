@@ -117,7 +117,7 @@ $runs.stance = "wait:6;key:I;wait:1.2;click:1058,638;wait:3;shot:9_battle_prompt
     "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Space;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
-$runs.slice = "wait:6;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:975,342;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:1141,342;wait:0.8;shot:12b_slice_recruit_picker;click:602,201;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued"
+$runs.slice = "wait:6;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:975,342;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:1141,342;wait:0.8;shot:12b_slice_recruit_picker;click:602,201;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:886,26;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:1058,638;wait:3;click:819,432;wait:4;shot:13e_season_report"
 
 # 30-province Italy: all 16 seasons.
 $runs.full = "wait:6;key:S;wait:1.2;key:F;wait:25;shot:14_slice_finished"

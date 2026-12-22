@@ -101,6 +101,7 @@ void Campaign::Impl::run_siege() {
             if (p.owner != besieger) {
                 const bool capital = p.id == country(p.owner).original_capital;
                 const std::int32_t pts = capital ? 25 : 10;
+                award_glory(besieger, capital ? glory.capital : glory.city, capital ? "capital" : "city", p.id);
                 std::uint32_t target = p.owner;
                 if (!at_war(besieger, target) && at_war(besieger, old_ctrl)) target = old_ctrl;
                 apply_war_points(besieger, target, besieger, pts, false);
@@ -250,10 +251,41 @@ void Campaign::Impl::distribute_deaths(CampaignCountryState& c, std::int32_t dea
         p.population -= 1;
         --left;
     }
-    add_log("military_losses:" + c.key + ":" + std::to_string(deaths));
+    add_house_log(c.id, "military_losses:" + c.key + ":" + std::to_string(deaths));
+}
+
+// Grain merchants (scenario grain_price_milli): what the granary lacks for this season's cities and
+// connected armies is bought with the gold at hand. Debt is never taken for it.
+void Campaign::Impl::buy_missing_grain() {
+    for (CampaignCountryState& c : countries) {
+        if (c.eliminated) continue;
+        i64 need = 0;
+        for (const CampaignProvinceState& p : provinces) {
+            if (p.owner == c.id && p.controller == c.id) need += p.population / 5;
+        }
+        for (const CampaignArmyState& a : armies) {
+            if (a.country != c.id || !army_alive_check(a) || !in_supply_network(a)) continue;
+            for (const CampaignRegimentState& r : regiments) {
+                const CampaignUnitType* u = r.army == a.id && r.men > 0 ? unit(r.unit_key) : nullptr;
+                if (u) need += is_winter() ? u->grain_milli * 5 / 4 : u->grain_milli;
+            }
+        }
+        const i64 gold = std::max<i64>(0, ledger.balance(c.gold_account));
+        const i64 amount = std::min(need - ledger.balance(c.grain_account), gold * 1000 / grain_price_milli);
+        if (amount <= 0) continue;
+        const i64 price = amount * grain_price_milli / 1000;
+        if (price > 0) {
+            (void)ledger.post(strategy::Currency::Gold, c.gold_account, ledger.system_account(strategy::Currency::Gold), price,
+                              "grain_market", season);
+        }
+        (void)ledger.post(strategy::Currency::Grain, ledger.system_account(strategy::Currency::Grain), c.grain_account, amount,
+                          "grain_market", season);
+        add_house_log(c.id, "grain_bought:" + c.key + ":" + std::to_string(amount / 1000) + ":" + std::to_string(price / 1000));
+    }
 }
 
 void Campaign::Impl::run_supply() {
+    if (grain_price_milli > 0) buy_missing_grain();
     const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
 
     // 1. Civilian consumption of own controlled cities (province id order).
@@ -327,7 +359,7 @@ void Campaign::Impl::run_supply() {
                 r.men -= deaths;
                 c.pending_military_deaths += deaths;
                 full = false;
-                if (deaths > 0) add_log("hunger:" + std::to_string(a->id) + ":" + std::to_string(r.id) + ":-" + std::to_string(deaths));
+                if (deaths > 0) add_house_log(c.id, "hunger:" + std::to_string(a->id) + ":" + std::to_string(r.id) + ":-" + std::to_string(deaths));
             }
         }
         a->next_supplied = full;
@@ -429,7 +461,7 @@ void Campaign::Impl::run_recovery() {
                 const std::int32_t old_exp = r.experience;
                 r.experience = static_cast<std::int32_t>(static_cast<i64>(old_exp) * old_men / (old_men + add));
                 r.men += add;
-                add_log("replenish:" + std::to_string(r.id) + ":+" + std::to_string(add));
+                add_house_log(c.id, "replenish:" + std::to_string(r.id) + ":+" + std::to_string(add));
             }
         }
     }

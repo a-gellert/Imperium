@@ -730,8 +730,17 @@ local function province_panel(S, cv, P)
 		y = y - 46
 	elseif owner and owner.id ~= me then
 		local can = planning(S)
-		kit.button({ parent = P, x = LEFT + 80, y = y, w = 160, h = 36, icon = "claim", text = T("cl.btn.claim", "Claim"), enabled = can,
-			on_click = function() M.command(S, "set_claim", { province = tostring(p.id) }, F("cl.msg.claim", "Claim on %s", fmt.province(p))) end })
+		if p.controller == me and at_war(cv, me, p.owner) then
+			-- occupied by us: end the war and keep it
+			kit.button({ parent = P, x = LEFT + 80, y = y, w = 160, h = 36, icon = "peace", style = "good", text = T("cl.btn.demand", "Demand it"), enabled = can,
+				on_click = function()
+					M.command(S, "propose_peace", { enemy = tostring(p.owner), terms = "cede", province = tostring(p.id) },
+						F("cl.msg.demand", "Peace: %s is ours", fmt.province(p)))
+				end })
+		else
+			kit.button({ parent = P, x = LEFT + 80, y = y, w = 160, h = 36, icon = "claim", text = T("cl.btn.claim", "Claim"), enabled = can,
+				on_click = function() M.command(S, "set_claim", { province = tostring(p.id) }, F("cl.msg.claim", "Claim on %s", fmt.province(p))) end })
+		end
 		kit.button({ parent = P, x = PX + PW - 100, y = y, w = 160, h = 36, icon = "embassy", text = T("cl.btn.diplomacy", "Diplomacy"),
 			enabled = not cv.finished, on_click = function() M.open_diplomacy(S, owner.id) end })
 		y = y - 46
@@ -1182,7 +1191,12 @@ function M.open_goal(S)
 		local n = #(cv.countries or {})
 		rows[1] = { "glory", F("cl.goal.glory", "Have the most glory when season %d ends.", cv.seasons_total) }
 		rows[2] = { "hourglass", T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
-		rows[3] = { "capital", F("cl.goal.early", "Or win early: hold %d of the %d regional capitals for 8 seasons in a row.", math.ceil(2 * n / 3), n) }
+		local g = vic.glory
+		if g then
+			rows[3] = { "battle", F("cl.goal.deeds", "Deeds bring glory at once: %d for a victory, %d for a captured city, %d for a capital, and %d or %d more when peace makes them yours.",
+				g.battle or 0, g.city or 0, g.capital or 0, g.annexed_city or 0, g.annexed_capital or 0) }
+		end
+		rows[#rows + 1] = { "capital", F("cl.goal.early", "Or win early: hold %d of the %d regional capitals for 8 seasons in a row.", math.ceil(2 * n / 3), n) }
 	else
 		local names = {}
 		for _, k in ipairs(vic.fortresses or {}) do
@@ -1316,8 +1330,11 @@ function M.open_diplomacy(S, focus_id)
 	local h = 196 + #others * 62
 	local win = modal(S, 980, h, T("cl.diplo.title", "Diplomacy"), "embassy")
 	local y = h / 2 - 118
+	-- opened from a province: say how its owner rules
+	local focus = focus_id and country_by_id(cv, focus_id)
+	local about = focus and (focus.ai_style or "") ~= "" and T("cl.style." .. focus.ai_style .. ".desc", "") or ""
 	kit.text({ parent = win, x = -460, y = y + 40, w = 900, h = 18, color = theme.ink_soft, scale = 0.9,
-		text = T("cl.diplo.hint", "Offers are sent at the start of the season. Influence is spent on embassies, alliances and claims.") })
+		text = about ~= "" and (fmt.country(focus) .. ": " .. about) or T("cl.diplo.hint", "Offers are sent at the start of the season. Influence is spent on embassies, alliances and claims.") })
 	local can = planning(S)
 	for _, c in ipairs(others) do
 		local row = kit.group(win, 0, y)
@@ -1325,8 +1342,10 @@ function M.open_diplomacy(S, focus_id)
 			kit.box({ parent = row, x = 0, y = 0, w = 940, h = 54, image = "bar", slice = 7, color = theme.rgb(242, 196, 98, 0.35) })
 		end
 		kit.box({ parent = row, x = -450, y = 0, w = 26, h = 30, image = "shield", color = theme.country_color(c) })
-		local nt = kit.text({ parent = row, x = -430, y = 9, w = 170, h = 20, text = fmt.country(c), scale = 1.1 })
-		kit.fit_text(nt, 170, 1.1, 0.6)
+		local title = fmt.country(c)
+		if (c.ai_style or "") ~= "" then title = title .. " · " .. T("cl.style." .. c.ai_style, c.ai_style) end
+		local nt = kit.text({ parent = row, x = -430, y = 9, w = 250, h = 20, text = title, scale = 1.1 })
+		kit.fit_text(nt, 250, 1.1, 0.6)
 		local status
 		local war = at_war(cv, me, c.id)
 		if c.eliminated then
@@ -1342,9 +1361,10 @@ function M.open_diplomacy(S, focus_id)
 		end
 		if trade_with(cv, me, c.id) then status = status .. " · " .. T("cl.diplo.trading", "trade") end
 		local rel = relation(cv, me, c.id)
-		kit.text({ parent = row, x = -430, y = -11, w = 200, h = 18, scale = 0.9,
-			text = F("cl.diplo.relation", "%s · relations %s", status, fmt.signed(rel)),
+		local st = kit.text({ parent = row, x = -430, y = -11, w = 250, h = 18, scale = 0.9,
+			text = F("cl.diplo.relation", "%s · relations %s · glory %d", status, fmt.signed(rel), c.glory or 0),
 			color = war and theme.red or (rel >= 0 and theme.rgb(60, 110, 40) or theme.red_dark) })
+		kit.fit_text(st, 250, 0.9, 0.6)
 		local bxs = { -150, 0, 150, 300 }
 		local function act(i, icon, text, kind, payload, msg, enabled)
 			kit.button({ parent = row, x = bxs[i] + 60, y = 0, w = 140, h = 40, icon = icon, text = text, group = "modal", scale = 0.92,

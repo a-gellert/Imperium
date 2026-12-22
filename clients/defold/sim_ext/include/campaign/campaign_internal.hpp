@@ -38,6 +38,7 @@ struct CampaignCountryState {
     std::string name_key;
     std::string school;
     std::string culture;
+    std::string ai_style;  // key in the scenario's ai_styles; "" keeps the simple AI
     bool sword_reserve_morale = false;
     bool hill_infantry_speed = false;
     std::uint32_t original_capital = 0;
@@ -134,6 +135,7 @@ struct CampaignWarState {
     std::uint32_t truce_until = 0;
     std::int32_t score = 0;           // a perspective, -100..+100
     std::int32_t battle_balance = 0;  // a perspective, capped at +-20
+    std::uint32_t demand_season = 0;  // when the AI announced its peace terms to the player, 0 = no demand
 };
 
 struct CampaignRelationEffect {
@@ -173,6 +175,43 @@ struct CampaignVictoryRules {
     std::uint32_t fortresses_needed = 0;
     bool require_original_capital = true;
     std::string mode = "objectives";  // "objectives" (short scenario) or "glory" (regional slice)
+};
+
+// Extra glory for deeds (victory.glory in the scenario); without the block only the GDD §02
+// scoring every fourth season applies.
+struct CampaignGloryRules {
+    bool enabled = false;
+    std::int32_t battle = 0;          // field victory over at least battle_min_men
+    std::int32_t outnumbered = 0;     // extra when the beaten side was a quarter stronger
+    std::int32_t battle_min_men = 0;
+    std::int32_t city = 0;            // enemy city taken by siege
+    std::int32_t capital = 0;         // the same for a regional capital
+    std::int32_t annexed_city = 0;    // land kept in a peace treaty
+    std::int32_t annexed_capital = 0;
+};
+
+// How an AI country rules. All numbers come from the scenario's ai_styles.
+struct CampaignAiStyle {
+    std::string key;
+    std::int32_t attack_ratio = 120;            // own strength in % of the defenders' to attack
+    std::int32_t war_ratio = 140;               // own strength in % of the victim's to declare war
+    std::int32_t war_relation = 0;              // no war above this relation
+    std::int32_t max_wars = 1;
+    std::int32_t war_exhaustion_limit = 2;      // no new war above this exhaustion
+    std::int32_t opportunism = 0;               // % off the strength of a country already at war
+    std::int32_t peace_exhaustion = 3;          // ready for a compromise from here
+    std::int32_t garrison = 0;                  // % of strength that never leaves for conquest
+    std::int32_t capital_value = 20;            // appeal of an enemy capital
+    std::int32_t weak_value = 0;                // appeal of an open, undefended city
+    std::int32_t regiments_per_province = 130;  // ×100
+    std::int32_t gold_reserve = 15;
+    std::int32_t trades = 0;
+    std::int32_t alliances = 0;
+    bool embassies = false;
+    bool claims = false;
+    std::uint8_t battle = 0;                    // tactic, same codes as battle_stance
+    std::vector<std::string> build;
+    std::vector<std::string> units;
 };
 
 struct CampaignPendingEvent {
@@ -222,6 +261,11 @@ struct Campaign::Impl {
     std::set<std::pair<std::uint32_t, std::uint32_t>> river_edges;
     std::vector<CampaignWarState> wars;  // sorted by (a, b) pair
     CampaignVictoryRules victory;
+    CampaignGloryRules glory;
+    std::vector<CampaignAiStyle> ai_styles;
+    std::uint32_t truce_seasons = 8;     // after a peace treaty (GDD §08); short scenarios may use less
+    std::int64_t grain_price_milli = 0;  // gold per grain bought when the granary runs dry, 0 = no market
+    bool autoplay = false;    // balance runs: the player's country is ruled by its ai_style too
     bool ai_develop = false;  // scenario flag: AI builds and recruits (off keeps stage-4 behavior)
     std::map<std::pair<std::uint32_t, std::uint32_t>, std::int32_t> base_relations;
     std::vector<CampaignRelationEffect> relation_effects;
@@ -288,6 +332,27 @@ struct Campaign::Impl {
     void run_trade_payments();
     void run_queues();
     void plan_ai_development();
+    // --- ruling styles (campaign_ai.cpp) ---
+    const CampaignAiStyle* style_of(std::uint32_t country_id) const;
+    CampaignAiStyle tempered(const CampaignAiStyle& style, std::uint32_t country_id) const;
+    std::int64_t country_strength(std::uint32_t country_id) const;
+    std::int64_t gold_net_milli(std::uint32_t country_id) const;
+    std::int64_t grain_net_milli(std::uint32_t country_id) const;
+    std::int64_t building_cost_milli(const std::string& building) const;
+    void award_glory(std::uint32_t country_id, std::int32_t points, const std::string& reason, std::uint32_t province_id);
+    void plan_styled_orders();
+    void plan_country_armies(std::uint32_t cid, const CampaignAiStyle& style);
+    void run_ai_policy();
+    void run_ai_peace();
+    void run_ai_war(std::uint32_t cid, const CampaignAiStyle& style, std::uint32_t roll);
+    void run_ai_diplomacy(std::uint32_t cid, const CampaignAiStyle& style);
+    void run_ai_economy(std::uint32_t cid, const CampaignAiStyle& style);
+    std::int32_t peace_limit(std::uint32_t loser, std::uint32_t winner) const;
+    std::vector<std::uint32_t> peace_demands(std::uint32_t winner, std::uint32_t loser) const;
+    void conclude_peace(std::uint32_t winner, std::uint32_t loser, const std::vector<std::uint32_t>& ceded);
+    // Treaty effects shared by the player's and the AI's peace (campaign_rules.cpp).
+    void cede_province(std::uint32_t province_id, std::uint32_t to);
+    void end_war(std::uint32_t a, std::uint32_t b);
     void call_allies_into_war(std::uint32_t defender, std::uint32_t attacker);
     void prune_pending_encounters();
     std::uint32_t effective_capital(std::uint32_t country_id) const;
@@ -298,6 +363,8 @@ struct Campaign::Impl {
     std::int32_t army_cavalry_share_bp(const CampaignArmyState& a) const;
     std::int64_t army_strength(const CampaignArmyState& a) const;
     void add_log(std::string entry);
+    // Household entries (rations, replenishment, orders): with ruling styles on, only the player's are kept.
+    void add_house_log(std::uint32_t country_id, std::string entry);
     void setup_accounts_and_initial_posts();
     void open_season();
     void pick_pending_event();
@@ -314,21 +381,22 @@ struct Campaign::Impl {
     std::string pending_order_label(const CampaignPendingOrder& draft) const;
     std::vector<std::string> pending_order_labels() const;
     // Immediate command workers (no Planning stage check): used by validation copies and P2 replay.
-    foundation::Status exec_order_build(std::uint32_t province_id, const std::string& building);
+    foundation::Status exec_order_build(std::uint32_t actor, std::uint32_t province_id, const std::string& building);
     foundation::Status exec_cancel_build(std::uint32_t province_id);
-    foundation::Status exec_order_recruit(std::uint32_t province_id, const std::string& unit_key);
+    foundation::Status exec_order_recruit(std::uint32_t actor, std::uint32_t province_id, const std::string& unit_key);
     foundation::Status exec_cancel_recruit(std::uint32_t province_id);
-    foundation::Status exec_set_claim(std::uint32_t province_id);
-    foundation::Status exec_declare_war(std::uint32_t enemy_id);
-    foundation::Status exec_embassy(std::uint32_t enemy_id);
-    foundation::Status exec_propose_trade(std::uint32_t enemy_id, std::int32_t gold_per_season);
-    foundation::Status exec_propose_alliance(std::uint32_t enemy_id);
+    foundation::Status exec_set_claim(std::uint32_t actor, std::uint32_t province_id);
+    foundation::Status exec_declare_war(std::uint32_t actor, std::uint32_t enemy_id);
+    foundation::Status exec_embassy(std::uint32_t actor, std::uint32_t enemy_id);
+    foundation::Status exec_propose_trade(std::uint32_t actor, std::uint32_t enemy_id, std::int32_t gold_per_season);
+    foundation::Status exec_propose_alliance(std::uint32_t actor, std::uint32_t enemy_id);
     foundation::Status exec_propose_peace(std::uint32_t enemy_id, bool cede, std::uint32_t province_id);
 
     foundation::Status step_march();
     void run_siege();
     void run_budget();
     void run_supply();
+    void buy_missing_grain();
     void run_recovery();
     void run_politics();
     void run_summary();

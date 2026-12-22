@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1374,6 +1375,19 @@ std::string six_country_glory_fixture() {
 
 // Converts a version-4 campaign state with no pending drafts into the version-3 layout
 // (drops the trailing pending-draft block) and recomputes the trailing FNV-1a checksum.
+// Converts a version-6 state without peace demands into the version-5 layout.
+std::vector<std::uint8_t> downgrade_state_v6_to_v5(const std::vector<std::uint8_t>& v6, std::size_t wars) {
+    const std::size_t tail = 8 + 4 * wars;
+    if (v6.size() < tail) return {};
+    std::vector<std::uint8_t> out(v6.begin(), v6.end() - static_cast<std::ptrdiff_t>(tail));
+    out[0] = 5;
+    sim::foundation::Fnv1a64 h;
+    h.update(out.data(), out.size());
+    const std::uint64_t value = h.value();
+    for (int i = 0; i < 8; ++i) out.push_back(static_cast<std::uint8_t>(value >> (8 * i)));
+    return out;
+}
+
 // Converts a version-5 state without a chosen battle tactic into the version-4 layout.
 std::vector<std::uint8_t> downgrade_state_v5_to_v4(const std::vector<std::uint8_t>& v5) {
     if (v5.size() < 13 || v5[v5.size() - 9] != 0) return {};
@@ -1526,15 +1540,19 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 5 is current; version 4, 3 and 2 states decode with no tactic, empty drafts and
+    // Version 6 is current; versions 5 to 2 decode with no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v5 = fresh.value().encode_state();
-        SIM_CHECK(!state_v5.empty());
-        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v5[0]), 5U);
+        const std::vector<std::uint8_t> state_v6 = fresh.value().encode_state();
+        SIM_CHECK(!state_v6.empty());
+        SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v6[0]), 6U);
+        const std::vector<std::uint8_t> state_v5 = downgrade_state_v6_to_v5(state_v6, fresh.value().view().wars.size());
+        auto decoded_v5 = Campaign::decode_state(text, 42, {}, state_v5);
+        SIM_CHECK(decoded_v5.ok());
+        if (decoded_v5.ok()) SIM_CHECK_EQ(decoded_v5.value().view().checksum, fresh.value().view().checksum);
         const std::vector<std::uint8_t> state_v4 = downgrade_state_v5_to_v4(state_v5);
         SIM_CHECK(!state_v4.empty());
         auto decoded_v4 = Campaign::decode_state(text, 42, {}, state_v4);
@@ -1559,8 +1577,8 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK_EQ(decoded_v2.value().view().season, 1U);
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
-        std::vector<std::uint8_t> bad_version = state_v5;
-        bad_version[0] = 6;
+        std::vector<std::uint8_t> bad_version = state_v6;
+        bad_version[0] = 7;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -2520,6 +2538,163 @@ SIM_TEST(campaign_battle_stance_changes_player_orders_and_survives_snapshot) {
     SIM_CHECK(held->query().value().phase == SessionPhase::Report);
     SIM_CHECK(held->submit(env(*held, "r1", "accept_report")).ok());
     SIM_CHECK(held->query().value().campaign.battle_stance == "standard");
+}
+
+namespace {
+std::string slice_with(const std::string& from, const std::string& to) {
+    std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    const std::size_t at = text.find(from);
+    if (at == std::string::npos) return {};
+    return text.replace(at, from.size(), to);
+}
+bool logged(const CampaignView& v, const std::string& prefix) {
+    for (const std::string& l : v.log) {
+        if (l.compare(0, prefix.size(), prefix) == 0) return true;
+    }
+    return false;
+}
+}  // namespace
+
+SIM_TEST(ai_styles_are_validated_and_shown) {
+    auto ok = Campaign::create(slice_with("", ""), 42);
+    SIM_CHECK(ok.ok());
+    if (!ok.ok()) return;
+    std::set<std::string> styles;
+    for (const CampaignCountryView& c : ok.value().view().countries) {
+        SIM_CHECK_EQ(c.ai_style.empty(), c.is_player);
+        styles.insert(c.ai_style);
+    }
+    SIM_CHECK_EQ(styles.size(), std::size_t{6});  // five different rulers and the player
+    auto unknown = Campaign::create(slice_with("\"ai_style\": \"raider\"", "\"ai_style\": \"pirate\""), 42);
+    SIM_CHECK(!unknown.ok() && unknown.error().key == "unknown_ai_style");
+    auto stance = Campaign::create(slice_with("\"battle\": \"flank\"", "\"battle\": \"charge\""), 42);
+    SIM_CHECK(!stance.ok() && stance.error().key == "unknown_stance");
+    auto unit = Campaign::create(slice_with("\"units\": [", "\"units\": [\"base:elephants\","), 42);
+    SIM_CHECK(!unit.ok() && unit.error().key == "unknown_unit");
+}
+
+SIM_TEST(ai_styles_make_every_campaign_eventful) {
+    // The AI rules all six countries; over a few seeds it must fight, take land, trade and settle.
+    std::string text = slice_with("\"ai_develop\": true,", "\"ai_develop\": true, \"autoplay\": true,");
+    const std::string rome = "\"name_key\": \"country.rome\",";
+    SIM_CHECK(text.find(rome) != std::string::npos);
+    if (text.find(rome) == std::string::npos) return;
+    text.replace(text.find(rome), rome.size(), rome + " \"ai_style\": \"conqueror\",");
+    bool captured = false, declared = false, treaty = false, traded = false, glory_battle = false, glory_city = false;
+    std::set<std::uint64_t> sums;
+    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        int guard = 0;
+        while (!c.finished() && guard++ < 20) {
+            SIM_CHECK(c.commit_orders().ok());
+            SIM_CHECK(finish_season(c));
+            if (guard != 7) continue;
+            // Snapshot in the middle: the restored campaign must keep playing identically.
+            auto restored = Campaign::decode_state(text, seed, {}, c.encode_state());
+            auto cloned = c.clone();
+            SIM_CHECK(restored.ok() && cloned.ok());
+            if (!restored.ok() || !cloned.ok()) return;
+            for (int i = 0; i < 3; ++i) {
+                SIM_CHECK(restored.value().commit_orders().ok() && finish_season(restored.value()));
+                SIM_CHECK(cloned.value().commit_orders().ok() && finish_season(cloned.value()));
+            }
+            SIM_CHECK_EQ(restored.value().view().checksum, cloned.value().view().checksum);
+        }
+        const CampaignView v = c.view();
+        SIM_CHECK(v.finished);
+        sums.insert(v.checksum);
+        captured = captured || logged(v, "capture:");
+        declared = declared || logged(v, "war_declared:");
+        treaty = treaty || logged(v, "treaty:");
+        traded = traded || logged(v, "trade_by:");
+        for (const std::string& l : v.log) {
+            if (l.compare(0, 6, "glory:") != 0) continue;
+            glory_battle = glory_battle || l.find(":battle:") != std::string::npos;
+            glory_city = glory_city || l.find(":city:") != std::string::npos;
+        }
+    }
+    SIM_CHECK(captured);
+    SIM_CHECK(declared);
+    SIM_CHECK(treaty);
+    SIM_CHECK(traded);
+    SIM_CHECK(glory_battle);
+    SIM_CHECK(glory_city);
+    SIM_CHECK_EQ(sums.size(), std::size_t{4});
+}
+
+SIM_TEST(player_annexes_occupied_land_in_a_slice_peace) {
+    // The AI wages Rome's war; as soon as the enemy would accept, the player demands an occupied city.
+    std::string text = slice_with("\"ai_develop\": true,", "\"ai_develop\": true, \"autoplay\": true,");
+    const std::string rome = "\"name_key\": \"country.rome\",";
+    text.replace(text.find(rome), rome.size(), rome + " \"ai_style\": \"conqueror\",");
+    int annexed = 0, refused = 0;
+    for (std::uint64_t seed = 1; seed <= 12 && annexed == 0; ++seed) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        for (int guard = 0; !c.finished() && guard < 16 && annexed == 0; ++guard) {
+            const CampaignView v = c.view();
+            for (const CampaignProvinceView& p : v.provinces) {
+                if (p.owner == 1 || p.controller != 1) continue;
+                const std::int32_t glory = v.countries[0].glory;
+                Status st = c.propose_peace(p.owner, true, p.id);
+                if (!st.ok()) {
+                    ++refused;
+                    continue;
+                }
+                const CampaignView after = c.view();  // drafts are projected
+                SIM_CHECK_EQ(after.provinces[p.id - 1].owner, 1U);
+                SIM_CHECK(after.countries[0].glory >= glory + 5);
+                for (const CampaignProvinceView& q : after.provinces) SIM_CHECK(q.owner != p.owner || q.controller != 1U);
+                ++annexed;
+                break;
+            }
+            SIM_CHECK(c.commit_orders().ok());
+            SIM_CHECK(finish_season(c));
+        }
+    }
+    SIM_CHECK(annexed > 0);
+    (void)refused;
+}
+
+SIM_TEST(ai_demands_land_from_the_player_with_a_warning) {
+    // A passive Rome loses land; every annexation must be announced at least two seasons earlier.
+    const std::string text = slice_with("", "");
+    int demanded = 0, annexed = 0;
+    for (std::uint64_t seed = 1; seed <= 8; ++seed) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        std::map<std::string, std::uint32_t> warned;
+        int guard = 0;
+        while (!c.finished() && guard++ < 20) {
+            const std::uint32_t season = c.season();
+            const std::size_t before = c.view().log.size();
+            SIM_CHECK(c.commit_orders().ok());
+            SIM_CHECK(finish_season(c));
+            const CampaignView v = c.view();
+            SIM_CHECK(v.log.size() >= before);  // the journal must hold a whole campaign here
+            for (std::size_t i = before; i < v.log.size(); ++i) {
+                std::vector<std::string> part;
+                std::stringstream in(v.log[i]);
+                for (std::string x; std::getline(in, x, ':');) part.push_back(x);
+                if (part[0] == "peace_demand") {
+                    ++demanded;
+                    warned[part[1]] = season;
+                } else if (part[0] == "treaty" && part[2] == "rome") {
+                    ++annexed;
+                    SIM_CHECK(warned.count(part[1]) == 1 && warned[part[1]] + 2 <= season);
+                }
+            }
+        }
+    }
+    SIM_CHECK(demanded > 0);
+    SIM_CHECK(annexed > 0);
 }
 
 SIM_TEST_MAIN("sim_campaign")

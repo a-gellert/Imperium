@@ -187,6 +187,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_setfield(L, -2, "is_player");
         lua_pushboolean(L, c.crisis ? 1 : 0);
         lua_setfield(L, -2, "crisis");
+        push_string_field(L, "ai_style", c.ai_style);
         lua_pushboolean(L, c.eliminated ? 1 : 0);
         lua_setfield(L, -2, "eliminated");
         lua_pushinteger(L, static_cast<lua_Integer>(c.gold_milli));

@@ -148,6 +148,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         c.culture = cj["culture"].as_string();
         if (c.key.empty() || country_by_key.count(c.key)) return err(ptr + "/key", "duplicate_or_empty_key", c.key);
         c.is_player = cj["player"].as_bool(false);
+        if (cj.contains("ai_style")) {
+            if (!cj["ai_style"].is_string()) return err(ptr + "/ai_style", "expected_string", "");
+            c.ai_style = cj["ai_style"].as_string();
+        }
         c.sword_reserve_morale = cj["sword_reserve_morale"].as_bool(false);
         c.hill_infantry_speed = cj["hill_infantry_speed"].as_bool(false);
         std::int64_t v = 0;
@@ -360,6 +364,77 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
     impl->next_army_id = static_cast<std::uint32_t>(impl->armies.size()) + 1;
     impl->next_regiment_id = impl->regiments.empty() ? 1 : impl->regiments.back().id + 1;
     impl->ai_develop = j["ai_develop"].as_bool(false);
+    impl->autoplay = j["autoplay"].as_bool(false);
+    {
+        std::int64_t v = 0;
+        if (j.contains("truce_seasons")) {
+            if (!read_int(j, "truce_seasons", 1, 100, v)) return err("/truce_seasons", "out_of_range", "1..100");
+            impl->truce_seasons = static_cast<std::uint32_t>(v);
+        }
+        if (j.contains("grain_price_milli")) {
+            if (!read_int(j, "grain_price_milli", 0, 100000, v)) return err("/grain_price_milli", "out_of_range", "0..100000");
+            impl->grain_price_milli = v;
+        }
+    }
+
+    // --- ruling styles of the AI ---
+    if (j.contains("ai_styles")) {
+        const Json& styles = j["ai_styles"];
+        if (!styles.is_array()) return err("/ai_styles", "expected_array", "");
+        for (std::size_t i = 0; i < styles.size(); ++i) {
+            const Json& sj = styles[i];
+            const std::string ptr = "/ai_styles/" + std::to_string(i);
+            CampaignAiStyle st;
+            if (!sj.is_object() || !sj["key"].is_string() || sj["key"].as_string().empty()) return err(ptr, "missing_field", "key");
+            st.key = sj["key"].as_string();
+            for (const CampaignAiStyle& other : impl->ai_styles) {
+                if (other.key == st.key) return err(ptr + "/key", "duplicate_or_empty_key", st.key);
+            }
+            struct Field {
+                const char* name;
+                std::int32_t* value;
+                std::int64_t lo, hi;
+            };
+            const Field fields[] = {
+                {"attack_ratio", &st.attack_ratio, 10, 1000},     {"war_ratio", &st.war_ratio, 10, 1000},
+                {"war_relation", &st.war_relation, -100, 100},    {"max_wars", &st.max_wars, 0, 8},
+                {"war_exhaustion_limit", &st.war_exhaustion_limit, 0, 10}, {"opportunism", &st.opportunism, 0, 90},
+                {"peace_exhaustion", &st.peace_exhaustion, 0, 10}, {"garrison", &st.garrison, 0, 100},
+                {"capital_value", &st.capital_value, 0, 100},     {"weak_value", &st.weak_value, 0, 100},
+                {"regiments_per_province", &st.regiments_per_province, 0, 1000}, {"gold_reserve", &st.gold_reserve, 0, 1000},
+                {"trades", &st.trades, 0, 8},                     {"alliances", &st.alliances, 0, 2},
+            };
+            for (const Field& f : fields) {
+                if (!sj.contains(f.name)) continue;
+                std::int64_t v = 0;
+                if (!read_int(sj, f.name, f.lo, f.hi, v)) return err(ptr + "/" + f.name, "out_of_range", "");
+                *f.value = static_cast<std::int32_t>(v);
+            }
+            st.embassies = sj["embassies"].as_bool(false);
+            st.claims = sj["claims"].as_bool(false);
+            if (sj.contains("battle")) {
+                const std::string& b = sj["battle"].as_string();
+                if (!Campaign::known_battle_stance(b)) return err(ptr + "/battle", "unknown_stance", b);
+                st.battle = b == "attack" ? 1 : b == "hold" ? 2 : b == "flank" ? 3 : 0;
+            }
+            for (std::size_t k = 0; k < sj["build"].size(); ++k) {
+                const std::string& b = sj["build"][k].as_string();
+                if (impl->building_cost_milli(b) == 0) return err(ptr + "/build", "unknown_building", b);
+                st.build.push_back(b);
+            }
+            for (std::size_t k = 0; k < sj["units"].size(); ++k) {
+                const std::string& u = sj["units"][k].as_string();
+                if (!impl->unit(u)) return err(ptr + "/units", "unknown_unit", u);
+                st.units.push_back(u);
+            }
+            impl->ai_styles.push_back(std::move(st));
+        }
+    }
+    for (const CampaignCountryState& c : impl->countries) {
+        bool known = c.ai_style.empty();
+        for (const CampaignAiStyle& st : impl->ai_styles) known = known || st.key == c.ai_style;
+        if (!known) return err("/countries/" + std::to_string(c.id - 1) + "/ai_style", "unknown_ai_style", c.ai_style);
+    }
 
     // --- wars: "wars" array (multi-country) or legacy single "war" object ---
     {
@@ -488,6 +563,24 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         return err("/victory/fortresses_needed", "missing_field", "");
     }
     impl->victory.fortresses_needed = static_cast<std::uint32_t>(needed);
+    if (vic.contains("glory")) {
+        const Json& gj = vic["glory"];
+        if (!gj.is_object()) return err("/victory/glory", "expected_object", "");
+        CampaignGloryRules& g = impl->glory;
+        g.enabled = true;
+        const std::pair<const char*, std::int32_t*> fields[] = {
+            {"battle", &g.battle},   {"outnumbered", &g.outnumbered},   {"battle_min_men", &g.battle_min_men},
+            {"city", &g.city},       {"capital", &g.capital},           {"annexed_city", &g.annexed_city},
+            {"annexed_capital", &g.annexed_capital},
+        };
+        for (const auto& [name, value] : fields) {
+            std::int64_t v = 0;
+            if (gj.contains(name) && !read_int(gj, name, 0, 100000, v)) {
+                return err(std::string("/victory/glory/") + name, "out_of_range", "");
+            }
+            *value = static_cast<std::int32_t>(v);
+        }
+    }
     {
         std::int64_t start_season = 1;
         if (j.contains("start_season") && !read_int(j, "start_season", 1, 1000, start_season)) {

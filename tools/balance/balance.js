@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+// Balance report for the big campaign: plays many seeds with the simulator and prints who wins,
+// how much glory each country gathers and how alive the map is.
+//
+//   node tools/balance/balance.js [--seeds 24] [--rome passive|<ai_style>] [--scenario italy_slice]
+//
+// "passive" is the simulator's script (one march in season 1, then no orders); with a style the
+// AI rules Rome too, which shows whether the starting positions are fair.
+'use strict';
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { execFile } = require('child_process');
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const args = process.argv.slice(2);
+const flag = (name, def) => (args.includes(name) ? args[args.indexOf(name) + 1] : def);
+const seeds = Number(flag('--seeds', 24));
+const rome = flag('--rome', 'passive');
+const name = flag('--scenario', 'italy_slice');
+const exe = [path.join(ROOT, 'out/dev/simulator.exe'), path.join(ROOT, 'out/dev/simulator')].find((p) => fs.existsSync(p));
+if (!exe) throw new Error('simulator is not built (out/dev)');
+
+const scenario = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/scenarios', name, `${name}.json`), 'utf8'));
+if (rome !== 'passive') {
+  scenario.autoplay = true;
+  scenario.countries.find((c) => c.player).ai_style = rome;
+}
+const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'balance-')), `${name}.json`);
+fs.writeFileSync(file, JSON.stringify(scenario));
+
+const play = (seed) => new Promise((resolve, reject) => {
+  execFile(exe, ['--scenario', name, '--scenario-file', file, '--seed', String(seed), '--seasons', String(scenario.victory.seasons)],
+    { maxBuffer: 1 << 26 }, (err, stdout, stderr) => (err ? reject(new Error(`seed ${seed}: ${stderr || err}`)) : resolve(stdout)));
+});
+
+(async () => {
+  const keys = scenario.countries.map((c) => c.key);
+  const stat = Object.fromEntries(keys.map((k) => [k, { wins: 0, glory: 0, best: 0, land: 0, gold: 0, regiments: 0, out: 0 }]));
+  const events = {};
+  const reasons = {};
+  let ties = 0;
+  let next = 1;
+  const worker = async () => {
+    while (next <= seeds) {
+      const text = await play(next++);
+      const g = [];
+      for (const m of text.matchAll(/country (\w+): gold=(-?[\d.]+) .*glory=(\d+)/g)) {
+        const s = stat[m[1]];
+        s.gold += Number(m[2]); s.glory += Number(m[3]); s.best = Math.max(s.best, Number(m[3])); g.push(Number(m[3]));
+      }
+      const owned = {};
+      for (const m of text.matchAll(/province \w+: owner=(\d+)/g)) owned[m[1]] = (owned[m[1]] || 0) + 1;
+      keys.forEach((k, i) => { stat[k].land += owned[i + 1] || 0; if (!owned[i + 1]) stat[k].out++; });
+      g.sort((a, b) => b - a);
+      if (g[0] === g[1]) ties++;
+      const win = text.match(/winner_country=(\d+) reason=(\w+)/);
+      stat[keys[win[1] - 1]].wins++;
+      reasons[win[2]] = (reasons[win[2]] || 0) + 1;
+      for (const m of text.matchAll(/log (\w+):/g)) events[m[1]] = (events[m[1]] || 0) + 1;
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(8, os.cpus().length - 2)) }, worker));
+  console.log(`${name}, ${seeds} seeds, Rome: ${rome}; ends: ${JSON.stringify(reasons)}; ties for the first place: ${ties}`);
+  console.log('country      wins  glory  best  land  gold  eliminated');
+  for (const k of keys) {
+    const s = stat[k];
+    const avg = (v) => (v / seeds).toFixed(1).padStart(5);
+    console.log(`${k.padEnd(12)}${String(s.wins).padStart(4)}  ${avg(s.glory)} ${String(s.best).padStart(5)} ${avg(s.land)} ${avg(s.gold)} ${String(s.out).padStart(5)}`);
+  }
+  const show = ['battle', 'capture', 'surrender', 'war_declared', 'treaty', 'treaty_white', 'peace_demand', 'peace_sought', 'trade_by', 'alliance_by', 'embassy_by', 'claim_by', 'glory', 'hunger', 'recruit_done', 'build_done'];
+  console.log('per game (as far as the journal reaches): ' + show.map((k) => `${k} ${((events[k] || 0) / seeds).toFixed(1)}`).join(', '));
+})().catch((e) => { console.error(e.message); process.exit(1); });

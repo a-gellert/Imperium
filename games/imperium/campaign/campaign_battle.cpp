@@ -196,14 +196,17 @@ Result<CampaignBattle> Campaign::build_battle() const {
             } else {
                 rp.order.type = OrderType::Hold;
             }
-            // The player's tactic replaces the default orders of the player's own regiments only.
-            if (s.battle_stance != 0 && sl.army->country == s.player_country) {
+            // The player's tactic and the AI's battle style replace the default orders of their own
+            // regiments only.
+            const CampaignAiStyle* style = s.style_of(sl.army->country);
+            const std::uint8_t tactic = sl.army->country == s.player_country && !style ? s.battle_stance : style ? style->battle : 0;
+            if (tactic != 0) {
                 const bool cavalry = (u->traits & kTraitCavalry) != 0;
-                if (s.battle_stance == 1) {  // attack: the whole line advances
+                if (tactic == 1) {  // attack: the whole line advances
                     rp.order.type = OrderType::Advance;
-                } else if (s.battle_stance == 2) {  // hold: everyone stands and receives the attack
+                } else if (tactic == 2) {  // hold: everyone stands and receives the attack
                     rp.order.type = OrderType::Hold;
-                } else if (s.battle_stance == 3) {  // flank: infantry advances, cavalry rides around a wing
+                } else if (tactic == 3) {  // flank: infantry advances, cavalry rides around a wing
                     if (cavalry) {
                         const std::int64_t wing_x = xs[x_index] < 185000 ? 15000 : 345000;
                         const std::int64_t enemy_y = side == Side::A ? 200000 : 40000;
@@ -309,12 +312,19 @@ Status Campaign::accept_battle(const BattleResult& result) {
         winning_side = 1;
     }
 
+    // Strength before the battle, for the glory of the victory.
+    std::int64_t side_men[2] = {0, 0}, side_power[2] = {0, 0};
+
     // 1. Regiment losses and experience (applied once: guarded by applied_encounters).
     for (const RegimentOutcome& o : result.outcomes) {
         if (o.token == 0 || o.token > 0xFFFFFFFFULL) continue;
         CampaignRegimentState* r = s.regiment(static_cast<std::uint32_t>(o.token));
         if (!r || r->men <= 0) continue;
         const std::int32_t old = r->men;
+        if (const CampaignUnitType* u = s.unit(r->unit_key)) {
+            side_men[static_cast<int>(o.side)] += old;
+            side_power[static_cast<int>(o.side)] += static_cast<std::int64_t>(old) * (u->attack_milli + u->defense_milli);
+        }
         const std::int32_t remaining = std::max<std::int32_t>(0, std::min<std::int32_t>(old, o.remaining));
         r->men = remaining;
         CampaignArmyState* a = s.army(r->army);
@@ -372,6 +382,12 @@ Status Campaign::accept_battle(const BattleResult& result) {
     if (winning_side >= 0) {
         const std::uint32_t winner_country = winning_side == 0 ? ac : dc;
         s.apply_war_points(ac, dc, winner_country, 5, true);
+        const int beaten = 1 - winning_side;
+        if (side_men[beaten] >= s.glory.battle_min_men) {
+            const bool outnumbered = side_power[beaten] * 4 >= side_power[winning_side] * 5;
+            s.award_glory(winner_country, s.glory.battle + (outnumbered ? s.glory.outnumbered : 0),
+                          outnumbered ? "outnumbered" : "battle", battle_province);
+        }
     }
 
     // 4. Mirror the outcome in StrategyCore (the campaign remains the authority for control).
