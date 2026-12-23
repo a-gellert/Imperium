@@ -571,5 +571,8 @@
   "unit.frame_spears": "Копейщики с фрамеями",
   "unit.libyan_spears": "Ливийские копейщики",
   "unit.camel_archers": "Стрелки на верблюдах",
-  "unit.persian_bows": "Персидские лучники"
+  "unit.persian_bows": "Персидские лучники",
+  "country.rebels_league": "Союз отложившихся",
+  "country.rebels_crown": "Новое царство",
+  "country.rebels_generals": "Держава полководцев"
 }

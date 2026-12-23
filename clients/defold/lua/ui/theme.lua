@@ -115,9 +115,13 @@ M.COUNTRY = {
 	lihyan = c(106, 154, 90),
 	qedar = c(192, 160, 96),
 	mauri = c(138, 90, 74),
+	-- states that a revolt brings to life
+	rebels_league = c(150, 40, 70),
+	rebels_crown = c(206, 170, 60),
+	rebels_generals = c(92, 60, 48),
 }
--- A small state borrows the sign of another one.
-M.SIGN = { massalia = "etruria", veneti = "thessaly", ligures = "mountain", insubres = "senones", aedui = "senones", helvetii = "mountain", belgae = "thessaly", vascones = "axes", lusitani = "samnium", boii = "senones", norici = "scythia", hiberni = "scythia", caledonii = "samnium", venedae = "suebi", gutones = "sun", lugii = "axes", bastarnae = "samnium", scordisci = "lucania", ardiaei = "ship", liburni = "ship", odrysians = "axes", byzantium = "tarentum", aetolia = "senones", bosporus = "trident", olbia = "tarentum", sarmatians = "numidia", pergamon = "athens", bithynia = "epirus", galatia = "senones", cappadocia = "media", cyrene = "silphium", colchis = "sun", iberia = "etruria", albania = "mountain", atropatene = "media", bactria = "epirus", dahae = "parthia", gerrha = "camel", lihyan = "nabataea", qedar = "camel", mauri = "elephant" }
+-- The signs that are drawn under another name.
+M.SIGN = { ligures = "mountain", gutones = "sun", lugii = "axes", liburni = "ship", bosporus = "trident", cyrene = "silphium", gerrha = "camel", mauri = "elephant" }
 M.FALLBACK = { c(178, 46, 38), c(46, 112, 150), c(118, 78, 150), c(78, 128, 58), c(206, 140, 44), c(132, 86, 52), c(70, 70, 120), c(150, 60, 110) }
 
 -- Province in a cell of the ownership grid of a map ('.' is sea or foreign land). A letter is a province;

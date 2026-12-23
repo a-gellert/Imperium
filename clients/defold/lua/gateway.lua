@@ -55,6 +55,15 @@ function Gateway:open(scenario, options)
 	return view_or_err
 end
 
+-- Whether the core can play a scenario given as JSON; the running session is not touched.
+function Gateway:check(scenario, scenario_json)
+	if not self.available then return false, "native sim_ext module is not linked in this build" end
+	local handle, err = self.sim.open("default", scenario, { scenario_json = scenario_json, seed = 42, session_id = "check" })
+	if handle == nil then return false, self:error_text(err) end
+	self.sim.close(handle)
+	return true
+end
+
 function Gateway:query()
 	if self.handle == nil then return nil, "no active session" end
 	local view, err = self.sim.query(self.handle, {})

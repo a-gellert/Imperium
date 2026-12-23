@@ -13,6 +13,8 @@
 -- camera moves and scales; bars and cards are groups docked to the edges of the window (M.layout).
 
 local kit = require("lua.ui.kit")
+local pages = require("lua.ui.pages")
+local mods = require("lua.mods")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
@@ -126,10 +128,38 @@ local function hostile_to(cv, who, pid)
 	return p ~= nil and ((p.controller ~= who and at_war(cv, who, p.controller)) or (p.owner ~= who and at_war(cv, who, p.owner)))
 end
 
+-- Steps our armies may not take now: crossings a stronger fleet holds and borders without a right of
+-- passage. The same rules as in the core, which has the last word.
+local function barriers(cv)
+	local me, lanes, open, pass = cv.player_country, {}, {}, {}
+	for _, l in ipairs(cv.closed_lanes or {}) do lanes[l.a .. "-" .. l.b] = true end
+	for _, c in ipairs(cv.countries or {}) do open[c.id] = c.id == me or at_war(cv, me, c.id) or allied(cv, me, c.id) end
+	for _, p in ipairs(cv.passages or {}) do
+		if p.a == me then pass[p.b] = true elseif p.b == me then pass[p.a] = true end
+	end
+	local function may(p) return not cv.passage or open[p.controller] or open[p.owner] or pass[p.controller] end
+	return function(p, np)
+		if lanes[math.min(p.id, np.id) .. "-" .. math.max(p.id, np.id)] then return true end
+		return may(p) and not may(np)
+	end, may
+end
+
+-- Why there is no way to a province.
+local function no_way(cv, pid)
+	local _, may = barriers(cv)
+	local p = province(cv, pid)
+	if p and not may(p) then return T("cl.err.border_closed", "A foreign border: a right of passage is needed") end
+	for _, l in ipairs(cv.closed_lanes or {}) do
+		if l.a == pid or l.b == pid then return T("cl.err.sea_closed", "An enemy fleet holds the crossing") end
+	end
+	return T("cl.err.no_path", "There is no road there")
+end
+
 -- Cheapest routes from `from` to every province: { [id] = { cost, path } }. A route never
 -- continues through hostile land. `rivers` is the set of river crossings ("lo-hi").
 local function find_routes(cv, from, rivers)
 	local me = cv.player_country
+	local closed = barriers(cv)
 	local best = { [from] = { cost = 0, path = {} } }
 	local done = {}
 	while true do
@@ -145,7 +175,7 @@ local function find_routes(cv, from, rivers)
 				local np = province(cv, nb)
 				local cost = best[cur].cost + (TERRAIN_COST[np and np.terrain] or 2)
 				if rivers and rivers[math.min(cur, nb) .. "-" .. math.max(cur, nb)] then cost = cost + 1 end
-				if not done[nb] and (best[nb] == nil or cost < best[nb].cost) then
+				if not done[nb] and (best[nb] == nil or cost < best[nb].cost) and not (p and np and closed(p, np)) then
 					local path = {}
 					for i, id in ipairs(best[cur].path) do path[i] = id end
 					path[#path + 1] = nb
@@ -257,12 +287,23 @@ end
 function M.layout(S)
 	local v = kit.view
 	local t = v.touch and math.min(v.k, v.w / 1280) or 1
-	S.top_y = v.y1 - theme.TOP_H * t
-	kit.anchor(S.g_bar, 640, 720, (v.x0 + v.x1) / 2, v.y1, t)
-	gui.set_size(S.bar_bg, v3(v.w / t + 16, theme.TOP_H + 10))
+	if v.tall then
+		-- upright the bar has two rows: the treasury above, the buttons below
+		local a, b = v.w / 790, v.w / 496
+		t = b
+		S.top_y = v.y1 - theme.TOP_H * (a + b)
+		kit.anchor(S.g_left, 0, 720, v.x0, v.y1, a)
+		kit.anchor(S.g_right, 1280, 720, v.x1, v.y1 - theme.TOP_H * a, b)
+	else
+		S.top_y = v.y1 - theme.TOP_H * t
+		kit.anchor(S.g_left, 0, 720, v.x0, v.y1, t)
+		kit.anchor(S.g_right, 1280, 720, v.x1, v.y1, t)
+	end
+	kit.anchor(S.g_bar, 640, theme.TOP_Y, (v.x0 + v.x1) / 2, S.top_y, t)
+	local high = (v.y1 - S.top_y) / t + 10
+	gui.set_size(S.bar_bg, v3(v.w / t + 16, high))
+	gui.set_position(S.bar_bg, v3(640, theme.TOP_Y - 2 + high / 2))
 	gui.set_size(S.bar_rim, v3(v.w / t, 12))
-	kit.anchor(S.g_left, 0, 720, v.x0, v.y1, t)
-	kit.anchor(S.g_right, 1280, 720, v.x1, v.y1, t)
 	kit.anchor(S.g_goal, 1280, theme.TOP_Y, v.x1, S.top_y, math.min(v.k, 1.2))
 	local modes = kit.anchor(S.g_modes, 0, 0, v.x0, v.y0, v.k)
 	local ends = kit.anchor(S.g_end, 1280, 0, v.x1, v.y0, v.k)
@@ -486,10 +527,9 @@ function M.open(S, scenario, restored_view, o)
 			M.toast(S, T("ui.msg.no_native", "sim_ext is not linked"), true)
 			return false
 		end
-		local path = "/data/" .. scenario .. ".json"
-		local data = sys.load_resource(path)
+		local data = mods.scenario(scenario)
 		if not data then
-			M.toast(S, F("ui.msg.scenario_missing", "missing %s", path, "-"), true)
+			M.toast(S, F("ui.msg.scenario_missing", "missing %s", scenario, "-"), true)
 			return false
 		end
 		local err
@@ -622,15 +662,17 @@ end
 
 -- Scenario facts the view does not carry: victory conditions and river crossings.
 scenario_info = function(S, cv)
-	if S.info and S.info.scenario == S.scenario then return S.info end
-	local info = { scenario = S.scenario, victory = {}, rivers = {} }
-	local ok, t = pcall(json.decode, sys.load_resource("/data/" .. tostring(S.scenario) .. ".json") or "{}")
+	if S.info and S.info.scenario == S.scenario and S.info.stamp == mods.stamp then return S.info end
+	local info = { scenario = S.scenario, stamp = mods.stamp, victory = {}, rivers = {}, reserve = {} }
+	local ok, t = pcall(json.decode, mods.scenario(tostring(S.scenario)) or "{}")
 	if ok and type(t) == "table" then
 		info.victory = t.victory or {}
 		info.realm = t.realm
 		info.diplomacy = t.diplomacy
 		info.politics = t.politics
 		info.countries = t.countries
+		info.reserve = {}  -- flags that wait for a revolt
+		for _, c in ipairs(t.countries or {}) do info.reserve[c.key] = c.reserve == true end
 		info.units = t.unit_types or {}
 		local by_key = {}
 		for _, p in ipairs(cv.provinces or {}) do by_key[p.key] = p.id end
@@ -688,8 +730,12 @@ end
 -- Provinces where an army of `who` would be supplied: at most three steps from an own or allied
 -- city that is not besieged, over friendly land (the same rule as in the core).
 local function supply_area(cv, who)
+	local open = {}
+	for _, p in ipairs(cv.passages or {}) do
+		if p.a == who then open[p.b] = true elseif p.b == who then open[p.a] = true end
+	end
 	local function friendly(p)
-		return p.owner == who or p.controller == who or allied(cv, who, p.owner) or allied(cv, who, p.controller)
+		return p.owner == who or p.controller == who or open[p.controller] or allied(cv, who, p.owner) or allied(cv, who, p.controller)
 	end
 	local depth, queue = {}, {}
 	for _, p in ipairs(cv.provinces or {}) do
@@ -786,6 +832,8 @@ local function refresh_map(S, cv, fade)
 		gui.cancel_animations(node, "color")
 		if fade then gui.animate(node, "color", col, gui.EASING_INOUTQUAD, fade) else gui.set_color(node, col) end
 	end
+	local strangled = {}  -- whose harbours a hostile fleet has closed
+	for _, c in ipairs(cv.countries or {}) do strangled[c.id] = (c.blockaded_by or 0) ~= 0 end
 	living.season(S, cv)
 	living.names(S, cv)
 	living.sieges(S, cv)
@@ -814,6 +862,7 @@ local function refresh_map(S, cv, fade)
 			if p.fortress then icons[#icons + 1] = "fort" end
 			if p.has_walls and not p.fortress then icons[#icons + 1] = "walls" end
 			if p.besieged then icons[#icons + 1] = "siege" end
+			if p.coast and strangled[p.controller] then icons[#icons + 1] = "blockade" end
 			if p.occupied then icons[#icons + 1] = "occupied" end
 			if p.famine then icons[#icons + 1] = "famine" end
 			if p.owner == me and ((p.build_queued or "") ~= "" or (p.recruit_queued or "") ~= "") then icons[#icons + 1] = "hourglass" end
@@ -1022,6 +1071,16 @@ local function refresh_paths(S, cv)
 				gui.animate(w, "scale", v3(1.18, 1.18), gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 			end
 			if not fed[id] then kit.icon(g, 0, 22, 18, "famine") end
+		end
+		-- crossings near the army that a fleet has closed
+		for _, l in ipairs(cv.closed_lanes or {}) do
+			local a, b = S.far and S.far[l.a], S.far and S.far[l.b]
+			if l.a == sel.province or l.b == sel.province or math.min(a and a.cost or 99, b and b.cost or 99) <= 10 then
+				local ax, ay = center_of(S, l.a)
+				local bx, by = center_of(S, l.b)
+				local n = kit.icon(S.badge_dyn, (ax + bx) / 2, (ay + by) / 2, 30 * ui, "blockade")
+				gui.animate(n, "scale", v3(1.14, 1.14), gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+			end
 		end
 		if S.march then
 			draw_route(S, sel.province, S.march.path, 1, theme.rgb(255, 150, 110))
@@ -1431,6 +1490,7 @@ function M.place_march(S)
 	if v.touch then
 		s = v.k
 		x, y = (card + v.x1 - 300 * s) / 2, v.y0 + 86 * s
+		if v.tall then x, y = 640, v.y0 + 206 * s end  -- above the buttons of the lower edge
 	else
 		local cx, cy = center_of(S, mr.target)
 		x, y = map_to_plane(S, cx, cy)
@@ -1474,7 +1534,7 @@ local function refresh_panel(S, cv)
 		S.card_key = nil
 	end
 	-- a phone has no room for both the card and the map modes
-	local modes = S.has_realm and not (v.touch and S.card_rect)
+	local modes = S.has_realm and (v.tall or not (v.touch and S.card_rect))
 	gui.set_enabled(S.g_modes, modes)
 	S.solid.modes = modes and S.modes_rect or nil
 	if v.touch then M.move_camera(S, S.cam.x, S.cam.y, S.cam.z) end  -- the card came or left
@@ -1551,7 +1611,7 @@ local function refresh_tip(S, cv)
 		if sel and S.reach and sel.province ~= p.id then
 			local path = plan_route(S, cv, sel, p.id, S.shift)
 			if not path then
-				add(T("cl.err.no_path", "There is no road there"), theme.red_dark)
+				add(no_way(cv, p.id), theme.red_dark)
 			else
 				local seasons, cost = route_time(S, cv, sel, path)
 				add(F("cl.tip.cost", "Movement %d · seasons: %d", cost, seasons), theme.ink_soft)
@@ -1659,7 +1719,7 @@ function M.toast(S, text, bad)
 	if not text or text == "" then return end
 	local v = kit.view
 	-- at the bottom; on a phone the question about a march stands there, so under the top bar
-	local g = kit.group(S.toast_root, (v.x0 + v.x1) / 2 + 60, v.touch and S.top_y - 64 * v.k or v.y0 + 34)
+	local g = kit.group(S.toast_root, (v.x0 + v.x1) / 2 + (v.tall and 0 or 60), v.touch and S.top_y - 64 * v.k or v.y0 + 34)
 	gui.set_scale(g, vmath.vector3(v.k, v.k, 1))
 	local bg = kit.box({ parent = g, x = 0, y = 0, w = 600, h = 40, image = "panel_dark", slice = 18 })
 	local t = kit.text({ parent = g, x = 0, y = 1, w = 580, h = 30, text = text, pivot = gui.PIVOT_CENTER, scale = 1.05,
@@ -1832,7 +1892,7 @@ function M.send(S, pid)
 	S.march = nil
 	local path = plan_route(S, cv, a, pid, S.shift)
 	if not path then
-		if pid ~= a.province then M.toast(S, T("cl.err.no_path", "There is no road there"), true) end
+		if pid ~= a.province then M.toast(S, no_way(cv, pid), true) end
 		M.refresh(S)
 		return true
 	end
@@ -1995,6 +2055,8 @@ end
 function M.close_modals(S)
 	living.drop(S)
 	M.hide_tip(S)
+	pages.close(S.leaf)
+	S.leaf = nil
 	kit.delete(S.closing)  -- a window that has not faded yet makes room for the next one
 	S.closing = S.modal_node
 	S.modal_node, S.modal_win, S.window = nil, nil, nil
@@ -2023,8 +2085,11 @@ function M.modal_key(S, enter)
 	end
 end
 
--- Opens a centred modal window; returns the window group and its content origin.
-local function modal(S, w, h, title, icon, quiet)
+-- Opens a centred modal window; returns the window group and its content origin. For a phone held upright
+-- o = { pages = strips of a wide window, see ui/pages.lua, top = height for the tabs above it }.
+local function modal(S, w, h, title, icon, quiet, o)
+	o = o or {}
+	if not quiet then S.leaf_page = o.page end
 	M.close_modals(S)
 	local follows = S.closing ~= nil  -- one window gives way to another: the shade stays
 	kit.delete(S.closing)
@@ -2033,9 +2098,10 @@ local function modal(S, w, h, title, icon, quiet)
 	S.modal_node = root
 	local shade = kit.box({ parent = root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.overlay })
 	if not quiet and not follows then kit.fade_in(shade, 0.2) end  -- quiet: the same window is only redrawn
-	local cx, cy, scale = kit.window_fit(w, h)
-	local win = kit.group(root, cx, cy)
-	gui.set_scale(win, vmath.vector3(scale, scale, 1))
+	local win = kit.group(root, 0, 0)
+	S.leaf = pages.open({ root = root, group = "modal", win = win, w = w, h = h, pages = o.pages, page = S.leaf_page, top = o.top, tabs = o.top and kit.view.tall and kit.group(root, 0, 0) or nil,
+		close_text = T("cl.btn.close", "Close"), on_close = function() M.close_modals(S) end, on_turn = function(n) S.leaf_page = n end })
+	local scale = S.leaf.scale
 	S.modal_win, S.modal_size = win, { w, h }
 	kit.panel(win, 0, 0, w, h)
 	if icon then kit.icon(win, -w / 2 + 40, h / 2 - 36, 40, icon) end
@@ -2052,17 +2118,7 @@ end
 
 -- Moves the open window to its place after the adviser came or left, or the screen was turned.
 function M.place_window(S, slide)
-	local win = S.modal_win
-	if not win then return end
-	local x, y, s = kit.window_fit(S.modal_size[1], S.modal_size[2])
-	gui.cancel_animations(win, "scale")
-	if slide then
-		gui.animate(win, "position", v3(x, y), gui.EASING_OUTQUAD, 0.2)
-		gui.animate(win, "scale", vmath.vector3(s, s, 1), gui.EASING_OUTQUAD, 0.2)
-	else
-		gui.set_position(win, v3(x, y))
-		gui.set_scale(win, vmath.vector3(s, s, 1))
-	end
+	if S.leaf then pages.place(S.leaf, slide) end
 end
 
 -- An illustration in the manner of vase painting, across a window under its title.

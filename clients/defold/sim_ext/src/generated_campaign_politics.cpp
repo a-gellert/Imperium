@@ -30,6 +30,7 @@ constexpr u32 kPeopleStream = 5000, kSeasonStream = 6000, kEventStream = 7000, k
 const char* const kOutcomeNames[kPolOutcomeCount] = {
     "gold", "grain", "concord", "influence", "piety", "glory", "recruits", "favour", "rivals", "house_influence",
     "loyalty", "city_loyalty", "prosperity", "city_prosperity", "reform_points", "command", "death",
+    "relation", "authority", "exhaustion", "ships",
 };
 
 Error perr(ErrorCode code, const std::string& field, const std::string& key, const std::string& detail = {}) {
@@ -274,6 +275,7 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death) {
         if (chosen->id != old_id) new_ruler_authority(c), choose_character(c);
         else change_authority(c.id, 6, "elected");
     }
+    if (after_death && old_id == 0 && politics.schism.cities > 0 && (!gov || gov->term == 0)) c.contested = true;
     c.backed_house = -1;
     c.next_election = gov && gov->term > 0 ? season + gov->term : 0;
 }
@@ -397,7 +399,7 @@ void Campaign::Impl::refill_ambitions(CampaignCountryState& c) {
 
 // --- outcomes of events, demands and ambitions ---
 
-void Campaign::Impl::apply_outcome(CampaignCountryState& c, const PolOutcome& o, u32 house, u32 person_id, u32 city) {
+void Campaign::Impl::apply_outcome(CampaignCountryState& c, const PolOutcome& o, u32 house, u32 person_id, u32 city, u32 with) {
     auto v = [&](PolOut k) { return o[static_cast<std::size_t>(k)]; };
     const i64 gold = outcome_gold(c, o);
     const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
@@ -432,6 +434,13 @@ void Campaign::Impl::apply_outcome(CampaignCountryState& c, const PolOutcome& o,
         p.loyalty = clamp32(p.loyalty + v(PolOut::Loyalty) + (here ? v(PolOut::CityLoyalty) : 0), 0, 100);
         p.prosperity = clamp32(p.prosperity + v(PolOut::Prosperity) + (here ? v(PolOut::CityProsperity) : 0), 20, 200);
     }
+    if (with != 0 && with != c.id && v(PolOut::Relation) != 0) {
+        remove_relation_effects(c.id, with, "event");
+        add_relation_effect(c.id, with, v(PolOut::Relation), "event", season, season + 12);
+    }
+    if (v(PolOut::Authority) != 0) change_authority(c.id, v(PolOut::Authority), "event");
+    c.war_exhaustion = clamp32(c.war_exhaustion + v(PolOut::Exhaustion), 0, 10);
+    if (naval.enabled && v(PolOut::Ships) != 0) c.ships = clamp32(c.ships + v(PolOut::Ships), 0, std::max(c.ships, ship_places(c.id)));
     if (CampaignPerson* who = person(person_id)) {
         who->skills[kCommand] = clamp32(who->skills[kCommand] + v(PolOut::Command), 0, 6);
         if (v(PolOut::Death) > 0) remove_person(person_id, "event");
@@ -454,6 +463,13 @@ bool Campaign::Impl::outcome_affordable(const CampaignCountryState& c, const Pol
 }
 
 // --- events ---
+
+u32 Campaign::Impl::country_by_key(const std::string& key) const {
+    for (const CampaignCountryState& c : countries) {
+        if (c.key == key) return c.id;
+    }
+    return 0;
+}
 
 bool Campaign::Impl::pick_political_event(CampaignCountryState& c) {
     c.event = CampaignPoliticalEvent{};
@@ -489,7 +505,15 @@ bool Campaign::Impl::pick_political_event(CampaignCountryState& c) {
         const auto cd = c.event_ready.find(e.key);
         if (cd != c.event_ready.end() && season < cd->second) continue;
         if (season < e.min_season || c.concord < e.concord_min || c.concord > e.concord_max) continue;
+        if (e.max_season != 0 && season > e.max_season) continue;
         if ((e.war == 1 && !war) || (e.war == 2 && war)) continue;
+        if (!e.countries.empty() && std::find(e.countries.begin(), e.countries.end(), c.key) == e.countries.end()) continue;
+        if (!e.cultures.empty() && std::find(e.cultures.begin(), e.cultures.end(), c.culture) == e.cultures.end()) continue;
+        if (!e.with.empty()) {
+            const u32 other = country_by_key(e.with);
+            if (other == 0 || other == c.id || country(other).eliminated) continue;
+            if (e.with_war != 0 && (e.with_war == 1) != at_war(c.id, other)) continue;
+        }
         if (!e.governments.empty() && std::find(e.governments.begin(), e.governments.end(), c.government) == e.governments.end()) continue;
         pool.push_back(&e);
         total += e.weight;
@@ -523,7 +547,7 @@ bool Campaign::Impl::pick_political_event(CampaignCountryState& c) {
     if (cities.empty()) return false;
     c.event.city = cities[rng.bounded(static_cast<u32>(cities.size()))];
     c.event.key = chosen->key;
-    c.event_ready[chosen->key] = season + politics.event_cooldown;
+    c.event_ready[chosen->key] = season + (chosen->once ? 1000000U : politics.event_cooldown);
     return true;
 }
 
@@ -532,7 +556,7 @@ void Campaign::Impl::resolve_political_event(CampaignCountryState& c, std::size_
     if (!e || choice >= e->choices.size()) return;
     const CampaignPoliticalEvent at = c.event;
     c.event = CampaignPoliticalEvent{};
-    apply_outcome(c, e->choices[choice], at.house, at.person, at.city);
+    apply_outcome(c, e->choices[choice], at.house, at.person, at.city, e->with.empty() ? 0 : country_by_key(e->with));
     if (choice < e->next.size() && !e->next[choice].empty()) {
         c.chain_event = e->next[choice];
         c.chain_season = season + e->after[choice];
@@ -549,7 +573,7 @@ void Campaign::Impl::ai_political_event(CampaignCountryState& c) {
     Rng rng = Rng::derive(seed, RngTask::Ai, season, kEventStream + c.id);
     std::size_t best = 0;
     i64 best_score = -1000000;
-    static const std::int32_t kWorth[kPolOutcomeCount] = {1, 1, 4, 3, 1, 12, 0, 2, 5, 1, 5, 1, 4, 1, 3, 8, -25};
+    static const std::int32_t kWorth[kPolOutcomeCount] = {1, 1, 4, 3, 1, 12, 0, 2, 5, 1, 5, 1, 4, 1, 3, 8, -25, 1, 3, -8, 12};
     for (std::size_t i = 0; i < e->choices.size(); ++i) {
         const PolOutcome& o = e->choices[i];
         if (!outcome_affordable(c, o)) continue;
@@ -665,6 +689,10 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
     }
     if (c.next_election != 0 && season + 1 >= c.next_election) choose_ruler(c, false);
     if (!holder(c.id, Office::Ruler, 0)) choose_ruler(c, true);
+    if (c.contested) {
+        c.contested = false;
+        contested_succession(c);
+    }
 }
 
 void Campaign::Impl::run_demand(CampaignCountryState& c, Rng& rng) {
@@ -749,6 +777,7 @@ void Campaign::Impl::civil_strife(CampaignCountryState& c, u32 h) {
         if (p.owner == c.id && p.id != effective_capital(c.id) && (!weakest || p.loyalty < weakest->loyalty)) weakest = &p;
     }
     if (weakest) weakest->loyalty = std::max(0, weakest->loyalty - 35);
+    (void)break_away(c.id, h);
     house.influence = std::max(10, house.influence / 3);
     house.favour = 40;
     house.plot = 0;

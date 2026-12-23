@@ -5,6 +5,7 @@ main_collection = /main/main.collectionc
 width = 1280
 height = 720
 high_dpi = 1
+dynamic_orientation = 1
 
 [project]
 title = Imperium

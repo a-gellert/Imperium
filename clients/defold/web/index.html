@@ -26,10 +26,7 @@
 	.canvas-app-progress { position: absolute; left: 25%; width: 50%; bottom: 18%; height: 6px; border-radius: 3px; background: #3a281a; overflow: hidden; }
 	.canvas-app-progress-bar { height: 6px; font-size: 0; background: #d8a654; transform-origin: left; transition: transform 1s ease; }
 	.notice { display: none; position: absolute; left: 0; right: 0; top: 30%; padding: 0 2em; text-align: center; color: #f3e7cc; font: 20px/1.5 Georgia, serif; }
-	#turn { display: none; position: fixed; inset: 0; z-index: 5; background: #140d08; color: #f3e7cc; font: 20px/1.5 Georgia, serif; text-align: center; align-items: center; justify-content: center; flex-direction: column; }
-	#turn i { width: 92px; height: 52px; margin-bottom: 28px; border: 4px solid #d8a654; border-radius: 9px; animation: turn 2.4s ease-in-out infinite; }
-	@keyframes turn { 0%, 25% { transform: rotate(-90deg); } 60%, 100% { transform: rotate(0deg); } }
-	@media (orientation: portrait) and (pointer: coarse) and (max-width: 700px) { #turn { display: flex; } }
+
 	</style>
 </head>
 <body>
@@ -41,12 +38,10 @@
 	</div>
 	<div id="running-from-file-warning" class="notice">Open the game through a web server, not as a local file.</div>
 	<div id="webgl-not-supported" class="notice">This browser does not support WebGL.</div>
-	<div id="turn"><i></i><span id="turn-text">Turn your phone sideways</span></div>
 
 	<script id="engine-loader" src="dmloader.js"></script>
 	<script id="engine-setup">
 		if (/^(ru|uk|be|kk)/i.test((navigator.languages && navigator.languages[0]) || navigator.language || "")) {
-			document.getElementById("turn-text").textContent = "Поверните телефон горизонтально";
 			document.getElementById("running-from-file-warning").textContent = "Откройте игру через веб-сервер, а не как локальный файл.";
 			document.getElementById("webgl-not-supported").textContent = "Браузер не поддерживает WebGL.";
 		}

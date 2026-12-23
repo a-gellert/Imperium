@@ -6,6 +6,7 @@
 -- picture: nothing here changes the battle.
 
 local kit = require("lua.ui.kit")
+local pages = require("lua.ui.pages")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local deploy = require("lua.screens.deploy")
@@ -89,6 +90,7 @@ function M.new(app)
 	S.unit_root = kit.layer(S.world)
 	S.label_root = kit.layer(S.world)
 	S.chrome_root = kit.layer(S.root)
+	S.ground_low = kit.box({ parent = S.chrome_root, x = 640, y = 0, w = 10, h = 10, image = "white", color = theme.rgb(24, 15, 9) })  -- under the orders of an upright phone
 	S.g_side, S.g_bar = kit.group(S.chrome_root), kit.group(S.chrome_root)
 	S.g_left, S.g_right = kit.group(S.chrome_root), kit.group(S.chrome_root)
 	S.panel_dyn = kit.layer(S.root)
@@ -132,7 +134,7 @@ function M.new(app)
 	S.to_px = function(x, y) return mm_to_px(S, x, y) end
 	-- a point of the screen on the field: millimetres and the pixels of the picture; nil beside it
 	S.to_field = function(x, y, anywhere)
-		if not anywhere and (x > S.panel_left or y > S.bar_bottom) then return nil end
+		if not anywhere and not S.on_field(x, y) then return nil end
 		local o, k = gui.get_position(S.world), gui.get_scale(S.world).x
 		local px, py = (x - o.x) / k, (y - o.y) / k
 		local mx, my = px_to_mm(S, px, py)
@@ -170,20 +172,42 @@ function M.layout(S)
 	gui.set_size(S.bar_rim, v3(v.w / t, 12))
 	kit.anchor(S.g_left, 0, 720, v.x0, v.y1, t)
 	kit.anchor(S.g_right, 1280, 720, v.x1, v.y1, t)
+	if v.tall then
+		-- upright: the field under the bar, the orders below it
+		t = v.w / 860
+		top = v.y1 - theme.TOP_H * t
+		kit.anchor(S.g_bar, 640, 720, 640, v.y1, t)
+		gui.set_size(S.bar_bg, v3(v.w / t + 16, theme.TOP_H + 10))
+		gui.set_size(S.bar_rim, v3(v.w / t, 12))
+		kit.anchor(S.g_left, 0, 720, v.x0, v.y1, t)
+		kit.anchor(S.g_right, 1280, 720, v.x1, v.y1, t)
+		local z = v.w / PX
+		local low = top - 640 * z
+		local s = math.min((low - v.y0) / (PH + 24), v.w / (PW + 16))
+		for _, g in ipairs({ S.g_side, S.panel_dyn }) do kit.anchor(g, PX + PW / 2, PY + PH / 2 + 4, 640, (v.y0 + low) / 2, s) end
+		S.on_field = function(_, y) return y > low and y <= S.bar_bottom end
+		S.bar_bottom = top
+		kit.anchor(S.world, PX / 2, 332, 640, (top + low) / 2, z)
+		gui.set_size(S.field, v3(640 * PICTURE, 640))
+		gui.set_size(S.ground_low, v3(4000, 2000))
+		gui.set_position(S.ground_low, v3(640, low - 1000))
+		gui.set_enabled(S.ground_low, true)
+		if S.leaf then pages.place(S.leaf) end
+		return
+	end
+	gui.set_enabled(S.ground_low, false)
 	local free = top - v.y0
 	local s = math.min(free / (PH + 24), v.touch and 1.25 or 1)
 	for _, g in ipairs({ S.g_side, S.panel_dyn }) do kit.anchor(g, 1280, PY + PH / 2 + 4, v.x1, v.y0 + free / 2, s) end
-	S.panel_left, S.bar_bottom = v.x1 - (1280 - PX) * s, top
+	local panel_left = v.x1 - (1280 - PX) * s
+	S.bar_bottom = top
+	S.on_field = function(x, y) return x <= panel_left and y <= top end
 	local fw = v.x1 - (1280 - PX) * s - v.x0
 	local z = math.min(fw / PX, free / 664)
 	kit.anchor(S.world, PX / 2, 332, v.x0 + fw / 2, v.y0 + free / 2, z)
 	local h = math.max(640, free / z, (fw / z + 4) / PICTURE)
 	gui.set_size(S.field, v3(h * PICTURE, h))
-	if S.modal_win then
-		local x, y, k = kit.window_fit(aftermath.W, S.modal_h)
-		gui.set_position(S.modal_win, v3(x, y))
-		gui.set_scale(S.modal_win, vmath.vector3(k, k, 1))
-	end
+	if S.leaf then pages.place(S.leaf) end
 end
 
 -- After a change of the language.
@@ -1070,6 +1094,8 @@ end
 -- ---------------------------------------------------------------------- report
 
 function M.close_modal(S)
+	pages.close(S.leaf)
+	S.leaf = nil
 	kit.delete(S.modal)
 	S.modal, S.modal_win = nil, nil
 	kit.pop_modal("battle")
@@ -1084,8 +1110,10 @@ function M.open_report(S)
 	kit.box({ parent = root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.overlay })
 	local w, h = aftermath.W, aftermath.height(S)
 	S.modal_h = h
-	local wx, wy, scale = kit.window_fit(w, h)
-	local win = kit.group(root, wx, wy)
+	local win = kit.group(root, 0, 0)
+	local go_on = ctx.kind == "campaign" and T("cl.battle.back_to_campaign", "Back to the campaign") or T("cl.btn.continue", "Continue")
+	S.leaf = pages.open({ root = root, group = "battle", win = win, w = w, h = h, close_text = T("cl.btn.continue", "Continue"), close_style = "primary", on_close = function() M.finish(S) end })
+	local scale = S.leaf.scale
 	S.modal_win = win
 	kit.panel(win, 0, 0, w, h)
 	local winner = v and v.winner
@@ -1110,9 +1138,8 @@ function M.open_report(S)
 	kit.text({ parent = win, x = w / 2 - 28, y = h / 2 - 42, w = 520, h = 20, pivot = gui.PIVOT_E, color = theme.ink_soft,
 		text = F("cl.battle.reason", "Outcome: %s", T("cl.battle.end." .. tostring(v and v.end_reason), tostring(v and v.end_reason))) })
 	aftermath.draw(S, win, h)
-	local label = ctx.kind == "campaign" and T("cl.battle.back_to_campaign", "Back to the campaign") or T("cl.btn.continue", "Continue")
-	kit.button({ id = "continue", parent = win, x = 0, y = -h / 2 + 36, w = 300, h = 44, text = label, style = "primary", group = "battle", scale = 1.1,
-		on_click = function() M.finish(S) end })
+	if not kit.view.tall then kit.button({ id = "continue", parent = win, x = 0, y = -h / 2 + 36, w = 300, h = 44, text = go_on, style = "primary", group = "battle", scale = 1.1,
+		on_click = function() M.finish(S) end }) end
 	kit.pop_in(win, 0.22, scale)
 	kit.fade_in(root, 0.18)
 	kit.push_modal("battle")

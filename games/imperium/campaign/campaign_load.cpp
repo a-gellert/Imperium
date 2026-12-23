@@ -6,6 +6,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "campaign/campaign_internal.hpp"
@@ -500,6 +501,12 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 ev.war = num(o, "war", 0);
                 ev.person = o["person"].as_bool(false);
                 ev.governments = strings(o["governments"]);
+                ev.countries = strings(o["countries"]);
+                ev.cultures = strings(o["cultures"]);
+                ev.once = o["once"].as_bool(false);
+                ev.max_season = static_cast<std::uint32_t>(num(o, "max_season", 0));
+                ev.with = o["with"].is_string() ? o["with"].as_string() : "";
+                ev.with_war = num(o, "with_war", 0);
                 if (o["choices"].size() < 2 || o["choices"].size() > 4) return err(ptr + "/choices", "out_of_range", "2..4");
                 bool free_choice = false;
                 for (std::size_t k = 0; k < o["choices"].size(); ++k) {
@@ -534,6 +541,16 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 pol.loan_seasons = static_cast<std::uint32_t>(num(lj, "seasons", 8));
                 if (pol.loan_base < 0 || pol.loan_per_city < 0 || pol.loan_interest < 0 || pol.loan_seasons < 1) return err("/politics/loans", "out_of_range", "");
             }
+            if (pj.contains("schism")) {
+                const Json& sj = pj["schism"];
+                pol.schism.cities = num(sj, "cities", 0);
+                pol.schism.concord = num(sj, "concord", pol.schism.concord);
+                pol.schism.chance = num(sj, "chance", pol.schism.chance);
+                pol.schism.share = num(sj, "share", pol.schism.share);
+                if (pol.schism.cities < 0 || (pol.schism.cities > 0 && pol.schism.cities < 4) || pol.schism.chance < 0 || pol.schism.chance > 100 || pol.schism.share < 1 || pol.schism.share > 80) {
+                    return err("/politics/schism", "out_of_range", "cities 4.., share 1..80");
+                }
+            }
             pol.concord_start = num(pj, "concord_start", pol.concord_start);
             pol.event_chance = num(pj, "event_chance", pol.event_chance);
             pol.ambition_count = num(pj, "ambition_count", pol.ambition_count);
@@ -566,6 +583,14 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         c.is_player = cj["player"].as_bool(false);
         c.minor = cj["minor"].as_bool(false);
         if (c.minor && c.is_player) return err(ptr + "/minor", "player_country", c.key);
+        c.reserve = cj["reserve"].as_bool(false);  // a flag for rebels: no land until a schism
+        if (c.reserve && (!c.minor || !impl->politics.enabled)) return err(ptr + "/reserve", "expected_minor", c.key);
+        c.eliminated = c.reserve;
+        if (cj.contains("ships")) {
+            std::int64_t ships = 0;
+            if (!read_int(cj, "ships", 0, 1000, ships)) return err(ptr + "/ships", "out_of_range", "0..1000");
+            c.ships = static_cast<std::int32_t>(ships);
+        }
         if (cj.contains("ai_style")) {
             if (!cj["ai_style"].is_string()) return err(ptr + "/ai_style", "expected_string", "");
             c.ai_style = c.ai_home = cj["ai_style"].as_string();
@@ -628,6 +653,14 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         c.scenario_grain_milli = v * strategy::kMoneyUnit;
         country_by_key[c.key] = c.id;
         impl->countries.push_back(std::move(c));
+    }
+
+    for (std::size_t i = 0; i < impl->politics.events.size(); ++i) {
+        const PolEvent& ev = impl->politics.events[i];
+        for (const std::string& key : ev.countries) {
+            if (!country_by_key.count(key)) return err("/politics/events/" + std::to_string(i) + "/countries", "unknown_country", key);
+        }
+        if (!ev.with.empty() && !country_by_key.count(ev.with)) return err("/politics/events/" + std::to_string(i) + "/with", "unknown_country", ev.with);
     }
 
     // --- provinces (2..200) ---
@@ -770,7 +803,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         auto it = province_by_key.find(cap.as_string());
         if (it == province_by_key.end()) return err("/countries/" + std::to_string(i) + "/capital", "unknown_province", cap.as_string());
         c.original_capital = it->second;
-        if (impl->provinces[c.original_capital - 1].owner != c.id) {
+        if (c.reserve != std::none_of(impl->provinces.begin(), impl->provinces.end(), [&](const CampaignProvinceState& p) { return p.owner == c.id; })) {
+            return err("/countries/" + std::to_string(i) + "/reserve", "reserve_owns_land", c.key);
+        }
+        if (!c.reserve && impl->provinces[c.original_capital - 1].owner != c.id) {
             return err("/countries/" + std::to_string(i) + "/capital", "capital_not_owned", cap.as_string());
         }
     }
@@ -884,6 +920,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             {"peace_gold_cost", &d.peace_gold_cost, 0, 100},
             {"kin_culture", &d.kin_culture, -50, 50},          {"kin_faith", &d.kin_faith, -50, 50},
             {"kin_strangers", &d.kin_strangers, -50, 50},      {"kin_government", &d.kin_government, -50, 50},
+            {"passage_influence", &d.passage_influence, 0, 50}, {"passage_relation", &d.passage_relation, -100, 100},
+            {"call_influence", &d.call_influence, 0, 50},      {"call_relation", &d.call_relation, -100, 100},
+            {"leader_lead", &d.leader_lead, 100, 1000},        {"leader_step", &d.leader_step, 0, 100},
+            {"leader_prize", &d.leader_prize, 0, 400},
         };
         std::int64_t v = 0;
         for (const Field& f : fields) {
@@ -891,7 +931,9 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             if (!read_int(dj, f.name, f.lo, f.hi, v)) return err(std::string("/diplomacy/") + f.name, "out_of_range", "");
             *f.value = static_cast<std::int32_t>(v);
         }
-        for (const auto& [name, value] : {std::pair<const char*, std::uint32_t*>{"pact_seasons", &d.pact_seasons}, {"guarantee_seasons", &d.guarantee_seasons}}) {
+        d.joint_sieges = dj["joint_sieges"].as_bool(false);
+        for (const auto& [name, value] : {std::pair<const char*, std::uint32_t*>{"pact_seasons", &d.pact_seasons}, {"guarantee_seasons", &d.guarantee_seasons},
+                                          {"passage_seasons", &d.passage_seasons}, {"leader_from", &d.leader_from}}) {
             if (!dj.contains(name)) continue;
             if (!read_int(dj, name, 1, 1000, v)) return err(std::string("/diplomacy/") + name, "out_of_range", "");
             *value = static_cast<std::uint32_t>(v);
@@ -917,6 +959,52 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             if (c.overlord != 0 && impl->country(c.overlord).overlord != 0) return err("/diplomacy/vassals", "vassal_of_vassal", c.key);
         }
         impl->threat.assign(impl->countries.size() * impl->countries.size(), 0);
+    }
+
+    // --- the sea ---
+    if (j.contains("naval")) {
+        const Json& nj = j["naval"];
+        if (!nj.is_object() || !impl->realm.enabled) return err("/naval", "realm_required", "");
+        CampaignNaval& n = impl->naval;
+        n.enabled = true;
+        for (std::size_t i = 0; i < nj["lanes"].size(); ++i) {
+            const Json& pair = nj["lanes"][i];
+            const std::string ptr = "/naval/lanes/" + std::to_string(i);
+            auto a = pair.size() == 2 ? province_by_key.find(pair[0].as_string()) : province_by_key.end();
+            auto b = pair.size() == 2 ? province_by_key.find(pair[1].as_string()) : province_by_key.end();
+            if (a == province_by_key.end() || b == province_by_key.end()) return err(ptr, "unknown_province", "");
+            const CampaignProvinceState& from = impl->provinces[a->second - 1];
+            if (std::find(from.neighbors.begin(), from.neighbors.end(), b->second) == from.neighbors.end()) return err(ptr, "not_adjacent", from.key + "-" + b->first);
+            if (!from.coast || !impl->provinces[b->second - 1].coast) return err(ptr, "no_coast", from.key + "-" + b->first);
+            n.lanes.insert({std::min(a->second, b->second), std::max(a->second, b->second)});
+        }
+        std::int64_t v = 0;
+        for (const auto& [name, value, lo, hi] : {std::tuple<const char*, std::int32_t*, std::int64_t, std::int64_t>{"per_coast", &n.per_coast, 0, 20},
+                 {"per_port", &n.per_port, 0, 20}, {"landing_ratio", &n.landing_ratio, 50, 1000}, {"control_ratio", &n.control_ratio, 50, 1000}, {"guard_pct", &n.guard_pct, 0, 100},
+                 {"sortie_pct", &n.sortie_pct, 0, 1000}, {"catch_pct", &n.catch_pct, 0, 100}, {"loss_pct", &n.loss_pct, 1, 100}, {"battle_glory", &n.battle_glory, 0, 100},
+                 {"war_points", &n.war_points, 0, 100}, {"blockade_pct", &n.blockade_pct, 0, 100}, {"siege_pct", &n.siege_pct, 0, 100}}) {
+            if (!nj.contains(name)) continue;
+            if (!read_int(nj, name, lo, hi, v)) return err(std::string("/naval/") + name, "out_of_range", "");
+            *value = static_cast<std::int32_t>(v);
+        }
+        if (nj.contains("ship_seasons")) {
+            if (!read_int(nj, "ship_seasons", 1, 40, v)) return err("/naval/ship_seasons", "out_of_range", "1..40");
+            n.ship_seasons = static_cast<std::uint32_t>(v);
+        }
+        for (const auto& [name, value, unit] : {std::tuple<const char*, std::int64_t*, std::int64_t>{"ship_gold", &n.ship_gold_milli, 1000}, {"ship_upkeep_milli", &n.ship_upkeep_milli, 1}, {"raid_gold", &n.raid_gold_milli, 1000}}) {
+            if (!nj.contains(name)) continue;
+            if (!read_int(nj, name, 0, 1000000, v)) return err(std::string("/naval/") + name, "out_of_range", "");
+            *value = v * unit;
+        }
+        if (nj["cultures"].is_object()) {
+            for (const auto& kv : nj["cultures"].members()) n.cultures[kv.first] = static_cast<std::int32_t>(kv.second.as_int(0));
+        }
+        if (nj["reforms"].is_object()) {
+            for (const auto& kv : nj["reforms"].members()) {
+                if (!impl->realm.reform(kv.first)) return err("/naval/reforms", "unknown_reform", kv.first);
+                n.reforms.emplace_back(kv.first, static_cast<std::int32_t>(kv.second.as_int(0)));
+            }
+        }
     }
 
     // --- ruling styles of the AI ---
@@ -946,6 +1034,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 {"capital_value", &st.capital_value, 0, 100},     {"weak_value", &st.weak_value, 0, 100},
                 {"regiments_per_province", &st.regiments_per_province, 0, 1000}, {"gold_reserve", &st.gold_reserve, 0, 1000},
                 {"trades", &st.trades, 0, 8},                     {"alliances", &st.alliances, 0, 2},
+                {"fleet", &st.fleet, 0, 100},
             };
             for (const Field& f : fields) {
                 if (!sj.contains(f.name)) continue;
@@ -959,6 +1048,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             st.embassies = sj["embassies"].as_bool(false);
             st.claims = sj["claims"].as_bool(false);
             st.tall = sj["tall"].as_bool(false);
+            st.fleet_raids = sj["fleet_raids"].as_bool(false);
             if (sj.contains("battle")) {
                 const std::string& b = sj["battle"].as_string();
                 if (!Campaign::known_battle_stance(b) || b == "generals") return err(ptr + "/battle", "unknown_stance", b);

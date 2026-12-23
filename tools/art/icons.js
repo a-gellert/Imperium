@@ -86,6 +86,11 @@ module.exports = function icons() {
   for (const [key, from] of Object.entries(kin)) result[key] = result[from];
   result.check = control(S.union(S.line(10, 33, 25, 48, 12), S.line(25, 48, 54, 14, 12)), '#c3f870', '#368132');
   result.cross = control(S.union(S.line(13, 13, 51, 51, 12), S.line(51, 13, 13, 51, 12)), '#ff7952', '#a51217');
+  // the fleet: a ship under sail, an anchor, a ship behind a bar
+  const ship = S.union(S.poly([[5, 40], [13, 45], [50, 45], [59, 31], [61, 42], [52, 57], [13, 57]]), S.line(32, 45, 32, 6, 3.6), S.poly([[13, 9], [50, 9], [54, 22], [49, 36], [14, 36], [18, 22]]));
+  result.fleet = control(ship, '#f3dcae', '#a5602c');
+  result.blockade = control(S.union(S.sub(ship, S.line(8, 8, 56, 58, 13)), S.line(10, 10, 54, 56, 7)), '#ff9468', '#a51217');
+  result.anchor = control(S.union(S.ring(32, 11, 7, 5), S.line(32, 18, 32, 56, 7), S.line(19, 25, 45, 25, 6), S.arc(32, 33, 23, 7, 0.1 * Math.PI, 0.9 * Math.PI)), '#dce8ee', '#54788c');
   result.menu = control(S.union(...[15, 32, 49].map(y => S.rect(32, y, 25, 5, 3))), '#fff0bd', '#bd762a');
   return result;
 };

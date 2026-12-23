@@ -193,7 +193,7 @@ function M.open_recruit(S, pid, sel, quiet)
 	chosen = chosen or first or (groups.foot and groups.foot[1])
 	if not chosen then return end
 
-	local win = api.modal(S, 1080, 620, F("cl.recruit.title", "Recruit in %s", fmt.province(p)), "recruits", quiet)
+	local win = api.modal(S, 1080, 620, F("cl.recruit.title", "Recruit in %s", fmt.province(p)), "recruits", quiet, { pages = { { -544, 42 }, { 42, 540 } } })
 	S.window = "recruit"
 	local y = 236
 	for _, g in ipairs(GROUPS) do
@@ -201,7 +201,10 @@ function M.open_recruit(S, pid, sel, quiet)
 		ui.text(win, -516, y, 520, fmt.upper(T("cl.recruit.group." .. g, g)), { color = theme.ink_faint, scale = 0.82 })
 		for i, it in ipairs(list) do
 			local b = kit.button({ id = "troop_" .. fmt.unit_suffix(it.key), parent = win, x = -516 + 32 + (i - 1) * 68, y = y - 44, w = 64, h = 64, text = "",
-				style = it == chosen and "active" or "normal", group = "modal", on_click = function() M.open_recruit(S, pid, it.key, true) end })
+				style = it == chosen and "active" or "normal", group = "modal", on_click = function()
+					S.leaf_page = 2  -- on a phone held upright the troop itself is on the next page
+					M.open_recruit(S, pid, it.key, true)
+				end })
 			local ic = kit.icon(b.node, 0, 0, 46, fmt.unit_suffix(it.key))
 			if it.reason then gui.set_color(ic, vmath.vector4(1, 1, 1, 0.38)) end
 		end
@@ -210,7 +213,7 @@ function M.open_recruit(S, pid, sel, quiet)
 	end
 	ui.card(win, 290, 26, 472, 484)
 	details(S, win, pid, chosen, 68, 444)
-	ui.button(win, 290, -260, 200, 42, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end, nil, "close")
+	if not kit.view.tall then ui.button(win, 290, -260, 200, 42, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end, nil, "close") end
 end
 
 return M

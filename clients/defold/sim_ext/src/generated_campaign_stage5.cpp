@@ -309,6 +309,16 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "join_coalition:" + country_key(draft.enemy);
         case CampaignPendingOrder::Kind::LeaveCoalition:
             return "leave_coalition:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::ProposePassage:
+            return "propose_passage:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::CallAlly:
+            return "call_ally:" + country_key(draft.enemy);
+        case CampaignPendingOrder::Kind::BuildShips:
+            return "build_ships:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::ScrapShips:
+            return "scrap_ships:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::FleetTask:
+            return "fleet_task:" + draft.text + (draft.enemy != 0 ? ":" + country_key(draft.enemy) : "");
     }
     return "unknown";
 }
@@ -380,7 +390,15 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
         case CampaignPendingOrder::Kind::ReleaseVassal:
         case CampaignPendingOrder::Kind::JoinCoalition:
         case CampaignPendingOrder::Kind::LeaveCoalition:
+        case CampaignPendingOrder::Kind::ProposePassage:
+        case CampaignPendingOrder::Kind::CallAlly:
             return exec_diplomacy(player_country, draft.kind, draft.enemy);
+        case CampaignPendingOrder::Kind::BuildShips:
+            return exec_build_ships(player_country, draft.number);
+        case CampaignPendingOrder::Kind::ScrapShips:
+            return exec_scrap_ships(player_country, draft.number);
+        case CampaignPendingOrder::Kind::FleetTask:
+            return exec_fleet_task(player_country, draft.text, draft.enemy);
     }
     return Status::err(s5err(ErrorCode::InvariantFailed, "draft", "unknown_draft_kind",
                              std::to_string(static_cast<int>(draft.kind))));
@@ -408,7 +426,8 @@ Status Campaign::Impl::stage_pending_order(const CampaignPendingOrder& draft) {
     // without touching the real campaign state (charging and effects happen at P2).
     std::unique_ptr<Impl> scratch(new Impl(*this));
     // Changing one's mind about the tax or the reform replaces the earlier draft.
-    const bool replaces = draft.kind == CampaignPendingOrder::Kind::SetTax || draft.kind == CampaignPendingOrder::Kind::SetReform;
+    const bool replaces = draft.kind == CampaignPendingOrder::Kind::SetTax || draft.kind == CampaignPendingOrder::Kind::SetReform ||
+                          draft.kind == CampaignPendingOrder::Kind::FleetTask;
     auto drop_same = [&](std::vector<CampaignPendingOrder>& list) {
         list.erase(std::remove_if(list.begin(), list.end(), [&](const CampaignPendingOrder& d) { return d.kind == draft.kind; }),
                    list.end());
@@ -609,6 +628,21 @@ Status Campaign::repay_loan(std::uint32_t house, bool repudiate) {
     CampaignPendingOrder draft;
     draft.kind = repudiate ? CampaignPendingOrder::Kind::RepudiateLoan : CampaignPendingOrder::Kind::RepayLoan;
     draft.number = static_cast<std::int32_t>(house);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::order_ships(std::int32_t count) {
+    CampaignPendingOrder draft;
+    draft.kind = count < 0 ? CampaignPendingOrder::Kind::ScrapShips : CampaignPendingOrder::Kind::BuildShips;
+    draft.number = count < 0 ? -count : count;
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::set_fleet_task(const std::string& task, std::uint32_t target) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::FleetTask;
+    draft.text = task;
+    draft.enemy = target;
     return impl_->stage_pending_order(draft);
 }
 

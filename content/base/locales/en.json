@@ -571,5 +571,8 @@
   "unit.frame_spears": "Framea spearmen",
   "unit.libyan_spears": "Libyan spearmen",
   "unit.camel_archers": "Camel archers",
-  "unit.persian_bows": "Persian bowmen"
+  "unit.persian_bows": "Persian bowmen",
+  "country.rebels_league": "League of Defectors",
+  "country.rebels_crown": "New Kingdom",
+  "country.rebels_generals": "Realm of the Generals"
 }

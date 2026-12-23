@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <fstream>
 #include <map>
@@ -7,6 +8,7 @@
 #include <vector>
 
 #include "campaign/campaign.hpp"
+#include "content/json.hpp"
 #include "foundation/stable_hash.hpp"
 #include "foundation/test.hpp"
 #include "scenario/events_runtime.hpp"
@@ -569,7 +571,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 14;
+    bad_version[0] = 15;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -940,9 +942,9 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
         SIM_CHECK(created.ok());
         Campaign& c = created.value();
         CampaignView v = c.view();
-        SIM_CHECK(v.countries.size() == 6U && v.provinces.size() == 30U && v.armies.size() == 12U);
+        SIM_CHECK(v.countries.size() == 8U && v.provinces.size() == 30U && v.armies.size() == 12U);
         SIM_CHECK(v.wars.size() == 3U);
-        SIM_CHECK(v.relations.size() == 15U);
+        SIM_CHECK(v.relations.size() == 28U);
         SIM_CHECK_EQ(v.player_country, 1U);
         SIM_CHECK(v.wars[0].a == 1U && v.wars[0].b == 3U && v.wars[0].active);
         int rel_etruria = 0, rel_samnium = 0;
@@ -960,12 +962,12 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
         SIM_CHECK(c.finished());
         v = c.view();
         SIM_CHECK(!v.end_reason.empty());
-        SIM_CHECK(v.winner_country >= 1 && v.winner_country <= 6);
+        SIM_CHECK(v.winner_country >= 1 && v.winner_country <= 8);
         sums[run] = v.checksum;
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x8479ae0fe85e2e97ULL);
+    SIM_CHECK_EQ(sums[0], 0x1e65ea490e5cf456ULL);
 }
 
 SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
@@ -975,12 +977,12 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     SIM_CHECK(created.ok());
     Campaign& c = created.value();
     CampaignView v = c.view();
-    SIM_CHECK(v.countries.size() == 7U && v.provinces.size() == 35U && v.armies.size() == 14U);
+    SIM_CHECK(v.countries.size() == 9U && v.provinces.size() == 35U && v.armies.size() == 14U);
     int guard = 0;
     while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
     SIM_CHECK(c.finished());
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(c.view().checksum, 0xa589515b6a824da2ULL);
+    SIM_CHECK_EQ(c.view().checksum, 0x1eb72aadc051f6cbULL);
 }
 
 // Characters of the powers: drawn from history, chance and the person of the ruler.
@@ -1052,10 +1054,10 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     SIM_CHECK(created.ok());
     Campaign& c = created.value();
     CampaignView v = c.view();
-    SIM_CHECK(v.countries.size() == 61U && v.provinces.size() == 150U);
+    SIM_CHECK(v.countries.size() == 64U && v.provinces.size() == 150U);
     std::size_t small = 0;
     for (const CampaignCountryView& k : v.countries) small += k.minor ? 1 : 0;
-    SIM_CHECK_EQ(small, std::size_t{42});
+    SIM_CHECK_EQ(small, std::size_t{45});  // with the three flags that wait for a revolt
     for (int i = 0; i < 12; ++i) SIM_CHECK(play_season(c));
     v = c.view();
     std::int32_t great_glory = 0;
@@ -1065,7 +1067,7 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     }
     SIM_CHECK(great_glory > 0);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(v.checksum, 0x01130b64cb8bdb8bULL);
+    SIM_CHECK_EQ(v.checksum, 0x454bb88da1516f59ULL);
     // The player leads a great power.
     std::string wrong = text;
     const std::string small_state = "\"player\": false,\n      \"minor\": true";
@@ -1519,6 +1521,13 @@ std::size_t characters_tail(const CampaignView& v) {
     for (const CampaignCountryView& c : v.countries) n += 4 + c.ai_style.size() + 1;
     return n;
 }
+// Without fleets, rights of passage and schisms: three empty marks and one byte a country; with them, numbers of every country.
+std::size_t sea_tail(const CampaignView& v) {
+    std::size_t n = 6 + v.countries.size() * 22 + v.passages.size() * 12;
+    for (const CampaignCountryView& c : v.countries) n += 4 + 4 + c.culture.size() + 4 + c.government.size() + 1;
+    return n;
+}
+std::vector<std::uint8_t> downgrade_state_v14_to_v13(const std::vector<std::uint8_t>& v14, std::size_t tail) { return drop_state_tail(v14, 13, tail); }
 std::vector<std::uint8_t> downgrade_state_v13_to_v12(const std::vector<std::uint8_t>& v13, std::size_t tail = 1) { return drop_state_tail(v13, 12, tail); }
 std::vector<std::uint8_t> downgrade_state_v12_to_v11(const std::vector<std::uint8_t>& v12) { return drop_state_tail(v12, 11, 5); }
 std::vector<std::uint8_t> downgrade_state_v11_to_v10(const std::vector<std::uint8_t>& v11, std::size_t tail = 1) { return drop_state_tail(v11, 10, tail); }
@@ -1731,13 +1740,13 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 13 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 14 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(fresh.value().encode_state())));
+        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(fresh.value().encode_state(), 6 + fresh.value().view().countries.size()))));
         SIM_CHECK(!state_v10.empty());
         SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v10[0]), 10U);
         SIM_CHECK(Campaign::decode_state(text, 42, {}, state_v10).ok());
@@ -3770,7 +3779,7 @@ SIM_TEST(diplomacy_state_roundtrip_and_old_saves) {
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
     // A save of the previous version: the same without the block at the end (flag, fear, three numbers a country, two empty lists).
-    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(c.encode_state(), characters_tail(c.view()))), leaders_tail(c.view())), 1 + 36 * 4 + 6 * 12 + 8));
+    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(c.encode_state(), sea_tail(c.view())), characters_tail(c.view()))), leaders_tail(c.view())), 1 + c.view().countries.size() * (c.view().countries.size() * 4 + 12) + 8));
     SIM_CHECK(old.ok());
     for (int i = 0; i < 6; ++i) SIM_CHECK(next_season(c));
     (void)c.diplomacy_order("send_gift", kLucania);
@@ -3981,4 +3990,239 @@ SIM_TEST(leader_scenario_errors_are_reported) {
     fails("\"charge_pct\": 15", "\"charge_pct\": 900", "out_of_range");
     fails("\"tactics_role\": \"elephants\"", "\"tactics_role\": \"mammoths\"", "unknown_tactics_role");
     fails("\"pike\"", "\"pikes\"", "unknown_trait");
+}
+
+// --- the sea, passage, common wars, schisms ---
+
+namespace {
+struct Change { std::string after, from, to; };  // the first "from" after the anchor
+std::string greece_with(const std::vector<Change>& changes) {
+    std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/greece/greece.json");
+    for (const Change& ch : changes) {
+        const std::size_t start = ch.after.empty() ? 0 : text.find(ch.after);
+        const std::size_t at = start == std::string::npos ? start : text.find(ch.from, start);
+        SIM_CHECK(at != std::string::npos);
+        if (at != std::string::npos) text.replace(at, ch.from.size(), ch.to);
+    }
+    return text;
+}
+std::string of(const std::string& key) { return "\"name_key\": \"country." + key + "\""; }
+const CampaignCountryView& by_key(const CampaignView& v, const std::string& key) {
+    for (const CampaignCountryView& c : v.countries) {
+        if (c.key == key) return c;
+    }
+    return v.countries[0];
+}
+const Change kRichAthens = {of("athens"), "\"gold\": 80", "\"gold\": 900"};
+}  // namespace
+
+SIM_TEST(sea_ships_are_built_paid_and_laid_up) {
+    auto created = Campaign::create(greece_with({kRichAthens}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignView before = c.view();
+    const CampaignCountryView& a = before.countries[0];
+    SIM_CHECK(before.naval && a.ships == 5 && a.ship_yards == 2 && a.ship_places >= 9 && a.fleet_task == "guard");
+    SIM_CHECK_EQ(a.budget.fleet, 5 * before.ship_upkeep_milli);
+    SIM_CHECK_EQ(c.order_ships(5).error().key, std::string("too_many_ships"));
+    SIM_CHECK(c.order_ships(3).ok());
+    SIM_CHECK_EQ(c.view().countries[0].gold_milli, a.gold_milli - 3 * before.ship_gold_milli);
+    SIM_CHECK_EQ(c.order_ships(1).error().key, std::string("yards_busy"));
+    SIM_CHECK(next_season(c));
+    SIM_CHECK_EQ(c.view().countries[0].ships_building, 3);
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(c.view().countries[0].ships_building == 0 && c.view().countries[0].ships >= 6);
+    const int ships = c.view().countries[0].ships;
+    SIM_CHECK(c.order_ships(-2).ok());
+    SIM_CHECK_EQ(c.view().countries[0].ships, ships - 2);
+    SIM_CHECK_EQ(c.order_ships(-50).error().key, std::string("no_ships"));
+    // Without the block there is no sea at all.
+    auto dry = Campaign::create(read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy/italy.json"), 42);
+    SIM_CHECK(dry.ok() && !dry.value().view().naval);
+    if (dry.ok()) SIM_CHECK_EQ(dry.value().order_ships(1).error().key, std::string("naval_disabled"));
+}
+
+SIM_TEST(sea_blockade_strangles_and_closes_crossings) {
+    auto created = Campaign::create(greece_with({kRichAthens, {of("athens"), "\"ships\": 5", "\"ships\": 9"}}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    CampaignView v = c.view();
+    const std::uint32_t thebes = by_key(v, "thebes").id, sparta = by_key(v, "sparta").id;
+    SIM_CHECK_EQ(c.set_fleet_task("blockade", sparta).error().key, std::string("not_at_war"));
+    SIM_CHECK_EQ(c.set_fleet_task("sail", thebes).error().key, std::string("unknown_action"));
+    SIM_CHECK(c.set_fleet_task("raid", thebes).ok());
+    SIM_CHECK(c.set_fleet_task("blockade", thebes).ok());  // the later word counts
+    v = c.view();
+    SIM_CHECK(v.countries[0].fleet_task == "blockade" && v.countries[0].fleet_target == thebes);
+    SIM_CHECK(next_season(c));
+    v = c.view();
+    SIM_CHECK_EQ(by_key(v, "thebes").blockaded_by, 1U);
+    SIM_CHECK(logged(v, "blockade:athens:thebes"));
+    // A blockade that goes on is not told again.
+    SIM_CHECK(next_season(c));
+    v = c.view();
+    SIM_CHECK_EQ(by_key(v, "thebes").blockaded_by, 1U);
+    SIM_CHECK_EQ(std::count(v.log.begin(), v.log.end(), std::string("blockade:athens:thebes")), 1);
+
+    // The other side of it: a far stronger fleet closes the strait before our army.
+    auto weak = Campaign::create(greece_with({{of("athens"), "\"ships\": 5", "\"ships\": 1"}, {of("thebes"), "\"ships\": 1", "\"ships\": 9"}}), 42);
+    SIM_CHECK(weak.ok());
+    if (!weak.ok()) return;
+    v = weak.value().view();
+    const std::uint32_t chalkis = province_id(v, "chalkis"), opous = province_id(v, "opous");
+    SIM_CHECK(std::find(v.closed_lanes.begin(), v.closed_lanes.end(), std::make_pair(std::min(chalkis, opous), std::max(chalkis, opous))) != v.closed_lanes.end());
+}
+
+SIM_TEST(sea_battles_and_raids_cost_ships_and_gold) {
+    int battles = 0, raids = 0;
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
+        auto created = Campaign::create(greece_with({{of("athens"), "\"ships\": 5", "\"ships\": 8"}, {of("thebes"), "\"ships\": 1", "\"ships\": 6"}}), seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        const std::uint32_t thebes = by_key(c.view(), "thebes").id;
+        SIM_CHECK(c.set_fleet_task(seed % 2 ? "blockade" : "raid", thebes).ok());
+        SIM_CHECK(next_season(c));
+        const CampaignView v = c.view();
+        if (logged(v, "sea_battle:")) {
+            ++battles;
+            SIM_CHECK(v.countries[0].ships + by_key(v, "thebes").ships < 14);
+        }
+        if (logged(v, "sea_raid:athens:thebes:")) ++raids;
+    }
+    SIM_CHECK(battles >= 3);
+    SIM_CHECK(raids >= 1);
+}
+
+SIM_TEST(passage_opens_foreign_borders) {
+    auto created = Campaign::create(greece_with({{"\"diplomacy\"", "\"passage_relation\": 5", "\"passage_relation\": -50"}}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    CampaignView v = c.view();
+    const std::uint32_t argos = by_key(v, "argos").id, korinthos = province_id(v, "korinthos");
+    SIM_CHECK(v.passage && v.call_ally);
+    SIM_CHECK_EQ(c.set_order(1, {korinthos}, false, 0).error().key, std::string("border_closed"));
+    SIM_CHECK(c.diplomacy_order("propose_passage", argos).ok());
+    SIM_CHECK_EQ(c.diplomacy_order("propose_passage", argos).error().key, std::string("passage_exists"));
+    SIM_CHECK(c.set_order(1, {korinthos}, false, 0).ok());
+    v = c.view();
+    SIM_CHECK(v.passages.size() == 1 && v.passages[0].a == 1U && v.passages[0].b == argos && v.passages[0].until_season == 13);
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(logged(c.view(), "passage:athens:argos"));
+    // A cool neighbour does not open his gates.
+    auto cool = Campaign::create(greece_with({}), 42);
+    SIM_CHECK(cool.ok());
+    if (cool.ok()) SIM_CHECK_EQ(cool.value().diplomacy_order("propose_passage", by_key(cool.value().view(), "thebes").id).error().key, std::string("at_war"));
+}
+
+SIM_TEST(ally_is_called_to_a_common_war) {
+    auto created = Campaign::create(greece_with({{"\"relations\"", "\"value\": 15", "\"value\": 90"}, {of("athens"), "\"influence\": 10", "\"influence\": 60"}}), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const std::uint32_t sparta = by_key(c.view(), "sparta").id, thebes = by_key(c.view(), "thebes").id;
+    SIM_CHECK_EQ(c.diplomacy_order("call_ally", sparta).error().key, std::string("not_allied"));
+    SIM_CHECK(c.propose_alliance(sparta).ok());
+    SIM_CHECK(!view_at_war(c.view(), sparta, thebes));
+    SIM_CHECK(c.diplomacy_order("call_ally", sparta).ok());
+    SIM_CHECK(view_at_war(c.view(), sparta, thebes));
+    SIM_CHECK(!c.diplomacy_order("call_ally", sparta).ok());
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(logged(c.view(), "call_to_arms:sparta:athens:thebes"));
+}
+
+SIM_TEST(schism_splits_a_wide_state_and_survives_a_save) {
+    const std::string text = greece_with({{"\"schism\"", "\"cities\": 7", "\"cities\": 4"}, {"\"schism\"", "\"concord\": 40", "\"concord\": 100"}, {"\"schism\"", "\"chance\": 50", "\"chance\": 100"}});
+    int splits = 0;
+    for (std::uint64_t seed = 1; seed <= 5 && splits == 0; ++seed) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        SIM_CHECK(by_key(c.view(), "rebels_league").eliminated);  // waits for its hour
+        while (!c.finished() && splits == 0) {
+            if (!next_season(c)) break;
+            const CampaignView v = c.view();
+            for (const std::string& l : v.log) {
+                if (l.compare(0, 10, "civil_war:") != 0) continue;
+                ++splits;
+                const std::string parent = l.substr(10, l.find(':', 10) - 10), rest = l.substr(l.find(':', 10) + 1);
+                const CampaignCountryView &p = by_key(v, parent), &r = by_key(v, rest.substr(0, rest.find(':')));
+                std::size_t cities = 0;
+                for (const CampaignProvinceView& q : v.provinces) cities += q.owner == r.id ? 1 : 0;
+                SIM_CHECK(cities >= 2 && !r.eliminated && r.minor && r.id != p.id);
+                SIM_CHECK(view_at_war(v, p.id, r.id));
+                auto loaded = Campaign::decode_state(text, seed, {}, c.encode_state());
+                SIM_CHECK(loaded.ok());
+                if (!loaded.ok()) return;
+                SIM_CHECK_EQ(loaded.value().view().checksum, v.checksum);
+                for (int i = 0; i < 3 && !c.finished(); ++i) SIM_CHECK(next_season(c) && next_season(loaded.value()));
+                SIM_CHECK_EQ(loaded.value().view().checksum, c.view().checksum);
+                break;
+            }
+        }
+    }
+    SIM_CHECK(splits > 0);
+}
+
+SIM_TEST(the_leader_of_a_late_game_is_feared) {
+    std::int32_t sum[2] = {0, 0};
+    for (int feared = 0; feared < 2; ++feared) {
+        auto created = Campaign::create(greece_with({{"\"diplomacy\"", "\"leader_from\": 20", feared ? "\"leader_from\": 2" : "\"leader_from\": 200"}, {"\"diplomacy\"", "\"leader_lead\": 112", "\"leader_lead\": 100"}}), 5);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        for (int i = 0; i < 15; ++i) SIM_CHECK(next_season(created.value()));
+        for (const CampaignCountryView& k : created.value().view().countries) sum[feared] += k.feared;
+    }
+    SIM_CHECK(sum[1] > sum[0]);
+}
+
+SIM_TEST(own_stories_come_only_to_their_country) {
+    std::set<std::string> athenian, seen;
+    const sim::content::Json j = sim::content::Json::parse(greece_with({})).value();
+    for (std::size_t i = 0; i < j["politics"]["events"].size(); ++i) {
+        const sim::content::Json& e = j["politics"]["events"][i];
+        if (e.contains("countries") && e["countries"][0].as_string() == "athens") athenian.insert(e["key"].as_string());
+    }
+    SIM_CHECK(athenian.size() >= 3);
+    for (std::uint64_t seed = 1; seed <= 3; ++seed) {
+        auto created = Campaign::create(greece_with({}), seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        std::map<std::string, int> times;
+        while (!c.finished()) {
+            const CampaignEventView e = c.view().event;
+            if (e.pending) {
+                ++times[e.event_key];
+                if (e.event_key.compare(0, 3, "gr_") == 0) SIM_CHECK(athenian.count(e.event_key) == 1);
+            }
+            if (!next_season(c)) break;
+        }
+        for (const auto& [key, n] : times) {
+            if (key.compare(0, 3, "gr_") != 0) continue;
+            SIM_CHECK_EQ(n, 1);
+            seen.insert(key);
+        }
+    }
+    SIM_CHECK(seen.size() >= 2);
+}
+
+SIM_TEST(sea_and_schism_scenario_errors_are_reported) {
+    auto fails = [](const Change& change, const std::string& key) {
+        auto c = Campaign::create(greece_with({change}), 42);
+        SIM_CHECK(!c.ok());
+        if (!c.ok()) SIM_CHECK_EQ(c.error().key, key);
+    };
+    fails({"\"naval\"", "\"opous\"", "\"thebai\""}, "no_coast");
+    fails({"\"naval\"", "\"opous\"", "\"atlantis\""}, "unknown_province");
+    fails({"\"naval\"", "\"opous\"", "\"sparte\""}, "not_adjacent");
+    fails({"\"naval\"", "\"loss_pct\": 45", "\"loss_pct\": 0"}, "out_of_range");
+    fails({"\"naval\"", "\"navigation\"", "\"teleport\""}, "unknown_reform");
+    fails({"\"schism\"", "\"cities\": 7", "\"cities\": 2"}, "out_of_range");
+    fails({"\"gr_old_claim\"", "\"argos\"", "\"troy\""}, "unknown_country");
+    fails({of("rebels_league"), "\"reserve\": true", "\"reserve\": false"}, "reserve_owns_land");
 }

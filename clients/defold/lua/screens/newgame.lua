@@ -6,18 +6,29 @@ local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
+local mods = require("lua.mods")
 local LIST = require("lua.campaigns")
 
 local M = {}
 local T, F = fmt.t, fmt.f
 
 -- The frame everything is laid out in; a phone shows it enlarged.
-local W, H = 1272, 612
-local X0, Y0 = 640 - W / 2, 360 - H / 2
-local MAP_W, MAP_H = 640, 332      -- the map, whatever its own size, is drawn into this frame
-local MX, MY = X0 + 10, Y0 + 196  -- its lower left corner
-local RX, RW = X0 + 674, 594      -- the column of choices
-local TOP = Y0 + 536              -- upper edge of both columns
+local W, H, X0, Y0
+local MAP_W, MAP_H = 640, 332  -- the map, whatever its own size, is drawn into this frame
+local MX, MY      -- its lower left corner
+local TY          -- lower edge of the text under the map
+local RX, RY, RW  -- the column of choices
+local TOP         -- its upper edge
+
+-- Two columns, or on a phone held upright one under another with "Back" at the bottom.
+local function arrange(tall)
+	W, H = tall and 668 or 1272, tall and 1220 or 612
+	X0, Y0 = 640 - W / 2, 360 - H / 2
+	RX, RY, RW = tall and X0 + 6 or X0 + 674, tall and Y0 + 70 or Y0, tall and 656 or 594
+	TOP = RY + 536
+	TY = tall and TOP + 2 or Y0
+	MX, MY = tall and X0 + 14 or X0 + 10, TY + 196
+end
 
 local data = {}  -- parsed scenarios and map layouts, by name
 
@@ -26,10 +37,13 @@ local function parsed(path)
 	return ok and type(t) == "table" and t or {}
 end
 
+local stamp
 local function scenario_of(entry)
+	if stamp ~= mods.stamp then data, stamp = {}, mods.stamp end
 	local name = entry.scenario
 	if not data[name] then
-		local t = parsed("/data/" .. name .. ".json")
+		local ok, t = pcall(json.decode, mods.scenario(name) or "{}")
+		t = ok and type(t) == "table" and t or {}
 		local d = { countries = t.countries or {}, by_key = {}, owner = {}, name_key = {}, levels = t.difficulty_levels or {}, tempers = t.ai_character and t.ai_character.modes,
 			victory = t.victory or {}, ambitions = t.politics and t.politics.ambitions or {} }
 		local great = {}  -- small states are not for the player
@@ -243,54 +257,57 @@ local function draw_tempers(S, G)
 	local w = 616 / 3
 	for i, key in ipairs({ "history", "", "random" }) do
 		local name = key ~= "" and key or "ruler"
-		kit.button({ id = "temper_" .. name, parent = G, x = MX + 12 + w * (i - 0.5), y = Y0 + 54, w = w - 6, h = 36, text = T("cl.temper." .. name, name),
+		kit.button({ id = "temper_" .. name, parent = G, x = MX + 12 + w * (i - 0.5), y = TY + 54, w = w - 6, h = 36, text = T("cl.temper." .. name, name),
 			style = S.new.temper == key and "active" or "dark", on_click = function()
 				S.new.temper = key
 				S.refresh()
 			end })
 	end
-	local t = kit.text({ parent = G, x = MX + 320, y = Y0 + 23, w = 616, h = 18, pivot = gui.PIVOT_CENTER, scale = 0.95, color = theme.ink_soft,
+	local t = kit.text({ parent = G, x = MX + 320, y = TY + 23, w = 616, h = 18, pivot = gui.PIVOT_CENTER, scale = 0.95, color = theme.ink_soft,
 		text = T("cl.temper." .. (S.new.temper ~= "" and S.new.temper or "ruler") .. ".text", "") })
 	kit.fit_text(t, 616, 0.95, 0.6)
 end
 
 function M.draw(S, G)
 	local v = kit.view
+	local tall = v.tall
+	arrange(tall)
 	local e = entry_of(S)
 	local d = scenario_of(e)
 	local chosen = country_of(S)
 	l10n.set_scope(e.scenario)
-	local s = math.min(v.w / (W + 14), v.h / (H + 12), v.touch and 1.35 or 1)
+	local s = math.min(v.w / (W + 14), v.h / (H + 12), (v.touch or tall) and 1.35 or 1)
 	local rect = kit.anchor(G, 640, 360, (v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, s)
 	local r = rect(MX, MY, MX + 640, MY + 332)
 	S.new.map_at = { r[1], r[2], s }
 
 	-- the name between its arrows
-	local hy = Y0 + H - 34
-	kit.button({ parent = G, x = X0 + 82, y = hy, w = 150, h = 52, style = "dark", text = T("cl.btn.back", "Back"), on_click = function() S.go("main") end })
-	kit.panel(G, 640, hy, 540, 62)
+	local hy, side_x = MY + 382, tall and 296 or 312
+	kit.button({ id = "back", parent = G, x = X0 + (tall and 112 or 82), y = tall and Y0 + 34 or hy, w = tall and 210 or 150, h = tall and 58 or 52, style = "dark", text = T("cl.btn.back", "Back"), on_click = function() S.go("main") end })
+	kit.panel(G, 640, hy, tall and 504 or 540, 62)
 	kit.text({ parent = G, x = 640, y = hy + 11, w = 500, h = 32, font = "heading", scale = 0.95, pivot = gui.PIVOT_CENTER, color = theme.gold_soft, text = T("cl.camp." .. e.key, e.key) })
 	kit.text({ parent = G, x = 640, y = hy - 16, w = 500, h = 18, scale = 0.95, pivot = gui.PIVOT_CENTER, color = theme.ink_soft, text = F("cl.camp." .. e.key .. ".when", "", d.victory.seasons or 0) })
 	for _, side in ipairs({ -1, 1 }) do
-		local b = kit.button({ id = side < 0 and "prev" or "next", parent = G, x = 640 + side * 312, y = hy, w = 72, h = 58, text = "", on_click = function() M.step(S, side) end })
+		local b = kit.button({ id = side < 0 and "prev" or "next", parent = G, x = 640 + side * side_x, y = hy, w = 72, h = 58, text = "", on_click = function() M.step(S, side) end })
 		local a = kit.box({ parent = b.node, x = 0, y = 0, w = 36, h = 36, image = "arrow", color = theme.gold_soft })
 		if side < 0 then gui.set_rotation(a, vmath.vector3(0, 0, 180)) end
 	end
 	for i = 1, #LIST do
-		kit.box({ parent = G, x = X0 + W - 20 - (#LIST - i) * 22, y = hy, w = 12, h = 12, image = "bar", slice = 6, color = i == S.new.i and theme.gold_soft or theme.track })
+		kit.box({ parent = G, x = X0 + W - (tall and 40 or 20) - (#LIST - i) * 22, y = tall and Y0 + 34 or hy, w = 12, h = 12, image = "bar", slice = 6, color = i == S.new.i and theme.gold_soft or theme.track })
 	end
 
 	draw_map(S, G, e, d, chosen)
-	kit.panel(G, MX + 320, Y0 + 92, 656, 172)
+	kit.panel(G, MX + 320, TY + 92, 656, 172)
 	local tempers = d.tempers and e.start
-	local about = kit.text({ parent = G, x = MX + 12, y = Y0 + (tempers and 167 or 160), w = 616, h = 140, wrap = true, scale = tempers and 1.04 or 1.2, text = T("cl.camp." .. e.key .. ".text", "") })
+	local about = kit.text({ parent = G, x = MX + 12, y = TY + (tempers and 167 or 160), w = 616, h = 140, wrap = true, scale = tempers and 1.04 or 1.2, text = T("cl.camp." .. e.key .. ".text", "") })
 	gui.set_pivot(about, gui.PIVOT_NW)
 	if tempers then draw_tempers(S, G) end
 
-	kit.panel(G, RX + RW / 2, (TOP + Y0 + 6) / 2, RW, TOP - Y0 - 6)
+	local middle = (TOP + RY) / 2
+	kit.panel(G, RX + RW / 2, middle + 3, RW, TOP - RY - 6)
 	if e.locked then
-		kit.icon(G, RX + RW / 2, 380, 72, "fort")
-		kit.text({ parent = G, x = RX + RW / 2, y = 320, w = 540, h = 30, pivot = gui.PIVOT_CENTER, scale = 1.2, text = T("cl.camp.locked", "This campaign is not open yet") })
+		kit.icon(G, RX + RW / 2, middle + 58, 72, "fort")
+		kit.text({ parent = G, x = RX + RW / 2, y = middle - 2, w = 540, h = 30, pivot = gui.PIVOT_CENTER, scale = 1.2, text = T("cl.camp.locked", "This campaign is not open yet") })
 		return
 	end
 	local y = TOP
@@ -299,8 +316,8 @@ function M.draw(S, G)
 		y = TOP - 226
 	end
 	draw_goals(G, e, d, chosen, y)
-	if #d.levels > 0 and e.start then draw_levels(S, G, d, Y0 + 114) end
-	kit.button({ id = "start", parent = G, x = RX + RW / 2, y = Y0 + 38, w = RW - 40, h = 50, style = "primary", scale = 1.25, icon = e.battle and "battle" or "glory",
+	if #d.levels > 0 and e.start then draw_levels(S, G, d, RY + 114) end
+	kit.button({ id = "start", parent = G, x = RX + RW / 2, y = RY + 38, w = RW - 40, h = 50, style = "primary", scale = 1.25, icon = e.battle and "battle" or "glory",
 		text = e.tutorial and T("cl.camp.start_tutorial", "Start the tutorial") or (e.battle and T("cl.camp.start_battle", "To the battle") or T("cl.camp.start", "Start a new game")),
 		on_click = function() M.start(S) end })
 end

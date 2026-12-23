@@ -61,10 +61,10 @@ end
 
 local OUT_ORDER = {
 	"glory", "gold", "grain", "concord", "influence", "favour", "rivals", "house_influence", "loyalty", "city_loyalty", "prosperity",
-	"city_prosperity", "piety", "recruits", "reform_points", "command", "death",
+	"city_prosperity", "piety", "recruits", "ships", "authority", "reform_points", "command", "exhaustion", "death",
 }
 -- Gold in politics is scaled by the size of the state exactly as the core does it.
-local function outcome_text(cv, me, o)
+local function outcome_text(cv, me, o, other)
 	local cities = 0
 	for _, p in ipairs(cv.provinces or {}) do
 		if p.owner == me.id then cities = cities + 1 end
@@ -76,6 +76,9 @@ local function outcome_text(cv, me, o)
 			if k == "gold" then v = v > 0 and math.floor(v * (5 + cities) / 10) or -math.floor(-v * (5 + cities) / 10) end
 			out[#out + 1] = k == "death" and T("cl.out.death", "death") or string.format(T("cl.out." .. k, k .. " %s"), (v > 0 and "+" or "") .. v)
 		end
+	end
+	if o and other and (o.relation or 0) ~= 0 then
+		out[#out + 1] = F("cl.out.relation", "%s relations: %s", (o.relation > 0 and "+" or "") .. o.relation, fmt.country(other))
 	end
 	if o and o.next then out[#out + 1] = T("cl.out.next", "and it will come back later") end
 	return #out > 0 and table.concat(out, ", ") or T("cl.out.nothing", "nothing changes")
@@ -401,10 +404,14 @@ function M.open_event(S, cv)
 		}
 		return (string.gsub(s, "{(%w+)}", vars))
 	end
+	local other
+	for _, c in ipairs(cv.countries or {}) do
+		if data.with and c.key == data.with then other = c end
+	end
 	local h = 326 + #data.choices * 66
 	local win = api.modal(S, 660, h, fill(T(ev.title_key, ev.event_key)), "influence")
 	S.modal_escape = nil
-	api.vase(win, h / 2 - 146, SCENE[ev.event_key] or "council")
+	api.vase(win, h / 2 - 146, data.scene or SCENE[ev.event_key] or "council")
 	ui.text(win, -300, h / 2 - 240, 600, fill(T(ev.title_key .. ".text", "")), { wrap = true, h = 60, scale = 1.05 })
 	local y = h / 2 - 326
 	for i, o in ipairs(data.choices) do
@@ -414,7 +421,7 @@ function M.open_event(S, cv)
 			api.campaign.command(S, "choose_event", { choice = tostring(i - 1) }, T("cl.msg.event_chosen", "Decision made"))
 		end })
 		ui.text(b.node, 0, 11, 580, fill(T(ev.title_key .. "." .. i, tostring(i))), { pivot = gui.PIVOT_CENTER, scale = 1.08 })
-		ui.text(b.node, 0, -13, 580, outcome_text(cv, me, o), { pivot = gui.PIVOT_CENTER, scale = 0.84, color = ok and theme.ink_soft or theme.ink_faint })
+		ui.text(b.node, 0, -13, 580, outcome_text(cv, me, o, other), { pivot = gui.PIVOT_CENTER, scale = 0.84, color = ok and theme.ink_soft or theme.ink_faint })
 		y = y - 66
 	end
 	return true

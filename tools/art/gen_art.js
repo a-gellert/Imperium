@@ -4,6 +4,7 @@
 // no dependencies. The painted sprite masters live in tools/art/icons. Do not edit generated PNGs.
 //
 //   node tools/art/gen_art.js --icons-only   (rebuild the icon PNGs and UI atlas)
+//   node tools/art/gen_art.js --ui-only      (the same with panels, buttons and emblems; battle and maps stay)
 //   node tools/art/gen_art.js [--client clients/defold] [--preview out/art_preview.png]
 //
 // Writes  <client>/assets/{ui,maps,battle}/*.png, <client>/assets/{ui,battle,map_<scenario>}.atlas
@@ -324,6 +325,45 @@ const EMBLEM = {
   silphium: () => { const h = S.union(S.arc(20, 40, 12, 4.6, -0.5 * Math.PI, 0.2 * Math.PI), S.arc(19, 24, 12, 4.4, -0.5 * Math.PI, 0.2 * Math.PI), S.circle(20, 27, 4), S.circle(19, 11, 4)); return S.union(h, mirror(h), S.line(32, 62, 32, 14, 5), S.circle(32, 9, 7.5), S.ellipse(32, 60, 12, 3.4)); },
   camel: () => S.poly([[8, 60], [10, 36], [20, 20], [30, 34], [40, 22], [46, 34], [50, 14], [62, 12], [60, 20], [55, 22], [52, 44], [46, 60], [41, 60], [41, 46], [18, 46], [14, 60]]),
   elephant: () => TROOPS.war_elephants(),
+  // the small states
+  massalia: () => { const leaf = (x, y, a) => { const c = Math.cos(a), s = Math.sin(a); return S.poly([[x, y], [x + c * 9 - s * 5, y + s * 9 + c * 5], [x + c * 19, y + s * 19], [x + c * 9 + s * 5, y + s * 9 - c * 5]]); };
+    return S.union(S.line(14, 60, 46, 6, 3.6), ...[0, 1, 2, 3].flatMap((i) => [leaf(20 + i * 7, 50 - i * 12, -0.1), leaf(20 + i * 7, 50 - i * 12, -2.05)]), S.circle(40, 41, 4), S.circle(19, 30, 4)); },
+  veneti: () => S.union(S.ring(32, 14, 10, 5), S.line(32, 24, 32, 60, 5.4), S.line(32, 40, 45, 40, 4.6), S.line(32, 50, 45, 50, 4.6), S.line(32, 58, 45, 58, 4.6), S.line(44, 40, 44, 45, 4)),
+  insubres: () => S.union(S.poly([[14, 46], [16, 30], [23, 20], [32, 17], [41, 20], [48, 30], [50, 46]]), S.rect(32, 50, 21, 3.4), S.arc(14, 12, 16, 5, 0.02 * Math.PI, 0.62 * Math.PI), S.arc(50, 12, 16, 5, 0.38 * Math.PI, 0.98 * Math.PI), S.circle(32, 13, 4), S.poly([[15, 53], [23, 53], [21, 62]]), S.poly([[49, 53], [41, 53], [43, 62]])),
+  aedui: () => S.union(S.line(20, 62, 28, 18, 4.4), S.arc(38, 19, 10, 5, 0.95 * Math.PI, 1.75 * Math.PI), S.poly([[42, 8], [60, 4], [55, 13], [61, 20], [44, 19]]), S.poly([[33, 8], [36, 0], [41, 8]]), S.line(16, 58, 26, 60, 4)),
+  helvetii: () => S.union(S.poly([[32, 1], [38, 11], [36.5, 42], [27.5, 42], [26, 11]]), S.line(18, 44, 46, 44, 5), S.line(32, 44, 32, 57, 5), S.circle(32, 59, 4.6)),
+  belgae: () => S.union(S.arc(32, 30, 22, 6.4, 0.68 * Math.PI, 2.32 * Math.PI), S.circle(19, 51, 6.6), S.circle(45, 51, 6.6)),
+  vascones: () => S.union(...[0, 1, 2, 3].map((i) => { const a = i * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); return S.sub(S.union(S.circle(32 + c * 15 - s * 2, 32 + s * 15 + c * 2, 13.4)), S.circle(32 + c * 14 + s * 13, 32 + s * 14 - c * 13, 10)); }), S.circle(32, 32, 7)),
+  lusitani: () => S.union(S.sub(S.circle(32, 32, 24), S.ring(32, 32, 16, 4)), S.sub(S.line(4, 60, 60, 4, 4), S.circle(32, 32, 25)), S.sub(S.line(4, 4, 60, 60, 4), S.circle(32, 32, 25))),
+  boii: () => S.union(S.poly([[6, 34], [18, 24], [32, 20], [44, 10], [52, 10], [62, 17], [52, 20], [50, 32], [40, 42], [24, 44], [4, 58], [12, 42]]), S.poly([[20, 26], [30, 4], [42, 26]]), S.line(32, 42, 28, 58, 3), S.line(39, 41, 39, 58, 3), S.line(23, 59, 32, 59, 3), S.line(34, 59, 44, 59, 3)),
+  norici: () => S.union(S.poly([[2, 20], [18, 16], [58, 16], [58, 30], [44, 33], [40, 44], [50, 56], [14, 56], [24, 44], [20, 33], [10, 28]]), S.line(30, 10, 54, 3, 4)),
+  hiberni: () => S.union(S.line(14, 58, 14, 12, 5.4), S.arc(28, 14, 14, 5.4, 1.0 * Math.PI, 1.75 * Math.PI), S.arc(48, 16, 11, 5, 0.35 * Math.PI, 1.1 * Math.PI), S.line(53, 24, 16, 58, 5.4), S.line(22, 12, 22, 48, 1.9), S.line(29, 16, 29, 42, 1.9), S.line(36, 22, 36, 36, 1.9)),
+  caledonii: () => S.union(S.arc(20, 22, 14, 5, -0.9 * Math.PI, 0.55 * Math.PI), S.arc(20, 22, 6, 4.4, -0.2 * Math.PI, 1.1 * Math.PI), S.arc(44, 42, 14, 5, 0.1 * Math.PI, 1.55 * Math.PI), S.arc(44, 42, 6, 4.4, 0.8 * Math.PI, 2.1 * Math.PI), S.line(28, 34, 36, 30, 5)),
+  venedae: () => S.union(...[-2, -1, 0, 1, 2].map((i) => S.union(S.line(32, 42, 32 + i * 11, 10 + Math.abs(i) * 4, 3), S.ellipse(32 + i * 11.5, 11 + Math.abs(i) * 4, 4.4, 8.6))), S.line(22, 42, 42, 42, 5), S.poly([[27, 44], [37, 44], [46, 62], [18, 62]])),
+  bastarnae: () => S.union(S.ellipse(32, 34, 13, 21), S.sub(S.union(spear(8, 60, 56, 4), spear(56, 60, 8, 4)), S.ellipse(32, 34, 16, 24))),
+  scordisci: () => S.union(S.poly([[24, 24], [40, 24], [36, 46], [32, 63], [28, 46]]), S.line(16, 22, 48, 22, 5.4), S.line(32, 22, 32, 9, 6), S.line(23, 6, 41, 6, 6)),
+  ardiaei: () => S.union(S.arc(30, 48, 13, 6, -0.5 * Math.PI, 0.9 * Math.PI), S.arc(30, 24, 11.5, 6, 0.5 * Math.PI, 1.62 * Math.PI), S.poly([[32, 7], [46, 6], [56, 13], [46, 19], [33, 17]]), S.line(55, 13, 62, 9, 2), S.line(55, 13, 62, 17, 2), S.line(17, 52, 8, 60, 4)),
+  odrysians: () => { const half = S.poly([[30, 16], [18, 6], [6, 6], [2, 22], [6, 38], [18, 38], [30, 28]]); return S.union(half, mirror(half), S.line(32, 3, 32, 62, 5)); },
+  byzantium: () => S.sub(S.circle(32, 34, 27), S.circle(32, 21, 23)),
+  aetolia: () => S.union(S.sub(S.poly([[32, 1], [47, 27], [38, 44], [26, 44], [17, 27]]), S.line(32, 14, 32, 40, 2.4)), S.poly([[27, 46], [37, 46], [38, 62], [26, 62]])),
+  olbia: () => S.union(S.sub(S.union(S.ellipse(28, 32, 23, 13), S.poly([[46, 32], [62, 16], [58, 32], [62, 48]])), S.union(S.circle(15, 29, 3), S.arc(18, 32, 10, 2.4, -0.35 * Math.PI, 0.35 * Math.PI))), S.poly([[22, 21], [34, 9], [38, 22]]), S.poly([[26, 43], [32, 54], [37, 42]])),
+  sarmatians: () => S.union(S.ring(32, 40, 13, 5), S.line(32, 27, 32, 8, 5), S.arc(20, 8, 12, 5, 0, 0.9 * Math.PI), S.arc(44, 8, 12, 5, 0.1 * Math.PI, Math.PI), S.line(23, 50, 14, 62, 5), S.line(41, 50, 50, 62, 5)),
+  pergamon: () => S.union(S.line(32, 62, 32, 6, 4.6), S.circle(32, 5, 4.6), S.arc(32, 50, 11, 4.4, -0.5 * Math.PI, 0.5 * Math.PI), S.arc(32, 31, 10, 4.4, 0.5 * Math.PI, 1.5 * Math.PI), S.arc(32, 14, 9, 4.4, -0.35 * Math.PI, 0.5 * Math.PI), S.poly([[36, 3], [48, 1], [47, 10], [38, 10]])),
+  bithynia: () => S.sub(S.union(S.poly([[14, 60], [17, 22], [47, 22], [50, 60]]), S.rect(32, 19, 19, 4), S.rect(16, 10, 4, 6), S.rect(32, 10, 4, 6), S.rect(48, 10, 4, 6)), S.union(S.rect(32, 54, 6, 8), S.circle(32, 46, 6), S.rect(32, 31, 2, 4))),
+  galatia: () => S.sub(S.ellipse(32, 32, 18, 30), S.union(S.sub(S.line(32, 6, 32, 58, 3), S.ellipse(32, 32, 9, 12)), S.ring(32, 32, 9, 2.6))),
+  cappadocia: () => S.union(S.poly([[2, 60], [20, 34], [26, 40], [34, 26], [44, 42], [48, 38], [62, 60]]), ...Array.from({ length: 6 }, (_, i) => { const a = (i * Math.PI) / 3 - Math.PI / 2, c = Math.cos(a), s = Math.sin(a); return S.poly([[34 + c * 13, 13 + s * 13], [34 - s * 3.6, 13 + c * 3.6], [34 + s * 3.6, 13 - c * 3.6]]); })),
+  colchis: () => { const horn = S.union(S.arc(16, 26, 12, 6, -0.35 * Math.PI, 1.25 * Math.PI), S.arc(17, 27, 4, 4, 0, Math.PI)); return S.union(horn, mirror(horn), S.sub(S.poly([[22, 14], [42, 14], [44, 34], [38, 58], [26, 58], [20, 34]]), S.union(S.circle(26, 32, 2.4), S.circle(38, 32, 2.4)))); },
+  iberia: () => S.union(...[[18, 26], [32, 26], [46, 26], [25, 37], [39, 37], [32, 48], [32, 60]].map(([x, y]) => S.circle(x, y, 6.6)), S.line(32, 20, 32, 4, 3.4), S.poly([[32, 14], [38, 3], [54, 3], [58, 14], [46, 18]])),
+  albania: () => { const horn = S.arc(8, 34, 25, 6, -0.42 * Math.PI, 0.02 * Math.PI); return S.union(horn, mirror(horn), S.poly([[24, 30], [40, 30], [41, 42], [35, 58], [29, 58], [23, 42]]), S.poly([[24, 34], [10, 38], [22, 42]]), S.poly([[40, 34], [54, 38], [42, 42]])); },
+  atropatene: () => { const w = S.union(S.poly([[26, 22], [2, 20], [6, 27], [26, 29]]), S.poly([[26, 30], [8, 30], [13, 36], [26, 36]]), S.poly([[26, 37], [15, 39], [20, 44], [27, 43]])); return S.union(w, mirror(w), S.ring(32, 28, 10, 5), S.poly([[27, 40], [37, 40], [42, 56], [22, 56]])); },
+  bactria: () => S.union(S.poly([[26, 6], [38, 6], [43, 16], [36, 52], [28, 52], [21, 16]]), S.circle(32, 8, 8), S.circle(20, 16, 4), S.circle(44, 16, 4), S.circle(23, 29, 3.6), S.circle(41, 29, 3.6), S.line(32, 50, 32, 60, 6), S.line(26, 61, 38, 61, 4)),
+  dahae: () => S.union(spear(32, 62, 32, 2), spear(22, 60, 8, 10), spear(42, 60, 56, 10), S.line(20, 48, 44, 48, 4.6)),
+  lihyan: () => S.union(S.poly([[14, 30], [50, 30], [44, 42], [20, 42]]), S.poly([[14, 30], [12, 18], [22, 30]]), S.poly([[50, 30], [52, 18], [42, 30]]), S.poly([[27, 42], [37, 42], [42, 62], [22, 62]]), S.arc(28, 14, 6, 3.4, 0.5 * Math.PI, 1.5 * Math.PI), S.arc(34, 6, 5, 3.2, -0.5 * Math.PI, 0.5 * Math.PI), S.line(28, 20, 34, 24, 3)),
+  qedar: () => S.sub(S.union(S.poly([[2, 56], [14, 30], [30, 14], [34, 14], [50, 30], [62, 56]]), S.line(27, 6, 34, 16, 3), S.line(37, 6, 30, 16, 3)), S.union(S.poly([[24, 57], [32, 30], [40, 57]]), S.line(14, 40, 20, 57, 2), S.line(50, 40, 44, 57, 2))),
+  // states that a revolt brings to life: linked rings, a crown, a helmet over a sword
+  rebels_league: () => S.union(S.sub(S.ring(22, 32, 15, 6), S.circle(38, 21, 5)), S.sub(S.ring(42, 32, 15, 6), S.circle(26, 43, 5)), S.line(32, 2, 32, 10, 4), S.line(32, 54, 32, 62, 4)),
+  rebels_crown: () => S.union(S.poly([[6, 50], [4, 16], [19, 33], [32, 8], [45, 33], [60, 16], [58, 50]]), S.rect(32, 56, 26, 3.6), S.circle(4, 14, 4), S.circle(32, 7, 4.6), S.circle(60, 14, 4)),
+  rebels_generals: () => S.union(S.sub(S.poly([[14, 42], [15, 26], [23, 15], [32, 12], [41, 15], [49, 26], [50, 42], [41, 60], [36, 60], [36, 38], [28, 38], [28, 60], [23, 60]]), S.union(S.ellipse(23, 34, 4, 2.6), S.ellipse(41, 34, 4, 2.6))), S.arc(32, 24, 21, 7, -0.86 * Math.PI, -0.14 * Math.PI)),
   // anybody else
   other: () => S.union(S.ring(32, 32, 20, 5), S.circle(32, 32, 7)),
 };
@@ -1590,8 +1630,8 @@ function main() {
     preview.push(img);
   }
   fs.writeFileSync(path.join(ASSETS, 'ui.atlas'), atlasText(out.ui));
-  if (iconsOnly) {
-    console.log('Generated ' + Object.keys(sprites).length + ' icons and ui.atlas');
+  if (iconsOnly || args.includes('--ui-only')) {
+    console.log('Generated ' + (iconsOnly ? Object.keys(sprites).length + ' icons' : out.ui.length + ' ui images') + ' and ui.atlas');
     return;
   }
 

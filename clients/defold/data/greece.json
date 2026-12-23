@@ -3300,6 +3300,689 @@
             "prosperity": -3
           }
         ]
+      },
+      {
+        "key": "gr_theoric",
+        "weight": 40,
+        "countries": [
+          "athens"
+        ],
+        "once": true,
+        "scene": "games",
+        "choices": [
+          {
+            "ships": 3,
+            "concord": -6
+          },
+          {
+            "gold": -20,
+            "concord": 8,
+            "loyalty": 3
+          },
+          {
+            "ships": 2,
+            "rivals": -6,
+            "next": "gr_theoric2",
+            "after": 3
+          }
+        ]
+      },
+      {
+        "key": "gr_theoric2",
+        "weight": 0,
+        "countries": [
+          "athens"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "concord": 4,
+            "gold": 25
+          },
+          {
+            "ships": 1,
+            "gold": 25,
+            "rivals": -5
+          },
+          {
+            "favour": 8,
+            "rivals": 4
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_academy",
+        "weight": 40,
+        "countries": [
+          "athens"
+        ],
+        "once": true,
+        "scene": "sage",
+        "choices": [
+          {
+            "reform_points": 20,
+            "concord": -2
+          },
+          {
+            "prosperity": 3,
+            "influence": 3
+          },
+          {
+            "influence": 6,
+            "gold": -10
+          }
+        ]
+      },
+      {
+        "key": "gr_second_league",
+        "weight": 40,
+        "countries": [
+          "athens"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "min_season": 4,
+        "choices": [
+          {
+            "influence": 7,
+            "concord": 4
+          },
+          {
+            "gold": 60,
+            "influence": -3
+          },
+          {
+            "ships": 2,
+            "influence": 2
+          }
+        ]
+      },
+      {
+        "key": "gr_too_few",
+        "weight": 40,
+        "countries": [
+          "sparta"
+        ],
+        "once": true,
+        "scene": "mourning",
+        "choices": [
+          {
+            "recruits": 140,
+            "rivals": -6,
+            "next": "gr_too_few2",
+            "after": 4
+          },
+          {
+            "grain": -25,
+            "loyalty": 3,
+            "recruits": 60
+          },
+          {
+            "authority": 6,
+            "concord": -3
+          }
+        ]
+      },
+      {
+        "key": "gr_too_few2",
+        "weight": 0,
+        "countries": [
+          "sparta"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "recruits": 160,
+            "concord": -8,
+            "loyalty": 5
+          },
+          {
+            "gold": -45,
+            "concord": 5
+          },
+          {
+            "gold": 30,
+            "authority": -4,
+            "favour": 6
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_helots",
+        "weight": 40,
+        "countries": [
+          "sparta"
+        ],
+        "once": true,
+        "scene": "revolt",
+        "choices": [
+          {
+            "recruits": 150,
+            "gold": -15,
+            "concord": -2
+          },
+          {
+            "loyalty": -6,
+            "authority": 7
+          },
+          {
+            "loyalty": 4,
+            "influence": 2
+          }
+        ]
+      },
+      {
+        "key": "gr_persian_gold",
+        "weight": 40,
+        "countries": [
+          "sparta"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "gold": 80,
+            "influence": -6,
+            "concord": -4
+          },
+          {
+            "authority": 8,
+            "influence": 3
+          },
+          {
+            "ships": 2,
+            "influence": -4
+          }
+        ]
+      },
+      {
+        "key": "gr_sacred_band",
+        "weight": 40,
+        "countries": [
+          "thebes"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "choices": [
+          {
+            "gold": -45,
+            "recruits": 120,
+            "command": 2
+          },
+          {
+            "recruits": 90
+          },
+          {
+            "gold": -25,
+            "favour": 10,
+            "command": 1,
+            "next": "gr_sacred_band2",
+            "after": 4
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_sacred_band2",
+        "weight": 0,
+        "countries": [
+          "thebes"
+        ],
+        "once": true,
+        "scene": "victory",
+        "choices": [
+          {
+            "command": 2,
+            "reform_points": 12
+          },
+          {
+            "concord": 5
+          },
+          {
+            "gold": -40,
+            "influence": 7,
+            "glory": 2
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_hundred_ships",
+        "weight": 40,
+        "countries": [
+          "thebes"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "gold": -60,
+            "ships": 3
+          },
+          {
+            "gold": -45,
+            "ships": 2
+          },
+          {
+            "prosperity": 5,
+            "concord": 2
+          }
+        ]
+      },
+      {
+        "key": "gr_sown_men",
+        "weight": 40,
+        "countries": [
+          "thebes"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "piety": 10,
+            "favour": 5
+          },
+          {
+            "command": 1,
+            "authority": 3
+          },
+          {
+            "prosperity": 3
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_cudgels",
+        "weight": 40,
+        "countries": [
+          "argos"
+        ],
+        "once": true,
+        "scene": "revolt",
+        "choices": [
+          {
+            "authority": 8,
+            "concord": 4,
+            "next": "gr_cudgels2",
+            "after": 2
+          },
+          {
+            "gold": 65,
+            "concord": -10
+          },
+          {
+            "concord": -3,
+            "favour": 6
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_cudgels2",
+        "weight": 0,
+        "countries": [
+          "argos"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "concord": 10,
+            "influence": -2
+          },
+          {
+            "piety": 8,
+            "concord": 6,
+            "gold": -20
+          },
+          {
+            "influence": 5
+          }
+        ]
+      },
+      {
+        "key": "gr_hera_mares",
+        "weight": 40,
+        "countries": [
+          "argos"
+        ],
+        "once": true,
+        "scene": "games",
+        "choices": [
+          {
+            "gold": -25,
+            "piety": 10,
+            "concord": 4
+          },
+          {
+            "recruits": 60,
+            "command": 1
+          },
+          {
+            "prosperity": 3
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_old_claim",
+        "weight": 40,
+        "countries": [
+          "argos"
+        ],
+        "once": true,
+        "scene": "duel",
+        "with": "sparta",
+        "choices": [
+          {
+            "glory": 3,
+            "recruits": -40,
+            "relation": -12
+          },
+          {
+            "relation": 22,
+            "prosperity": 3
+          },
+          {
+            "authority": 4
+          }
+        ]
+      },
+      {
+        "key": "gr_tagus",
+        "weight": 40,
+        "countries": [
+          "thessaly"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "recruits": 160,
+            "authority": 6,
+            "rivals": -6,
+            "next": "gr_tagus2",
+            "after": 4
+          },
+          {
+            "recruits": 80,
+            "concord": 3
+          },
+          {
+            "concord": -4,
+            "influence": 4
+          }
+        ]
+      },
+      {
+        "key": "gr_tagus2",
+        "weight": 0,
+        "countries": [
+          "thessaly"
+        ],
+        "once": true,
+        "scene": "dagger",
+        "choices": [
+          {
+            "authority": 8,
+            "concord": -7
+          },
+          {
+            "concord": 7,
+            "authority": -3
+          },
+          {
+            "gold": -25,
+            "authority": 3
+          }
+        ]
+      },
+      {
+        "key": "gr_pythian",
+        "weight": 40,
+        "countries": [
+          "thessaly"
+        ],
+        "once": true,
+        "scene": "harvest",
+        "choices": [
+          {
+            "gold": -30,
+            "piety": 14,
+            "influence": 4
+          },
+          {
+            "glory": 3,
+            "influence": -5,
+            "piety": 6
+          },
+          {
+            "loyalty": 5,
+            "authority": -3
+          }
+        ]
+      },
+      {
+        "key": "gr_centaur",
+        "weight": 40,
+        "countries": [
+          "thessaly"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "choices": [
+          {
+            "recruits": 100,
+            "concord": -3
+          },
+          {
+            "gold": -40,
+            "recruits": 120,
+            "prosperity": 2
+          },
+          {
+            "concord": 4
+          }
+        ]
+      },
+      {
+        "key": "gr_pella",
+        "weight": 40,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "works",
+        "min_season": 3,
+        "choices": [
+          {
+            "gold": -45,
+            "city_prosperity": 14,
+            "influence": 5
+          },
+          {
+            "gold": -35,
+            "prosperity": 6
+          },
+          {
+            "recruits": 110,
+            "authority": 3
+          }
+        ]
+      },
+      {
+        "key": "gr_hostage_prince",
+        "weight": 40,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "with": "thebes",
+        "choices": [
+          {
+            "relation": 20,
+            "reform_points": 10,
+            "next": "gr_hostage_prince2",
+            "after": 5
+          },
+          {
+            "authority": 6,
+            "relation": -15
+          },
+          {
+            "relation": 8,
+            "concord": -3
+          }
+        ]
+      },
+      {
+        "key": "gr_hostage_prince2",
+        "weight": 0,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "victory",
+        "choices": [
+          {
+            "gold": -30,
+            "command": 2,
+            "recruits": 120
+          },
+          {
+            "command": 1,
+            "authority": 4
+          },
+          {
+            "concord": 5
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gr_gold_pangaion",
+        "weight": 40,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "loot",
+        "choices": [
+          {
+            "gold": 75,
+            "influence": -4
+          },
+          {
+            "gold": 20,
+            "influence": 7
+          },
+          {
+            "gold": -35,
+            "city_loyalty": 12,
+            "prosperity": 3
+          }
+        ]
+      },
+      {
+        "key": "gr_molossian_oath",
+        "weight": 40,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "concord": 8,
+            "authority": -2
+          },
+          {
+            "authority": 6,
+            "concord": -4
+          },
+          {
+            "influence": -3,
+            "authority": 4,
+            "reform_points": 12
+          }
+        ]
+      },
+      {
+        "key": "gr_dove_oracle",
+        "weight": 40,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "influence": 6,
+            "piety": -4
+          },
+          {
+            "piety": 10
+          },
+          {
+            "gold": 45,
+            "piety": -3,
+            "next": "gr_dove_oracle2",
+            "after": 3
+          }
+        ]
+      },
+      {
+        "key": "gr_dove_oracle2",
+        "weight": 0,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "gold": -45,
+            "prosperity": 6,
+            "concord": 3
+          },
+          {
+            "gold": -30,
+            "city_loyalty": 10
+          },
+          {
+            "gold": 55,
+            "concord": -5
+          }
+        ]
+      },
+      {
+        "key": "gr_marriage_sea",
+        "weight": 40,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "wedding",
+        "choices": [
+          {
+            "influence": 7,
+            "gold": -15
+          },
+          {
+            "authority": 5,
+            "piety": 5
+          },
+          {
+            "concord": 4,
+            "gold": -5
+          }
+        ]
       }
     ],
     "names": {
@@ -3518,6 +4201,12 @@
       "authority_base": 25,
       "authority_start": 30,
       "ruler_morale": 4
+    },
+    "schism": {
+      "cities": 7,
+      "concord": 40,
+      "chance": 50,
+      "share": 35
     }
   },
   "diplomacy": {
@@ -3559,7 +4248,85 @@
     "kin_culture": 6,
     "kin_faith": 3,
     "kin_strangers": -3,
-    "kin_government": 2
+    "kin_government": 2,
+    "passage_influence": 2,
+    "passage_relation": 5,
+    "passage_seasons": 12,
+    "call_influence": 3,
+    "call_relation": 20,
+    "joint_sieges": true,
+    "leader_from": 20,
+    "leader_lead": 112,
+    "leader_step": 5,
+    "leader_prize": 50
+  },
+  "naval": {
+    "lanes": [
+      [
+        "chalkis",
+        "opous"
+      ],
+      [
+        "karystos",
+        "athenai"
+      ],
+      [
+        "naxos",
+        "karystos"
+      ],
+      [
+        "naxos",
+        "epidauros"
+      ],
+      [
+        "naxos",
+        "gytheion"
+      ],
+      [
+        "kerkyra",
+        "buthroton"
+      ],
+      [
+        "kerkyra",
+        "ambrakia"
+      ],
+      [
+        "patrai",
+        "naupaktos"
+      ],
+      [
+        "patrai",
+        "stratos"
+      ]
+    ],
+    "per_coast": 1,
+    "per_port": 2,
+    "ship_gold": 40,
+    "ship_upkeep_milli": 2000,
+    "ship_seasons": 2,
+    "cultures": {
+      "ionian": 20,
+      "dorian": -5,
+      "laconian": -5,
+      "boeotian": -10,
+      "thessalian": -10,
+      "macedonian": 5
+    },
+    "reforms": {
+      "navigation": 20,
+      "engineering": 5
+    },
+    "landing_ratio": 150,
+    "control_ratio": 130,
+    "guard_pct": 15,
+    "sortie_pct": 60,
+    "catch_pct": 60,
+    "loss_pct": 45,
+    "battle_glory": 1,
+    "war_points": 5,
+    "raid_gold": 6,
+    "blockade_pct": 30,
+    "siege_pct": 70
   },
   "ai_character": {
     "home": 40,
@@ -3657,7 +4424,8 @@
           "prudent": -8
         },
         "interest": "war"
-      }
+      },
+      "fleet": 50
     },
     {
       "key": "raider",
@@ -3727,7 +4495,9 @@
           "just": -10,
           "learned": -8
         }
-      }
+      },
+      "fleet": 45,
+      "fleet_raids": true
     },
     {
       "key": "merchant",
@@ -3805,7 +4575,8 @@
           "diplomat": 5
         },
         "interest": "trade"
-      }
+      },
+      "fleet": 80
     },
     {
       "key": "guardian",
@@ -3882,7 +4653,8 @@
           "ambitious": -12
         },
         "interest": "faith"
-      }
+      },
+      "fleet": 60
     },
     {
       "key": "schemer",
@@ -3957,7 +4729,9 @@
           "learned": 6,
           "ambitious": 6
         }
-      }
+      },
+      "fleet": 50,
+      "fleet_raids": true
     },
     {
       "key": "consular",
@@ -4036,7 +4810,8 @@
           "learned": 6
         },
         "interest": "land"
-      }
+      },
+      "fleet": 65
     }
   ],
   "unit_types": {
@@ -4984,7 +5759,8 @@
       ],
       "laws": {
         "trade": "free_ports"
-      }
+      },
+      "ships": 5
     },
     {
       "key": "sparta",
@@ -5031,7 +5807,8 @@
       "laws": {
         "citizens": "closed",
         "army": "levy"
-      }
+      },
+      "ships": 2
     },
     {
       "key": "thebes",
@@ -5082,7 +5859,8 @@
             "ru": "Эгиды"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "argos",
@@ -5133,7 +5911,8 @@
             "ru": "Форониды"
           }
         }
-      ]
+      ],
+      "ships": 2
     },
     {
       "key": "thessaly",
@@ -5227,7 +6006,8 @@
             "ru": "Орестиды"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "epirus",
@@ -5268,6 +6048,81 @@
           "name": {
             "en": "Selloi",
             "ru": "Селлы"
+          }
+        }
+      ],
+      "ships": 2
+    },
+    {
+      "key": "rebels_league",
+      "name_key": "country.rebels_league",
+      "school": "base:greek",
+      "culture": "ionian",
+      "capital": "athenai",
+      "player": false,
+      "minor": true,
+      "reserve": true,
+      "gold": 0,
+      "grain": 0,
+      "recruits": 0,
+      "influence": 0,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "schemer",
+      "government": "league",
+      "houses": [
+        {
+          "key": "cities",
+          "interest": "trade",
+          "name": {
+            "en": "Cities of the league",
+            "ru": "Города союза"
+          }
+        },
+        {
+          "key": "captains",
+          "interest": "war",
+          "name": {
+            "en": "The captains",
+            "ru": "Военачальники"
+          }
+        }
+      ]
+    },
+    {
+      "key": "rebels_crown",
+      "name_key": "country.rebels_crown",
+      "school": "base:greek",
+      "culture": "ionian",
+      "capital": "athenai",
+      "player": false,
+      "minor": true,
+      "reserve": true,
+      "gold": 0,
+      "grain": 0,
+      "recruits": 0,
+      "influence": 0,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "conqueror",
+      "government": "kingdom",
+      "houses": [
+        {
+          "key": "pretender",
+          "interest": "war",
+          "name": {
+            "en": "House of the pretender",
+            "ru": "Дом претендента"
+          }
+        },
+        {
+          "key": "followers",
+          "interest": "land",
+          "name": {
+            "en": "His followers",
+            "ru": "Его сторонники"
           }
         }
       ]

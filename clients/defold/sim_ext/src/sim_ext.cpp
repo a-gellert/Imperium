@@ -262,6 +262,15 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         push_int_field(L, "games_cost_milli", c.games_cost_milli);
         push_int_field(L, "games_ready", c.games_ready);
         push_int_field(L, "trade_value_milli", c.trade_value_milli);
+        push_int_field(L, "ships", c.ships);
+        push_int_field(L, "ships_building", c.ships_building);
+        push_int_field(L, "ships_left", c.ships_left);
+        push_int_field(L, "ship_places", c.ship_places);
+        push_int_field(L, "ship_yards", c.ship_yards);
+        push_int_field(L, "sea_power", c.sea_power);
+        push_string_field(L, "fleet_task", c.fleet_task);
+        push_int_field(L, "fleet_target", c.fleet_target);
+        push_int_field(L, "blockaded_by", c.blockaded_by);
         push_int_field(L, "overlord", c.overlord);
         push_int_field(L, "coalition", c.coalition);
         push_int_field(L, "fears_us", c.fears_us);
@@ -362,7 +371,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             {"rations", c.budget.rations},   {"grain", c.budget.grain},         {"research", c.budget.research},
             {"influence", c.budget.influence}, {"piety", c.budget.piety}, {"waste", c.budget.waste}, {"spoiled", c.budget.spoiled},
             {"goods", c.budget.goods},       {"loans", c.budget.loans},
-            {"tribute", c.budget.tribute},
+            {"tribute", c.budget.tribute}, {"fleet", c.budget.fleet},
         };
         for (const auto& line : budget) push_int_field(L, line.first, line.second);
         lua_setfield(L, -2, "budget");
@@ -614,6 +623,32 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_rawseti(L, -2, static_cast<int>(i + 1));
     }
     lua_setfield(L, -2, "guarantees");
+    lua_newtable(L);  // rights of passage
+    for (std::size_t i = 0; i < cv.passages.size(); ++i) {
+        lua_newtable(L);
+        push_int_field(L, "a", cv.passages[i].a);
+        push_int_field(L, "b", cv.passages[i].b);
+        push_int_field(L, "until_season", cv.passages[i].until_season);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "passages");
+    lua_pushboolean(L, cv.passage ? 1 : 0);
+    lua_setfield(L, -2, "passage");
+    lua_pushboolean(L, cv.call_ally ? 1 : 0);
+    lua_setfield(L, -2, "call_ally");
+    lua_pushboolean(L, cv.naval ? 1 : 0);
+    lua_setfield(L, -2, "naval");
+    push_int_field(L, "ship_gold_milli", cv.ship_gold_milli);
+    push_int_field(L, "ship_upkeep_milli", cv.ship_upkeep_milli);
+    push_int_field(L, "ship_seasons", cv.ship_seasons);
+    lua_newtable(L);  // closed sea crossings
+    for (std::size_t i = 0; i < cv.closed_lanes.size(); ++i) {
+        lua_newtable(L);
+        push_int_field(L, "a", cv.closed_lanes[i].first);
+        push_int_field(L, "b", cv.closed_lanes[i].second);
+        lua_rawseti(L, -2, static_cast<int>(i + 1));
+    }
+    lua_setfield(L, -2, "closed_lanes");
 
     lua_newtable(L);  // alliances
     for (std::size_t i = 0; i < cv.alliances.size(); ++i) {

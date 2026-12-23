@@ -316,6 +316,7 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
             if (d > rt.cost[cur] || (cur != a.province && hostile_land(a, cur))) continue;
             for (u32 nb : province(cur).neighbors) {
                 if (is_winter() && province(nb).terrain == "mountains") continue;
+                if (sea_closed(cid, cur, nb) || border_closed(cid, cur, nb)) continue;
                 const std::int32_t step = move_cost(cur, nb);
                 if (step > reach || d + step >= rt.cost[nb]) continue;
                 rt.cost[nb] = d + step;
@@ -381,6 +382,15 @@ void Campaign::Impl::plan_country_armies(u32 cid, const CampaignAiStyle& style) 
             if (is_capital) t.value += style.capital_value;
             if (has_active_claim(cid, p.id)) t.value += 8;
             if (enemy[p.id] == 0 && p.max_resilience <= 2) t.value += style.weak_value;
+            if (diplomacy.joint_sieges && !country(cid).is_player) {
+                // A friend is already under the walls.
+                for (const CampaignArmyState& a : armies) {
+                    if (a.country == cid || a.province != p.id || !army_alive_check(a) || !fight_together(cid, a.country) || !at_war(a.country, p.controller)) continue;
+                    t.value += 10;
+                    t.regiments = std::max(2, t.regiments - 2);
+                    break;
+                }
+            }
         }
         t.value = t.value * (75 + static_cast<i64>(rng.bounded(51)));  // ±25%: campaigns differ by seed
         if (t.value > 0) targets.push_back(t);
@@ -611,9 +621,13 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
         const std::size_t its_wars = enemies_of(e.id).size();
         if (e.id == player_country && its_wars >= 2) continue;  // no pile-on against the player
         bool border = false;
+        const bool ruled_sea = naval.enabled && sea_power(e.id) > 0 && sea_power(e.id) * 100 >= sea_power(cid) * naval.landing_ratio;
         for (const CampaignProvinceState& p : provinces) {
             if (p.owner != e.id) continue;
-            for (u32 nb : p.neighbors) border = border || (province(nb).owner == cid && province(nb).controller == cid);
+            for (u32 nb : p.neighbors) {
+                if (ruled_sea && sea_lane(nb, p.id)) continue;  // no landing in the face of a stronger fleet
+                border = border || (province(nb).owner == cid && province(nb).controller == cid);
+            }
         }
         if (!border) continue;
         i64 against = country_strength(e.id);
@@ -828,6 +842,7 @@ void Campaign::Impl::run_ai_policy() {
         run_ai_diplomacy(cid, *style);
         run_ai_treaties(cid, *style);
         if (realm.enabled) run_ai_realm(cid, *style);
+        run_ai_fleet(cid, *style);
         run_ai_economy(cid, *style);
     }
     sync_vassal_wars();

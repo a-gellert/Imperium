@@ -6,6 +6,7 @@ local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
 local saves = require("lua.saves")
+local mods = require("lua.mods")
 local newgame = require("lua.screens.newgame")
 
 local M = {}
@@ -45,18 +46,21 @@ end
 
 local function draw_main(S, G)
 	local app, v = S.app, kit.view
-	if v.touch then kit.anchor(G, 640, 360, 640, 360, math.min(v.k, v.w / 1220, v.h / 640)) end
+	if v.tall then
+		kit.anchor(G, 306, 380, 640, 360, math.min(v.w / 520, v.h / 700, 1.45))
+	elseif v.touch then kit.anchor(G, 640, 360, 640, 360, math.min(v.k, v.w / 1220, v.h / 640)) end
 	kit.text({ parent = G, x = 99, y = 608, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM", color = theme.rgb(50, 16, 8, 0.85) })
 	local title = kit.text({ parent = G, x = 96, y = 612, w = 700, h = 90, font = "heading", scale = 2.6, text = "IMPERIUM", color = theme.gold_soft })
 	kit.fade_in(title, 0.5)
-	kit.text({ parent = G, x = 100, y = 545, w = 700, h = 26, scale = 0.72, color = theme.rgb(62, 22, 12),
+	local tag = kit.text({ parent = G, x = 100, y = 545, w = 700, h = 26, scale = 0.72, color = theme.rgb(62, 22, 12),
 		font = "heading", text = T("cl.menu.tagline", "Powers of the ancient world. Lead your people to glory.") })
+	if v.tall then kit.fit_text(tag, 420, 0.72, 0.4) end
 	local last = saves.latest()
 	local meta = last and saves.info(last)
-	local y = 462
+	local y, step = 476, 70
 	local function item(id, icon, text, style, on, enabled)
-		local b = kit.button({ id = id, parent = G, x = 306, y = y, w = 420, h = 64, icon = icon, scale = 1.35, style = style, text = text, on_click = on, enabled = enabled })
-		y = y - 78
+		local b = kit.button({ id = id, parent = G, x = 306, y = y, w = 420, h = 60, icon = icon, scale = 1.35, style = style, text = text, on_click = on, enabled = enabled })
+		y = y - step
 		return b
 	end
 	local go_on = item("continue", "hourglass", T("cl.btn.continue", "Continue"), "primary", function() app:load_game(last) end, last ~= nil)
@@ -68,6 +72,9 @@ local function draw_main(S, G)
 	item("new", "glory", T("cl.menu.new", "New game"), last and "normal" or "primary", function() S.go("new") end)
 	item("settings", "globe", T("cl.menu.settings", "Settings"), "normal", function() app:open_overlay("settings") end)
 	item("load", "save", T("cl.menu.load", "Load"), "normal", function() app:open_overlay("load") end, saves.any())
+	local list, on = mods.list(), 0
+	for _, m in ipairs(list) do on = on + (m.on and 1 or 0) end
+	item("mods", "reform", #list > 0 and F("cl.menu.mods_on", "Mods: %d of %d", on, #list) or T("cl.menu.mods", "Mods"), "normal", function() app:open_overlay("mods") end)
 	item("exit", "cross", T("cl.menu.exit", "Exit"), "dark", function() app:exit() end)
 	if not v.touch then
 		kit.text({ parent = G, x = 1270, y = 16, w = 400, h = 16, pivot = gui.PIVOT_E, scale = 0.8, color = theme.rgb(250, 230, 200, 0.7), text = "v0.4 · " .. l10n.lang() })
@@ -80,7 +87,7 @@ function M.refresh(S)
 	local v = kit.view
 	local cover = math.max(v.w / 1280, v.h / 720)
 	gui.set_size(S.bg, vmath.vector3(1280 * cover, 720 * cover, 0))
-	gui.set_size(S.shade, vmath.vector3(v.w, v.h, 0))
+	gui.set_size(S.shade, vmath.vector3(v.w + 2, v.h + 2, 0))
 	gui.set_enabled(S.dim, S.page == "new")
 	if S.page == "new" then newgame.draw(S, S.group) else draw_main(S, S.group) end
 end

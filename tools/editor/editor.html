@@ -333,7 +333,8 @@ const Core = (() => {
   const GOALS = ['build', 'own', 'cities', 'capitals', 'flourishing', 'great_works', 'reforms', 'trades', 'alliances', 'victories', 'treasury', 'piety', 'concord', 'low_tax', 'war', 'peace', 'council', 'law'];
   const EFFECTS = ['gold', 'grain', 'tax_pct', 'trade', 'prosperity', 'growth', 'loyalty', 'defence', 'recruits_pct', 'recruit_xp', 'recruit_discount', 'upkeep_discount', 'build_discount', 'morale', 'research', 'influence', 'piety', 'faith', 'tolerance'];
   const WAR = ['morale', 'infantry', 'cavalry', 'missiles', 'defence', 'charge', 'discipline', 'speed', 'stamina', 'rough', 'siege', 'march', 'supply', 'losses', 'experience'];
-  const OUTCOMES = ['favour', 'concord', 'rivals', 'house_influence', 'gold', 'grain', 'recruits', 'influence', 'piety', 'reform_points', 'glory', 'loyalty', 'city_loyalty', 'prosperity', 'city_prosperity', 'command', 'death'];
+  const OUTCOMES = ['favour', 'concord', 'rivals', 'house_influence', 'gold', 'grain', 'recruits', 'influence', 'piety', 'reform_points', 'glory', 'loyalty', 'city_loyalty', 'prosperity', 'city_prosperity', 'command', 'death', 'relation', 'authority', 'exhaustion', 'ships'];
+  const PLAYABLE = ['italy', 'italy_slice', 'greece', 'oikumene'];  // кампании, которые можно менять модом
 
   // Числа: [подпись, от, до, подсказка, множитель]. Границы — те же, что у загрузчика игры.
   const NUM = {
@@ -402,6 +403,9 @@ const Core = (() => {
       vassal_cities: ['Вассал: не больше городов', 1, 100, ''], vassal_cost: ['Вассал: цена в мире', 0, 100, ''], vassal_ratio: ['Вассал: перевес силы, %', 10, 1000, ''], vassal_relation: ['Вассал: нужны отношения', -100, 100, ''], vassal_influence: ['Вассал: влияние', 0, 50, ''],
       vassal_tribute_pct: ['Вассал: дань, %', 0, 100, ''], vassal_glory: ['Вассал: слава сразу', 0, 100, ''], vassal_season_glory: ['Вассал: слава по ходу', 0, 100, ''], vassal_relation_bonus: ['Вассал: отношения с господином', -100, 100, ''], freedom_relation: ['Свобода: отношения', -100, 100, ''],
       peace_gold: ['Выкуп за мир: золото', 1, 100000, ''], peace_gold_pct: ['Выкуп: доля казны, %', 0, 100, ''], peace_gold_cost: ['Выкуп: цена в мире', 0, 100, ''],
+      passage_influence: ['Право прохода: влияние', 0, 50, ''], passage_relation: ['Право прохода: нужны отношения', -100, 100, ''], passage_seasons: ['Право прохода: ходов', 1, 1000, ''],
+      call_influence: ['Призыв союзника: влияние', 0, 50, ''], call_relation: ['Призыв: нужны отношения', -100, 100, ''],
+      leader_from: ['Вождя по славе боятся с хода', 1, 1000, ''], leader_lead: ['Вождь: отрыв в славе, %', 100, 1000, '112 — на 12% больше второго'], leader_step: ['Вождь: страх растёт за ход', 0, 100, ''], leader_prize: ['Слава за город вождя, добавка %', 0, 400, 'За отнятое у него'],
       kin_culture: ['Один народ', -50, 50, 'Добавка к отношениям'], kin_faith: ['Одна вера', -50, 50, ''], kin_strangers: ['Ни народа, ни веры', -50, 50, 'Обычно меньше нуля'], kin_government: ['Одинаковое правление', -50, 50, ''],
     },
     character: {
@@ -409,7 +413,7 @@ const Core = (() => {
       rise_cities: ['Малое государство становится великим с городов', 0, 1000, '0 — никогда'], minor_ambition: ['Малое нападает само при честолюбии правителя от', 0, 1000, 'Честолюбие от 0 до 100'],
     },
     style: {
-      attack_ratio: ['Нападает армией при силе, %', 10, 1000, '100 — равные силы, больше — осторожнее'], war_ratio: ['Объявляет войну при силе, %', 10, 1000, ''], war_relation: ['Воюет при отношениях не выше', -100, 100, ''], max_wars: ['Войн сразу', 0, 8, ''],
+      fleet: ['Флот, % от возможного', 0, 100, 'Сколько эскадр держит из тех, что может содержать'], attack_ratio: ['Нападает армией при силе, %', 10, 1000, '100 — равные силы, больше — осторожнее'], war_ratio: ['Объявляет войну при силе, %', 10, 1000, ''], war_relation: ['Воюет при отношениях не выше', -100, 100, ''], max_wars: ['Войн сразу', 0, 8, ''],
       war_exhaustion_limit: ['Новая война при усталости до', 0, 10, ''], peace_exhaustion: ['Просит мира при усталости', 0, 10, ''], opportunism: ['Бьёт занятых войной', 0, 90, 'Насколько охотнее нападает на тех, кто уже воюет'],
       garrison: ['Держит у столицы, %', 0, 100, ''], capital_value: ['Ценность чужой столицы', 0, 100, ''], weak_value: ['Ценность слабого города', 0, 100, ''],
       regiments_per_province: ['Отрядов на 100 городов', 0, 1000, '210 — примерно 2 отряда на город'], gold_reserve: ['Запас золота', 0, 1000, ''], trades: ['Торговых договоров', 0, 8, ''], pacts: ['Договоров о ненападении', 0, 8, ''], alliances: ['Союзов', 0, 2, ''],
@@ -420,7 +424,16 @@ const Core = (() => {
     },
     government: { term: ['Выборы раз в, ходов', 0, 1000, '0 — выборов нет'], ruler_voice: ['Голос правителя, %', 0, 1000, '100 — как у обычного дома'], people_voice: ['Голос собрания', 0, 1000, '0 — собрания нет'] },
     trait: { boldness: ['Смелость', -100, 100, 'Больше — чаще нападает'], authority: ['Авторитет', -100, 100, ''], relations: ['Отношения с соседями', -100, 100, 'Когда человек правит'], chance: ['Вероятность получить, %', 0, 100, ''] },
-    event: { weight: ['Частота', 0, 1000, 'Обычно 10; 0 — только по цепочке'], min_season: ['Не раньше хода', 0, 1000, ''], favour_min: ['Расположение дома от', 0, 100, ''], favour_max: ['Расположение дома до', 0, 100, ''], concord_min: ['Согласие от', 0, 100, ''], concord_max: ['Согласие до', 0, 100, ''] },
+    event: { weight: ['Частота', 0, 1000, 'Обычно 10; 0 — только по цепочке'], min_season: ['Не раньше хода', 0, 1000, ''], favour_min: ['Расположение дома от', 0, 100, ''], favour_max: ['Расположение дома до', 0, 100, ''], concord_min: ['Согласие от', 0, 100, ''], concord_max: ['Согласие до', 0, 100, ''], max_season: ['Не позже хода', 0, 1000, '0 — без предела'] },
+    schism: { cities: ['Раскол возможен с городов', 0, 100, '0 — расколов не бывает, иначе от 4'], concord: ['Согласие ниже', 0, 100, 'При нём часть домов готова отделиться'], chance: ['Вероятность, %', 0, 100, 'За ход, пока согласие низкое'], share: ['Уходит городов, %', 1, 80, 'Отпадают самые нелояльные, связанные между собой'] },
+    naval: {
+      per_coast: ['Эскадр с приморского города', 0, 20, 'Сколько эскадр может содержать держава'], per_port: ['Ещё за порт', 0, 20, 'За каждый уровень порта'],
+      ship_gold: ['Цена эскадры, золото', 0, 1000000, ''], ship_upkeep_milli: ['Содержание за ход', 0, 1000000, '', 1000], ship_seasons: ['Строится ходов', 1, 40, ''],
+      landing_ratio: ['Высадка: перевес, %', 50, 1000, 'При таком перевесе врага на море войско через пролив не пройдёт'], control_ratio: ['Блокада: перевес, %', 50, 1000, 'Насколько надо быть сильнее, чтобы запереть порты'],
+      guard_pct: ['Защита у своих берегов, %', 0, 100, 'Добавка к силе'], sortie_pct: ['Флот выходит на бой при силе, %', 0, 1000, 'От силы врага'], catch_pct: ['Флоты встречаются, %', 0, 100, 'Вероятность боя за ход'],
+      loss_pct: ['Потери в бою, %', 1, 100, 'У проигравшего'], battle_glory: ['Слава за победу на море', 0, 100, ''], war_points: ['Победа на море: счёт войны', 0, 100, ''], raid_gold: ['Набег приносит, золото', 0, 1000000, ''],
+      blockade_pct: ['Блокада отнимает доход, %', 0, 100, 'У приморского города'], siege_pct: ['Блокада ускоряет осаду, %', 0, 100, ''],
+    },
     level: { gold: ['Цена', 1, 100000, ''], seasons: ['Ходов', 1, 40, ''], upkeep: ['Содержание', 0, 1000, ''], population: ['Нужно жителей', 0, 10000000, ''] },
     root: { start_season: ['Начальный ход', 1, 1000, ''], truce_seasons: ['Перемирие, ходов', 1, 100, ''], grain_price_milli: ['Цена зерна', 0, 100000, 'Золота за единицу', 1000] },
     difficulty: { gold: ['Добавка золота игроку', 0, 100000, ''], caution: ['Осторожность соперников, %', 10, 1000, '100 — обычная; больше — реже нападают на игрока'] },
@@ -438,11 +451,14 @@ const Core = (() => {
       if (!o || !isObj(o[k])) return;
       for (const x of Object.keys(o[k])) cb(kind, x, { ...w, at, set: v => renameProp(o[k], x, v), del: () => { delete o[k][x]; } });
     };
+    const pairs0 = list => { for (let i = (list || []).length - 1; i >= 0; i--) for (const k of [0, 1]) if (list[i]) { const row = list[i]; cb('province', row[k], { sec: 'naval', id: null, at: 'пролив', set: v => { row[k] = v; }, del: () => { const n = list.indexOf(row); if (n >= 0) list.splice(n, 1); } }); } };
     for (const [k, u] of Object.entries(d.unit_types || {})) {
       const w = { sec: 'units', id: k }, n = u.needs || {};
       many(u, 'traits', 'utrait', w, 'свойства'); one(u, 'tactics_role', 'role', w, 'место в строю'); one(u, 'replaces', 'unit', w, 'заменяет');
       one(n, 'building', 'building', w, 'нужна постройка'); one(n, 'reform', 'reform', w, 'нужна реформа'); one(n, 'goods', 'goods', w, 'нужен товар'); one(n, 'via', 'culture', w, 'наёмники через'); many(n, 'cultures', 'culture', w, 'культуры'); many(n, 'regions', 'province', w, 'города');
     }
+    pairs0(d.naval && d.naval.lanes);
+    if (d.naval) { const w = { sec: 'naval', id: null }; keys(d.naval, 'cultures', 'culture', w, 'мореходы'); keys(d.naval, 'reforms', 'reform', w, 'реформы'); }
     const r = d.realm;
     if (r) {
       (r.reforms || []).forEach(o => many(o, 'requires', 'reform', { sec: 'reforms', id: o.key }, 'требует'));
@@ -460,7 +476,7 @@ const Core = (() => {
         if (o.type === 'law') one(o, 'param', 'lawopt', w, 'закон');
         if (o.type === 'own') many(o, 'list', 'province', w, 'города');
       });
-      (p.events || []).forEach(o => { const w = { sec: 'events', id: o.key }; many(o, 'governments', 'government', w, 'правления'); (o.choices || []).forEach((c, i) => one(c, 'next', 'event', w, 'выбор ' + (i + 1) + ' ведёт к')); });
+      (p.events || []).forEach(o => { const w = { sec: 'events', id: o.key }; many(o, 'governments', 'government', w, 'правления'); many(o, 'countries', 'country', w, 'чьё событие'); many(o, 'cultures', 'culture', w, 'народы'); one(o, 'with', 'country', w, 'другая страна'); (o.choices || []).forEach((c, i) => one(c, 'next', 'event', w, 'выбор ' + (i + 1) + ' ведёт к')); });
       (p.traits || []).forEach(o => many(o, 'bars', 'trait', { sec: 'traits', id: o.key }, 'не вместе с'));
       keys(p, 'names', 'culture', { sec: 'names', id: null }, 'имена');
     }
@@ -574,7 +590,7 @@ const Core = (() => {
 
     const p = d.politics;
     if (p) {
-      num('politics', p, 'politics', null); if (p.loans) num('loans', p.loans, 'politics', null); if (p.leaders) num('leaders', p.leaders, 'politics', null);
+      num('politics', p, 'politics', null); if (p.schism) { num('schism', p.schism, 'politics', null); if (p.schism.cities > 0 && p.schism.cities < 4) add('politics', null, 'Раскол: нужно от 4 городов (или 0, чтобы выключить)'); } if (p.loans) num('loans', p.loans, 'politics', null); if (p.leaders) num('leaders', p.leaders, 'politics', null);
       for (const [l, sec, what] of [[p.interests, 'interests', 'Интерес'], [p.governments, 'governments', 'Правление'], [p.traits, 'traits', 'Черта'], [p.laws, 'laws', 'Закон'], [p.privileges, 'privileges', 'Привилегия'], [p.demands, 'demands', 'Требование'], [p.ambitions, 'ambitions', 'Цель'], [p.events, 'events', 'Событие']]) dup(l, sec, what);
       if (!(p.interests || []).length || !(p.traits || []).length || !(p.governments || []).length) add('politics', null, 'Нужны хотя бы один интерес, одна черта и одно правление');
       (p.interests || []).forEach(o => fx(o.effects, EFFECTS, 'interests', o.key, 'Действие'));
@@ -608,6 +624,10 @@ const Core = (() => {
         l.forEach((c, i) => { fx(c, OUTCOMES, 'events', o.key, 'Выбор ' + (i + 1), 10000, ['next', 'after']); if (c.after !== undefined && !c.next) add('events', o.key, `Выбор ${i + 1}: задана задержка, но нет следующего события`, true); });
         if (!l.some(c => !(c.gold < 0) && !(c.influence < 0) && !(c.piety < 0))) add('events', o.key, 'Нужен хотя бы один ответ без траты золота, влияния и благочестия');
         if (o.weight === 0 && !led.has(o.key)) add('events', o.key, 'Частота 0 и никто сюда не ведёт: событие не появится', true);
+        if (o.max_season && o.max_season < (o.min_season ?? 2)) add('events', o.key, 'Последний ход раньше первого: событие не появится', true);
+        if (o.with_war && !o.with) add('events', o.key, 'Задана война или мир с другой страной, а страна не выбрана', true);
+        if (l.some(c => c.relation) && !o.with) add('events', o.key, 'Отношения меняются, а другая страна не выбрана', true);
+        if (l.some(c => c.ships) && !d.naval) add('events', o.key, 'Эскадры в ответе, а флота в кампании нет', true);
         if ((o.favour_min ?? 0) > (o.favour_max ?? 100) || (o.concord_min ?? 0) > (o.concord_max ?? 100)) add('events', o.key, 'Нижняя граница больше верхней');
       });
       for (const [c, n] of Object.entries(p.names || {})) if ((n.ru || []).length !== (n.en || []).length) add('names', c, `Имён по-русски ${(n.ru || []).length}, по-английски ${(n.en || []).length}`, true);
@@ -622,7 +642,9 @@ const Core = (() => {
     cs.forEach(c => {
       num('country', c, 'countries', c.key, ['gold', 'grain', 'recruits', 'influence']);
       for (const k of ['name_key', 'school', 'culture', 'capital']) if (!c[k]) add('countries', c.key, `Не задано поле ${k}`);
-      if (byP.has(c.capital) && byP.get(c.capital).owner !== c.key) add('countries', c.key, 'Столица принадлежит другой стране');
+      if (c.reserve && !c.minor) add('countries', c.key, 'Флаг для мятежников должен быть малым государством');
+      if (c.ships !== undefined && !(Number.isInteger(c.ships) && c.ships >= 0 && c.ships <= 1000)) add('countries', c.key, 'Эскадр: от 0 до 1000');
+      if (!c.reserve && byP.has(c.capital) && byP.get(c.capital).owner !== c.key) add('countries', c.key, 'Столица принадлежит другой стране');
       if (p) {
         if (!c.government) add('countries', c.key, 'Не выбрано правление');
         const n = (c.houses || []).length;
@@ -630,7 +652,8 @@ const Core = (() => {
         dup(c.houses, 'countries', 'Дом');
         (c.houses || []).forEach(x => { if (!x.interest) add('countries', c.key, `Дом ${x.key}: не выбран интерес`); });
       }
-      if (!ps.some(x => x.owner === c.key)) add('countries', c.key, 'У страны нет ни одного города');
+      if (c.reserve && ps.some(x => x.owner === c.key)) add('countries', c.key, 'Флаг для мятежников не может владеть городом с начала');
+      if (!c.reserve && !ps.some(x => x.owner === c.key)) add('countries', c.key, 'У страны нет ни одного города');
     });
     if (ps.length < 2 || ps.length > 200) add('provinces', null, 'Провинций должно быть от 2 до 200');
     ps.forEach(x => {
@@ -689,6 +712,16 @@ const Core = (() => {
         if (name === 'relations' && !(Number.isInteger(w.value) && Math.abs(w.value) <= 100)) add('relations', null, `Отношения ${w.a} — ${w.b}: от −100 до 100`);
       });
     }
+    if (d.naval) {
+      num('naval', d.naval, 'naval', null);
+      if (!r) add('naval', null, 'Флот работает только вместе с хозяйством');
+      (d.naval.lanes || []).forEach(([a, b]) => {
+        if (!byP.has(a) || !byP.has(b)) return;
+        if (!(byP.get(a).neighbors || []).includes(b)) add('naval', null, `Пролив «${a}» — «${b}»: города не соседи`);
+        if (!byP.get(a).coast || !byP.get(b).coast) add('naval', null, `Пролив «${a}» — «${b}»: оба города должны быть у моря`);
+      });
+      for (const [k, v] of [...Object.entries(d.naval.cultures || {}), ...Object.entries(d.naval.reforms || {})]) if (!Number.isInteger(v) || Math.abs(v) > 100) add('naval', null, `«${k}»: от −100 до 100`);
+    }
     if (d.diplomacy) {
       num('diplomacy', d.diplomacy, 'diplomacy', null);
       if (d.diplomacy.coalition_until > d.diplomacy.coalition_from) add('diplomacy', null, 'Коалиция распадается позже, чем собирается');
@@ -737,7 +770,48 @@ const Core = (() => {
     for (const [k, v] of all) data[k] = v;
   }
 
-  return { parse, serialize, eq, clone, isObj, lua, NUM, TERRAINS, STANCES, UNIT_TRAITS, ROLES, MOMENTS, GOALS, EFFECTS, WAR, OUTCOMES, RU_KIND, eachRef, renameProp, known, check, holes, plural, insertKey };
+  // --- мод: разница двух наборов данных. В игре её накладывает json_tree.merge, правила те же ---
+  // null удаляет поле; список записей с ключом меняется по записям ({key, $remove: true} убирает), прочие списки — целиком.
+  const same = (a, b) => {
+    if (a === b) return true;
+    if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]));
+    if (!isObj(a) || !isObj(b)) return false;
+    const k = Object.keys(a);
+    return k.length === Object.keys(b).length && k.every(x => x in b && same(a[x], b[x]));
+  };
+  const keyed = l => l.every(x => isObj(x) && typeof x.key === 'string') && new Set(l.map(x => x.key)).size === l.length;
+  function applyPatch(base, patch) {
+    if (isObj(base) && isObj(patch)) {
+      for (const [k, v] of Object.entries(patch)) if (v === null) delete base[k]; else base[k] = applyPatch(base[k], v);
+      return base;
+    }
+    if (Array.isArray(base) && Array.isArray(patch) && patch.length && keyed(patch) && keyed(base)) {
+      const at = new Map(base.map((x, i) => [x.key, i])), gone = new Set();
+      for (const x of patch) {
+        const i = at.get(x.key);
+        if (x.$remove === true) { if (i !== undefined) gone.add(i); } else if (i !== undefined) base[i] = applyPatch(base[i], x); else base.push(x);
+      }
+      return base.filter((_, i) => !gone.has(i));
+    }
+    return patch;
+  }
+  function makePatch(a, b) {
+    if (isObj(a) && isObj(b)) {
+      const out = {};
+      for (const k of Object.keys(a)) if (!(k in b)) out[k] = null;
+      for (const k of Object.keys(b)) if (!(k in a)) out[k] = clone(b[k]); else if (!same(a[k], b[k])) out[k] = makePatch(a[k], b[k]);
+      return out;
+    }
+    if (Array.isArray(a) && Array.isArray(b) && b.length && keyed(a) && keyed(b)) {
+      const was = new Map(a.map(x => [x.key, x])), now = new Set(b.map(x => x.key)), out = [];
+      for (const x of a) if (!now.has(x.key)) out.push({ key: x.key, $remove: true });
+      for (const x of b) if (!was.has(x.key)) out.push(clone(x)); else if (!same(was.get(x.key), x)) out.push({ key: x.key, ...makePatch(was.get(x.key), x) });
+      if (same(applyPatch(clone(a), clone(out)), b)) return out;  // порядок записей тоже важен: не сошлось — пишем список целиком
+    }
+    return clone(b);
+  }
+
+  return { same, applyPatch, makePatch, PLAYABLE, parse, serialize, eq, clone, isObj, lua, NUM, TERRAINS, STANCES, UNIT_TRAITS, ROLES, MOMENTS, GOALS, EFFECTS, WAR, OUTCOMES, RU_KIND, eachRef, renameProp, known, check, holes, plural, insertKey };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -918,7 +992,7 @@ const RU = {
   branch: { economy: 'Экономика', war: 'Война', state: 'Государство и вера' },
   effect: { gold: 'Золото', grain: 'Зерно', tax_pct: 'Налоги, %', trade: 'Доход с торговли', prosperity: 'Процветание', growth: 'Рост населения, ‰', loyalty: 'Лояльность', defence: 'Оборона города', recruits_pct: 'Рекруты, %', recruit_xp: 'Опыт новобранцев', recruit_discount: 'Скидка на набор, %', upkeep_discount: 'Скидка на содержание войска, %', build_discount: 'Скидка на стройку, %', morale: 'Мораль в бою', research: 'Очки реформ', influence: 'Влияние', piety: 'Благочестие', faith: 'Распространение веры', tolerance: 'Терпимость, %' },
   war: { morale: 'Мораль', infantry: 'Удар пехоты, %', cavalry: 'Удар конницы, %', missiles: 'Стрелки, %', defence: 'Защита, %', charge: 'Натиск, %', discipline: 'Дисциплина', speed: 'Скорость, %', stamina: 'Выносливость', rough: 'В лесу и на холмах, %', siege: 'Осада', march: 'Дальность марша', supply: 'Бережливость обоза, %', losses: 'Спасено раненых, %', experience: 'Опыт после боя' },
-  outcome: { favour: 'Расположение дома', concord: 'Согласие', rivals: 'Расположение остальных домов', house_influence: 'Влияние дома', gold: 'Золото', grain: 'Зерно', recruits: 'Рекруты', influence: 'Влияние державы', piety: 'Благочестие', reform_points: 'Очки реформ', glory: 'Слава', loyalty: 'Лояльность везде', city_loyalty: 'Лояльность города', prosperity: 'Процветание везде', city_prosperity: 'Процветание города', command: 'Полководство человека', death: 'Смерть человека (1)' },
+  outcome: { favour: 'Расположение дома', concord: 'Согласие', rivals: 'Расположение остальных домов', house_influence: 'Влияние дома', gold: 'Золото', grain: 'Зерно', recruits: 'Рекруты', influence: 'Влияние державы', piety: 'Благочестие', reform_points: 'Очки реформ', glory: 'Слава', loyalty: 'Лояльность везде', city_loyalty: 'Лояльность города', prosperity: 'Процветание везде', city_prosperity: 'Процветание города', command: 'Полководство человека', death: 'Смерть человека (1)', relation: 'Отношения с другой страной', authority: 'Авторитет правителя', exhaustion: 'Усталость от войны', ships: 'Эскадры' },
 };
 function nameOf(kind, key, lang = 'ru') {
   if (key === undefined || key === null || key === '') return '';
@@ -934,6 +1008,7 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 function effectText(prefix, k, v, lang = S.lang) {
   const t = text(prefix + k, lang);
   if (!t) return k + ' ' + signed(v);
+  if (k === 'relation') return t.replace('%s', signed(v)).replace(/ *%s/, '');
   return t.replace('%s', /discount/.test(k) ? v : signed(v)).replace(/%%/g, '%');
 }
 
@@ -964,7 +1039,7 @@ function recheck() {
     try { found = Core.check(d); } catch (e) { found = [{ sec: 'raw', id: null, text: 'Данные устроены не так, как ждёт игра: ' + e.message }]; }
     found.forEach(x => out.push({ ...x, scn: n }));
     if (d.title_key) T(n, 'campaign', null, d.title_key, 'название');
-    (d.countries || []).forEach(c => { T(n, 'countries', c.key, c.name_key, 'название'); if (d.realm && !c.minor) T(n, 'countries', c.key, 'cl.pick.' + c.key, 'описание'); if (!S.docs.get('lua:colours')?.data[c.key]) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: 'Не задан цвет страны' }); if (S.assets.size && !S.assets.has(`ui/emblem_${c.key}.png`)) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: `Нет герба emblem_${c.key}.png, игра покажет общий` }); });
+    (d.countries || []).forEach(c => { T(n, 'countries', c.key, c.name_key, 'название'); if (d.realm && !c.minor) T(n, 'countries', c.key, 'cl.pick.' + c.key, 'описание'); if (!S.docs.get('lua:colours')?.data[c.key]) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: 'Не задан цвет страны' }); if (S.assets.size && !S.assets.has(`ui/emblem_${sign(c.key)}.png`)) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: `Нет герба emblem_${c.key}.png, игра покажет общий` }); });
     (d.provinces || []).forEach(c => T(n, 'provinces', c.key, c.name_key, 'название'));
     (d.armies || []).forEach(c => c.name_key && T(n, 'armies', c.key, c.name_key, 'название'));
     Object.keys(d.unit_types || {}).forEach(k => { T(n, 'units', k, 'unit.' + tail(k), 'название'); if (d.realm) T(n, 'units', k, 'unit.' + tail(k) + '.text', 'описание'); });
@@ -1082,10 +1157,10 @@ function effects(o, k, dict, prefix, { title, own } = {}) {
       const inp = h('input', { type: 'number', value: e[n], onchange: () => put(x => { x[n] = Math.round(+inp.value) || 0; }) });
       const sel = h('select', { onchange: () => put(x => Core.renameProp(x, n, sel.value)) }, names.filter(x => x === n || !(x in e)).map(x => h('option', { value: x }, RU[dict][x])), names.includes(n) ? null : h('option', { value: n }, '⚠ ' + n));
       sel.value = n;
-      const good = e[n] * (n === 'death' ? -1 : 1);
+      const good = e[n] * (n === 'death' || n === 'exhaustion' ? -1 : 1);
       kids.push(sel, inp, h('span', { className: 'see ' + (good > 0 ? 'plus' : good < 0 ? 'minus' : '') }, effectText(prefix, n, e[n], 'ru')), btn('×', () => put(x => { delete x[n]; }), 'flat', 'Убрать'));
     }
-    kids.push(h('select', { onchange: ev => { const v = ev.target.value; if (v) put(x => { x[v] = v === 'death' ? 1 : 5; }); } }, h('option', { value: '' }, '+ добавить действие'), names.filter(x => !(x in e)).map(x => h('option', { value: x }, RU[dict][x]))));
+    kids.push(h('select', { onchange: ev => { const v = ev.target.value; if (v) put(x => { x[v] = v === 'death' || v === 'exhaustion' || v === 'ships' ? 1 : 5; }); } }, h('option', { value: '' }, '+ добавить действие'), names.filter(x => !(x in e)).map(x => h('option', { value: x }, RU[dict][x]))));
     box.replaceChildren(...kids);
   };
   draw();
@@ -1206,7 +1281,7 @@ function scene(o) {
     const l = S.lang, c = D().countries.find(x => x.player) || D().countries[0], house = c.houses?.[0], who = P().names?.[c.culture]?.[l]?.[0] || 'NN';
     const fill = s => (s || '…').replace(/\{person\}/g, who).replace(/\{house\}/g, house ? house.name[l] : '…').replace(/\{city\}/g, nameOf('province', c.capital, l)), k = 'pol.event.' + o.key;
     const pics = S.docs.get('lua:scenes')?.data || {};
-    box.replaceChildren(h('div', { className: 'scene' }, pic(`vases/vase_${pics[o.key] || 'council'}.png`), h('div', {}, h('h3', {}, fill(text(k, l))), h('p', {}, fill(text(k + '.text', l))),
+    box.replaceChildren(h('div', { className: 'scene' }, pic(`vases/vase_${o.scene || pics[o.key] || 'council'}.png`), h('div', {}, h('h3', {}, fill(text(k, l))), h('p', {}, fill(text(k + '.text', l))),
       (o.choices || []).map((x, i) => h('div', { className: 'ans' }, fill(text(`${k}.${i + 1}`, l)), h('small', {}, [...Core.OUTCOMES.filter(n => x[n]).map(n => effectText('cl.out.', n, x[n], l)), x.next ? text('cl.out.next', l) : null].filter(Boolean).join(' · ') || text('cl.out.nothing', l)))))));
   };
   live.push(draw); draw();
@@ -1215,13 +1290,15 @@ function scene(o) {
   return h('div', {}, box, h('div', { style: 'margin-top:8px' }, sw));
 }
 function vasePicker(o) {
-  const doc = S.docs.get('lua:scenes');
-  if (!doc) return null;
+  const doc = S.docs.get('lua:scenes'), now = () => o.scene || doc?.data[o.key] || 'council';
+  touch(o, 'scene');
   const box = h('div', { className: 'pics' }), all = [...S.assets].filter(x => x.startsWith('vases/vase_')).map(x => x.slice(11, -4));
-  const draw = () => box.replaceChildren(...all.map(v => h('button', { type: 'button', className: (doc.data[o.key] || 'council') === v ? 'on' : '', title: v, onclick: () => { edit('Картина события', () => { doc.data[o.key] = v; }); draw(); } }, pic(`vases/vase_${v}.png`), h('small', {}, v))));
+  const draw = () => box.replaceChildren(...all.map(v => h('button', { type: 'button', className: now() === v ? 'on' : '', title: v, onclick: () => { edit('Картина события', () => { o.scene = v; }); draw(); } }, pic(`vases/vase_${v}.png`), h('small', {}, v))));
   draw();
   return group('Картина', box);
 }
+// У части стран герб лежит под другим именем (M.SIGN в theme.lua).
+const sign = key => new RegExp('M\\.SIGN = \\{[^}]*\\b' + key + ' = "(\\w+)"').exec(S.docs.get('lua:colours')?.text || '')?.[1] || key;
 const mini = (path, exists = path) => S.assets.has(exists) ? pic(path) : null;
 const swatch = c => h('span', { className: 'sw', style: `background:rgb(${c})` });
 const removable = (list, i, title, label) => btn('Удалить', () => edit(label, () => list.splice(i, 1), true), 'flat danger', title);
@@ -1252,7 +1329,7 @@ const SECTIONS = {
         flag(v, 'require_original_capital', 'Нельзя потерять столицу'), num(v, 'fortresses_needed', ['Сколько крепостей удержать', 0, 64, ''], ''), pickMany(v, 'fortresses', 'Крепости цели', 'province'))),
       v.glory ? (touch(v, 'glory'), group('Слава', grid(nums(v.glory, 'glory')), rest(v.glory))) : null,
       group('Общие правила', grid(nums(d, 'root'), flag(d, 'ai_develop', 'Соперники строят и развиваются'))),
-      ...['realm', 'politics', 'diplomacy', 'ai_character', 'characters', 'ai_styles', 'unit_types', 'countries', 'provinces', 'river_edges', 'armies', 'wars', 'war', 'relations', 'alliances', 'victory', 'difficulty_levels'].map(k => (touch(d, k), null)), rest(v), rest(d),
+      ...['realm', 'politics', 'diplomacy', 'naval', 'ai_character', 'characters', 'ai_styles', 'unit_types', 'countries', 'provinces', 'river_edges', 'armies', 'wars', 'war', 'relations', 'alliances', 'victory', 'difficulty_levels'].map(k => (touch(d, k), null)), rest(v), rest(d),
     ];
   } },
   difficulty: { g: 'Кампания', t: 'Сложность', when: d => d.difficulty_levels, ...L(() => D().difficulty_levels, 'difficulty', usual(() => ({ player: {}, others: {} }), o => [
@@ -1260,7 +1337,7 @@ const SECTIONS = {
     grid(nums(o, 'difficulty')), group('Игроку', effects(o, 'player', 'effect', 'cl.eff.')), group('Соперникам', effects(o, 'others', 'effect', 'cl.eff.')), hint('«Обычная» сложность — без поправок, поэтому её в списке нет. Названия новых уровней надо добавить и в экран новой игры.')])) },
 
   countries: { g: 'Мир', t: 'Страны', ...L(() => D().countries, 'country', {
-    icon: o => mini(`ui/emblem_${o.key}.png`) || swatch(colourOf(o.key)), sub: o => D().realm ? nameOf('style', o.ai_style) : o.culture,
+    icon: o => mini(`ui/emblem_${sign(o.key)}.png`) || swatch(colourOf(o.key)), sub: o => D().realm ? nameOf('style', o.ai_style) : o.culture,
     fresh: k => ({ name_key: 'country.' + k, school: 'base:greek', culture: options('culture')[0][0], capital: '', player: false, gold: 100, grain: 40, recruits: 50, influence: 8, tax_rate_bp: 10000, sword_reserve_morale: false, hill_infantry_speed: false, ...(P() ? { government: P().governments[0].key, houses: [] } : {}) }),
     form: o => {
       ['name_key', 'houses', 'laws', 'player'].forEach(k => touch(o, k));
@@ -1272,8 +1349,8 @@ const SECTIONS = {
         text2(o.name_key, 'Название', { scoped: false }), D().realm ? text2('cl.pick.' + o.key, 'Описание при выборе страны', { big: true, scoped: false }) : null,
         D().realm ? null : text2('ui.tag.' + o.key, 'Сокращение', { scoped: false }),
         group('Главное', grid(pickOne(o, 'capital', 'Столица', D().provinces.filter(x => x.owner === o.key || x.key === o.capital).map(x => [x.key, nameOf('province', x.key)]), { link: 'provinces' }), pickOne(o, 'culture', 'Народ', 'culture', { tip: 'Определяет веру, имена и часть войск' }), pickOne(o, 'school', 'Военная школа', schools),
-          D().ai_styles ? pickOne(o, 'ai_style', 'Как правит ИИ', 'style', { link: 'styles' }) : null, col ? field('Цвет на карте', ci) : null, flag(o, 'minor', 'Малое государство: игроку не выбрать', 'В споре за славу не участвует, пока не вырастет до великого'), flag(o, 'sword_reserve_morale', 'Мечники в резерве держат мораль'), flag(o, 'hill_infantry_speed', 'Пехота быстрее на холмах'))),
-        group('Начальные запасы', grid(nums(o, 'country'))),
+          D().ai_styles ? pickOne(o, 'ai_style', 'Как правит ИИ', 'style', { link: 'styles' }) : null, col ? field('Цвет на карте', ci) : null, flag(o, 'minor', 'Малое государство: игроку не выбрать', 'В споре за славу не участвует, пока не вырастет до великого'), flag(o, 'reserve', 'Флаг для мятежников', 'Страны нет на карте, пока чья-то держава не расколется'), flag(o, 'sword_reserve_morale', 'Мечники в резерве держат мораль'), flag(o, 'hill_infantry_speed', 'Пехота быстрее на холмах'))),
+        group('Начальные запасы', grid(nums(o, 'country'), D().naval ? num(o, 'ships', ['Эскадр', 0, 1000, 'Боевой флот в начале'], 0) : null)),
         p ? group('Правление и законы', grid(pickOne(o, 'government', 'Правление', 'government', { link: 'governments' }), p.laws.filter(l => !l.constitution).map(l => {
           const s = h('select', { onchange: () => edit('Закон страны', () => { o.laws ??= {}; if (s.value) o.laws[l.key] = s.value; else delete o.laws[l.key]; if (!Object.keys(o.laws).length) delete o.laws; }) }, h('option', { value: '' }, 'По обычаю'), l.options.slice(1).map(x => h('option', { value: x.key }, text(`pol.law.${l.key}.${x.key}`) || x.key)));
           s.value = o.laws?.[l.key] || ''; return field(cap(nameOf('law', l.key)), s);
@@ -1303,7 +1380,7 @@ const SECTIONS = {
         group('Соседи и дороги', pickMany(o, 'neighbors', 'Соседние города', 'province', { tip: 'Связь двусторонняя: у соседа она появится сама', then: (a, v) => tie(v, a === 'add') }), h('p', { className: 'lab' }, 'Граница по реке (переход стоит дороже)'), rivers)];
     } }) },
   armies: { g: 'Мир', t: 'Армии', ...L(() => D().armies, 'army', {
-    icon: o => mini(`ui/emblem_${o.country}.png`) || swatch(colourOf(o.country)), sub: o => nameOf('province', o.province) + ' · отрядов ' + (o.regiments || []).length,
+    icon: o => mini(`ui/emblem_${sign(o.country)}.png`) || swatch(colourOf(o.country)), sub: o => nameOf('province', o.province) + ' · отрядов ' + (o.regiments || []).length,
     fresh: k => { const c = D().countries[0]; return { name_key: `army.${c.key}.legion_i`, country: c.key, province: c.capital, supplied: true, baggage_grain: 6, regiments: [] }; },
     form: o => {
       touch(o, 'name_key'); touch(o, 'regiments');
@@ -1339,7 +1416,19 @@ const SECTIONS = {
   diplomacy: { g: 'Мир', t: 'Дипломатия', when: d => d.diplomacy, page: () => {
     const o = D().diplomacy, part = re => grid(nums(o, 'diplomacy', Object.keys(Core.NUM.diplomacy).filter(k => re.test(k)))); touch(o, 'vassals');
     const v = o.vassals || [], sel = (row, k) => { const s = h('select', { onchange: () => edit('Вассал', () => { row[k] = s.value; }) }, D().countries.map(c => h('option', { value: c.key }, nameOf('country', c.key)))); s.value = row[k]; return s; };
-    return [group('Страх перед сильным', part(/^(threat|giant)/)), group('Коалиции', part(/^coalition/)), group('Договоры и гарантии', part(/^(pact|guarantee)/)), group('Подарки', part(/^gift/)), group('Вассалы', part(/^(vassal_|freedom)/), h('p', { className: 'lab' }, 'Вассалы с начала кампании'), v.map((r, i) => h('p', {}, sel(r, 1), ' подчиняется ', sel(r, 0), ' ', removable(v, i, '', 'Убрать вассала'))), btn('Добавить вассала', () => edit('Новый вассал', () => { (o.vassals ??= []).push(D().countries.slice(0, 2).map(c => c.key).reverse()); }, true))), group('Мир за золото', part(/^peace/)), group('Родство', part(/^kin_/)), rest(o)];
+    return [group('Страх перед сильным', part(/^(threat|giant)/)), group('Коалиции', part(/^coalition/)), group('Договоры и гарантии', part(/^(pact|guarantee)/)), group('Подарки', part(/^gift/)), group('Вассалы', part(/^(vassal_|freedom)/), h('p', { className: 'lab' }, 'Вассалы с начала кампании'), v.map((r, i) => h('p', {}, sel(r, 1), ' подчиняется ', sel(r, 0), ' ', removable(v, i, '', 'Убрать вассала'))), btn('Добавить вассала', () => edit('Новый вассал', () => { (o.vassals ??= []).push(D().countries.slice(0, 2).map(c => c.key).reverse()); }, true))), group('Проход и помощь союзника', part(/^(passage|call)_/), grid(flag(o, 'joint_sieges', 'Союзники помогают в осаде'))), group('Вождь по славе', hint('В конце партии остальные державы объединяются против того, кто далеко впереди.'), part(/^leader_/)), group('Мир за золото', part(/^peace/)), group('Родство', part(/^kin_/)), rest(o)];
+  } },
+  naval: { g: 'Мир', t: 'Флот и проливы', when: d => d.realm, page: () => {
+    const d = D(), o = d.naval; if (!o) return [hint('В этой кампании флота нет.'), btn('Добавить флот', () => edit('Флот', () => { d.naval = { lanes: [], per_coast: 1, per_port: 2, ship_gold: 40, ship_upkeep_milli: 2000, ship_seasons: 2, cultures: {}, reforms: {}, landing_ratio: 150, control_ratio: 130, guard_pct: 15, sortie_pct: 60, catch_pct: 60, loss_pct: 45, battle_glory: 1, war_points: 5, raid_gold: 6, blockade_pct: 30, siege_pct: 70 }; }, true))];
+    ['lanes', 'cultures', 'reforms'].forEach(k => touch(o, k));
+    const part = k => grid(nums(o, 'naval', k)), lanes = o.lanes ??= [], coast = d.provinces.filter(p => p.coast), taken = new Set(lanes.map(l => [...l].sort().join('|')));
+    const free = coast.flatMap(p => p.neighbors.filter(n => p.key < n && d.provinces.find(x => x.key === n)?.coast && !taken.has([p.key, n].sort().join('|'))).map(n => [p.key, n]));
+    const name = k => nameOf('province', k), add = h('select', { onchange: () => add.value && edit('Новый пролив', () => lanes.push(add.value.split('|')), true) }, h('option', { value: '' }, '+ добавить пролив'), free.map(l => h('option', { value: l.join('|') }, l.map(name).join(' — '))));
+    const table = (k, kind, all) => { const box = o[k] ??= {}; const pick = h('select', { onchange: () => pick.value && edit('Флот', () => { box[pick.value] = 5; }, true) }, h('option', { value: '' }, '+ добавить'), options(all).filter(x => !(x[0] in box)).map(([v, t]) => h('option', { value: v }, t)));
+      return h('div', {}, grid(Object.keys(box).map(x => { const f = num(box, x, [cap(nameOf(kind, x)), -100, 100, '']); f.append(btn('Убрать', () => edit('Флот', () => { delete box[x]; }, true), 'link')); return f; })), pick); };
+    return [group('Постройка и содержание', part(['per_coast', 'per_port', 'ship_gold', 'ship_upkeep_milli', 'ship_seasons'])), group('Бой на море', part(['guard_pct', 'sortie_pct', 'catch_pct', 'loss_pct', 'battle_glory', 'war_points'])),
+      group('Блокада, набег, высадка', part(['control_ratio', 'blockade_pct', 'siege_pct', 'raid_gold', 'landing_ratio'])), group('Мореходы, сила в %', table('cultures', 'culture', 'culture')), group('Реформы, сила в %', table('reforms', 'reform', 'reform')),
+      group('Проливы и морские пути', hint('По ним войска переправляются. Вражеский флот с перевесом закрывает путь. Оба города должны быть у моря и соседями.'), lanes.map((l, i) => h('p', {}, l.map((k, n) => [n ? ' — ' : null, btn(name(k), () => go('provinces', k), 'link')]), ' ', removable(lanes, i, '', 'Убрать пролив'))), add), rest(o)];
   } },
   characters: { g: 'Мир', t: 'Характеры держав', when: d => d.ai_character, page: () => {
     const o = D().ai_character, w = ['home', 'lot', 'ruler', 'settled']; touch(o, 'modes');
@@ -1352,7 +1441,7 @@ const SECTIONS = {
     sub: o => D().countries.filter(c => c.ai_style === o.key).map(c => nameOf('country', c.key)).join(', ') || 'никто не играет',
     fresh: () => ({ ...Core.clone(D().ai_styles[0]), key: undefined }),
     form: o => [text2('cl.style.' + o.key, 'Название'), text2(`cl.style.${o.key}.desc`, 'Описание'),
-      group('Война', grid(nums(o, 'style', ['attack_ratio', 'war_ratio', 'war_relation', 'max_wars', 'war_exhaustion_limit', 'peace_exhaustion', 'opportunism', 'garrison', 'capital_value', 'weak_value', 'regiments_per_province']), pickOne(o, 'battle', 'В бою', 'stance'), flag(o, 'claims', 'Ищет повод к войне'), flag(o, 'careful', 'Боится коалиции'))),
+      group('Война', grid(nums(o, 'style', ['attack_ratio', 'war_ratio', 'war_relation', 'max_wars', 'war_exhaustion_limit', 'peace_exhaustion', 'opportunism', 'garrison', 'capital_value', 'weak_value', 'regiments_per_province']), pickOne(o, 'battle', 'В бою', 'stance'), D().naval ? num(o, 'fleet', Core.NUM.style.fleet, 0) : null, D().naval ? flag(o, 'fleet_raids', 'Флот ходит в набеги') : null, flag(o, 'claims', 'Ищет повод к войне'), flag(o, 'careful', 'Боится коалиции'))),
       group('Мир', grid(nums(o, 'style', ['gold_reserve', 'trades', 'pacts', 'alliances']), flag(o, 'vassals', 'Делает вассалами'), flag(o, 'guarantees', 'Даёт гарантии слабым'), flag(o, 'embassies', 'Улучшает отношения'), flag(o, 'tall', 'Развивает города, а не захватывает'), D().realm ? pickOne(o, 'god', 'Любимый бог', 'god', { none: '—' }) : null)),
       group('Предпочтения', hint('Порядок важен: сначала берётся то, что стоит раньше.'), pickMany(o, 'build', 'Что строит', 'building', { order: true }), pickMany(o, 'units', 'Кого набирает', 'unit', { order: 'repeat', tip: 'Войско можно указать несколько раз — тогда его будет больше' }), D().realm ? pickMany(o, 'reforms', 'Какие реформы принимает', 'reform', { order: true }) : null, P() ? pickMany(o, 'laws', 'Какие законы предлагает', 'lawopt', { order: true }) : null),
       P() && D().ai_character ? taste(o) : null] }) },
@@ -1400,7 +1489,7 @@ const SECTIONS = {
   } },
 
   events: { g: 'Политика', t: 'События', when: d => d.politics, ...L(() => P().events, 'event', {
-    icon: o => pic(`vases/vase_${S.docs.get('lua:scenes')?.data[o.key] || 'council'}.png`), sub: o => [o.weight === 0 ? 'по цепочке' : null, o.war === 1 ? 'в войну' : o.war === 2 ? 'в мире' : null, `ответов ${o.choices.length}`].filter(Boolean).join(' · '),
+    icon: o => pic(`vases/vase_${o.scene || S.docs.get('lua:scenes')?.data[o.key] || 'council'}.png`), sub: o => [(o.countries || []).map(c => nameOf('country', c)).join(', '), o.weight === 0 ? 'по цепочке' : null, o.war === 1 ? 'в войну' : o.war === 2 ? 'в мире' : null, `ответов ${o.choices.length}`].filter(Boolean).join(' · '),
     fresh: () => ({ choices: [{ favour: 5 }, { concord: 3 }] }),
     form: o => {
       touch(o, 'choices'); const k = 'pol.event.' + o.key, from = P().events.filter(e => e.choices.some(c => c.next === o.key));
@@ -1408,12 +1497,14 @@ const SECTIONS = {
         group('Ответы', o.choices.map((c, i) => h('div', { className: 'card' }, h('div', { className: 'head' }, h('b', {}, 'Ответ ' + (i + 1)), o.choices.length > 2 ? btn('Удалить', () => dropAnswer(o, i), 'flat danger') : null),
           text2(`${k}.${i + 1}`, 'Текст ответа'), effects(c, '', 'outcome', 'cl.out.', { own: true, title: 'Последствия' }), h('div', { style: 'height:8px' }), grid(pickOne(c, 'next', 'Потом случится событие', 'event', { none: '— ничего —', link: 'events' }), num(c, 'after', ['Через сколько ходов', 0, 100, ''], 3)), rest(c))),
           o.choices.length < 4 ? btn('Добавить ответ', () => edit('Новый ответ', () => { o.choices.push({}); }, true)) : null),
-        group('Когда случается', grid(nums(o, 'event', undefined, { weight: 10, min_season: 2, favour_min: 0, favour_max: 100, concord_min: 0, concord_max: 100 }), warPick(o), flag(o, 'person', 'Про человека из дома', 'Тогда в тексте есть {person}'), pickMany(o, 'governments', 'Только при правлении', 'government', { optional: true, tip: 'Пусто — при любом' })),
+        group('Когда случается', grid(nums(o, 'event', undefined, { weight: 10, min_season: 2, favour_min: 0, favour_max: 100, concord_min: 0, concord_max: 100, max_season: 0 }), warPick(o), flag(o, 'person', 'Про человека из дома', 'Тогда в тексте есть {person}'), pickMany(o, 'governments', 'Только при правлении', 'government', { optional: true, tip: 'Пусто — при любом' })),
+          group('Своя история', hint('Если заданы страны или народы, событие приходит только к ним.'), grid(pickMany(o, 'countries', 'Только у стран', 'country', { optional: true }), pickMany(o, 'cultures', 'Только у народов', 'culture', { optional: true }), flag(o, 'once', 'Один раз за партию'),
+            pickOne(o, 'with', 'Про другую страну', 'country', { none: '— никакую —', tip: 'Пока она жива. Ей адресованы «Отношения» в ответах' }), o.with ? warPick(o, 'with_war', 'Война и мир с ней') : (touch(o, 'with_war'), null))),
           from.length ? h('p', {}, 'Сюда ведут: ', from.map(e => [btn(nameOf('event', e.key), () => go('events', e.key), 'link'), ' '])) : null), vasePicker(o)];
     } }) },
   demands: { g: 'Политика', t: 'Требования домов', when: d => d.politics, ...L(() => P().demands, 'demand', { sub: o => nameOf('interest', o.interest), fresh: () => ({ interest: P().interests[0].key, type: 'cities', relative: true, reward: { favour: 20, concord: 4, influence: 3 } }),
     form: o => [text2('pol.demand.' + o.key, 'Текст требования'), grid(pickOne(o, 'interest', 'Какие дома требуют', 'interest')), group('Условие', goal(o, true)), group('Награда', effects(o, 'reward', 'outcome', 'cl.out.'))] }) },
-  ambitions: { g: 'Политика', t: 'Великие цели', when: d => d.politics, ...L(() => P().ambitions, 'ambition', { sub: o => (o.countries || []).map(c => nameOf('country', c)).join(', ') || 'для всех', icon: o => o.countries?.length === 1 ? mini(`ui/emblem_${o.countries[0]}.png`) : null, fresh: () => ({ type: 'cities', count: 8, reward: { glory: 12 } }),
+  ambitions: { g: 'Политика', t: 'Великие цели', when: d => d.politics, ...L(() => P().ambitions, 'ambition', { sub: o => (o.countries || []).map(c => nameOf('country', c)).join(', ') || 'для всех', icon: o => o.countries?.length === 1 ? mini(`ui/emblem_${sign(o.countries[0])}.png`) : null, fresh: () => ({ type: 'cities', count: 8, reward: { glory: 12 } }),
     form: o => [text2('pol.amb.' + o.key, 'Текст цели'), grid(pickMany(o, 'countries', 'Для каких стран', 'country', { optional: true, tip: 'Пусто — для всех' })), group('Условие', goal(o)), group('Награда', effects(o, 'reward', 'outcome', 'cl.out.'))] }) },
   laws: { g: 'Политика', t: 'Законы', when: d => d.politics, ...L(() => P().laws, 'law', { sub: o => 'вариантов ' + o.options.length, fresh: () => ({ options: [{ key: 'custom', likes: [], dislikes: [], effects: {} }, { key: 'reform', likes: [], dislikes: [], effects: {} }] }),
     form: o => {
@@ -1434,7 +1525,7 @@ const SECTIONS = {
     } }) },
   names: { g: 'Политика', t: 'Имена', when: d => d.politics?.names, kind: 'culture', noRename: true, list: () => Object.entries(P().names).map(([id, o]) => ({ id, o })), obj: () => P().names, sub: o => 'имён ' + (o.ru || []).length, fresh: () => ({ en: [], ru: [] }), askList: () => R().traditions.flatMap(t => t.cultures).filter(c => !P().names[c]),
     form: o => { const area = (l, t) => { touch(o, l); const a = h('textarea', { rows: 16, value: (o[l] || []).join('\n'), onchange: () => edit('Имена', () => { o[l] = a.value.split('\n').map(x => x.trim()).filter(Boolean); }) }); return field(t, a); }; return [hint('По одному имени в строке. Имя в одной и той же строке — один человек на двух языках.'), h('div', { className: 'two' }, area('ru', 'По-русски'), area('en', 'По-английски'))]; } },
-  politics: { g: 'Политика', t: 'Числа политики', when: d => d.politics, page: () => { const p = P(); ['interests', 'governments', 'traits', 'privileges', 'laws', 'demands', 'ambitions', 'events', 'names', 'loans', 'leaders'].forEach(k => touch(p, k)); return [grid(nums(p, 'politics')), p.loans ? group('Займы у домов', grid(nums(p.loans, 'loans')), rest(p.loans)) : null, p.leaders ? group('Авторитет правителя', grid(nums(p.leaders, 'leaders')), rest(p.leaders)) : null, rest(p)]; } },
+  politics: { g: 'Политика', t: 'Числа политики', when: d => d.politics, page: () => { const p = P(); ['interests', 'governments', 'traits', 'privileges', 'laws', 'demands', 'ambitions', 'events', 'names', 'loans', 'leaders', 'schism'].forEach(k => touch(p, k)); return [grid(nums(p, 'politics')), p.loans ? group('Займы у домов', grid(nums(p.loans, 'loans')), rest(p.loans)) : null, p.leaders ? group('Авторитет правителя', grid(nums(p.leaders, 'leaders')), rest(p.leaders)) : null, p.schism ? group('Раскол державы', hint('Большая держава с низким согласием может расколоться: часть городов уходит под флагом мятежников. Флаги — страны с отметкой «Флаг для мятежников».'), grid(nums(p.schism, 'schism')), rest(p.schism)) : btn('Добавить расколы держав', () => edit('Расколы', () => { p.schism = { cities: 7, concord: 40, chance: 50, share: 35 }; }, true)), rest(p)]; } },
 
   b_field: { g: 'Сражение', t: 'Поле боя', battle: true, page: () => { const d = D(); ['unit_types', 'regiments', 'plans'].forEach(k => touch(d, k)); return [battlefield(), rest(d, 'Поле и описание')]; } },
   b_units: { g: 'Сражение', t: 'Войска', battle: true, kind: 'unit', noRename: true, list: () => Object.entries(D().unit_types).map(([id, o]) => ({ id, o })), obj: () => D().unit_types, fresh: () => Core.clone(Object.values(D().unit_types)[0]), form: o => [grid(nums(o, 'unit', ['men', 'attack_milli', 'defense_milli', 'start_morale_milli', 'speed_mm_per_tick']), pickMany(o, 'traits', 'Свойства', 'utrait')), rest(o)] },
@@ -1452,7 +1543,7 @@ const SECTIONS = {
   files: { g: 'Общее для игры', t: 'Базовый пакет и пример мода', global: true, noRename: true, noAdd: true, list: () => [...S.docs.values()].filter(d => d.other).map(d => ({ id: d.path, o: d.data, name: d.path.split('/').slice(-2).join('/') })), sub: (o, id) => id.includes('/examples/') ? 'пример мода' : 'базовый пакет', form: (o, id) => [Object.keys(o).filter(k => /^(name|description)_key$/.test(k)).map(k => text2(String(o[k]).replace(/^base:/, ''), LABEL[k], { scoped: false })), rest(o, id)] },
   raw: { g: 'Общее для игры', t: 'Файлы целиком', global: true, page: () => rawPage() },
 };
-function warPick(o) { touch(o, 'war'); const s = h('select', { onchange: () => edit('Война или мир', () => { if (s.value === '0') delete o.war; else o.war = +s.value; }) }, ['всегда', 'только во время войны', 'только в мире'].map((t, i) => h('option', { value: i }, t))); s.value = o.war || 0; return field('Война и мир', s); }
+function warPick(o, k = 'war', label = 'Война и мир') { touch(o, k); const s = h('select', { onchange: () => edit('Война или мир', () => { if (s.value === '0') delete o[k]; else o[k] = +s.value; }) }, ['всегда', 'только во время войны', 'только в мире'].map((t, i) => h('option', { value: i }, t))); s.value = o[k] || 0; return field(label, s); }
 // Поле отдельного сражения: река, броды и отряды; щелчок переставляет выбранный отряд.
 function battlefield(own) {
   const box = h('div', { className: 'map', style: 'max-width:640px' });
@@ -1642,11 +1733,11 @@ function build() {
   };
   find.onkeydown = e => { if (e.key === 'Enter') found.querySelector('button')?.click(); if (e.key === 'Escape') found.hidden = true; if (e.key === 'ArrowDown') { e.preventDefault(); found.querySelector('button')?.focus(); } };
   document.addEventListener('click', e => { if (!e.target.closest('.finder')) found.hidden = true; });
-  shell = { scn, find, un: btn('Отменить', undo, '', 'Ctrl+Z'), re: btn('Вернуть', redo, '', 'Ctrl+Y'), bad: btn('', problems), save: btn('', saveDialog, 'main', 'Ctrl+S'), nav: h('nav', {}), list: h('div', { className: 'list' }), aside: null, page: h('div', { className: 'page' }), main: h('main', {}) };
+  shell = { scn, find, mod: btn('Мод', modDialog, '', 'Сохранить правки отдельным файлом для игры или открыть такой файл'), un: btn('Отменить', undo, '', 'Ctrl+Z'), re: btn('Вернуть', redo, '', 'Ctrl+Y'), bad: btn('', problems), save: btn('', saveDialog, 'main', 'Ctrl+S'), nav: h('nav', {}), list: h('div', { className: 'list' }), aside: null, page: h('div', { className: 'page' }), main: h('main', {}) };
   const f = h('input', { type: 'search', placeholder: 'Отобрать', oninput: () => { S.find = f.value; drawList(); } });
   shell.filter = f; shell.add = btn('Добавить', () => addItem(S.sec));
   shell.aside = h('aside', {}, h('div', { className: 'tools' }, f, shell.add), shell.list);
-  document.body.replaceChildren(h('header', {}, h('h1', {}, 'Редактор Imperium'), scn, shell.un, shell.re, h('span', { className: 'gap' }), h('div', { className: 'finder' }, find, found), shell.bad, shell.save), shell.main);
+  document.body.replaceChildren(h('header', {}, h('h1', {}, 'Редактор Imperium'), scn, shell.un, shell.re, shell.mod, h('span', { className: 'gap' }), h('div', { className: 'finder' }, find, found), shell.bad, shell.save), shell.main);
 }
 function drawHead() {
   shell.scn.replaceChildren(...scenarios().map(d => h('option', { value: d.scn }, scnName(d)))); shell.scn.value = S.scn;
@@ -1773,6 +1864,57 @@ function diff(a, b) {
   }
   return out;
 }
+// ===== Мод: правки отдельным файлом, который игра подключает из меню «Моды» =====
+const MOD = 'imperium_mod/1';
+function buildMod(info) {
+  const mod = { format: MOD, id: info.id, version: info.version, name: { ru: info.ru, en: info.en || info.ru }, about: { ru: info.about_ru, en: info.about_en || info.about_ru }, scenarios: {}, locales: {} }, left = [];
+  for (const d of S.docs.values()) {
+    if (d.cur === d.base) continue;
+    const was = JSON.parse(d.base);
+    if (d.scn && Core.PLAYABLE.includes(d.scn)) mod.scenarios[d.scn] = Core.makePatch(was, d.data);
+    else if (d.loc) { const to = mod.locales[d.lang] ??= {}; for (const [k, v] of Object.entries(d.data)) if (was[k] !== v) to[k] = v; if (Object.keys(was).some(k => !(k in d.data))) left.push(d.path + ' (удалённые тексты)'); }
+    else left.push(d.path);
+  }
+  for (const [l, t] of Object.entries(mod.locales)) if (!Object.keys(t).length) delete mod.locales[l];
+  return { mod, left };
+}
+function applyMod(mod) {
+  if (!Core.isObj(mod) || mod.format !== MOD) throw new Error('Это не файл мода Imperium.');
+  for (const [n, p] of Object.entries(mod.scenarios || {})) { const d = S.docs.get('scn:' + n); if (!d) throw new Error(`Нет кампании «${n}».`); d.data = Core.applyPatch(d.data, Core.clone(p)); }
+  for (const [l, t] of Object.entries(mod.locales || {})) for (const [k, v] of Object.entries(t)) if (typeof v === 'string') setText(k, l, v);
+}
+let modInfo = { id: 'my_mod', version: '1', ru: 'Мой мод', en: 'My mod', about_ru: '', about_en: '' };
+async function modDialog() {
+  document.activeElement?.blur();
+  if ($('dialog')) return;
+  const file = h('input', { type: 'file', accept: '.json', hidden: true });
+  const inp = (k, label, tip) => { const i = h('input', { value: modInfo[k], oninput: () => { modInfo[k] = i.value.trim(); } }); return field(label, i, tip); };
+  const n = changed().filter(d => d.cur !== d.base).length, { left } = buildMod(modInfo), errs = S.issues.filter(x => !x.warn).length;
+  const pick = new Promise(res => { file.onchange = () => res(file.files[0]); });
+  const shown = modal('Мод', h('div', { style: 'width:min(640px,86vw)' },
+    h('p', {}, 'В мод попадают правки, которые ещё не записаны в проект. Файл добавляют в самой игре: меню «Моды» → «Добавить файл». Пересобирать игру не нужно.'),
+    errs ? h('div', { className: 'issues' }, h('p', {}, `Ошибок в данных: ${errs}. Игра может не принять такой мод.`)) : null,
+    left.length ? h('div', { className: 'issues soft' }, h('p', {}, 'В мод не войдут, это можно изменить только в самом проекте: ' + left.join(', '))) : null,
+    n ? grid(inp('ru', 'Название по-русски'), inp('en', 'По-английски'), inp('about_ru', 'Описание по-русски'), inp('about_en', 'По-английски'), inp('id', 'Имя файла (id)', 'Латинские буквы, цифры, «_» и «-». Мод с тем же именем заменяет прежний'), inp('version', 'Версия')) : hint('Правок пока нет: измените что-нибудь и вернитесь сюда.'), file),
+  [['Открыть файл мода', () => { file.click(); }], ['Закрыть', null], ...(n ? [['Сохранить мод', () => { if (!/^[\w-]{1,40}$/.test(modInfo.id)) { toast('Имя файла: латинские буквы, цифры, «_» и «-»'); return undefined; } if (!modInfo.ru && !modInfo.en) { toast('Нужно название'); return undefined; } return 'save'; }, 'main']] : [])]);
+  const got = await Promise.race([shown, pick]);
+  if (got === 'save') return downloadMod(buildMod(modInfo).mod);
+  if (!got || typeof got === 'string') return;
+  $('dialog')?.remove();
+  try {
+    const mod = JSON.parse(await got.text());
+    edit('Открыть мод', () => applyMod(mod), true);
+    const w = (v, l) => typeof v === 'string' ? v : v?.[l] || '';
+    modInfo = { id: mod.id || 'my_mod', version: String(mod.version ?? '1'), ru: w(mod.name, 'ru'), en: w(mod.name, 'en'), about_ru: w(mod.about, 'ru'), about_en: w(mod.about, 'en') };
+    toast('Мод открыт: ' + (modInfo.ru || modInfo.en) + '. Отменить — Ctrl+Z');
+  } catch (e) { for (const d of S.docs.values()) if (JSON.stringify(d.data) !== d.cur) d.data = JSON.parse(d.cur); render(); modal('Не удалось открыть мод', h('p', {}, e.message)); }
+}
+function downloadMod(mod) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([JSON.stringify(mod, null, 1)], { type: 'application/json' })), download: `imperium_mod_${mod.id}.json` });
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('Мод сохранён: ' + a.download);
+}
+
 async function saveDialog() {
   document.activeElement?.blur();
   const list = changed();

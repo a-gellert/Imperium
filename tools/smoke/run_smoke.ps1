@@ -112,8 +112,8 @@ function Check-Parity([object[]]$log, [string]$pattern, [string]$cliArgs, [strin
 # Screen coordinates below are page pixels of the 1280x720 viewport, which the canvas fills:
 # page = game_x, 720 - game_y.
 
-$menuFirst = "306,258"   # "Continue" of the main menu
-$menuNew = "306,336"     # "New game"
+$menuFirst = "306,244"   # "Continue" of the main menu
+$menuNew = "306,314"     # "New game"
 $start = "972,618"       # "Start a new game"
 $toMenu = "key:Escape;wait:0.6;click:640,517;wait:1"   # the pause menu, its last button
 $endSeason = "1135,677"   # big button in the bottom right corner
@@ -169,23 +169,23 @@ $runs.routes = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;ke
 
 # The realm: choose a reform, raise the tax, hold a rite, found roads in Rome, look at the map of faiths;
 # everything must survive Menu and Continue, then the season is played.
-$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:389,492;wait:0.6;shot:20_realm_economy;click:588,76;wait:0.5;click:283,314;wait:0.6;shot:21_realm_reforms;" +
-    "click:708,76;wait:0.5;click:215,544;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:688,288;wait:0.6;shot:23_city;click:1068,570;wait:0.8;shot:24_city_building;" +
+$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:389,512;wait:0.6;shot:20_realm_economy;click:558,76;wait:0.5;click:283,314;wait:0.6;shot:21_realm_reforms;" +
+    "click:662,76;wait:0.5;click:215,544;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:688,288;wait:0.6;shot:23_city;click:1068,570;wait:0.8;shot:24_city_building;" +
     "key:Escape;wait:0.4;click:156,690;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
 
 # Politics: a privilege, games, a new treasurer; then a few seasons to meet events and reports.
-$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:30_houses;click:1068,166;wait:0.6;click:183,418;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;" +
-    "click:1068,76;wait:0.6;click:444,196;wait:0.5;shot:33_people;click:898,341;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
+$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:30_houses;click:1068,166;wait:0.6;click:183,418;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;" +
+    "click:1078,76;wait:0.6;click:444,196;wait:0.5;shot:33_people;click:898,341;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
 
 # Leaders and troops: the ruler takes the first legion himself, the army shows its new commander; a city with a port
 # shows its troops and mercenaries.
-$runs.leaders = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:1068,76;wait:0.6;click:1066,434;wait:0.6;shot:40_ruler_leads;key:Escape;wait:0.4;" +
+$runs.leaders = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:1078,76;wait:0.6;click:1066,434;wait:0.6;shot:40_ruler_leads;key:Escape;wait:0.4;" +
     "key:Tab;wait:0.6;shot:41_commander;key:Escape;wait:0.4;key:E;wait:4;click:$(Spot italy_slice ostia);wait:0.6;click:$recruit;wait:0.8;shot:42_troops_of_a_port;click:224,166;wait:0.5;shot:43_light_infantry;click:156,166;wait:0.5;click:930,532;wait:0.8;shot:44_recruited"
 
 # The market and the laws: borrow from a house, propose a law, win two houses over by a gift and by pressure; the bill
 # survives Menu and Continue and is voted on at the end of the second season.
-$runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:468,76;wait:0.6;click:996,274;wait:0.6;shot:50_market;click:828,76;wait:0.6;click:1077,269;wait:0.6;click:219,561;wait:0.6;click:430,594;wait:0.6;shot:51_bill;" +
-    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,424;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:828,76;wait:0.6;shot:56_law_in_force"
+$runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:454,76;wait:0.6;click:996,274;wait:0.6;shot:50_market;click:870,76;wait:0.6;click:1077,269;wait:0.6;click:219,561;wait:0.6;click:430,594;wait:0.6;shot:51_bill;" +
+    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,424;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:870,76;wait:0.6;shot:56_law_in_force"
 
 # Diplomacy: choose Tarentum in the list, send an embassy, marry into their houses; one click on "Declare war" only asks;
 # then make peace with Samnium.
@@ -202,24 +202,37 @@ $runs.tutorial = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.8;key:Enter;
 
 # A phone held sideways: the first steps of the tutorial by touch.
 $flags.phone = @("--size=844x390", "--touch=1", "--dpr=2")
-$runs.phone = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;tap:640,360;follow:6;wait:0.5;shot:64_phone_order;follow:3;wait:0.5;shot:65_phone_city"
+$runs.phone = "until:SMOKE:READY,60;wait:1;tap:270,167;wait:0.8;tap:640,360;follow:6;wait:0.5;shot:64_phone_order;follow:3;wait:0.5;shot:65_phone_city"
 
 # Fingers without the tutorial: long press, a route with a second point, the adviser's note at the first look into a
 # window, then zoom and drag. The press is long because the game draws few frames per second here.
 $flags.fingers = $flags.phone
-$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;swipe:300,150,120,150;wait:0.6;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
+$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,167;wait:0.8;swipe:300,150,120,150;wait:0.6;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
     "pinch:440,260,120,220;wait:0.4;swipe:560,260,440,200;wait:0.4;shot:68_phone_zoom;tap:590,20;wait:1;shot:69_phone_note"
 
 # "New game": the arrows, Hellas, a power chosen on the map, a difficulty; saved into a slot, from the menu loaded
 # from it again (both ask once more), then the slot is deleted.
 $runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;wait:0.6;click:951,72;wait:0.6;click:951,72;wait:0.6;click:$(Spot2 greece larissa);wait:0.4;click:1041,550;wait:0.6;shot:80_hellas;click:$start;wait:1.5;key:Enter;wait:0.6;" +
-    "click:1101,28;wait:0.6;click:640,267;wait:0.8;shot:81_saved;click:614,267;wait:0.4;shot:82_overwrite;key:Escape;wait:0.4;$toMenu;shot:83_menu;click:306,492;wait:0.8;shot:84_load;click:614,267;wait:1.5;shot:85_loaded;" +
+    "click:1101,28;wait:0.6;click:640,267;wait:0.8;shot:81_saved;click:614,267;wait:0.4;shot:82_overwrite;key:Escape;wait:0.4;$toMenu;shot:83_menu;click:306,454;wait:0.8;shot:84_load;click:614,267;wait:1.5;shot:85_loaded;" +
     "key:Escape;wait:0.6;click:640,385;wait:0.8;click:754,267;wait:0.4;click:749,267;wait:0.6;shot:86_deleted;key:Escape;wait:0.4;key:Escape;wait:0.6;shot:87_settings_back"
 
 # Hellas: the first turn by the script of the CLI, a window with the Greek names, then all 60 turns.
 # The whole known world: a map larger than the screen, pages of the diplomacy list, a season and the full run.
 $runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:325,597;wait:0.6;shot:92_world_diplomacy;click:303,183;wait:0.6;shot:92_world_largest;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,300;wait:1;shot:94_world_finished"
-$runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:$city;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
+$runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:$city;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
+
+# The sea: the fleet of Athens in the realm window, a squadron laid down and a task given.
+$runs.fleet = "until:SMOKE:READY,60;wait:1;key:G;wait:1.5;key:L;wait:0.4;click:864,28;wait:0.8;click:766,76;wait:0.6;shot:95_fleet;click:193,320;wait:0.6;click:562,300;wait:0.6;shot:95b_fleet_orders;key:Escape;wait:0.4;click:$endSeason;wait:6;shot:95c_fleet_turn2"
+
+# A mod: a damaged file and rules the core refuses are turned down, a good one gives Athens 500 gold and another name.
+# (no double quotes: Windows PowerShell drops them on the way to node)
+$mod = "JSON.stringify({format:'imperium_mod/1',id:'smoke',version:'1',name:{ru:'Mod',en:'Smoke test'},scenarios:{greece:{countries:[{key:'athens',gold:500,capital:'CAPITAL'}]}},locales:{en:{'country.athens':'New Athens'}}})"
+$runs.mods = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD='oops';wait:1;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$($mod.Replace('CAPITAL', 'nowhere'));wait:1.5;shot:96_mod_refused;" +
+    "click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$($mod.Replace('CAPITAL', 'athenai'));wait:1.5;shot:96b_mod_added;key:Escape;wait:0.4;key:G;wait:2;shot:97_modded;$toMenu;click:306,524;wait:0.8;click:814,328;wait:0.6;shot:97b_mod_off;key:Escape;wait:0.4;click:$menuFirst;wait:2;shot:97c_still_modded"
+
+# A phone held upright: the pages of the wide windows, the diplomacy from the list to the actions, a battle.
+$flags.tall = @("--size=390x844", "--touch=1", "--dpr=2")
+$runs.tall = "until:SMOKE:READY,60;wait:1;shot:98_tall_menu;key:G;wait:3;tap:57,49;wait:1;shot:98b_tall_realm;swipe:330,500,60,500;wait:0.8;shot:98c_tall_page2;tap:330,820;wait:0.6;tap:170,49;wait:1;tap:120,300;wait:0.8;shot:98d_tall_power;swipe:330,500,60,500;wait:0.8;shot:98e_tall_actions;tap:330,820;wait:0.6;shot:98f_tall_map"
 
 if ($Only -ne "") { foreach ($name in @($runs.Keys)) { if ($Only.Split(",") -notcontains $name) { $runs.Remove($name) } } }
 $logs = Run-All $runs
@@ -272,6 +285,11 @@ Expect $logs.fingers 'SMOKE:NOTE economy' 1 "NOTE OF THE ADVISER"
 
 Expect $logs.slots 'SMOKE:SAVE ok=true slot=slot1' 1 "SAVED INTO A SLOT, OVERWRITING ASKS FIRST"
 Expect $logs.slots 'SMOKE:CONTINUE season=1 phase=planning slot=slot1' 1 "LOADED FROM A SLOT"
+Expect $logs.fleet 'SMOKE:ORDER (build_ships|fleet_task) ok' 2 "ORDERS TO THE FLEET"
+Expect $logs.mods 'SMOKE:MOD mod_json' 1 "DAMAGED MOD REFUSED"
+Expect $logs.mods 'SMOKE:MOD mod_broken' 1 "IMPOSSIBLE RULES REFUSED"
+Expect $logs.mods 'SMOKE:MOD added smoke' 1 "MOD ADDED"
+Expect $logs.mods 'SMOKE:MODS active=1' 2 "A SAVED GAME KEEPS ITS MODS"
 if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario oikumene --seasons 1" "OIKUMENE SEASON 1")) { $failed = $true }
 if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario oikumene --seasons 80" "OIKUMENE FULL")) { $failed = $true }
 if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario greece --seasons 1" "HELLAS SEASON 1")) { $failed = $true }

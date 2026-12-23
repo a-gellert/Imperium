@@ -3788,6 +3788,1862 @@
             "prosperity": -3
           }
         ]
+      },
+      {
+        "key": "cineas",
+        "weight": 40,
+        "countries": [
+          "rome"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "max_season": 14,
+        "with": "epirus",
+        "with_war": 1,
+        "choices": [
+          {
+            "concord": 8,
+            "authority": 6,
+            "exhaustion": 1
+          },
+          {
+            "gold": 40,
+            "concord": -6,
+            "relation": 15
+          },
+          {
+            "gold": -15,
+            "recruits": 120
+          }
+        ]
+      },
+      {
+        "key": "corvus",
+        "weight": 40,
+        "countries": [
+          "rome"
+        ],
+        "once": true,
+        "scene": "works",
+        "min_season": 6,
+        "with": "carthage",
+        "choices": [
+          {
+            "gold": -60,
+            "ships": 3,
+            "relation": -10,
+            "next": "corvus2",
+            "after": 4
+          },
+          {
+            "relation": 20,
+            "influence": 3
+          },
+          {
+            "gold": 25
+          }
+        ]
+      },
+      {
+        "key": "corvus2",
+        "weight": 0,
+        "countries": [
+          "rome"
+        ],
+        "once": true,
+        "scene": "council",
+        "with": "carthage",
+        "choices": [
+          {
+            "gold": -30,
+            "ships": 2,
+            "command": 1
+          },
+          {
+            "concord": 3
+          },
+          {
+            "gold": -20,
+            "glory": 3,
+            "authority": 4
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "sibylline",
+        "weight": 40,
+        "countries": [
+          "rome"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "gold": -30,
+            "piety": 12,
+            "loyalty": 3
+          },
+          {
+            "piety": 4,
+            "favour": 4
+          },
+          {
+            "piety": -6,
+            "reform_points": 12
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "mercs_unpaid",
+        "weight": 40,
+        "countries": [
+          "carthage"
+        ],
+        "once": true,
+        "scene": "coins",
+        "min_season": 4,
+        "choices": [
+          {
+            "gold": -70,
+            "concord": 5,
+            "recruits": 80
+          },
+          {
+            "gold": -20,
+            "next": "mercs_war",
+            "after": 2
+          },
+          {
+            "city_loyalty": -20,
+            "influence": 2
+          }
+        ]
+      },
+      {
+        "key": "mercs_war",
+        "weight": 0,
+        "countries": [
+          "carthage"
+        ],
+        "once": true,
+        "scene": "revolt",
+        "choices": [
+          {
+            "gold": -40,
+            "command": 2,
+            "favour": 8,
+            "loyalty": -4
+          },
+          {
+            "gold": -60,
+            "loyalty": 8
+          },
+          {
+            "loyalty": -10,
+            "prosperity": -6,
+            "exhaustion": 1
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "tin_route",
+        "weight": 40,
+        "countries": [
+          "carthage"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "gold": -20,
+            "prosperity": 4,
+            "favour": 6
+          },
+          {
+            "gold": 55,
+            "prosperity": -3
+          },
+          {
+            "gold": -35,
+            "ships": 1,
+            "influence": 3
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "tophet",
+        "weight": 40,
+        "countries": [
+          "carthage"
+        ],
+        "once": true,
+        "scene": "omen",
+        "war": 1,
+        "choices": [
+          {
+            "gold": -50,
+            "piety": 14
+          },
+          {
+            "piety": -8,
+            "concord": -4,
+            "reform_points": 15,
+            "loyalty": 3
+          },
+          {
+            "piety": 6,
+            "concord": -5
+          }
+        ]
+      },
+      {
+        "key": "two_kingdoms",
+        "weight": 40,
+        "countries": [
+          "numidia"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "gold": -20,
+            "concord": 8,
+            "favour": 8
+          },
+          {
+            "next": "two_kingdoms2",
+            "after": 2,
+            "authority": 3
+          },
+          {
+            "authority": 8,
+            "concord": -8
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "two_kingdoms2",
+        "weight": 0,
+        "countries": [
+          "numidia"
+        ],
+        "once": true,
+        "scene": "games",
+        "choices": [
+          {
+            "concord": 6,
+            "recruits": 80
+          },
+          {
+            "favour": 12,
+            "rivals": -8
+          },
+          {
+            "gold": -25,
+            "concord": 10
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "bareback",
+        "weight": 40,
+        "countries": [
+          "numidia"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "with": "carthage",
+        "choices": [
+          {
+            "gold": 60,
+            "recruits": -90,
+            "relation": 12
+          },
+          {
+            "recruits": 60,
+            "relation": -8
+          },
+          {
+            "gold": 20,
+            "command": 1
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "wells",
+        "weight": 40,
+        "countries": [
+          "numidia"
+        ],
+        "once": true,
+        "scene": "famine",
+        "choices": [
+          {
+            "loyalty": 3,
+            "prosperity": -3
+          },
+          {
+            "prosperity": 5,
+            "recruits": -40
+          },
+          {
+            "gold": -35,
+            "prosperity": 4,
+            "loyalty": 3
+          }
+        ]
+      },
+      {
+        "key": "devotio",
+        "weight": 40,
+        "countries": [
+          "celtiberia"
+        ],
+        "once": true,
+        "scene": "mourning",
+        "war": 1,
+        "choices": [
+          {
+            "command": 1,
+            "authority": 6,
+            "concord": -3
+          },
+          {
+            "concord": 6,
+            "recruits": 60
+          },
+          {
+            "loyalty": 3
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "silver_hills",
+        "weight": 40,
+        "countries": [
+          "celtiberia"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "gold": -30,
+            "next": "silver_hills2",
+            "after": 3
+          },
+          {
+            "gold": 60,
+            "loyalty": -4
+          },
+          {
+            "concord": 4,
+            "influence": 2
+          }
+        ]
+      },
+      {
+        "key": "silver_hills2",
+        "weight": 0,
+        "countries": [
+          "celtiberia"
+        ],
+        "once": true,
+        "scene": "loot",
+        "choices": [
+          {
+            "gold": 50,
+            "prosperity": 4
+          },
+          {
+            "gold": 15,
+            "loyalty": 6
+          },
+          {
+            "recruits": 140
+          }
+        ]
+      },
+      {
+        "key": "hospitium",
+        "weight": 40,
+        "countries": [
+          "celtiberia"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "choices": [
+          {
+            "influence": 5,
+            "concord": 2
+          },
+          {
+            "recruits": 80
+          },
+          {
+            "authority": 3
+          }
+        ]
+      },
+      {
+        "key": "golden_chariot",
+        "weight": 40,
+        "countries": [
+          "arverni"
+        ],
+        "once": true,
+        "scene": "feast",
+        "choices": [
+          {
+            "gold": -60,
+            "loyalty": 6,
+            "authority": 8
+          },
+          {
+            "gold": -20,
+            "concord": 5
+          },
+          {
+            "gold": 15,
+            "authority": -5
+          }
+        ]
+      },
+      {
+        "key": "aedui_salt",
+        "weight": 40,
+        "countries": [
+          "arverni"
+        ],
+        "once": true,
+        "scene": "coins",
+        "with": "aedui",
+        "choices": [
+          {
+            "gold": 25,
+            "relation": 15
+          },
+          {
+            "glory": 2,
+            "relation": -20,
+            "next": "aedui_salt2",
+            "after": 2
+          },
+          {
+            "prosperity": -2,
+            "influence": 3
+          }
+        ]
+      },
+      {
+        "key": "aedui_salt2",
+        "weight": 0,
+        "countries": [
+          "arverni"
+        ],
+        "once": true,
+        "scene": "raid",
+        "with": "aedui",
+        "choices": [
+          {
+            "recruits": -40,
+            "command": 1,
+            "city_loyalty": 6
+          },
+          {
+            "influence": 4,
+            "relation": 12
+          },
+          {
+            "authority": -6,
+            "concord": 2
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "druid_court",
+        "weight": 40,
+        "countries": [
+          "arverni"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "piety": 12,
+            "favour": -8
+          },
+          {
+            "gold": -30,
+            "favour": 6
+          },
+          {
+            "piety": -10,
+            "authority": 6
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "white_horse",
+        "weight": 40,
+        "countries": [
+          "britons"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "piety": 8,
+            "concord": 5
+          },
+          {
+            "gold": -25,
+            "authority": 8
+          },
+          {
+            "prosperity": 3,
+            "piety": -4
+          }
+        ]
+      },
+      {
+        "key": "belgic_cousins",
+        "weight": 40,
+        "countries": [
+          "britons"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "choices": [
+          {
+            "prosperity": 5,
+            "recruits": 80,
+            "loyalty": -3,
+            "next": "belgic_cousins2",
+            "after": 4
+          },
+          {
+            "gold": 30
+          },
+          {
+            "glory": 2,
+            "concord": -2
+          }
+        ]
+      },
+      {
+        "key": "belgic_cousins2",
+        "weight": 0,
+        "countries": [
+          "britons"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "concord": 6,
+            "recruits": 80
+          },
+          {
+            "authority": 6,
+            "city_loyalty": -8
+          },
+          {
+            "gold": 35
+          }
+        ]
+      },
+      {
+        "key": "war_paint",
+        "weight": 40,
+        "countries": [
+          "britons"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "war": 1,
+        "choices": [
+          {
+            "gold": -40,
+            "recruits": 120,
+            "command": 1
+          },
+          {
+            "concord": 4,
+            "authority": 2
+          },
+          {
+            "reform_points": 14
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "wagon_folk",
+        "weight": 40,
+        "countries": [
+          "suebi"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "choices": [
+          {
+            "recruits": 150,
+            "prosperity": -5,
+            "authority": 5
+          },
+          {
+            "prosperity": 4,
+            "concord": -3
+          },
+          {
+            "concord": 5,
+            "recruits": -40
+          }
+        ]
+      },
+      {
+        "key": "holy_grove",
+        "weight": 40,
+        "countries": [
+          "suebi"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "piety": 14,
+            "authority": 4
+          },
+          {
+            "influence": 5,
+            "concord": 5,
+            "next": "holy_grove2",
+            "after": 3
+          },
+          {
+            "piety": -4,
+            "command": 1
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "holy_grove2",
+        "weight": 0,
+        "countries": [
+          "suebi"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "recruits": 140,
+            "concord": -3
+          },
+          {
+            "grain": 30,
+            "loyalty": 4
+          },
+          {
+            "influence": 4,
+            "concord": 5
+          }
+        ]
+      },
+      {
+        "key": "hair_knot",
+        "weight": 40,
+        "countries": [
+          "suebi"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "authority": 5
+          },
+          {
+            "gold": 30,
+            "command": 1,
+            "rivals": -4
+          },
+          {
+            "concord": -6,
+            "authority": 8
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "zalmoxis",
+        "weight": 40,
+        "countries": [
+          "dacia"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "piety": 14,
+            "favour": -10
+          },
+          {
+            "piety": -6,
+            "favour": 10,
+            "reform_points": 8
+          },
+          {
+            "piety": 8,
+            "influence": -3
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "gold_rivers",
+        "weight": 40,
+        "countries": [
+          "dacia"
+        ],
+        "once": true,
+        "scene": "loot",
+        "choices": [
+          {
+            "gold": 55,
+            "next": "gold_rivers2",
+            "after": 3
+          },
+          {
+            "gold": -35,
+            "city_loyalty": 8,
+            "loyalty": 3
+          },
+          {
+            "gold": -10,
+            "influence": 6
+          }
+        ]
+      },
+      {
+        "key": "gold_rivers2",
+        "weight": 0,
+        "countries": [
+          "dacia"
+        ],
+        "once": true,
+        "scene": "dagger",
+        "choices": [
+          {
+            "gold": -20,
+            "recruits": 100,
+            "authority": 4
+          },
+          {
+            "gold": 70,
+            "loyalty": -5
+          },
+          {
+            "influence": 3
+          }
+        ]
+      },
+      {
+        "key": "vineyards",
+        "weight": 40,
+        "countries": [
+          "dacia"
+        ],
+        "once": true,
+        "scene": "harvest",
+        "choices": [
+          {
+            "prosperity": -4,
+            "recruits": 90,
+            "piety": 8
+          },
+          {
+            "concord": 4
+          },
+          {
+            "gold": 35,
+            "piety": -4
+          }
+        ]
+      },
+      {
+        "key": "golden_plough",
+        "weight": 40,
+        "countries": [
+          "scythia"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "concord": -5,
+            "authority": 6,
+            "next": "golden_plough2",
+            "after": 2
+          },
+          {
+            "gold": -30,
+            "piety": -4
+          },
+          {
+            "piety": 8,
+            "authority": -3
+          }
+        ]
+      },
+      {
+        "key": "golden_plough2",
+        "weight": 0,
+        "countries": [
+          "scythia"
+        ],
+        "once": true,
+        "scene": "dagger",
+        "choices": [
+          {
+            "authority": 8,
+            "rivals": -6
+          },
+          {
+            "concord": 10,
+            "authority": -4
+          },
+          {
+            "gold": 30,
+            "recruits": -80
+          }
+        ]
+      },
+      {
+        "key": "sarmatian_wind",
+        "weight": 40,
+        "countries": [
+          "scythia"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "with": "sarmatians",
+        "choices": [
+          {
+            "gold": 50,
+            "prosperity": -4,
+            "relation": 15
+          },
+          {
+            "relation": 25,
+            "recruits": 60,
+            "gold": -20
+          },
+          {
+            "prosperity": -6,
+            "relation": -15,
+            "authority": 6
+          }
+        ]
+      },
+      {
+        "key": "grain_kings",
+        "weight": 40,
+        "countries": [
+          "scythia"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "grain": -30,
+            "gold": 70
+          },
+          {
+            "prosperity": 6,
+            "recruits": -30
+          },
+          {
+            "grain": 25,
+            "recruits": 60
+          }
+        ]
+      },
+      {
+        "key": "galatian_ghost",
+        "weight": 40,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "defeat",
+        "max_season": 20,
+        "choices": [
+          {
+            "gold": -40,
+            "piety": 10,
+            "loyalty": 4,
+            "next": "galatian_ghost2",
+            "after": 3
+          },
+          {
+            "gold": -20,
+            "city_prosperity": 12,
+            "piety": -4
+          },
+          {
+            "recruits": 140,
+            "loyalty": -4
+          }
+        ]
+      },
+      {
+        "key": "galatian_ghost2",
+        "weight": 0,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "victory",
+        "choices": [
+          {
+            "authority": 8,
+            "concord": 5
+          },
+          {
+            "recruits": 120
+          },
+          {
+            "gold": -30,
+            "prosperity": 4,
+            "favour": 8
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "fetters_greece",
+        "weight": 40,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "council",
+        "with": "achaea",
+        "choices": [
+          {
+            "relation": 25,
+            "influence": 4,
+            "authority": -4
+          },
+          {
+            "gold": -30,
+            "relation": -15,
+            "recruits": 80
+          },
+          {
+            "influence": 2,
+            "concord": -2
+          }
+        ]
+      },
+      {
+        "key": "stoic_king",
+        "weight": 40,
+        "countries": [
+          "macedon"
+        ],
+        "once": true,
+        "scene": "sage",
+        "choices": [
+          {
+            "concord": 6,
+            "reform_points": 12,
+            "authority": -2
+          },
+          {
+            "command": 1
+          },
+          {
+            "gold": 15,
+            "concord": -2
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "aratus_ladder",
+        "weight": 40,
+        "countries": [
+          "achaea"
+        ],
+        "once": true,
+        "scene": "raid",
+        "choices": [
+          {
+            "gold": -20,
+            "glory": 3,
+            "command": 1,
+            "next": "aratus_ladder2",
+            "after": 3
+          },
+          {
+            "gold": -25,
+            "influence": 5
+          },
+          {
+            "concord": 3
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "aratus_ladder2",
+        "weight": 0,
+        "countries": [
+          "achaea"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "gold": -45,
+            "loyalty": 7,
+            "concord": 5
+          },
+          {
+            "concord": -3,
+            "favour": 8
+          },
+          {
+            "city_loyalty": -12
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "one_law",
+        "weight": 40,
+        "countries": [
+          "achaea"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "influence": -4,
+            "prosperity": 6,
+            "reform_points": 10
+          },
+          {
+            "city_prosperity": 12,
+            "concord": -3
+          },
+          {
+            "concord": 2
+          }
+        ]
+      },
+      {
+        "key": "spartan_shadow",
+        "weight": 40,
+        "countries": [
+          "achaea"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "with": "sparta",
+        "choices": [
+          {
+            "gold": -30,
+            "loyalty": 5,
+            "relation": -12
+          },
+          {
+            "relation": 15,
+            "influence": -2
+          },
+          {
+            "loyalty": 2
+          }
+        ]
+      },
+      {
+        "key": "pyrrhic",
+        "weight": 40,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "victory",
+        "with": "rome",
+        "with_war": 1,
+        "choices": [
+          {
+            "gold": -30,
+            "recruits": 160,
+            "exhaustion": 1
+          },
+          {
+            "exhaustion": -2,
+            "authority": -4
+          },
+          {
+            "gold": -25,
+            "glory": 2,
+            "concord": 5
+          }
+        ]
+      },
+      {
+        "key": "sicilian_call",
+        "weight": 40,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "max_season": 24,
+        "choices": [
+          {
+            "ships": 2,
+            "glory": 3,
+            "exhaustion": 1,
+            "next": "sicilian_call2",
+            "after": 4
+          },
+          {
+            "concord": 8,
+            "exhaustion": -1
+          },
+          {
+            "gold": 45
+          }
+        ]
+      },
+      {
+        "key": "sicilian_call2",
+        "weight": 0,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "revolt",
+        "choices": [
+          {
+            "gold": 60,
+            "influence": -4,
+            "authority": -4
+          },
+          {
+            "authority": 5,
+            "concord": 3
+          },
+          {
+            "influence": 4,
+            "gold": -20
+          }
+        ]
+      },
+      {
+        "key": "dodona_oak",
+        "weight": 40,
+        "countries": [
+          "epirus"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "piety": 12,
+            "gold": -20
+          },
+          {
+            "piety": -3,
+            "reform_points": 8
+          },
+          {
+            "authority": 6
+          }
+        ]
+      },
+      {
+        "key": "seven_persians",
+        "weight": 40,
+        "countries": [
+          "pontus"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "gold": -30,
+            "authority": 10
+          },
+          {
+            "gold": -45,
+            "recruits": 140
+          },
+          {
+            "influence": 6,
+            "authority": -2
+          }
+        ]
+      },
+      {
+        "key": "sinope",
+        "weight": 40,
+        "countries": [
+          "pontus"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "gold": 55,
+            "influence": -4,
+            "next": "sinope2",
+            "after": 3
+          },
+          {
+            "ships": 2,
+            "influence": 3
+          },
+          {
+            "concord": 4,
+            "influence": 4
+          }
+        ]
+      },
+      {
+        "key": "sinope2",
+        "weight": 0,
+        "countries": [
+          "pontus"
+        ],
+        "once": true,
+        "scene": "revolt",
+        "choices": [
+          {
+            "loyalty": 6,
+            "gold": -15
+          },
+          {
+            "loyalty": -5,
+            "authority": 5
+          },
+          {
+            "gold": -40,
+            "ships": 2,
+            "prosperity": 3
+          }
+        ]
+      },
+      {
+        "key": "antidote",
+        "weight": 40,
+        "countries": [
+          "pontus"
+        ],
+        "once": true,
+        "scene": "dagger",
+        "choices": [
+          {
+            "authority": 6,
+            "concord": -4
+          },
+          {
+            "rivals": -6,
+            "favour": 10
+          },
+          {
+            "reform_points": 14
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "museum",
+        "weight": 40,
+        "countries": [
+          "egypt"
+        ],
+        "once": true,
+        "scene": "sage",
+        "choices": [
+          {
+            "gold": -55,
+            "reform_points": 28,
+            "next": "museum2",
+            "after": 4
+          },
+          {
+            "gold": -25,
+            "influence": 5,
+            "reform_points": 8
+          },
+          {
+            "gold": 20,
+            "concord": 3
+          }
+        ]
+      },
+      {
+        "key": "museum2",
+        "weight": 0,
+        "countries": [
+          "egypt"
+        ],
+        "once": true,
+        "scene": "sage",
+        "choices": [
+          {
+            "gold": -30,
+            "glory": 4
+          },
+          {
+            "reform_points": 20,
+            "recruits": 40
+          },
+          {
+            "concord": 4,
+            "influence": 3
+          }
+        ]
+      },
+      {
+        "key": "pharos",
+        "weight": 40,
+        "countries": [
+          "egypt"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "glory": 4,
+            "authority": 8,
+            "gold": -20
+          },
+          {
+            "prosperity": 4,
+            "concord": 3
+          },
+          {
+            "gold": 40,
+            "ships": 1
+          }
+        ]
+      },
+      {
+        "key": "nile_low",
+        "weight": 40,
+        "countries": [
+          "egypt"
+        ],
+        "once": true,
+        "scene": "famine",
+        "choices": [
+          {
+            "grain": -35,
+            "loyalty": 8
+          },
+          {
+            "gold": 35,
+            "loyalty": -8
+          },
+          {
+            "gold": -30,
+            "prosperity": 6
+          }
+        ]
+      },
+      {
+        "key": "esagila",
+        "weight": 40,
+        "countries": [
+          "seleucids"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "gold": -35,
+            "piety": 10,
+            "loyalty": 6
+          },
+          {
+            "piety": 5,
+            "authority": 2
+          },
+          {
+            "concord": 3,
+            "loyalty": -3
+          }
+        ]
+      },
+      {
+        "key": "elephants_india",
+        "weight": 40,
+        "countries": [
+          "seleucids"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "with": "egypt",
+        "choices": [
+          {
+            "gold": -65,
+            "recruits": 150,
+            "glory": 2
+          },
+          {
+            "gold": -15,
+            "authority": 6
+          },
+          {
+            "gold": 45,
+            "relation": 10
+          }
+        ]
+      },
+      {
+        "key": "satraps",
+        "weight": 40,
+        "countries": [
+          "seleucids"
+        ],
+        "once": true,
+        "scene": "council",
+        "min_season": 8,
+        "choices": [
+          {
+            "gold": -50,
+            "loyalty": 7,
+            "authority": 8,
+            "next": "satraps2",
+            "after": 4
+          },
+          {
+            "influence": 5,
+            "loyalty": -5
+          },
+          {
+            "authority": 4,
+            "concord": -5
+          }
+        ]
+      },
+      {
+        "key": "satraps2",
+        "weight": 0,
+        "countries": [
+          "seleucids"
+        ],
+        "once": true,
+        "scene": "victory",
+        "choices": [
+          {
+            "glory": 5,
+            "authority": 6,
+            "exhaustion": 1
+          },
+          {
+            "gold": -30,
+            "prosperity": 5
+          },
+          {
+            "recruits": 120
+          }
+        ]
+      },
+      {
+        "key": "royal_road",
+        "weight": 40,
+        "countries": [
+          "armenia"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "gold": -40,
+            "city_prosperity": 10,
+            "loyalty": 4
+          },
+          {
+            "gold": -25,
+            "piety": 12
+          },
+          {
+            "gold": 45,
+            "prosperity": -2
+          }
+        ]
+      },
+      {
+        "key": "two_giants",
+        "weight": 40,
+        "countries": [
+          "armenia"
+        ],
+        "once": true,
+        "scene": "envoys",
+        "with": "seleucids",
+        "choices": [
+          {
+            "gold": -25,
+            "relation": 25
+          },
+          {
+            "relation": -25,
+            "authority": 8,
+            "next": "two_giants2",
+            "after": 3
+          },
+          {
+            "relation": -5,
+            "influence": 3
+          }
+        ]
+      },
+      {
+        "key": "two_giants2",
+        "weight": 0,
+        "countries": [
+          "armenia"
+        ],
+        "once": true,
+        "scene": "raid",
+        "with": "seleucids",
+        "choices": [
+          {
+            "prosperity": -5,
+            "recruits": 130,
+            "concord": 5
+          },
+          {
+            "gold": -60,
+            "relation": 25
+          },
+          {
+            "influence": 6,
+            "authority": 3
+          }
+        ]
+      },
+      {
+        "key": "vahagn",
+        "weight": 40,
+        "countries": [
+          "armenia"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "authority": 7,
+            "rivals": -3
+          },
+          {
+            "concord": 8
+          },
+          {
+            "reform_points": 10
+          }
+        ]
+      },
+      {
+        "key": "fire_temple",
+        "weight": 40,
+        "countries": [
+          "media"
+        ],
+        "once": true,
+        "scene": "omen",
+        "choices": [
+          {
+            "gold": -30,
+            "piety": 14,
+            "loyalty": 4
+          },
+          {
+            "piety": 6
+          },
+          {
+            "piety": -6,
+            "prosperity": 4
+          }
+        ]
+      },
+      {
+        "key": "nisaean",
+        "weight": 40,
+        "countries": [
+          "media"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "gold": 35
+          },
+          {
+            "gold": 75,
+            "recruits": -60
+          },
+          {
+            "gold": -45,
+            "recruits": 120,
+            "command": 1
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "old_kings",
+        "weight": 40,
+        "countries": [
+          "media"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "authority": 8,
+            "influence": 2,
+            "next": "old_kings2",
+            "after": 4
+          },
+          {
+            "gold": -35,
+            "glory": 3
+          },
+          {
+            "concord": 3
+          }
+        ]
+      },
+      {
+        "key": "old_kings2",
+        "weight": 0,
+        "countries": [
+          "media"
+        ],
+        "once": true,
+        "scene": "council",
+        "choices": [
+          {
+            "authority": 10,
+            "influence": -4,
+            "glory": 2
+          },
+          {
+            "concord": 6
+          },
+          {
+            "gold": -15,
+            "favour": 8
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "arsaces",
+        "weight": 40,
+        "countries": [
+          "parthia"
+        ],
+        "once": true,
+        "scene": "victory",
+        "choices": [
+          {
+            "authority": 10,
+            "gold": -20,
+            "rivals": -4
+          },
+          {
+            "concord": 8,
+            "authority": -3
+          },
+          {
+            "recruits": 90
+          }
+        ]
+      },
+      {
+        "key": "parthian_shot",
+        "weight": 40,
+        "countries": [
+          "parthia"
+        ],
+        "once": true,
+        "scene": "veterans",
+        "war": 1,
+        "choices": [
+          {
+            "gold": -25,
+            "command": 2
+          },
+          {
+            "gold": -35,
+            "recruits": 120
+          },
+          {
+            "reform_points": 14
+          }
+        ],
+        "person": true
+      },
+      {
+        "key": "silk",
+        "weight": 40,
+        "countries": [
+          "parthia"
+        ],
+        "once": true,
+        "scene": "coins",
+        "choices": [
+          {
+            "gold": -25,
+            "prosperity": 4,
+            "next": "silk2",
+            "after": 4
+          },
+          {
+            "gold": -30,
+            "influence": 6
+          },
+          {
+            "gold": 40
+          }
+        ]
+      },
+      {
+        "key": "silk2",
+        "weight": 0,
+        "countries": [
+          "parthia"
+        ],
+        "once": true,
+        "scene": "loot",
+        "choices": [
+          {
+            "gold": 80,
+            "concord": -3
+          },
+          {
+            "prosperity": 6
+          },
+          {
+            "glory": 2,
+            "authority": 5
+          }
+        ]
+      },
+      {
+        "key": "hidden_cisterns",
+        "weight": 40,
+        "countries": [
+          "nabataea"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "gold": -30,
+            "loyalty": 4
+          },
+          {
+            "influence": 5,
+            "gold": 15
+          },
+          {
+            "concord": 5
+          }
+        ]
+      },
+      {
+        "key": "rose_city",
+        "weight": 40,
+        "countries": [
+          "nabataea"
+        ],
+        "once": true,
+        "scene": "works",
+        "choices": [
+          {
+            "gold": -55,
+            "city_prosperity": 18,
+            "next": "rose_city2",
+            "after": 4
+          },
+          {
+            "gold": -20,
+            "piety": 8
+          },
+          {
+            "recruits": 80,
+            "concord": 4
+          }
+        ]
+      },
+      {
+        "key": "rose_city2",
+        "weight": 0,
+        "countries": [
+          "nabataea"
+        ],
+        "once": true,
+        "scene": "feast",
+        "choices": [
+          {
+            "glory": 4,
+            "influence": 4,
+            "gold": -15
+          },
+          {
+            "prosperity": 5
+          },
+          {
+            "gold": 35,
+            "authority": 3
+          }
+        ]
+      },
+      {
+        "key": "incense",
+        "weight": 40,
+        "countries": [
+          "nabataea"
+        ],
+        "once": true,
+        "scene": "coins",
+        "with": "egypt",
+        "choices": [
+          {
+            "ships": 2,
+            "gold": 30,
+            "relation": -20
+          },
+          {
+            "gold": 25,
+            "relation": 15
+          },
+          {
+            "gold": -10,
+            "prosperity": 4
+          }
+        ]
       }
     ],
     "names": {
@@ -4356,6 +6212,12 @@
       "authority_base": 25,
       "authority_start": 30,
       "ruler_morale": 4
+    },
+    "schism": {
+      "cities": 9,
+      "concord": 40,
+      "chance": 50,
+      "share": 35
     }
   },
   "diplomacy": {
@@ -4397,7 +6259,137 @@
     "kin_culture": 6,
     "kin_faith": 3,
     "kin_strangers": -3,
-    "kin_government": 2
+    "kin_government": 2,
+    "passage_influence": 2,
+    "passage_relation": 5,
+    "passage_seasons": 12,
+    "call_influence": 3,
+    "call_relation": 20,
+    "joint_sieges": true,
+    "leader_from": 20,
+    "leader_lead": 112,
+    "leader_step": 5,
+    "leader_prize": 50
+  },
+  "naval": {
+    "lanes": [
+      [
+        "cantium",
+        "belgica"
+      ],
+      [
+        "dumnonia",
+        "armorica"
+      ],
+      [
+        "hibernia",
+        "brigantia"
+      ],
+      [
+        "hibernia",
+        "dumnonia"
+      ],
+      [
+        "gades",
+        "tingis"
+      ],
+      [
+        "balearis",
+        "edetania"
+      ],
+      [
+        "balearis",
+        "icosium"
+      ],
+      [
+        "sardinia",
+        "latium"
+      ],
+      [
+        "corsica",
+        "sardinia"
+      ],
+      [
+        "corsica",
+        "liguria"
+      ],
+      [
+        "sardinia",
+        "zeugitana"
+      ],
+      [
+        "lilybaeum",
+        "zeugitana"
+      ],
+      [
+        "syracusae",
+        "bruttium"
+      ],
+      [
+        "tarentum",
+        "ambracia"
+      ],
+      [
+        "creta",
+        "laconia"
+      ],
+      [
+        "creta",
+        "cyrenaica"
+      ],
+      [
+        "cyprus",
+        "cilicia"
+      ],
+      [
+        "cyprus",
+        "antiocheia"
+      ],
+      [
+        "attica",
+        "lydia"
+      ],
+      [
+        "thebais",
+        "hegra"
+      ]
+    ],
+    "per_coast": 1,
+    "per_port": 2,
+    "ship_gold": 40,
+    "ship_upkeep_milli": 2000,
+    "ship_seasons": 2,
+    "cultures": {
+      "punic": 20,
+      "greek": 10,
+      "macedonian": 5,
+      "illyrian": 15,
+      "anatolian": 5,
+      "latin": -10,
+      "gallic": -15,
+      "germanic": -10,
+      "iberian": -10,
+      "berber": -5,
+      "scythian": -20,
+      "dacian": -20,
+      "armenian": -20,
+      "iranian": -10
+    },
+    "reforms": {
+      "navigation": 20,
+      "engineering": 5
+    },
+    "landing_ratio": 150,
+    "control_ratio": 130,
+    "guard_pct": 15,
+    "sortie_pct": 60,
+    "catch_pct": 60,
+    "loss_pct": 45,
+    "battle_glory": 1,
+    "war_points": 5,
+    "raid_gold": 6,
+    "blockade_pct": 30,
+    "siege_pct": 70
   },
   "ai_character": {
     "home": 40,
@@ -4496,7 +6488,8 @@
           "prudent": -8
         },
         "interest": "war"
-      }
+      },
+      "fleet": 50
     },
     {
       "key": "raider",
@@ -4567,7 +6560,9 @@
           "just": -10,
           "learned": -8
         }
-      }
+      },
+      "fleet": 45,
+      "fleet_raids": true
     },
     {
       "key": "merchant",
@@ -4646,7 +6641,8 @@
           "diplomat": 5
         },
         "interest": "trade"
-      }
+      },
+      "fleet": 80
     },
     {
       "key": "guardian",
@@ -4724,7 +6720,8 @@
           "ambitious": -12
         },
         "interest": "faith"
-      }
+      },
+      "fleet": 60
     },
     {
       "key": "schemer",
@@ -4799,7 +6796,9 @@
           "learned": 6,
           "ambitious": 6
         }
-      }
+      },
+      "fleet": 50,
+      "fleet_raids": true
     },
     {
       "key": "consular",
@@ -4879,7 +6878,8 @@
           "learned": 6
         },
         "interest": "land"
-      }
+      },
+      "fleet": 65
     }
   ],
   "unit_types": {
@@ -6131,7 +8131,8 @@
             "ru": "Валерии"
           }
         }
-      ]
+      ],
+      "ships": 2
     },
     {
       "key": "carthage",
@@ -6182,7 +8183,8 @@
             "ru": "Бомилькариды"
           }
         }
-      ]
+      ],
+      "ships": 10
     },
     {
       "key": "numidia",
@@ -6225,7 +8227,8 @@
             "ru": "Мусуламии"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "celtiberia",
@@ -6413,7 +8416,8 @@
             "ru": "Гермундуры"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "dacia",
@@ -6509,7 +8513,8 @@
             "ru": "Спартокиды"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "macedon",
@@ -6570,7 +8575,8 @@
           2,
           4
         ]
-      }
+      },
+      "ships": 3
     },
     {
       "key": "achaea",
@@ -6621,7 +8627,8 @@
             "ru": "Эвмолпиды"
           }
         }
-      ]
+      ],
+      "ships": 3
     },
     {
       "key": "epirus",
@@ -6674,7 +8681,8 @@
           2,
           4
         ]
-      }
+      },
+      "ships": 6
     },
     {
       "key": "pontus",
@@ -6735,7 +8743,8 @@
           2,
           4
         ]
-      }
+      },
+      "ships": 3
     },
     {
       "key": "egypt",
@@ -6796,7 +8805,8 @@
           3,
           4
         ]
-      }
+      },
+      "ships": 9
     },
     {
       "key": "seleucids",
@@ -6857,7 +8867,8 @@
           3,
           3
         ]
-      }
+      },
+      "ships": 5
     },
     {
       "key": "armenia",
@@ -7091,7 +9102,8 @@
             "ru": "Землевладельцы"
           }
         }
-      ]
+      ],
+      "ships": 2
     },
     {
       "key": "veneti",
@@ -7127,7 +9139,8 @@
             "ru": "Воины"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "ligures",
@@ -7749,7 +9762,8 @@
           2,
           2
         ]
-      }
+      },
+      "ships": 2
     },
     {
       "key": "liburni",
@@ -7785,7 +9799,8 @@
             "ru": "Воины"
           }
         }
-      ]
+      ],
+      "ships": 2
     },
     {
       "key": "odrysians",
@@ -7857,7 +9872,8 @@
             "ru": "Землевладельцы"
           }
         }
-      ]
+      ],
+      "ships": 2
     },
     {
       "key": "sparta",
@@ -7903,7 +9919,8 @@
           3,
           2
         ]
-      }
+      },
+      "ships": 1
     },
     {
       "key": "aetolia",
@@ -7939,7 +9956,8 @@
             "ru": "Воины"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "bosporus",
@@ -7985,7 +10003,8 @@
           2,
           3
         ]
-      }
+      },
+      "ships": 1
     },
     {
       "key": "olbia",
@@ -8103,7 +10122,8 @@
           2,
           3
         ]
-      }
+      },
+      "ships": 1
     },
     {
       "key": "bithynia",
@@ -8149,7 +10169,8 @@
           2,
           4
         ]
-      }
+      },
+      "ships": 1
     },
     {
       "key": "galatia",
@@ -8287,7 +10308,8 @@
           2,
           3
         ]
-      }
+      },
+      "ships": 1
     },
     {
       "key": "colchis",
@@ -8323,7 +10345,8 @@
             "ru": "Знать"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "iberia",
@@ -8549,7 +10572,8 @@
             "ru": "Землевладельцы"
           }
         }
-      ]
+      ],
+      "ships": 1
     },
     {
       "key": "lihyan",
@@ -8655,6 +10679,117 @@
           "name": {
             "en": "The nobles",
             "ru": "Знать"
+          }
+        }
+      ]
+    },
+    {
+      "key": "rebels_league",
+      "name_key": "country.rebels_league",
+      "school": "base:roman",
+      "culture": "latin",
+      "capital": "latium",
+      "player": false,
+      "minor": true,
+      "reserve": true,
+      "gold": 0,
+      "grain": 0,
+      "recruits": 0,
+      "influence": 0,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "schemer",
+      "government": "league",
+      "houses": [
+        {
+          "key": "cities",
+          "interest": "trade",
+          "name": {
+            "en": "Cities of the league",
+            "ru": "Города союза"
+          }
+        },
+        {
+          "key": "captains",
+          "interest": "war",
+          "name": {
+            "en": "The captains",
+            "ru": "Военачальники"
+          }
+        }
+      ]
+    },
+    {
+      "key": "rebels_crown",
+      "name_key": "country.rebels_crown",
+      "school": "base:roman",
+      "culture": "latin",
+      "capital": "latium",
+      "player": false,
+      "minor": true,
+      "reserve": true,
+      "gold": 0,
+      "grain": 0,
+      "recruits": 0,
+      "influence": 0,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "conqueror",
+      "government": "kingdom",
+      "houses": [
+        {
+          "key": "pretender",
+          "interest": "war",
+          "name": {
+            "en": "House of the pretender",
+            "ru": "Дом претендента"
+          }
+        },
+        {
+          "key": "followers",
+          "interest": "land",
+          "name": {
+            "en": "His followers",
+            "ru": "Его сторонники"
+          }
+        }
+      ]
+    },
+    {
+      "key": "rebels_generals",
+      "name_key": "country.rebels_generals",
+      "school": "base:roman",
+      "culture": "latin",
+      "capital": "latium",
+      "player": false,
+      "minor": true,
+      "reserve": true,
+      "gold": 0,
+      "grain": 0,
+      "recruits": 0,
+      "influence": 0,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "consular",
+      "government": "kingdom",
+      "houses": [
+        {
+          "key": "generals",
+          "interest": "war",
+          "name": {
+            "en": "The generals",
+            "ru": "Полководцы"
+          }
+        },
+        {
+          "key": "veterans",
+          "interest": "land",
+          "name": {
+            "en": "The veterans",
+            "ru": "Ветераны"
           }
         }
       ]
@@ -8770,7 +10905,8 @@
       "autonomy": 20,
       "buildings": [
         "farm",
-        "market"
+        "market",
+        "port"
       ],
       "goods": "wine",
       "fortress": false,

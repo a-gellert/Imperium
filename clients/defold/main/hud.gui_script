@@ -6,11 +6,13 @@ local gateway_mod = require("lua.gateway")
 local store_mod = require("lua.store")
 local l10n = require("lua.l10n")
 local kit = require("lua.ui.kit")
+local pages = require("lua.ui.pages")
 local menu = require("lua.screens.menu")
 local campaign = require("lua.screens.campaign")
 local battle = require("lua.screens.battle")
 local overlay = require("lua.screens.overlay")
 local saves = require("lua.saves")
+local mods = require("lua.mods")
 local guide = require("lua.guide")
 
 local SAVE_APP = "imperium_v1"
@@ -73,7 +75,7 @@ function App:fullscreen()
 	js("(function(){var d=document,e=d.documentElement;" ..
 		"if(d.fullscreenElement||d.webkitFullscreenElement){(d.exitFullscreen||d.webkitExitFullscreen).call(d);return}" ..
 		"var p=(e.requestFullscreen||e.webkitRequestFullscreen).call(e);" ..
-		"if(p&&p.then)p.then(function(){if(screen.orientation&&screen.orientation.lock)screen.orientation.lock('landscape').catch(function(){})}).catch(function(){})})()")
+		"if(p&&p.then)p.catch(function(){})})()")
 end
 
 function App:show(name)
@@ -104,12 +106,14 @@ function App:open_menu()
 	self:autosave()
 	campaign.close_modals(self.campaign)
 	battle.close_modal(self.battle)
+	mods.activate()
 	self:show("menu")
 end
 
 -- Fixed seed: keyboard shortcuts and the smoke test, comparable with the simulator CLI (web_smoke.js --seed picks another).
 function App:start_campaign(scenario)
 	self.guide:stop()
+	mods.activate()
 	self:show("campaign")
 	campaign.open(self.campaign, scenario, nil, { seed = tonumber(js("window.IMPERIUM_SEED || ''")) })
 end
@@ -117,12 +121,20 @@ end
 -- What the player starts from the menu: a fresh seed and the goal of the scenario first.
 function App:new_campaign(scenario, country, difficulty, characters)
 	self.guide:stop()
+	mods.activate()
 	self:show("campaign")
-	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, characters = characters, guided = true })
+	local ok = campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, characters = characters, guided = true })
+	if not ok and mods.in_force() then
+		-- each of the mods is sound, but not all of them together
+		self:open_menu()
+		self:open_overlay("mods")
+		overlay.tell(self.overlay, "mod_clash", self.gateway.last_error)
+	end
 end
 
 -- The tutorial is a real campaign of Rome with an adviser; afterwards it simply goes on.
 function App:start_tutorial()
+	mods.activate({})  -- its steps count on the rules as they are
 	self:show("campaign")
 	campaign.open(self.campaign, "italy_slice", nil, { seed = 42, player = "rome", guided = true })
 	self.guide:start(1)
@@ -151,11 +163,10 @@ function App:toggle_language()
 end
 
 function App:unit_costs(scenario)
-	self.costs = self.costs or {}
+	if self.costs_stamp ~= mods.stamp then self.costs, self.costs_stamp = {}, mods.stamp end
 	if not self.costs[scenario] then
 		local out = {}
-		local data = sys.load_resource("/data/" .. scenario .. ".json")
-		local ok, t = pcall(json.decode, data or "{}")
+		local ok, t = pcall(json.decode, mods.scenario(scenario) or "{}")
 		if ok and type(t) == "table" then
 			for key, u in pairs(t.unit_types or {}) do out[key] = u.cost_gold_milli end
 		end
@@ -179,14 +190,14 @@ function App:save_to(id)
 	local blob = self.gateway:save()
 	if not blob then return false end
 	local data = { scenario = c.scenario, season = cv.season, blob = blob, finished = cv.finished,
-		before = c.prev_cv, routes = {}, guided = c.guided, tutorial = self.guide.step, difficulty = c.difficulty }
+		before = c.prev_cv, mods = mods.in_force(), routes = {}, guided = c.guided, tutorial = self.guide.step, difficulty = c.difficulty }
 	for army, r in pairs(c.routes or {}) do data.routes[#data.routes + 1] = { army = army, path = r.path, fight = r.fight } end
 	local country
 	for _, k in ipairs(cv.countries or {}) do
 		if k.id == cv.player_country then country = k.key end
 	end
 	return saves.store(id, { scenario = c.scenario, season = cv.season, total = cv.seasons_total, finished = cv.finished,
-		country = country, difficulty = c.difficulty, time = os.time() }, data)
+		country = country, difficulty = c.difficulty, time = os.time(), mods = mods.in_force() ~= nil or nil }, data)
 end
 
 function App:autosave() self:save_to(saves.AUTO) end
@@ -201,6 +212,7 @@ function App:load_game(id)
 	self.restores = (self.restores or 0) + 1
 	local view, err = self.gateway:restore(t.blob, string.format("c%d-%d", os.time(), self.restores))
 	self.guide:stop()
+	mods.activate(t.mods or {})
 	campaign.close_modals(self.campaign)
 	battle.close_modal(self.battle)
 	self:show("campaign")
@@ -225,6 +237,7 @@ function init(self)
 	app.gateway = gateway_mod.new()
 	app.store = store_mod.new()
 	app:load_settings()
+	mods.activate()
 	local system = sys.get_sys_info().system_name
 	app.touch = system == "Android" or system == "iPhone OS" or js("matchMedia('(pointer: coarse)').matches?'1':'0'") == "1"
 	app:check_window()
@@ -241,7 +254,7 @@ end
 function update(self, dt)
 	local app = self.app
 	app:check_window()
-	if overlay.is_open(app.overlay) then return end  -- the game waits behind the window
+	if overlay.is_open(app.overlay) then return overlay.update(app.overlay) end  -- the game waits behind the window
 	if app.screen == "battle" then battle.update(app.battle, dt)
 	elseif app.screen == "campaign" then campaign.update(app.campaign, dt) end
 	app:hold(dt)
@@ -310,7 +323,9 @@ function App:release(x, y)
 	local p = self.pointer
 	self.pointer = nil
 	if not p then return end
-	if p.button then
+	if p.moved and pages.swipe(x - p.x0, y - p.y0) then
+		if p.button then kit.unpress(p.button) end
+	elseif p.button then
 		kit.unpress(p.button)
 		local b = kit.find_button(x, y)
 		-- a panel redrawn meanwhile has new buttons in the old places

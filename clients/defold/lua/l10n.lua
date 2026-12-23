@@ -10,6 +10,8 @@ local tables = {}
 local available = {}
 local current = "en"
 local scoped = {}  -- by language: texts of the open scenario
+local extra = {}   -- by language: texts of mods, they come before the package ones
+local open_scope
 
 local function skip_ws(s, i)
 	local _, j = string.find(s, "^[ \t\r\n]*", i)
@@ -197,15 +199,22 @@ function M.set_lang(lang)
 end
 
 function M.set_scope(scope)
-	scoped = {}
+	scoped, open_scope = {}, scope
 	for lang, t in pairs(tables) do
 		local own = {}
-		for k, v in pairs(t) do
-			local base, name = string.match(k, "^(.-)@(.+)$")
-			if name == scope then own[base] = v end
+		for _, from in ipairs({ t, extra[lang] or {} }) do
+			for k, v in pairs(from) do
+				local base, name = string.match(k, "^(.-)@(.+)$")
+				if name and name == scope then own[base] = v end
+			end
 		end
 		scoped[lang] = own
 	end
+end
+
+function M.set_extra(by_lang)
+	extra = by_lang or {}
+	M.set_scope(open_scope)
 end
 
 function M.lang() return current end
@@ -230,8 +239,10 @@ end
 function M.text(key, fallback)
 	local own = scoped[current]
 	if own and own[key] then return own[key] end
+	if extra[current] and extra[current][key] then return extra[current][key] end
 	local t = tables[current]
 	if t and t[key] ~= nil then return t[key] end
+	if extra.en and extra.en[key] then return extra.en[key] end
 	local en = tables.en
 	if en and en[key] ~= nil then return en[key] end
 	if fallback ~= nil then return fallback end

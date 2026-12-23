@@ -11,7 +11,7 @@ local function signed(v) return (v > 0 and "+" or "") .. tostring(v) end
 
 -- keys of the budget, 1 for income and -1 for spending
 local GOLD = { { "taxes", 1 }, { "industry", 1 }, { "goods", 1 }, { "trade", 1 }, { "tribute", 1 }, { "administration", -1 }, { "buildings", -1 },
-	{ "army", -1 }, { "loans", -1 }, { "waste", -1 } }
+	{ "army", -1 }, { "fleet", -1 }, { "loans", -1 }, { "waste", -1 } }
 local GRAIN = { { "harvest", 1 }, { "cities", -1 }, { "rations", -1 }, { "spoiled", -1 } }
 
 local function budget(b, parts, total)

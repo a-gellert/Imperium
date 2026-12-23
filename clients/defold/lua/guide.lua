@@ -5,6 +5,7 @@
 -- the note about a window is cl.guide.<window>.note.
 
 local kit = require("lua.ui.kit")
+local pages = require("lua.ui.pages")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
@@ -17,10 +18,10 @@ local T, F = fmt.t, fmt.f
 
 -- Windows the adviser explains when they are opened for the first time, and on "?".
 local NOTES = {
-	city = true, economy = true, market = true, reforms = true, religion = true, laws = true, houses = true, people = true,
+	city = true, economy = true, market = true, reforms = true, religion = true, fleet = true, laws = true, houses = true, people = true,
 	diplomacy = true, recruit = true, battle_plan = true,
 }
-local REALM = { economy = true, market = true, reforms = true, religion = true, laws = true, houses = true, people = true }
+local REALM = { economy = true, market = true, reforms = true, religion = true, fleet = true, laws = true, houses = true, people = true }
 
 -- ---------------------------------------------------------------------- the steps
 
@@ -196,8 +197,8 @@ function G:clear()
 	kit.delete(self.group)
 	self.group, self.ring, self.arrow, self.shown = nil, nil, nil, nil
 	kit.guide_node = nil
-	if kit.dock ~= 0 then
-		kit.dock = 0
+	if kit.dock ~= 0 or kit.dock_low ~= 0 then
+		kit.dock, kit.dock_low = 0, 0
 		campaign.place_window(self.app.campaign, true)
 	end
 end
@@ -208,8 +209,8 @@ local COIN = "coin_5"
 
 function G:draw(cur, windowed)
 	self:clear()
-	local narrow = windowed or self.app.screen == "battle"
 	local v = kit.view
+	local narrow = not v.tall and (windowed or self.app.screen == "battle")
 	local app = self.app
 	self.group = kit.group(self.root, 0, 0)
 	-- the frame goes under the card
@@ -260,7 +261,20 @@ function G:draw(cur, windowed)
 	-- beside an open window the card takes the left edge and the window moves over; otherwise it hangs
 	-- under the top bar between the card of the province and the goal
 	local C = app.campaign
-	if windowed then
+	if v.tall then
+		-- upright the card always lies at the lower edge; in a battle above the orders, over the near bank
+		s = (v.w - 16) / w
+		local y = v.y0 + 8 + h * s / 2
+		if windowed then
+			kit.dock_low = h * s + 14
+			campaign.place_window(C, true)
+		elseif app.screen == "battle" then
+			y = app.battle.bar_bottom - 12 - h * s / 2
+		else
+			y = y + 136 * v.k
+		end
+		gui.set_position(card, kit.v3(640, y))
+	elseif windowed then
 		s = math.min(s, (v.h - 16) / h)
 		gui.set_position(card, kit.v3(v.x0 + 8 + w * s / 2, (v.y0 + v.y1) / 2))
 		kit.dock = w * s + 14
@@ -335,7 +349,7 @@ function G:update(dt)
 	if self.help_node then
 		local p, sc = gui.get_position(C.modal_win), gui.get_scale(C.modal_win)
 		gui.set_scale(self.help_node, sc)
-		place(self.help_node, p.x + (C.modal_size[1] / 2 - 32) * sc.x, p.y + (C.modal_size[2] / 2 - 36) * sc.y)
+		place(self.help_node, math.min(p.x + (C.modal_size[1] / 2 - 32) * sc.x, kit.view.x1 - 32 * sc.x), p.y + (C.modal_size[2] / 2 - 36) * sc.y)
 	end
 	if not cur then
 		if self.group then self:clear() end
@@ -345,7 +359,11 @@ function G:update(dt)
 	local id = table.concat({ cur.key, cur.step or 0, tostring(windowed), l10n.lang(), self.app.screen }, "/")
 	if id ~= self.shown then
 		self:draw(cur, windowed)
-		self.shown = id
+		self.shown, self.turned = id, nil
+	end
+	if windowed and cur.target and self.turned ~= id then
+		self.turned = id
+		pages.reveal(cur.target[1])
 	end
 	local t = cur.target
 	self:tell(cur, dt)

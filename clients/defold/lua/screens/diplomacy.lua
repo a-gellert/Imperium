@@ -154,9 +154,16 @@ local function actions(S, cv, c)
 	if #(c.houses or {}) > 0 then
 		add("recruits", T("cl.diplo.marriage", "Marriage"), T("cl.diplo.marriage.note", "6 influence · relations +25 for 16 seasons"), "marriage", {}, F("cl.msg.marriage", "The houses are related now: %s", name))
 	end
-	add("alliance", T("cl.diplo.alliance", "Alliance"), T(rules and "cl.diplo.alliance.fear" or "cl.diplo.alliance.note", "6 influence · relations from +35"), "propose_alliance", {}, F("ui.msg.alliance", "Alliance: %s", name))
+	if cv.call_ally and api.allied(cv, me, c.id) and (c.overlord or 0) ~= me then
+		add("war", T("cl.diplo.call", "Call to our wars"), F("cl.diplo.call.note", "%d influence · relations from +%d, the ally joins all our wars", rules.call_influence or 0, rules.call_relation or 0),
+			"call_ally", {}, F("cl.msg.call", "%s marches with us", name))
+	else add("alliance", T("cl.diplo.alliance", "Alliance"), T(rules and "cl.diplo.alliance.fear" or "cl.diplo.alliance.note", "6 influence · relations from +35"), "propose_alliance", {}, F("ui.msg.alliance", "Alliance: %s", name)) end
 	if rules then
 		add("peace", T("cl.diplo.pact", "Non-aggression pact"), F("cl.diplo.pact.note", "%d influence · nobody attacks for %d seasons", rules.pact_influence or 0, rules.pact_seasons or 0), "propose_pact", {}, F("cl.msg.pact", "A pact with %s", name))
+		if cv.passage then
+			add("march", T("cl.diplo.passage", "Right of passage"), F("cl.diplo.passage.note", "%d influence · armies of both cross the border for %d {turn|turns}", rules.passage_influence or 0, rules.passage_seasons or 0),
+				"propose_passage", {}, F("cl.msg.passage", "The borders are open: %s", name))
+		end
 		add("fort", T("cl.diplo.guarantee", "Guarantee"), F("cl.diplo.guarantee.note", "%d influence · we defend them for %d seasons", rules.guarantee_influence or 0, rules.guarantee_seasons or 0), "guarantee", {}, F("cl.msg.guarantee", "We vouch for %s", name))
 		if c.overlord == me then
 			add("capital", T("cl.diplo.release", "Release the vassal"), T("cl.diplo.release.note", "Relations +30, the neighbours fear us less"), "release_vassal", {}, F("cl.msg.release", "%s is free", name))
@@ -276,7 +283,10 @@ local function draw_list(S, cv, win, others, chosen, tab, size)
 		local c = others[i]
 		local _, _, icon = status_of(cv, me, c)
 		local b = kit.button({ parent = win, x = LIST_X + LIST_W / 2, y = y, w = LIST_W, h = 58, text = "", group = "modal", style = c.id == chosen.id and "active" or "normal",
-			on_click = function() M.open(S, c.id, true) end })
+			on_click = function()
+				S.leaf_page = 2  -- on a phone held upright: from the list to the power
+				M.open(S, c.id, true)
+			end })
 		local dark = c.id == chosen.id
 		kit.standard(b.node, { x = -LIST_W / 2 + 28, y = 0, w = 34, country = c })
 		text(b.node, -LIST_W / 2 + 52, 10, 134, fmt.country(c), { font = "label", scale = 1, color = dark and theme.rgb(44, 20, 6) or theme.ink })
@@ -392,6 +402,8 @@ local function draw_info(S, cv, win, c)
 		rows[#rows + 1] = { "peace", partners(cv, c.id, cv.pacts, "a", "b"), "cl.diplo.pacts", "Pacts with: %s" }
 		rows[#rows + 1] = { "fort", #shields > 0 and table.concat(shields, ", ") or nil, "cl.diplo.shields", "Protected by: %s" }
 	end
+	rows[#rows + 1] = { "march", partners(cv, c.id, cv.passages, "a", "b"), "cl.diplo.passages", "Open borders with: %s" }
+	rows[#rows + 1] = { "fleet", (c.ships or 0) > 0 and tostring(c.ships) or nil, "cl.diplo.fleet", "Squadrons at sea: %s" }
 	rows[#rows + 1] = { "trade", trades, "cl.diplo.trades", "Trades with: %s" }
 	for _, row in ipairs(rows) do
 		if row[2] and y > -H / 2 + 26 then
@@ -410,12 +422,14 @@ local function draw_actions(S, cv, win, c)
 		text(win, x, y + 14, w, c.eliminated and T("cl.err.eliminated_country", "This power is gone") or T("cl.msg.not_planning", "Orders are given during planning"), { color = theme.ink_faint, wrap = true, h = 40 })
 		return
 	end
-	for _, a in ipairs(actions(S, cv, c)) do
+	local list = actions(S, cv, c)
+	local step = #list > 10 and 46 or 50
+	for _, a in ipairs(list) do
 		local ok, err = api.preview_ok(S, a.kind, a.payload)
 		local x0 = -w / 2 + 54
 		if ok then
 			local asking = a.confirm and S.diplo_confirm == c.id
-			local b = kit.button({ parent = win, x = x + w / 2, y = y, w = w, h = 45, text = "", style = a.style or "normal", group = "modal", on_click = function()
+			local b = kit.button({ parent = win, x = x + w / 2, y = y, w = w, h = step - 5, text = "", style = a.style or "normal", group = "modal", on_click = function()
 				if a.confirm and not asking then
 					S.diplo_confirm = c.id
 					M.open(S, c.id)
@@ -434,7 +448,7 @@ local function draw_actions(S, cv, win, c)
 			text(win, x + 54, y + 9, w - 66, a.title, { color = theme.ink_faint })
 			text(win, x + 54, y - 10, w - 66, fmt.error_text(err), { color = theme.red_dark, scale = 0.84 })
 		end
-		y = y - 50
+		y = y - step
 	end
 end
 
@@ -445,7 +459,8 @@ function M.open(S, focus_id, same_page)
 	local me = cv.player_country
 	local others = {}
 	for _, c in ipairs(cv.countries or {}) do
-		if c.id ~= me then others[#others + 1] = c end
+		-- flags that wait for a revolt are not powers yet
+		if c.id ~= me and not (c.eliminated and api.scenario_info(S, cv).reserve[c.key]) then others[#others + 1] = c end
 	end
 	local chosen = api.country_by_id(cv, focus_id or S.diplo_focus or 0)
 	if not chosen or chosen.id == me then
@@ -471,7 +486,7 @@ function M.open(S, focus_id, same_page)
 	local quiet = S.diplo_open == S.modal_node and S.modal_node ~= nil
 	if not quiet or S.diplo_focus ~= chosen.id then S.diplo_confirm = nil end
 	S.diplo_focus = chosen.id
-	local win = api.modal(S, W, H, T("cl.diplo.title", "Diplomacy"), "diplomacy", quiet)
+	local win = api.modal(S, W, H, T("cl.diplo.title", "Diplomacy"), "diplomacy", quiet, { page = focus_id and 2 or 1, pages = { { -W / 2 - 6, INFO_X - 12 }, { INFO_X - 14, ACT_X - 8 }, { ACT_X - 14, W / 2 + 4 } } })
 	S.window = "diplomacy"
 	S.diplo_open = S.modal_node
 	local mine = api.player(cv)
@@ -483,6 +498,7 @@ function M.open(S, focus_id, same_page)
 	draw_list(S, cv, win, others, chosen, tab, size)
 	draw_info(S, cv, win, chosen)
 	draw_actions(S, cv, win, chosen)
+	if kit.view.tall then return end
 	kit.button({ id = "close", parent = win, x = LIST_X + LIST_W / 2, y = -H / 2 + 40, w = LIST_W, h = 44, text = T("cl.btn.close", "Close"), style = "dark", group = "modal", scale = 1.1,
 		on_click = function() api.close(S) end })
 end

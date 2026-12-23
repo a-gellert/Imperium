@@ -109,6 +109,53 @@ bool Campaign::Impl::holds(u32 id, const CampaignProvinceState& p) const {
     return p.controller == id || (p.controller != p.owner && country(p.controller).overlord == id);
 }
 
+// --- the leader ---
+
+u32 Campaign::Impl::glory_leader() const {
+    if (!diplomacy.enabled || diplomacy.leader_from == 0 || season < diplomacy.leader_from) return 0;
+    u32 leader = 0, second = 0;
+    for (const CampaignCountryState& c : countries) {
+        if (c.eliminated || c.minor) continue;
+        if (leader == 0 || c.glory > country(leader).glory) second = leader, leader = c.id;
+        else if (second == 0 || c.glory > country(second).glory) second = c.id;
+    }
+    if (second == 0 || static_cast<i64>(country(leader).glory) * 100 < static_cast<i64>(std::max(1, country(second).glory)) * diplomacy.leader_lead) return 0;
+    return leader;
+}
+
+// --- passage and common wars ---
+
+bool Campaign::Impl::passage_active(u32 a, u32 b) const {
+    return std::any_of(passages.begin(), passages.end(), [&](const CampaignPact& p) {
+        return p.a == std::min(a, b) && p.b == std::max(a, b) && season < p.until_season;
+    });
+}
+
+bool Campaign::Impl::may_enter(u32 cid, u32 province_id) const {
+    const CampaignProvinceState& p = province(province_id);
+    for (u32 other : {p.controller, p.owner}) {
+        if (other == cid || at_war(cid, other) || allied(cid, other)) return true;
+    }
+    return passage_active(cid, p.controller);
+}
+
+// An army that a peace found on foreign soil may always go on until it is out.
+bool Campaign::Impl::border_closed(u32 cid, u32 from, u32 to) const {
+    return diplomacy.enabled && diplomacy.passage_seasons > 0 && !may_enter(cid, to) && may_enter(cid, from);
+}
+
+bool Campaign::Impl::fight_together(u32 a, u32 b) const {
+    return allied(a, b) || (country(a).coalition != 0 && country(a).coalition == country(b).coalition);
+}
+
+std::vector<u32> Campaign::Impl::ally_foes(u32 actor, u32 ally) const {
+    std::vector<u32> out;
+    for (u32 e : enemies_of(actor)) {
+        if (e != ally && !at_war(ally, e) && !truce_active(ally, e) && !allied(ally, e) && !pact_active(ally, e) && country(e).overlord != ally) out.push_back(e);
+    }
+    return out;
+}
+
 void Campaign::Impl::start_war(u32 a, u32 b) {
     CampaignWarState& w = ensure_war(a, b);
     w.active = true;
@@ -124,6 +171,7 @@ void Campaign::Impl::start_war(u32 a, u32 b) {
     guarantees.erase(std::remove_if(guarantees.begin(), guarantees.end(), [&](const CampaignGuarantee& g) {
         return (g.by == a && g.of == b) || (g.by == b && g.of == a);
     }), guarantees.end());
+    passages.erase(std::remove_if(passages.begin(), passages.end(), [&](const CampaignPact& p) { return p.a == std::min(a, b) && p.b == std::max(a, b); }), passages.end());
 }
 
 // An overlord and its vassals fight the same enemies.
@@ -178,8 +226,13 @@ void Campaign::Impl::run_diplomacy_season() {
             }
         }
     }
+    passages.erase(std::remove_if(passages.begin(), passages.end(), [&](const CampaignPact& p) {
+        return season + 1 >= p.until_season || country(p.a).eliminated || country(p.b).eliminated;
+    }), passages.end());
     std::vector<i64> strength;
     for (const CampaignCountryState& c : countries) strength.push_back(country_strength(c.id));
+    // Far ahead in glory: the others see where it leads.
+    const u32 leader = glory_leader();
     for (std::size_t of = 0; of < n; ++of) {
         const bool peace = enemies_of(static_cast<u32>(of + 1)).empty();
         for (std::size_t who = 0; who < n; ++who) {
@@ -187,7 +240,11 @@ void Campaign::Impl::run_diplomacy_season() {
             const u32 a = static_cast<u32>(who + 1), g = static_cast<u32>(of + 1);
             if (diplomacy.giant_pct > 0 && a != g && !countries[who].eliminated && !countries[of].eliminated && !allied(a, g) &&
                 strength[of] * 100 >= strength[who] * diplomacy.giant_pct && borders(a, g)) {
-                if (fear(a, g) < diplomacy.coalition_from + 10) change_fear(a, g, diplomacy.giant_step);
+                if (fear(a, g) < diplomacy.coalition_from + 10) change_fear(a, g, diplomacy.giant_step + (g == leader ? diplomacy.leader_step : 0));
+                continue;
+            }
+            if (g == leader && a != g && !countries[who].eliminated && !countries[who].minor && !allied(a, g)) {
+                if (fear(a, g) < diplomacy.coalition_from + 10) change_fear(a, g, diplomacy.leader_step);
                 continue;
             }
             change_fear(static_cast<u32>(who + 1), static_cast<u32>(of + 1), -(peace ? diplomacy.threat_decay : diplomacy.threat_decay_war));
@@ -258,7 +315,8 @@ const DiplomacyOrder kOrders[] = {
     {"send_gift", CampaignPendingOrder::Kind::SendGift},           {"propose_pact", CampaignPendingOrder::Kind::ProposePact},
     {"guarantee", CampaignPendingOrder::Kind::Guarantee},          {"offer_vassal", CampaignPendingOrder::Kind::OfferVassal},
     {"release_vassal", CampaignPendingOrder::Kind::ReleaseVassal}, {"join_coalition", CampaignPendingOrder::Kind::JoinCoalition},
-    {"leave_coalition", CampaignPendingOrder::Kind::LeaveCoalition},
+    {"leave_coalition", CampaignPendingOrder::Kind::LeaveCoalition}, {"propose_passage", CampaignPendingOrder::Kind::ProposePassage},
+    {"call_ally", CampaignPendingOrder::Kind::CallAlly},
 };
 }  // namespace
 
@@ -286,7 +344,7 @@ Status Campaign::Impl::exec_diplomacy(u32 actor, CampaignPendingOrder::Kind kind
     if (o.eliminated) return derr(ErrorCode::InvalidReference, "enemy", "eliminated_country", std::to_string(other));
     const bool leaves = kind == Kind::ReleaseVassal || kind == Kind::LeaveCoalition;
     if (!leaves && kind != Kind::JoinCoalition && at_war(actor, other)) return derr(ErrorCode::InvalidArgument, "enemy", "at_war", std::to_string(other));
-    if (kind != Kind::SendGift && c.overlord != 0) return derr(ErrorCode::InvalidArgument, "kind", "vassal_bound");
+    if (kind != Kind::SendGift && kind != Kind::ProposePassage && c.overlord != 0) return derr(ErrorCode::InvalidArgument, "kind", "vassal_bound");
     if ((kind == Kind::ProposePact || kind == Kind::Guarantee || kind == Kind::OfferVassal) && o.overlord != 0) {
         return derr(ErrorCode::InvalidArgument, "enemy", "is_vassal", country(o.overlord).key);
     }
@@ -345,6 +403,41 @@ Status Campaign::Impl::exec_diplomacy(u32 actor, CampaignPendingOrder::Kind kind
             }
             if (Status st = spend(diplomacy.vassal_influence); !st.ok()) return st;
             make_vassal(actor, other);
+            return Status::success();
+        }
+        case Kind::ProposePassage: {
+            if (diplomacy.passage_seasons == 0) return derr(ErrorCode::InvalidArgument, "kind", "unknown_action", "propose_passage");
+            if (allied(actor, other)) return derr(ErrorCode::InvalidArgument, "enemy", "already_allied", std::to_string(other));
+            if (passage_active(actor, other)) return derr(ErrorCode::InvalidArgument, "enemy", "passage_exists", std::to_string(other));
+            if (rel < diplomacy.passage_relation || o.coalition == actor || c.coalition == other || fear(other, actor) >= diplomacy.coalition_from) {
+                return derr(ErrorCode::InsufficientResource, "enemy", "passage_refused", std::to_string(diplomacy.passage_relation));
+            }
+            if (Status st = spend(diplomacy.passage_influence); !st.ok()) return st;
+            passages.push_back(CampaignPact{std::min(actor, other), std::max(actor, other), season + diplomacy.passage_seasons});
+            std::sort(passages.begin(), passages.end(), [](const CampaignPact& x, const CampaignPact& y) { return x.a != y.a ? x.a < y.a : x.b < y.b; });
+            add_log("passage:" + c.key + ":" + o.key);
+            return Status::success();
+        }
+        case Kind::CallAlly: {
+            if (diplomacy.call_influence == 0) return derr(ErrorCode::InvalidArgument, "kind", "unknown_action", "call_ally");
+            if (!allied(actor, other) || o.overlord != 0) return derr(ErrorCode::InvalidArgument, "enemy", "not_allied", std::to_string(other));
+            for (const CampaignRelationEffect& e : relation_effects) {
+                if (e.a == std::min(actor, other) && e.b == std::max(actor, other) && e.kind == "called" && season < e.until_season) {
+                    return derr(ErrorCode::InvalidArgument, "enemy", "call_cooldown", std::to_string(e.until_season));
+                }
+            }
+            const std::vector<u32> foes = ally_foes(actor, other);
+            if (foes.empty()) return derr(ErrorCode::InvalidArgument, "enemy", "no_common_foe", std::to_string(other));
+            // Nobody decides for the player; a tired or cool friend stays at home.
+            if (other == player_country || !style_of(other) || rel < diplomacy.call_relation || o.war_exhaustion >= 4 || o.crisis) {
+                return derr(ErrorCode::InsufficientResource, "enemy", "call_refused", std::to_string(diplomacy.call_relation));
+            }
+            if (Status st = spend(diplomacy.call_influence); !st.ok()) return st;
+            for (u32 e : foes) {
+                start_war(other, e);
+                add_log("call_to_arms:" + o.key + ":" + c.key + ":" + country(e).key);
+            }
+            add_relation_effect(actor, other, -10, "called", season, season + 12);
             return Status::success();
         }
         case Kind::ReleaseVassal: {
@@ -468,6 +561,29 @@ void Campaign::Impl::run_ai_treaties(u32 cid, const CampaignAiStyle& style) {
         for (const CampaignCountryState& e : countries) {
             if (e.id == cid || !style_of(e.id) || e.eliminated || !borders(cid, e.id)) continue;
             if (exec_diplomacy(cid, Kind::ProposePact, e.id).ok()) break;
+        }
+    }
+    // A way to an enemy beyond the lands of others.
+    if (diplomacy.passage_seasons > 0 && c.influence >= diplomacy.passage_influence + 3) {
+        for (u32 foe : enemies_of(cid)) {
+            if (borders(cid, foe)) continue;
+            bool asked = false;
+            for (const CampaignCountryState& e : countries) {
+                if (e.id == cid || e.id == foe || e.eliminated || !style_of(e.id) || passage_active(cid, e.id) || !borders(cid, e.id) || !borders(e.id, foe)) continue;
+                asked = exec_diplomacy(cid, Kind::ProposePassage, e.id).ok();
+                if (asked) break;
+            }
+            if (asked) break;
+        }
+    }
+    // Friends are called when the war is too great for one.
+    if (diplomacy.call_influence > 0 && c.influence >= diplomacy.call_influence) {
+        i64 against = 0;
+        for (u32 foe : enemies_of(cid)) against += country_strength(foe);
+        if (against * 10 > country_strength(cid) * 12) {
+            for (u32 friend_of : allies_of(cid)) {
+                if (exec_diplomacy(cid, Kind::CallAlly, friend_of).ok()) break;
+            }
         }
     }
     // A shield for a weak neighbour of the one we fear.

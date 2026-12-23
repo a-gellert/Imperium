@@ -209,6 +209,114 @@ images {
   image: "/assets/ui/emblem_elephant.png"
 }
 images {
+  image: "/assets/ui/emblem_massalia.png"
+}
+images {
+  image: "/assets/ui/emblem_veneti.png"
+}
+images {
+  image: "/assets/ui/emblem_insubres.png"
+}
+images {
+  image: "/assets/ui/emblem_aedui.png"
+}
+images {
+  image: "/assets/ui/emblem_helvetii.png"
+}
+images {
+  image: "/assets/ui/emblem_belgae.png"
+}
+images {
+  image: "/assets/ui/emblem_vascones.png"
+}
+images {
+  image: "/assets/ui/emblem_lusitani.png"
+}
+images {
+  image: "/assets/ui/emblem_boii.png"
+}
+images {
+  image: "/assets/ui/emblem_norici.png"
+}
+images {
+  image: "/assets/ui/emblem_hiberni.png"
+}
+images {
+  image: "/assets/ui/emblem_caledonii.png"
+}
+images {
+  image: "/assets/ui/emblem_venedae.png"
+}
+images {
+  image: "/assets/ui/emblem_bastarnae.png"
+}
+images {
+  image: "/assets/ui/emblem_scordisci.png"
+}
+images {
+  image: "/assets/ui/emblem_ardiaei.png"
+}
+images {
+  image: "/assets/ui/emblem_odrysians.png"
+}
+images {
+  image: "/assets/ui/emblem_byzantium.png"
+}
+images {
+  image: "/assets/ui/emblem_aetolia.png"
+}
+images {
+  image: "/assets/ui/emblem_olbia.png"
+}
+images {
+  image: "/assets/ui/emblem_sarmatians.png"
+}
+images {
+  image: "/assets/ui/emblem_pergamon.png"
+}
+images {
+  image: "/assets/ui/emblem_bithynia.png"
+}
+images {
+  image: "/assets/ui/emblem_galatia.png"
+}
+images {
+  image: "/assets/ui/emblem_cappadocia.png"
+}
+images {
+  image: "/assets/ui/emblem_colchis.png"
+}
+images {
+  image: "/assets/ui/emblem_iberia.png"
+}
+images {
+  image: "/assets/ui/emblem_albania.png"
+}
+images {
+  image: "/assets/ui/emblem_atropatene.png"
+}
+images {
+  image: "/assets/ui/emblem_bactria.png"
+}
+images {
+  image: "/assets/ui/emblem_dahae.png"
+}
+images {
+  image: "/assets/ui/emblem_lihyan.png"
+}
+images {
+  image: "/assets/ui/emblem_qedar.png"
+}
+images {
+  image: "/assets/ui/emblem_rebels_league.png"
+}
+images {
+  image: "/assets/ui/emblem_rebels_crown.png"
+}
+images {
+  image: "/assets/ui/emblem_rebels_generals.png"
+}
+images {
   image: "/assets/ui/emblem_other.png"
 }
 images {
@@ -675,6 +783,15 @@ images {
 }
 images {
   image: "/assets/ui/icon_cross.png"
+}
+images {
+  image: "/assets/ui/icon_fleet.png"
+}
+images {
+  image: "/assets/ui/icon_blockade.png"
+}
+images {
+  image: "/assets/ui/icon_anchor.png"
 }
 images {
   image: "/assets/ui/icon_menu.png"

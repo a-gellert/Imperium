@@ -5,6 +5,7 @@ local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local saves = require("lua.saves")
+local mods = require("lua.mods")
 
 local M = {}
 local T, F = fmt.t, fmt.f
@@ -24,6 +25,7 @@ function M.is_open(S) return S.page ~= nil end
 
 function M.close(S)
 	S.page, S.from, S.sure, S.note = nil, nil, nil, nil
+	mods.stop_waiting()
 	clear(S)
 end
 
@@ -126,6 +128,7 @@ local function draw_slot(S, win, x, y, id, title, saving)
 		local line = meta.total and F("cl.slots.turn", "Turn %d of %d", meta.season or 1, meta.total) or F("cl.slots.turn1", "Turn %d", meta.season or 1)
 		if meta.finished then line = T("cl.slots.over", "campaign over")
 		elseif meta.difficulty then line = line .. " · " .. T("cl.diff." .. meta.difficulty, meta.difficulty) end
+		if meta.mods then line = line .. " · " .. T("cl.slots.mods", "mods") end
 		t = kit.text({ parent = win, x = tx, y = top - 76, w = tw, h = 18, scale = 0.98, color = theme.ink_soft, text = line })
 		kit.fit_text(t, tw, 0.98, 0.6)
 	else
@@ -161,15 +164,17 @@ end
 
 local function draw_slots(S, fresh)
 	local saving = S.page == "save"
-	local w, h = 3 * CW + 60, 3 * (CH + 10) + 90
+	local tall = kit.view.tall
+	local cols = tall and 2 or 3
+	local w, h = cols * CW + 60, math.ceil((saves.SLOTS + 1) / cols) * (CH + 10) + (tall and 126 or 90)
 	local win = window(S, w, h, saving and T("cl.slots.save", "Save the game") or T("cl.slots.load", "Load a game"), "save", fresh)
 	back_button(S, win, w, h)
 	if S.note then
-		kit.text({ parent = win, x = 60, y = h / 2 - 36, w = 330, h = 20, pivot = gui.PIVOT_CENTER, scale = 1.05, color = theme.good, text = S.note })
+		kit.text({ parent = win, x = tall and 0 or 60, y = tall and -h / 2 + 30 or h / 2 - 36, w = 330, h = 20, pivot = gui.PIVOT_CENTER, scale = 1.05, color = theme.good, text = S.note })
 	end
 	for i = 0, saves.SLOTS do
-		local x = (i % 3 - 1) * (CW + 10)
-		local y = h / 2 - 72 - CH / 2 - math.floor(i / 3) * (CH + 10)
+		local x = (i % cols - (cols - 1) / 2) * (CW + 10)
+		local y = h / 2 - 72 - CH / 2 - math.floor(i / cols) * (CH + 10)
 		draw_slot(S, win, x, y, i == 0 and saves.AUTO or saves.slot(i), i == 0 and T("cl.slots.auto", "Autosave") or F("cl.slots.n", "Slot %d", i), saving)
 	end
 end
@@ -208,13 +213,88 @@ local function draw_settings(S, fresh)
 	end
 end
 
+-- ---------------------------------------------------------------------- mods
+
+-- A line under the list: what has happened, or why a file was not taken.
+function M.tell(S, key, detail, good)
+	S.note, S.note_good = F("cl.mods." .. key, key, detail or ""), good
+	if S.page == "mods" then M.refresh(S) end
+end
+
+local function add_mod(S, text)
+	local entry, why, detail = mods.add(text, function(name, json) return S.app.gateway:check(name, json) end)
+	print("SMOKE:MOD " .. (entry and "added " .. entry.id or tostring(why) .. " " .. tostring(detail)))
+	mods.activate()
+	S.app.menu.refresh()
+	if entry then M.tell(S, "added", mods.word(entry.name), true) else M.tell(S, why, detail) end
+end
+
+local function draw_mods(S, fresh)
+	local list = mods.list()
+	local w, h = 648, 236 + math.max(1, #list) * 72
+	local win = window(S, w, h, T("cl.menu.mods", "Mods"), "reform", fresh)
+	back_button(S, win, w, h)
+	local y = h / 2 - 104
+	if #list == 0 then
+		kit.text({ parent = win, x = 0, y = y, w = w - 60, h = 24, pivot = gui.PIVOT_CENTER, scale = 1.05, color = theme.ink_faint, text = T("cl.mods.none", "No mods yet") })
+		y = y - 72
+	end
+	for _, m in ipairs(list) do
+		kit.box({ parent = win, x = 0, y = y, w = w - 32, h = 66, image = "white", color = theme.card })
+		local name = mods.word(m.name) .. (m.version and " · " .. m.version or "")
+		local t = kit.text({ parent = win, x = -w / 2 + 30, y = y + 13, w = 380, h = 22, scale = 1.12, text = name, color = m.on and theme.ink or theme.ink_soft })
+		kit.fit_text(t, 380, 1.12, 0.6)
+		local where = {}
+		for _, c in ipairs(m.campaigns or {}) do where[#where + 1] = T("cl.camp." .. c, c) end
+		local about = mods.word(m.about)
+		if about == "" then about = #where > 0 and table.concat(where, ", ") or T("cl.mods.texts", "Texts only") end
+		t = kit.text({ parent = win, x = -w / 2 + 30, y = y - 14, w = 380, h = 18, scale = 0.95, text = about, color = theme.ink_soft })
+		kit.fit_text(t, 380, 0.95, 0.55)
+		local asked = S.sure == "del" .. m.id
+		if not asked then
+			button(win, { id = "mod_" .. m.id, x = w / 2 - 146, y = y, w = 116, h = 44, text = m.on and T("cl.set.on", "On") or T("cl.set.off", "Off"), style = m.on and "active" or "dark", on_click = function()
+				mods.switch(m.id)
+				mods.activate()
+				S.note = nil
+				S.app.menu.refresh()
+				M.refresh(S)
+			end })
+		end
+		careful(S, win, { id = "del_" .. m.id, x = asked and w / 2 - 96 or w / 2 - 50, y = y, w = asked and 140 or 52, h = 44, text = "×", scale = asked and 1 or 1.4, style = "dark" },
+			"del" .. m.id, T("cl.slots.sure_delete", "Delete?"), function()
+				mods.remove(m.id)
+				mods.activate()
+				S.note = nil
+				S.app.menu.refresh()
+				M.refresh(S)
+			end)
+		y = y - 72
+	end
+	button(win, { id = "mod_add", x = 0, y = -h / 2 + 118, w = 330, h = 50, icon = "save", scale = 1.15, style = "primary", text = T("cl.mods.add", "Add a file"), enabled = #list < mods.MOST, on_click = function()
+		S.note, S.sure = nil, nil
+		local text, path = mods.ask()
+		if text then add_mod(S, text) elseif path then M.tell(S, "put_here", path) else M.refresh(S) end
+	end })
+	local note = kit.text({ parent = win, x = -w / 2 + 28, y = -h / 2 + 82, w = w - 56, h = 56, wrap = true, scale = 0.98,
+		color = S.note and (S.note_good and theme.good or theme.red_dark) or theme.ink_soft,
+		text = S.note or T("cl.mods.hint", "A mod is a file saved by the data editor. It changes new games; a game already begun keeps the mods it started with.") })
+	gui.set_pivot(note, gui.PIVOT_NW)
+end
+
+-- Every frame while a window is open: the browser may have finished reading a file.
+function M.update(S)
+	if S.page ~= "mods" then return end
+	local text = mods.poll()
+	if text then add_mod(S, text) end
+end
+
 local function draw_bye(S, fresh)
 	local win = window(S, 560, 190, T("cl.menu.exit", "Exit"), "check", fresh)
 	kit.text({ parent = win, x = 0, y = 4, w = 500, h = 24, pivot = gui.PIVOT_CENTER, scale = 1.1, text = T("cl.menu.bye", "The game is saved. You can close this tab.") })
 	button(win, { x = 0, y = -56, w = 200, h = 44, text = T("cl.btn.back", "Back"), on_click = function() M.close(S) end })
 end
 
-local PAGES = { pause = draw_pause, save = draw_slots, load = draw_slots, settings = draw_settings, bye = draw_bye }
+local PAGES = { pause = draw_pause, save = draw_slots, load = draw_slots, settings = draw_settings, mods = draw_mods, bye = draw_bye }
 
 function M.refresh(S, fresh)
 	if S.page then PAGES[S.page](S, fresh) end

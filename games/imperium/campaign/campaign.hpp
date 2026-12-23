@@ -43,6 +43,7 @@ struct CampaignBudgetView {
     std::int64_t waste = 0, spoiled = 0;
     std::int64_t goods = 0, loans = 0;
     std::int64_t tribute = 0;
+    std::int64_t fleet = 0;
 };
 
 // The market: one good of the world.
@@ -160,6 +161,12 @@ struct CampaignCountryView {
     std::int32_t fears_us = 0;           // how much it fears the player, 0..100
     std::int32_t feared = 0;             // how much the player's people fear it
     std::int64_t peace_gold_milli = 0;   // what it would pay for peace
+    // the sea
+    std::int32_t ships = 0, ships_building = 0, ship_places = 0, ship_yards = 0;
+    std::uint32_t ships_left = 0;
+    std::int64_t sea_power = 0;          // squadrons with their skill, x10
+    std::string fleet_task;              // guard, blockade, raid
+    std::uint32_t fleet_target = 0, blockaded_by = 0;
     CampaignBudgetView budget;
 };
 
@@ -327,6 +334,12 @@ struct CampaignView {
     std::vector<CampaignAllianceView> alliances;
     std::vector<CampaignPactView> pacts;
     std::vector<CampaignGuaranteeView> guarantees;
+    std::vector<CampaignPactView> passages;      // armies of both may cross
+    bool passage = false, call_ally = false;     // these treaties exist in the rules
+    bool naval = false;
+    std::int64_t ship_gold_milli = 0, ship_upkeep_milli = 0;
+    std::uint32_t ship_seasons = 0;
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> closed_lanes;  // crossings the player's armies cannot use now
     bool diplomacy = false;                      // pacts, vassals and coalitions are in the rules
     std::int32_t coalition_from = 0;             // fear that makes a country join a coalition
     std::int64_t gift_milli = 0;                 // the size of a gift from the player
@@ -412,6 +425,8 @@ public:
     foundation::Status set_policy(std::uint32_t province_id, std::int32_t policy);  // 1 self-rule, 2 ordinary, 3 direct
     foundation::Status set_reform(const std::string& reform);
     foundation::Status hold_rite(const std::string& god);
+    foundation::Status order_ships(std::int32_t count);  // squadrons; below zero: laid up
+    foundation::Status set_fleet_task(const std::string& task, std::uint32_t target);  // guard, blockade or raid
     foundation::Status raze_building(std::uint32_t province_id, const std::string& building);
     // Politics. Offices: treasurer, priest, envoy, general (target: army), governor (target: province), none.
     foundation::Status appoint(std::uint32_t person, const std::string& office, std::uint32_t target);

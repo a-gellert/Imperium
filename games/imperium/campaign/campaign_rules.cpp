@@ -418,6 +418,10 @@ Status Campaign::set_order(std::uint32_t army_id, const std::vector<std::uint32_
         if (p.terrain == "mountains" && c.is_winter()) {
             return Status::err(make_err(ErrorCode::InvalidArgument, "path", "mountain_pass_closed", p.key));
         }
+        if (c.sea_closed(a->country, cur, next)) return Status::err(make_err(ErrorCode::InvalidArgument, "path", "sea_closed", p.key));
+        if (c.border_closed(a->country, cur, next)) {
+            return Status::err(make_err(ErrorCode::InvalidArgument, "path", "border_closed", c.country(p.controller).key));
+        }
         total_cost += c.move_cost(cur, next);
         if (first_hostile < 0 && c.hostile_land(*a, next)) first_hostile = static_cast<int>(i);
         cur = next;
@@ -720,6 +724,7 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
         const std::int32_t points = diplomacy.threat_city + (regional_capital ? diplomacy.threat_capital : 0);
         spread_fear(to, p.owner, has_active_claim(to, province_id) ? points / 2 : points);
     }
+    const std::int32_t prize = 100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0);
     transfer_city(p, to);
     p.loyalty = 35;
     p.autonomy = 40;
@@ -729,7 +734,7 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
     claims.erase(std::remove_if(claims.begin(), claims.end(), [&](const CampaignClaimState& c) {
         return c.country == to && c.province == province_id;
     }), claims.end());
-    award_glory(to, regional_capital ? glory.annexed_capital : glory.annexed_city, "annexed", province_id);
+    award_glory(to, (regional_capital ? glory.annexed_capital : glory.annexed_city) * prize / 100, "annexed", province_id);
 }
 
 void Campaign::Impl::end_war(std::uint32_t a, std::uint32_t b) {
@@ -774,12 +779,18 @@ Status Campaign::Impl::step_march() {
     };
     std::map<std::uint64_t, ClaimInfo> info;
     std::vector<strategy::MovementClaim> movement_claims;
-    for (const CampaignArmyState& a : armies) {
+    for (CampaignArmyState& a : armies) {
         if (!army_alive_check(a) || a.order_done || a.path_index >= a.path.size()) continue;
         const std::uint32_t next = a.path[a.path_index];
         if (next == 0 || next > provinces.size()) { continue; }
         if (std::find(provinces[a.province - 1].neighbors.begin(), provinces[a.province - 1].neighbors.end(), next) ==
             provinces[a.province - 1].neighbors.end()) {
+            continue;
+        }
+        // A blockade or a broken treaty since the order was given: the army stays where it is.
+        if (sea_closed(a.country, a.province, next) || border_closed(a.country, a.province, next)) {
+            a.order_done = true;
+            if (a.country == player_country) add_log("halted:" + a.key + ":" + province(next).key);
             continue;
         }
         const std::int32_t cost = move_cost(a.province, next);
@@ -853,6 +864,7 @@ Status Campaign::advance_work() {
             s.apply_pending_orders();
             if (s.ai_develop) s.plan_ai_development();
             s.run_ai_policy();
+            s.run_fleets();
             s.stage = SeasonStage::March;
             return Status::success();
         }
@@ -982,6 +994,17 @@ CampaignView Campaign::Impl::build_view() const {
         cv.capital = effective_capital(c.id);
         cv.is_player = c.is_player;
         cv.minor = c.minor;
+        if (naval.enabled) {
+            cv.ships = c.ships;
+            cv.ships_building = c.ships_building;
+            cv.ships_left = c.ships_left;
+            cv.ship_places = ship_places(c.id);
+            cv.ship_yards = ship_yards(c.id);
+            cv.sea_power = sea_power(c.id) / 10;
+            cv.fleet_task = fleet_task_name(c.fleet_task);
+            cv.fleet_target = c.fleet_target;
+            cv.blockaded_by = c.blockaded_by;
+        }
         cv.crisis = c.crisis;
         cv.eliminated = c.eliminated;
         cv.gold_milli = ledger.balance(c.gold_account);
@@ -1020,6 +1043,7 @@ CampaignView Campaign::Impl::build_view() const {
             cv.budget.goods = b.goods;
             cv.budget.loans = b.loans;
             cv.budget.tribute = b.tribute;
+            cv.budget.fleet = b.fleet;
             cv.budget.spoiled = b.spoiled;
             if (const RealmReform* r = realm.reform(c.reform)) cv.reform_cost = reform_cost(c, *r);
         }
@@ -1232,6 +1256,9 @@ CampaignView Campaign::Impl::build_view() const {
         v.gift_milli = country_gift(player_country);
         for (const CampaignPact& p : pacts) v.pacts.push_back(CampaignPactView{p.a, p.b, p.until_season});
         for (const CampaignGuarantee& g : guarantees) v.guarantees.push_back(CampaignGuaranteeView{g.by, g.of, g.until_season});
+        for (const CampaignPact& p : passages) v.passages.push_back(CampaignPactView{p.a, p.b, p.until_season});
+        v.passage = diplomacy.passage_seasons > 0;
+        v.call_ally = diplomacy.call_influence > 0;
         for (CampaignCountryView& c : v.countries) {
             c.overlord = country(c.id).overlord;
             c.coalition = country(c.id).coalition;
@@ -1280,6 +1307,15 @@ CampaignView Campaign::Impl::build_view() const {
         const std::int32_t trade = effects[player_country - 1][static_cast<int>(RealmEffect::Trade)];
         for (CampaignCountryView& c : v.countries) {
             if (c.id != player_country && !c.eliminated) c.trade_value_milli = trade_gain(player_country, c.id, trade);
+        }
+    }
+    if (naval.enabled) {
+        v.naval = true;
+        v.ship_gold_milli = naval.ship_gold_milli;
+        v.ship_upkeep_milli = naval.ship_upkeep_milli;
+        v.ship_seasons = naval.ship_seasons;
+        for (const auto& [a, b] : naval.lanes) {
+            if (sea_closed(player_country, a, b)) v.closed_lanes.emplace_back(a, b);
         }
     }
     v.log = log;
@@ -1569,6 +1605,29 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
         for (const CampaignPact& p : pacts) { u32(p.a); u32(p.b); u32(p.until_season); }
         u32(static_cast<std::uint32_t>(guarantees.size()));
         for (const CampaignGuarantee& g : guarantees) { u32(g.by); u32(g.of); u32(g.until_season); }
+        if (diplomacy.passage_seasons > 0) {
+            u32(static_cast<std::uint32_t>(passages.size()));
+            for (const CampaignPact& p : passages) { u32(p.a); u32(p.b); u32(p.until_season); }
+        }
+    }
+    if (naval.enabled) {
+        u32(0x53454131U);
+        for (const CampaignCountryState& c : countries) {
+            i32(c.ships);
+            i32(c.ships_building);
+            u32(c.ships_left);
+            u32(static_cast<std::uint32_t>(c.fleet_task));
+            u32(c.fleet_target);
+            u32(c.blockaded_by);
+        }
+    }
+    if (politics.schism.cities > 0) {
+        u32(0x53434849U);
+        for (const CampaignCountryState& c : countries) {
+            u32(c.original_capital);
+            str(c.culture);
+            boolean(c.contested);
+        }
     }
     return h.value();
 }

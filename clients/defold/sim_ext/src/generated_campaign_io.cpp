@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 13;
+constexpr std::uint32_t kStateVersion = 14;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -455,6 +455,34 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
             w.b(c.minor);
         }
     }
+    // Version 14: fleets, rights of passage, states that fell apart.
+    w.b(naval.enabled);
+    if (naval.enabled) {
+        for (const CampaignCountryState& c : countries) {
+            w.i32(c.ships);
+            w.i32(c.ships_building);
+            w.u32(c.ships_left);
+            w.u8(static_cast<std::uint8_t>(c.fleet_task));
+            w.u32(c.fleet_target);
+            w.u32(c.blockaded_by);
+        }
+    }
+    w.u32(static_cast<std::uint32_t>(passages.size()));
+    for (const CampaignPact& p : passages) {
+        w.u32(p.a);
+        w.u32(p.b);
+        w.u32(p.until_season);
+    }
+    w.b(politics.schism.cities > 0);
+    if (politics.schism.cities > 0) {
+        for (const CampaignCountryState& c : countries) {
+            w.u32(c.original_capital);
+            w.str(c.culture);
+            w.str(c.government);
+            w.b(c.contested);
+        }
+    }
+    for (const CampaignCountryState& c : countries) w.b(c.character_known);
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -846,7 +874,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             d.text = r.str();
             d.number = r.i32();
             d.cede = r.b();
-            if (!r.ok || kind_raw < 1 || kind_raw > static_cast<std::uint8_t>(CampaignPendingOrder::Kind::LeaveCoalition)) return io_error("invalid_pending_orders");
+            if (!r.ok || kind_raw < 1 || kind_raw > static_cast<std::uint8_t>(CampaignPendingOrder::kLastKind)) return io_error("invalid_pending_orders");
             d.kind = static_cast<CampaignPendingOrder::Kind>(kind_raw);
             const bool province_ok = d.province >= 1 && d.province <= s.provinces.size();
             const bool enemy_ok = d.enemy >= 1 && d.enemy <= s.countries.size() && d.enemy != s.player_country;
@@ -912,6 +940,8 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 case CampaignPendingOrder::Kind::ReleaseVassal:
                 case CampaignPendingOrder::Kind::JoinCoalition:
                 case CampaignPendingOrder::Kind::LeaveCoalition:
+                case CampaignPendingOrder::Kind::ProposePassage:
+                case CampaignPendingOrder::Kind::CallAlly:
                     valid = enemy_ok && d.province == 0 && d.number == 0 && d.text.empty() && !d.cede;
                     break;
                 case CampaignPendingOrder::Kind::ProposeLaw:
@@ -925,6 +955,16 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 case CampaignPendingOrder::Kind::RepudiateLoan:
                     valid = d.province == 0 && d.enemy == 0 && d.number >= 0 && d.text.empty() && !d.cede;
                     break;
+                case CampaignPendingOrder::Kind::BuildShips:
+                case CampaignPendingOrder::Kind::ScrapShips:
+                    valid = s.naval.enabled && d.province == 0 && d.enemy == 0 && d.number > 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::FleetTask: {
+                    FleetTask task = FleetTask::Guard;
+                    valid = s.naval.enabled && fleet_task_from(d.text, task) && d.province == 0 && d.number == 0 && !d.cede &&
+                            (task == FleetTask::Guard ? d.enemy <= s.countries.size() : enemy_ok);
+                    break;
+                }
                 case CampaignPendingOrder::Kind::Raze:
                     valid = province_ok && d.enemy == 0 && s.building_cost_milli(d.text) > 0 && d.number == 0 && !d.cede;
                     break;
@@ -1174,7 +1214,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 }
             }
             const std::uint32_t bands = r.u32();
-            if (!r.ok || bands > s.unit_types.size()) return io_error("invalid_mercenaries");
+            if (!r.ok || bands > s.unit_types.size() * s.countries.size()) return io_error("invalid_mercenaries");
             for (std::uint32_t i = 0; i < bands; ++i) {
                 const std::string key = r.str();
                 const std::size_t colon = key.find(':');
@@ -1205,6 +1245,47 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 c.minor = minor;
             }
         }
+    }
+    if (version >= 14) {
+        const std::uint32_t n = static_cast<std::uint32_t>(s.countries.size());
+        if (r.b() != s.naval.enabled) return io_error("naval_mismatch");
+        if (s.naval.enabled) {
+            for (CampaignCountryState& c : s.countries) {
+                c.ships = r.i32();
+                c.ships_building = r.i32();
+                c.ships_left = r.u32();
+                const std::uint8_t task = r.u8();
+                c.fleet_target = r.u32();
+                c.blockaded_by = r.u32();
+                if (!r.ok || c.ships < 0 || c.ships_building < 0 || task > static_cast<std::uint8_t>(FleetTask::Raid) || c.fleet_target > n || c.fleet_target == c.id || c.blockaded_by > n ||
+                    (task != 0 && c.fleet_target == 0)) {
+                    return io_error("invalid_fleet", c.key);
+                }
+                c.fleet_task = static_cast<FleetTask>(task);
+            }
+        }
+        const std::uint32_t count = r.u32();
+        if (!r.ok || count > n * n) return io_error("invalid_passages");
+        s.passages.clear();
+        for (std::uint32_t i = 0; i < count; ++i) {
+            CampaignPact p;
+            p.a = r.u32();
+            p.b = r.u32();
+            p.until_season = r.u32();
+            if (!r.ok || p.a < 1 || p.a >= p.b || p.b > n) return io_error("invalid_passages");
+            s.passages.push_back(p);
+        }
+        const bool schism = s.politics.schism.cities > 0;
+        if (r.b() != schism) return io_error("schism_mismatch");
+        for (CampaignCountryState& c : s.countries) {
+            if (!schism) break;
+            c.original_capital = r.u32();
+            c.culture = r.str();
+            c.government = r.str();
+            c.contested = r.b();
+            if (!r.ok || (!c.government.empty() && !s.politics.government(c.government)) || c.original_capital < 1 || c.original_capital > s.provinces.size()) return io_error("invalid_country", c.key);
+        }
+        for (CampaignCountryState& c : s.countries) c.character_known = r.b();
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

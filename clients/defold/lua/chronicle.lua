@@ -108,7 +108,36 @@ function M.season_lines(cv, opts)
 			add("war", (p[2] == my_key or p[3] == my_key) and "bad" or "info",
 				fmt.f("cl.chr.war", "%s declared war on %s", cname(p[2]), cname(p[3])))
 		elseif kind == "call_to_arms" then
-			add("alliance", "info", fmt.f("cl.chr.call_to_arms", "%s joins the war for %s", cname(p[2]), cname(p[3])))
+			-- wars of the far side of the world are not our news
+			if p[2] == my_key or p[3] == my_key or p[4] == my_key or near(p[2]) then
+				add("alliance", p[4] == my_key and "bad" or (p[3] == my_key and "good" or "info"), fmt.f("cl.chr.call_to_arms", "%s joins the war for %s", cname(p[2]), cname(p[3])))
+			end
+		elseif kind == "sea_battle" then
+			local we = p[2] == my_key or p[3] == my_key
+			if we or near(p[2]) or near(p[3]) then
+				add("fleet", p[2] == my_key and "good" or (p[3] == my_key and "bad" or "info"),
+					fmt.f("cl.chr.sea_battle", "Battle at sea: %s beat %s, squadrons lost %s and %s", cname(p[2]), cname(p[3]), tostring(p[4]), tostring(p[5])))
+			end
+		elseif kind == "blockade" then
+			if p[2] == my_key or p[3] == my_key or near(p[3]) then
+				add("blockade", p[2] == my_key and "good" or (p[3] == my_key and "bad" or "info"), fmt.f("cl.chr.blockade", "Harbours blockaded: %s, by %s", cname(p[3]), cname(p[2])))
+			end
+		elseif kind == "sea_raid" then
+			if p[2] == my_key or p[3] == my_key then
+				add("fleet", p[2] == my_key and "good" or "bad", fmt.f("cl.chr.sea_raid", "Raid from the sea: %s takes %s gold from %s", cname(p[2]), tostring(p[4]), cname(p[3])))
+			end
+		elseif kind == "ships_ready" and p[2] == my_key then
+			add("fleet", "good", fmt.f("cl.chr.ships_ready", "New squadrons are launched: %s", tostring(p[3])))
+		elseif kind == "ships_lost" and p[2] == my_key then
+			add("fleet", "bad", fmt.f("cl.chr.ships_lost", "Squadrons out of service: %s", tostring(p[3])))
+		elseif kind == "halted" then
+			if army_country[tonumber(p[2])] == me then add("march", "bad", fmt.f("cl.chr.halted", "The army has halted: the way to %s is closed", pname(p[3]))) end
+		elseif kind == "passage" then
+			if p[2] == my_key or p[3] == my_key then add("march", "good", fmt.f("cl.chr.passage", "Right of passage: %s and %s", cname(p[2]), cname(p[3]))) end
+		elseif kind == "civil_war" then
+			add("war", p[2] == my_key and "bad" or "info", fmt.f("cl.chr.civil_war", "Civil war! %s falls apart, cities lost: %s. New state: %s", cname(p[2]), tostring(p[4]), cname(p[3])))
+		elseif kind == "restored" then
+			add("war", p[2] == my_key and "bad" or "info", fmt.f("cl.chr.restored", "%s is free again: cities that left %s: %s", cname(p[3]), cname(p[2]), tostring(p[4])))
 		elseif kind == "alliance" then
 			add("alliance", "good", fmt.f("cl.chr.alliance", "Alliance with %s", cname(p[2])))
 		elseif kind == "alliance_broken" then

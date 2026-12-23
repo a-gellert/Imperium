@@ -197,6 +197,8 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
             goods = goods_output(p) * realm.goods_price[at] / 10000 * prices[at] / 100;
             if (monopoly[at] == c.id) goods = goods * (100 + realm.monopoly_pct) / 100;
         }
+        // Goods that wait in a blockaded harbour are not sold.
+        if (c.blockaded_by != 0 && p.coast) goods = goods * (100 - naval.blockade_pct) / 100;
         i64 upkeep = 0;
         for (const std::string& key : p.buildings) {
             const RealmChain* chain = realm.chain(key);
@@ -220,6 +222,7 @@ RealmBudget Campaign::Impl::realm_budget(u32 country_id) const {
         if (!t.active || (t.buyer != c.id && t.seller != c.id)) continue;
         b.trade += trade_gain(c.id, t.buyer == c.id ? t.seller : t.buyer, ce[static_cast<int>(RealmEffect::Trade)]) + (t.seller == c.id ? t.gold_per_season_milli : -t.gold_per_season_milli);
     }
+    b.fleet = naval.enabled ? c.ships * naval.ship_upkeep_milli / (c.crisis ? 2 : 1) : 0;
     std::vector<std::pair<i64, u32>> pay;
     for (const CampaignRegimentState& r : regiments) {
         const CampaignArmyState* a = r.men > 0 ? army(r.army) : nullptr;
@@ -279,6 +282,7 @@ void Campaign::Impl::run_realm_budget() {
         pay(b.administration, "administration");
         pay(b.buildings, "buildings");
         pay(b.army, "upkeep");
+        pay(b.fleet, "fleet");
         pay(b.waste, "embezzled");
         if (b.spoiled > 0) (void)ledger.post(strategy::Currency::Grain, c.grain_account, sys_grain, b.spoiled, "spoiled", season);
         if (b.harvest > 0) (void)ledger.post(strategy::Currency::Grain, sys_grain, c.grain_account, b.harvest, "harvest", season);
@@ -386,6 +390,7 @@ i64 Campaign::Impl::trade_gain(u32 country_id, u32 partner, std::int32_t trade_e
         }
         if (own && !theirs) v += realm.export_milli * prices[g] / 100;
     }
+    if (naval.enabled && (country(country_id).blockaded_by != 0 || country(partner).blockaded_by != 0)) v = v * (100 - naval.blockade_pct) / 100;
     return v;
 }
 

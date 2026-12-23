@@ -10,19 +10,32 @@ local M = {}
 -- shows more of the plane at the sides or above, and the screens dock their parts to these edges.
 -- `touch`: played with fingers; `k`: how much bigger the controls are drawn there.
 M.view = { x0 = 0, y0 = 0, x1 = 1280, y1 = 720, w = 1280, h = 720, k = 1, touch = false }
-M.dock = 0  -- width taken at the left edge by the card of the adviser while a window is open
+M.dock = 0      -- width taken at the left edge by the card of the adviser while a window is open
+M.dock_low = 0  -- the same at the lower edge, when the phone is held upright
+local TALL_W = 660  -- width of the plane that an upright window shows
+
+-- The engine fits 1280x720 into any window; upright the screens are drawn larger than that.
+local roots = {}
+local function enlarge(root)
+	local up = M.view.up or 1
+	gui.set_scale(root, vmath.vector3(up, up, 1))
+	gui.set_position(root, vmath.vector3(640 * (1 - up), 360 * (1 - up), 0))
+end
 
 -- Window size in pixels and pixels per point of the display. Returns true when something changed.
 function M.set_window(pw, ph, density, touch)
 	local v = M.view
 	if pw < 1 or ph < 1 or (v.pw == pw and v.ph == ph and v.density == density and v.touch == touch) then return false end
 	v.pw, v.ph, v.density, v.touch = pw, ph, density, touch
-	local s = math.min(pw / 1280, ph / 720)
+	v.tall = ph > pw * 1.1
+	local s = v.tall and pw / TALL_W or math.min(pw / 1280, ph / 720)
 	v.w, v.h = pw / s, ph / s
 	v.x0, v.y0 = 640 - v.w / 2, 360 - v.h / 2
 	v.x1, v.y1 = v.x0 + v.w, v.y0 + v.h
 	-- on a phone one unit is about half a point: enlarge what fingers have to hit
-	v.k = touch and math.max(1, math.min(1.35, 0.72 * density / s)) or 1
+	v.k = touch and math.max(1, math.min(v.tall and 1.24 or 1.35, 0.72 * density / s)) or 1
+	v.up = s / math.min(pw / 1280, ph / 720)
+	for _, r in ipairs(roots) do enlarge(r) end
 	return true
 end
 
@@ -42,7 +55,7 @@ function M.rect(node)
 	local p, s, z = gui.get_position(node), gui.get_scale(node), gui.get_size(node)
 	local x, y, w, h = p.x, p.y, z.x * s.x, z.y * s.y
 	local n = gui.get_parent(node)
-	while n do
+	while n and gui.get_parent(n) do  -- the root itself only enlarges the whole plane
 		local pp, ps = gui.get_position(n), gui.get_scale(n)
 		x, y, w, h = pp.x + x * ps.x, pp.y + y * ps.y, w * ps.x, h * ps.y
 		n = gui.get_parent(n)
@@ -60,8 +73,15 @@ function M.anchor(g, ax, ay, tx, ty, s)
 end
 
 -- Where a w x h window goes and how big it is drawn: beside the adviser's card, enlarged for fingers.
-function M.window_fit(w, h)
+-- Upright it stands above the card, `page` = { x0, x1 } of it fills the width; `low` and `high` are kept free.
+function M.window_fit(w, h, page, low, high)
 	local v = M.view
+	if v.tall then
+		local x0, x1 = page and page[1] or -w / 2 - 6, page and page[2] or w / 2 + 6
+		local y0, y1 = v.y0 + M.dock_low + (low or 0), v.y1 - (high or 0)
+		local s = math.min(v.w / (x1 - x0), (y1 - y0 - 12) / (h + 8), 1.9)
+		return 640 - (x0 + x1) / 2 * s, (y0 + y1) / 2, s
+	end
 	local s = math.min((v.w - M.dock - 12) / (w + 8), (v.h - 12) / (h + 8), v.touch and v.k * 1.15 or 1)
 	return (v.x0 + M.dock + v.x1) / 2, (v.y0 + v.y1) / 2, s
 end
@@ -78,7 +98,12 @@ M.v3 = v3
 function M.layer(parent)
 	local n = gui.new_box_node(v3(0, 0), v3(1, 1))
 	gui.set_visible(n, false)
-	if parent then gui.set_parent(n, parent) end
+	if parent then
+		gui.set_parent(n, parent)
+	else
+		roots[#roots + 1] = n
+		enlarge(n)
+	end
 	return n
 end
 
@@ -97,7 +122,7 @@ function M.box(o)
 	if o.parent then gui.set_parent(n, o.parent) end
 	if o.image then
 		gui.set_texture(n, o.texture or "ui")
-		gui.play_flipbook(n, o.image)
+		if not pcall(gui.play_flipbook, n, o.image) then gui.play_flipbook(n, "icon_city") end  -- a mod may name what has no picture
 	end
 	if o.slice then gui.set_slice9(n, vmath.vector4(o.slice, o.slice, o.slice, o.slice)) end
 	gui.set_color(n, o.color or theme.white)

@@ -138,9 +138,10 @@ struct RealmBudget {
     std::int64_t waste = 0, spoiled = 0;                       // embezzled gold, rotten grain
     std::int64_t goods = 0, loans = 0;                         // sold goods, payments to creditors
     std::int64_t tribute = 0;                                  // from vassals (+) or to the overlord (-)
+    std::int64_t fleet = 0;                                    // upkeep of the ships
     std::int64_t research = 0, influence = 0, piety = 0;
     std::vector<std::int64_t> city_gold, city_grain;  // by province id
-    std::int64_t gold() const { return taxes + industry + goods + trade - administration - buildings - army - waste - loans + tribute; }
+    std::int64_t gold() const { return taxes + industry + goods + trade - administration - buildings - army - waste - loans - fleet + tribute; }
     std::int64_t grain() const { return harvest - cities - rations - spoiled; }
 };
 
@@ -154,8 +155,9 @@ bool office_from(const std::string& name, Office& out);
 enum class PolOut : int {
     Gold = 0, Grain, Concord, Influence, Piety, Glory, Recruits, Favour, Rivals, HouseInfluence,
     Loyalty, CityLoyalty, Prosperity, CityProsperity, ReformPoints, Command, Death,
+    Relation, Authority, Exhaustion, Ships,  // relation: with the other country of the event
 };
-constexpr int kPolOutcomeCount = 17;
+constexpr int kPolOutcomeCount = 21;
 using PolOutcome = std::array<std::int32_t, kPolOutcomeCount>;
 const char* pol_outcome_name(int index);
 
@@ -230,12 +232,26 @@ struct PolEvent {
     int war = 0;  // 1 only at war, 2 only in peace
     bool person = false;
     std::vector<std::string> governments;
+    // Stories of single powers: whose they are (keys, or by culture), told once, until when, and with whom.
+    std::vector<std::string> countries, cultures;
+    bool once = false;
+    std::uint32_t max_season = 0;  // 0 = always
+    std::string with;              // the other country: it must be alive
+    int with_war = 0;              // 1 only at war with it, 2 only at peace
     std::vector<PolOutcome> choices;
     std::vector<std::string> next;           // per choice: the event it leads to, "" = none
     std::vector<std::uint32_t> after;        // seasons until then
 };
+// Wide states in discord fall apart (scenario "politics.schism", campaign_schism.cpp).
+struct PolSchism {
+    std::int32_t cities = 0;    // from this size, 0 = never
+    std::int32_t concord = 35;  // a crown that passes on below this is contested
+    std::int32_t chance = 50;   // % that it is
+    std::int32_t share = 35;    // % of the cities that leave
+};
 struct CampaignPolitics {
     bool enabled = false;
+    PolSchism schism;
     std::vector<std::string> interests;
     std::vector<RealmEffects> interest_effects;
     std::vector<PolTrait> traits;
@@ -282,6 +298,38 @@ struct CampaignDiplomacy {
     std::int32_t freedom_relation = -30;
     std::int64_t peace_gold_milli = 30000;
     std::int32_t peace_gold_pct = 20, peace_gold_cost = 15;
+    // Neutral land is closed to armies without a treaty; 0 seasons = the borders stand open.
+    std::int32_t passage_influence = 2, passage_relation = 10;
+    std::uint32_t passage_seasons = 0;
+    std::int32_t call_influence = 0, call_relation = 20;  // an ally asked into our wars; 0 = cannot be asked
+    bool joint_sieges = false;                            // allies count their regiments together under the walls
+    // The one who is far ahead in glory is feared by all.
+    std::uint32_t leader_from = 0;  // season, 0 = never
+    std::int32_t leader_lead = 130, leader_step = 3;
+    std::int32_t leader_prize = 0;  // % more glory for land taken from him
+};
+// --- the sea (scenario "naval", campaign_naval.cpp) ---
+enum class FleetTask : std::uint8_t { Guard = 0, Blockade, Raid };
+const char* fleet_task_name(FleetTask t);
+bool fleet_task_from(const std::string& name, FleetTask& out);
+struct CampaignNaval {
+    bool enabled = false;
+    std::set<std::pair<std::uint32_t, std::uint32_t>> lanes;  // crossings between neighbours, a < b
+    std::int32_t per_coast = 1, per_port = 2;                 // squadrons a city can keep
+    std::int64_t ship_gold_milli = 40000, ship_upkeep_milli = 2000;
+    std::uint32_t ship_seasons = 2;
+    std::map<std::string, std::int32_t> cultures;               // % of skill at sea
+    std::vector<std::pair<std::string, std::int32_t>> reforms;  // and what reforms add
+    std::int32_t landing_ratio = 150;  // a fleet so much stronger (%) closes the crossing
+    std::int32_t control_ratio = 130;  // and so much stronger blockades
+    std::int32_t guard_pct = 15;       // advantage at one's own shores
+    std::int32_t sortie_pct = 60;      // from this share of the enemy's strength the harbour fleet comes out
+    std::int32_t catch_pct = 60;       // chance to catch a raider
+    std::int32_t loss_pct = 45;
+    std::int32_t battle_glory = 3, war_points = 6;
+    std::int64_t raid_gold_milli = 6000;  // per squadron
+    std::int32_t blockade_pct = 50;       // of the sea trade that is lost
+    std::int32_t siege_pct = 60;          // strength of a siege while the city is fed from the sea
 };
 struct CampaignPact {
     std::uint32_t a = 0, b = 0, until_season = 0;  // a < b
@@ -396,6 +444,15 @@ struct CampaignCountryState {
     std::uint32_t overlord = 0;            // 0 = independent
     std::uint32_t vassal_since = 0;
     std::uint32_t coalition = 0;           // the country it stands against together with others
+    // the sea
+    std::int32_t ships = 0, ships_building = 0;
+    std::uint32_t ships_left = 0;
+    FleetTask fleet_task = FleetTask::Guard;
+    std::uint32_t fleet_target = 0;
+    std::uint32_t blockaded_by = 0;
+    // schisms
+    bool reserve = false;    // a flag for rebels: without cities at the start
+    bool contested = false;  // the crown passed on after a death this season
 };
 
 struct CampaignProvinceState {
@@ -556,6 +613,8 @@ struct CampaignAiStyle {
     std::int32_t gold_reserve = 15;
     std::int32_t trades = 0;
     std::int32_t alliances = 0;
+    std::int32_t fleet = 60;                    // % of what its harbours can keep
+    bool fleet_raids = false;                   // raids a stronger enemy at sea
     std::int32_t pacts = 0;                     // non-aggression pacts it keeps
     bool vassals = false;                       // prefers vassals to small conquests
     bool guarantees = false;
@@ -630,7 +689,13 @@ struct CampaignPendingOrder {
         ReleaseVassal = 31,
         JoinCoalition = 32,
         LeaveCoalition = 33,
+        BuildShips = 34,       // number: squadrons
+        ScrapShips = 35,
+        FleetTask = 36,        // text: task, enemy: target (0 for guard)
+        ProposePassage = 37,   // enemy: country
+        CallAlly = 38,
     };
+    static constexpr std::uint8_t kLastKind = 38;
     Kind kind = Kind::OrderBuild;
     std::uint32_t province = 0;
     std::uint32_t enemy = 0;
@@ -661,9 +726,11 @@ struct Campaign::Impl {
     CampaignRealm realm;
     CampaignPolitics politics;
     CampaignDiplomacy diplomacy;
+    CampaignNaval naval;
     std::vector<std::int32_t> threat;    // fear of country b felt by a: (a-1)*n + (b-1)
     std::vector<CampaignPact> pacts;            // sorted
     std::vector<CampaignGuarantee> guarantees;  // sorted
+    std::vector<CampaignPact> passages;         // sorted; both sides may cross
     std::vector<std::int32_t> prices;    // % of the usual price, by good (market)
     std::vector<CampaignPerson> people;  // in order of appearance
     std::uint32_t next_person_id = 1;
@@ -832,7 +899,9 @@ struct Campaign::Impl {
     void fill_offices(std::uint32_t cid, bool all);
     std::int32_t goal_progress(const CampaignCountryState& c, const PolGoal& g) const;
     void refill_ambitions(CampaignCountryState& c);
-    void apply_outcome(CampaignCountryState& c, const PolOutcome& o, std::uint32_t house, std::uint32_t person_id, std::uint32_t city);
+    void apply_outcome(CampaignCountryState& c, const PolOutcome& o, std::uint32_t house, std::uint32_t person_id, std::uint32_t city,
+                       std::uint32_t with = 0);
+    std::uint32_t country_by_key(const std::string& key) const;  // 0 = none
     std::int64_t outcome_gold(const CampaignCountryState& c, const PolOutcome& o) const;
     bool outcome_affordable(const CampaignCountryState& c, const PolOutcome& o) const;
     bool pick_political_event(CampaignCountryState& c);
@@ -867,7 +936,29 @@ struct Campaign::Impl {
     void run_ai_realm(std::uint32_t cid, const CampaignAiStyle& style);
     void run_ai_realm_building(std::uint32_t cid, const CampaignAiStyle& style);
     void end_war(std::uint32_t a, std::uint32_t b);
+    // --- schisms (campaign_schism.cpp) ---
+    std::uint32_t rebel_flag(std::uint32_t cid, const std::string& culture) const;
+    std::int32_t break_away(std::uint32_t cid, std::uint32_t house);  // cities lost, 0 = the state holds
+    void contested_succession(CampaignCountryState& c);
+    // --- the sea (campaign_naval.cpp) ---
+    std::int32_t ship_places(std::uint32_t cid) const;
+    std::int32_t ship_yards(std::uint32_t cid) const;
+    std::int64_t sea_power(std::uint32_t cid) const;
+    bool sea_lane(std::uint32_t from, std::uint32_t to) const;
+    bool sea_closed(std::uint32_t cid, std::uint32_t from, std::uint32_t to) const;
+    void sea_battle(std::uint32_t attacker, std::uint32_t defender, foundation::Rng& rng);
+    void run_fleets();
+    void run_ai_fleet(std::uint32_t cid, const CampaignAiStyle& style);
+    foundation::Status exec_build_ships(std::uint32_t actor, std::int32_t count);
+    foundation::Status exec_scrap_ships(std::uint32_t actor, std::int32_t count);
+    foundation::Status exec_fleet_task(std::uint32_t actor, const std::string& task, std::uint32_t target);
     // --- diplomacy (campaign_diplomacy.cpp) ---
+    std::uint32_t glory_leader() const;  // 0 = nobody is far enough ahead
+    bool passage_active(std::uint32_t a, std::uint32_t b) const;
+    bool may_enter(std::uint32_t cid, std::uint32_t province_id) const;
+    bool border_closed(std::uint32_t cid, std::uint32_t from, std::uint32_t to) const;  // no treaty; leaving is always allowed
+    std::vector<std::uint32_t> ally_foes(std::uint32_t actor, std::uint32_t ally) const;  // our enemies the ally could fight
+    bool fight_together(std::uint32_t a, std::uint32_t b) const;
     std::int32_t fear(std::uint32_t who, std::uint32_t of) const;
     void change_fear(std::uint32_t who, std::uint32_t of, std::int32_t delta);
     bool borders(std::uint32_t a, std::uint32_t b) const;

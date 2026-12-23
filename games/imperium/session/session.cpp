@@ -292,7 +292,7 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         if (!st.ok()) return st;
     } else if (env.kind == "appoint" || env.kind == "grant_privilege" || env.kind == "revoke_privilege" || env.kind == "back_house" ||
                env.kind == "hold_games" || env.kind == "marriage" || env.kind == "propose_law" || env.kind == "persuade" || env.kind == "take_loan" ||
-               env.kind == "repay_loan" || env.kind == "repudiate_loan") {
+               env.kind == "repay_loan" || env.kind == "repudiate_loan" || env.kind == "build_ships" || env.kind == "scrap_ships" || env.kind == "fleet_task") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         auto number = [&](const char* field, std::uint32_t& out) {
             const std::string* p = payload_of(field);
@@ -323,6 +323,14 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             if (!number("house", id)) return missing("house");
             if (!means || (*means != "gift" && *means != "pressure")) return missing("means");
             st = ctx.campaign.persuade(id, *means == "pressure");
+        } else if (env.kind == "build_ships" || env.kind == "scrap_ships") {
+            if (!number("count", id) || id == 0 || id > 1000) return missing("count");
+            st = ctx.campaign.order_ships(env.kind == "build_ships" ? static_cast<std::int32_t>(id) : -static_cast<std::int32_t>(id));
+        } else if (env.kind == "fleet_task") {
+            const std::string* task = payload_of("task");
+            if (!task) return missing("task");
+            if (payload_of("enemy") && !number("enemy", id)) return missing("enemy");
+            st = ctx.campaign.set_fleet_task(*task, id);
         } else if (env.kind == "take_loan" || env.kind == "repay_loan" || env.kind == "repudiate_loan") {
             if (!number("house", id)) return missing("house");
             st = env.kind == "take_loan" ? ctx.campaign.take_loan(id) : ctx.campaign.repay_loan(id, env.kind == "repudiate_loan");

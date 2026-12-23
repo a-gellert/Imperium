@@ -70,6 +70,7 @@ void Campaign::Impl::run_siege() {
         // contributor (tie: smaller country id) conducts the siege (GDD §08).
         std::uint32_t besieger = hostile.front();
         int qualifying = -1;
+        std::map<std::uint32_t, int> strength_of;
         for (std::uint32_t candidate : hostile) {
             int count = 0;
             for (const CampaignArmyState& a : armies) {
@@ -83,11 +84,23 @@ void Campaign::Impl::run_siege() {
                 }
                 if (politics.leaders.enabled) count += std::max(0, std::min(3, army_war(a)[static_cast<int>(WarEffect::Siege)]));
             }
+            strength_of[candidate] = count;
             if (count > qualifying) {
                 qualifying = count;
                 besieger = candidate;
             }
         }
+        // Allies under the same walls work together; the city still falls to the strongest of them.
+        std::vector<std::uint32_t> helpers;
+        if (diplomacy.joint_sieges) {
+            for (std::uint32_t other : hostile) {
+                if (other == besieger || !fight_together(other, besieger)) continue;
+                helpers.push_back(other);
+                qualifying += strength_of[other];
+            }
+        }
+        // A harbour that nobody blockades feeds the city.
+        if (naval.enabled && p.coast && country(ctrl).blockaded_by == 0 && sea_power(ctrl) > sea_power(besieger)) qualifying = qualifying * naval.siege_pct / 100;
         // Great walls of the realm layer call for great armies.
         if (realm.enabled && qualifying >= 6) p.resilience -= 2 + std::min(4, (qualifying - 3) / 3);
         else if (qualifying >= 4) p.resilience -= 2;
@@ -112,7 +125,10 @@ void Campaign::Impl::run_siege() {
             if (p.owner != besieger) {
                 const bool capital = !country(p.owner).minor && p.id == country(p.owner).original_capital;
                 const std::int32_t pts = capital ? 25 : 10;
-                award_glory(besieger, capital ? glory.capital : glory.city, capital ? "capital" : "city", p.id);
+                award_glory(besieger, (capital ? glory.capital : glory.city) * (100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0)) / 100, capital ? "capital" : "city", p.id);
+                for (std::uint32_t helper : helpers) {
+                    if (strength_of[helper] > 0) award_glory(helper, (capital ? glory.capital : glory.city) / 2, "joint_siege", p.id);
+                }
                 std::uint32_t target = p.owner;
                 if (!at_war(besieger, target) && at_war(besieger, old_ctrl)) target = old_ctrl;
                 apply_war_points(besieger, target, besieger, pts, false);
@@ -217,7 +233,7 @@ bool Campaign::Impl::in_supply_network(const CampaignArmyState& a) const {
             if (depth[nb] != -1) continue;
             const CampaignProvinceState& np = province(nb);
             const bool passable = np.owner == cid || np.controller == cid || allied(cid, np.owner) ||
-                                  allied(cid, np.controller);
+                                  allied(cid, np.controller) || passage_active(cid, np.controller);
             if (!passable) continue;  // only friendly or own-occupied land
             depth[nb] = depth[cur] + 1;
             queue.push_back(nb);
