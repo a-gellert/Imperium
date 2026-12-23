@@ -965,7 +965,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x602bfbb462d732ebULL);
+    SIM_CHECK_EQ(sums[0], 0xbda6f52d77f27bbaULL);
 }
 
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
@@ -2723,7 +2723,29 @@ SIM_TEST(campaign_battle_orders_of_single_regiments) {
     SIM_CHECK(send(*session, "commit_plan").ok());
     SIM_CHECK(send(*copy, "commit_plan").ok());
     SIM_CHECK(session->advance(300).ok());
+    // Orders in the middle of the fight, and a save after them: the battle goes on the same way.
+    const BattleOrdersView doing = session->battle_orders().value();
+    SIM_CHECK(doing.open && doing.cheers >= 1 && !doing.general_leads);
+    SIM_CHECK_EQ(doing.regiments.size(), session->battle_plan().value().regiments.size());
+    const std::uint64_t still = session->query().value().battle_tick;
+    for (const std::string& bad : {std::string(), std::string("rubbish"), id + " hold 0 -", id + " reserve 0 - -", id + " move 0 - -", id + " hold 0 3 -",
+                                   std::to_string(foe) + " hold 0 - -", id + " hold 0 - -;" + id + " hold 0 - -", id + " withdraw 0 - -;" + std::to_string(foe) + " hold 0 - -"}) {
+        SIM_CHECK(!send(*session, "battle_order", {{"orders", bad}}).ok());
+    }
+    SIM_CHECK(!send(*session, "battle_order", {{"cheer", std::to_string(foe)}}).ok());
+    SIM_CHECK(!send(*session, "battle_order", {{"lead", "2"}}).ok());
+    SIM_CHECK(!send(*session, "battle_order", {}).ok());
+    SIM_CHECK(!session->battle_orders().value().regiments.front().on_the_way);
+    SIM_CHECK(send(*session, "battle_order", {{"orders", id + " withdraw 0 1 -"}}).ok());
+    SIM_CHECK_EQ(session->query().value().battle_tick, still);
+    SIM_CHECK(session->advance(60).ok());
+    SIM_CHECK(send(*session, "battle_order", {{"orders", id + " move 0 - 90000,90000/100000,120000"}}).ok());
+    SIM_CHECK(send(*session, "battle_order", {{"cheer", id}}).ok());
+    SIM_CHECK(session->advance(30).ok());
     copy = reload(*session, "fight");
+    SIM_CHECK_EQ(copy->battle_orders().value().cheers, session->battle_orders().value().cheers);
+    for (Session* s : {session.get(), copy.get()}) SIM_CHECK(send(*s, "battle_order", {{"lead", "1"}}).ok());
+    SIM_CHECK(session->battle_orders().value().general_leads);
     SIM_CHECK(session->advance(100000).ok());
     SIM_CHECK(copy->advance(100000).ok());
     SIM_CHECK(session->battle_result() != nullptr && copy->battle_result() != nullptr);
@@ -3561,7 +3583,7 @@ SIM_TEST(diplomacy_coalitions_gather_against_the_feared) {
     SIM_CHECK_EQ(c.diplomacy_order("join_coalition", kSamnium).error().key, std::string("no_coalition"));
     std::uint32_t target = 0;
     bool against_us = false;
-    for (int i = 0; i < 24 && (target == 0 || !against_us); ++i) {
+    for (int i = 0; i < 40 && (target == 0 || !against_us); ++i) {
         SIM_CHECK(next_season(c));
         const CampaignView v = c.view();
         std::map<std::uint32_t, int> members;

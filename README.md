@@ -48,7 +48,7 @@
   также в P2. Снимок состояния v12 (читает v2–v11, хранит черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Для seed 42 после первого сезона
-  получаем `0x2336d1afaa0b915d`, после восьмого — `0xab8f82f5025af908`, в конце — `0x602bfbb462d732eb`. Эталоны
+  получаем `0xc4f8b6649c21eafe`, после восьмого — `0x5cc64003871e1af3`, в конце — `0xbda6f52d77f27bba`. Эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -164,7 +164,7 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x602bfbb462d732eb), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0xbda6f52d77f27bba), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin

@@ -117,8 +117,17 @@ std::uint64_t volley_damage_micro(std::int32_t shooters, std::int64_t power_mill
     return div_u128_u64(num.value(), den.value().lo, &rem);
 }
 
-bool valid_order_type(OrderType t) {
-    return static_cast<std::uint8_t>(t) <= static_cast<std::uint8_t>(OrderType::Reserve);
+bool valid_order_type(OrderType t, bool extended) {
+    return static_cast<std::uint8_t>(t) <= static_cast<std::uint8_t>(extended ? OrderType::Brace : OrderType::Reserve);
+}
+constexpr std::uint32_t kMounted = kTraitCavalry | kTraitChariot;
+
+// Not every arm can do everything.
+bool suits(OrderType t, std::uint32_t traits) {
+    if (t == OrderType::Raid) return (traits & kMounted) != 0;
+    if (t == OrderType::Skirmish) return (traits & kTraitRanged) != 0 && (traits & kTraitArtillery) == 0;
+    if (t == OrderType::Brace) return (traits & (kMounted | kTraitRanged | kTraitElephant | kTraitDogs)) == 0;
+    return true;
 }
 bool valid_formation(Formation f) {
     return static_cast<std::uint8_t>(f) <= static_cast<std::uint8_t>(Formation::Phalanx);
@@ -200,10 +209,27 @@ struct Unit {
     std::int32_t first_surrounded_tick = 0;
     std::int32_t men_at_rout = 0;
     std::uint64_t dealt_micro = 0;  // losses it caused, for the report only
+    bool riding = false;        // passes the enemy by on its way and does not stop to fight
+    bool broke_off = false;     // has already paid for leaving this fight
+    std::int32_t blocked = 0;   // ticks without a way
+    bool has_goal = false;      // draws back to this point
+    Vec2 goal{0, 0};
+    bool settle = false;        // has just come to its place: turns to the enemy
+    std::uint8_t raid = 0;      // 0 rides at the enemy, 1 strikes, 2 rides off
+    std::int32_t raid_since = 0;
+    std::int32_t impetus = 0;   // % on top of the charge, from the order to charge
+    std::int32_t reform_until = 0;
+    bool has_pending = false;   // an order on its way
+    std::int32_t pending_at = 0;
+    OrderSpec pending;
+    std::int32_t pending_ranks = -1;
 
     // Charge: how far it has run since the last contact, and until when the impact lasts.
     std::int64_t run_mm = 0;
     std::int32_t charge_until = 0;
+    // Thrown back by the shock: what is still to go, and where.
+    std::int64_t recoil_mm = 0;
+    Vec2 recoil_dir{0, 0};
 
     std::vector<MoraleChange> morale_log;
 };
@@ -248,6 +274,8 @@ struct Battle::Impl {
     std::set<std::pair<int, int>> ally_shock_done;
     BattleResult cache;
     bool cache_stale = false;  // the report is put together only when somebody asks for it
+    std::int32_t cheers_left[2] = {0, 0};
+    bool sallied[2] = {false, false};  // the general has given up waiting
 
     // --- queries ---
     // Is the gap between two regiments at most `limit`? The exact distance is the dearest operation of a
@@ -277,10 +305,23 @@ struct Battle::Impl {
     int nearest_effective_enemy(int i) const;
     int pick_chase_target(int i) const;
     std::int64_t speed_of(const Unit& u) const;
+    // From where men strike each other: by the extended rules the ranks have to meet.
+    std::int64_t reach() const { return spec.extended ? kTouchMm : kContactRangeMm; }
+    void press(int i, int foe);
+    void recoil();
 
     // --- steps ---
     // Marksmen shoot when they stand; by the extended rules an advance halts to shoot as well.
     bool shoots_now(const Unit& u) const {
+        if (spec.extended) {
+            if (u.reform_until > tick) return false;
+            switch (u.order.type) {
+                case OrderType::Move:
+                case OrderType::Withdraw: return false;  // until it has come to its place
+                case OrderType::Reserve: return u.reserve_activated || (u.traits & kTraitSkirmisher);
+                default: return !u.has_goal || (u.traits & kTraitSkirmisher);
+            }
+        }
         if (u.order.type == OrderType::Hold || (u.traits & kTraitSkirmisher)) return true;
         return spec.extended && (u.order.type == OrderType::Advance || u.order.type == OrderType::Flank ||
                                  (u.order.type == OrderType::Reserve && u.reserve_activated));
@@ -307,8 +348,11 @@ struct Battle::Impl {
     bool can_fit(int i, const Rect& r) const {
         const std::int64_t ex = support_radius_mm(r, Vec2{kDirS, 0});
         const std::int64_t ey = support_radius_mm(r, Vec2{0, kDirS});
-        if (r.center.x - ex < 0 || r.center.x + ex > spec.field.width_mm) return false;
-        if (r.center.y - ey < 0 || r.center.y + ey > spec.field.height_mm) return false;
+        // By the extended rules a wing may stick out over the edge: otherwise nobody could turn round there.
+        const std::int64_t mx = spec.extended ? std::min(ex, r.half_d) : ex;
+        const std::int64_t my = spec.extended ? std::min(ey, r.half_d) : ey;
+        if (r.center.x - mx < 0 || r.center.x + mx > spec.field.width_mm) return false;
+        if (r.center.y - my < 0 || r.center.y + my > spec.field.height_mm) return false;
         for (const RiverBarrier& river : spec.field.rivers) {
             if (!river.allows(r)) return false;
             if (touches_river_band(r, river)) {
@@ -320,11 +364,13 @@ struct Battle::Impl {
                 }
             }
         }
+        Rect solid = r;
+        if (spec.extended) solid.half_w -= 1500, solid.half_d -= 1500;  // the first ranks mix
         for (int j = 0; j < static_cast<int>(units.size()); ++j) {
             if (j == i) continue;
             if (units[j].status != UnitOutcome::Active) continue;
             if (units[j].side == units[i].side) continue;  // allied overlap is allowed in the prototype
-            if (overlaps(r, units[j].rect)) return false;
+            if (overlaps(solid, units[j].rect)) return false;
         }
         return true;
     }
@@ -381,7 +427,32 @@ struct Battle::Impl {
         if (off > 180000) off = 360000 - off;
         return off <= 10000;
     }
-    void face_the_threat(int i);
+    // Extended rules: what a regiment does this tick, and the orders given during the battle.
+    void act(int i);
+    void fight(int i, bool eager);
+    void chase(int i);
+    void raid(int i);
+    bool lies_in_wait(int i);
+    void loose(int i);
+    bool along_the_route(int i);
+    bool march(int i, Vec2 to, bool backwards = false);
+    bool slide(int i, Vec2 dir, std::int64_t step);
+    void fold(int i, Formation formation);
+    bool draw_back(int i);
+    void watch(int i);
+    Vec2 behind_the_line(int i, bool& found) const;
+    int choose_target(int i) const;
+    bool attacks(const Unit& u) const {
+        return u.order.type == OrderType::Advance || u.order.type == OrderType::Flank || u.order.type == OrderType::Raid ||
+               u.order.type == OrderType::Charge || (u.order.type == OrderType::Reserve && u.reserve_activated);
+    }
+    void send(int i, const OrderSpec& order, std::int32_t ranks = -1);
+    void deliver_orders();
+    void obey(int i);
+    bool reform(int i, Ranks ranks);
+    void lead(Side side);
+    void hearten(Side side, int i);
+    Status check(const BattleCommand& c) const;
     void feel_surrounded();
     void cut_down_the_running();
     void record_breakthroughs(int mover, Vec2 prev);
@@ -419,7 +490,7 @@ bool Battle::Impl::any_enemy_in_contact(int i) const {
         if (j == i) continue;
         const Unit& t = units[j];
         if (t.side == u.side || t.status != UnitOutcome::Active) continue;
-        if (within(i, j, kContactRangeMm)) return true;
+        if (within(i, j, reach())) return true;
     }
     return false;
 }
@@ -465,6 +536,13 @@ int Battle::Impl::pick_chase_target(int i) const {
 }
 
 std::int64_t Battle::Impl::speed_of(const Unit& u) const {
+    if (spec.extended && attacks(u) && !(u.traits & kTraitRanged) && u.target_index >= 0 && u.formation != Formation::Phalanx) {
+        const Unit& t = units[u.target_index];
+        if (t.status == UnitOutcome::Active && faces(t, u) && rect_gap_mm(u.rect, t.rect) <= kRushMm) {  // the last steps at a run
+            return u.speed_mm * ((u.traits & kMounted) ? 130 : 160) / 100;
+        }
+    }
+    if (u.order.type == OrderType::Charge) return u.speed_mm * ((u.traits & kMounted) ? 115 : 130) / 100;
     if (u.formation == Formation::Column) return (u.speed_mm * 115) / 100;
     return u.speed_mm;
 }
@@ -485,6 +563,7 @@ void Battle::Impl::select_targets() {
         u.fire_target = -1;
         if (u.status != UnitOutcome::Active) continue;
         const bool running = order_running(i);
+        const bool aims = spec.extended && u.focus_index >= 0 && u.order.focus_token != 0 && effective(u.focus_index);
 
         // Ranged Hold: nearest visible enemy in range with an open line of fire.
         if ((u.traits & kTraitRanged) && shoots_now(u) && running && u.volleys_left > 0 &&
@@ -497,6 +576,10 @@ void Battle::Impl::select_targets() {
                 const std::int64_t d2 = center_dist2(u.rect.center, units[j].rect.center);
                 if (d2 > range2) continue;
                 if (!(u.traits & kTraitArtillery) && !spec.extended && !los_clear(i, j)) continue;
+                if (aims && j == u.focus_index) {
+                    best = j;
+                    break;
+                }
                 if (d2 < best_d2 || (d2 == best_d2 && (best < 0 || j < best))) {
                     best_d2 = d2;
                     best = j;
@@ -505,6 +588,10 @@ void Battle::Impl::select_targets() {
             u.fire_target = best;
         }
 
+        if (spec.extended) {
+            if (running && attacks(u) && static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size()) u.target_index = choose_target(i);
+            continue;
+        }
         // Chase targets are refreshed every 0.5 s (tick 1 and multiples of 10).
         if (u.order.type == OrderType::Advance || u.order.type == OrderType::Flank) {
             if (running && static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size())
@@ -613,21 +700,12 @@ void Battle::Impl::move_units() {
             continue;
         }
         if (u.status != UnitOutcome::Active) continue;
+        if (spec.extended) {
+            act(i);
+            continue;
+        }
         const bool can_act = order_running(i);
         if (can_act && (u.traits & kTraitSkirmisher) && skirmish(i)) continue;
-        if (spec.extended) {
-            if (any_enemy_in_contact(i)) {
-                face_the_threat(i);
-                continue;
-            }
-            if (can_act && (u.traits & kTraitRanged) && u.order.type != OrderType::Hold) {
-                if (u.fire_target >= 0 && effective(u.fire_target)) continue;  // stands and shoots
-                if (u.ammo_exhausted && u.has_fallback) {
-                    if (center_dist2(u.rect.center, u.fallback_point) != 0) move_toward_point(i, u.fallback_point);
-                    continue;
-                }
-            }
-        }
 
         switch (u.order.type) {
             case OrderType::Hold: {
@@ -655,7 +733,7 @@ void Battle::Impl::move_units() {
                 }
                 if (u.target_index < 0 || !effective(u.target_index)) u.target_index = pick_chase_target(i);
                 if (u.target_index >= 0 && effective(u.target_index)) {
-                    if (within(i, u.target_index, kContactRangeMm)) break;
+                    if (within(i, u.target_index, reach())) break;
                     move_toward_enemy(i, u.target_index);
                 }
                 break;
@@ -694,7 +772,7 @@ void Battle::Impl::move_units() {
                     u.target_index = t;
                 }
                 if (t >= 0 && effective(t)) {
-                    if (within(i, t, kContactRangeMm)) break;
+                    if (within(i, t, reach())) break;
                     move_toward_enemy(i, t);
                 } else {
                     // Timer activation with no target: advance into the assigned sector direction.
@@ -705,22 +783,730 @@ void Battle::Impl::move_units() {
                 }
                 break;
             }
+            default: break;  // the other orders belong to the extended rules
         }
     }
 }
 
-// Caught only from the side or from behind, a regiment slowly turns to its enemy.
-void Battle::Impl::face_the_threat(int i) {
-    const Unit& u = units[i];
-    int nearest = -1;
-    std::int64_t best = LLONG_MAX;
-    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
-        if (units[j].side == u.side || !effective(j) || !within(i, j, kContactRangeMm)) continue;
-        if (faces(u, units[j])) return;
-        const std::int64_t d2 = center_dist2(u.rect.center, units[j].rect.center);
-        if (d2 < best) best = d2, nearest = j;
+// --------------------------------------------------------------------------- extended rules: behaviour
+
+namespace {
+constexpr std::int64_t kSwapGapMm = 32000;       // marksmen leave when slow foot is this near...
+constexpr std::int64_t kSwapGapFastMm = 60000;   // ...or horse this near
+constexpr std::int32_t kStrikeTicks = 180;       // a raid: 9 s of fighting, then away
+constexpr std::int32_t kRideOffTicks = 280;
+constexpr std::int32_t kAmbushTicks = 1500;
+constexpr std::int32_t kReformTicks = 100;
+
+// Angle between two headings, 0..180 degrees.
+std::int32_t angle_between(std::int32_t a, std::int32_t b) {
+    const std::int32_t off = normalize_heading(static_cast<std::int64_t>(a) - b);
+    return off > 180000 ? 360000 - off : off;
+}
+
+bool is_foot(const Unit& u) {
+    return (u.traits & (kMounted | kTraitRanged | kTraitElephant | kTraitDogs)) == 0;
+}
+}  // namespace
+
+// Moves without turning, straight or along one of the axes.
+bool Battle::Impl::slide(int i, Vec2 dir, std::int64_t step) {
+    Unit& u = units[i];
+    const Vec2 options[3] = {dir, Vec2{dir.x, 0}, Vec2{0, dir.y}};
+    for (const Vec2& d : options) {
+        const Vec2 cand{u.rect.center.x + (d.x * step) / kDirS, u.rect.center.y + (d.y * step) / kDirS};
+        if ((cand.x == u.rect.center.x && cand.y == u.rect.center.y) || !can_place(i, cand)) continue;
+        const Vec2 prev = u.rect.center;
+        u.rect.center = cand;
+        u.moved = true;
+        record_breakthroughs(i, prev);
+        return true;
     }
-    if (nearest >= 0) turn_in_place(i, heading_between(u.rect.center, units[nearest].rect.center), 8);
+    return false;
+}
+
+// Horse rides in a column and draws up in a line before it strikes, where there is room.
+void Battle::Impl::fold(int i, Formation formation) {
+    Unit& u = units[i];
+    if (u.formation == formation || !(u.traits & kMounted)) return;
+    const FormationExtent e = formation_extent(formation, u.ranks);
+    Rect r = u.rect;
+    r.half_w = e.half_w;
+    r.half_d = e.half_d;
+    if (!can_fit(i, r)) return;
+    u.rect = r;
+    u.formation = formation;
+}
+
+// The nearest foe among those in contact; -1 without one.
+static int nearest_of(const std::vector<Unit>& units, int i, const std::vector<int>& list) {
+    int best = -1;
+    std::int64_t dist = LLONG_MAX;
+    for (int j : list) {
+        const std::int64_t d2 = center_dist2(units[i].rect.center, units[j].rect.center);
+        if (d2 < dist) dist = d2, best = j;
+    }
+    return best;
+}
+
+// Shield against shield: who attacks does not let the enemy step out of reach.
+void Battle::Impl::press(int i, int foe) {
+    Unit& u = units[i];
+    if ((u.traits & kTraitRanged) || !faces(u, units[foe])) return;
+    const bool moved = u.moved;
+    std::int64_t len = 0;
+    slide(i, unit_dir(units[foe].rect.center - u.rect.center, len), u.charge_until > tick ? 400 : std::max<std::int64_t>(60, u.speed_mm / 2));
+    u.moved = moved;
+}
+
+// The shock of a charge throws a regiment back step by step.
+void Battle::Impl::recoil() {
+    for (int i = 0; i < static_cast<int>(units.size()); ++i) {
+        Unit& u = units[i];
+        if (u.recoil_mm <= 0 || u.status != UnitOutcome::Active) continue;
+        const std::int64_t step = std::min<std::int64_t>(400, u.recoil_mm);
+        u.recoil_mm -= step;
+        const Vec2 cand{u.rect.center.x + (u.recoil_dir.x * step) / kDirS, u.rect.center.y + (u.recoil_dir.y * step) / kDirS};
+        if (!can_place(i, cand)) {
+            u.recoil_mm = 0;
+            continue;
+        }
+        const Vec2 prev = u.rect.center;
+        u.rect.center = cand;
+        u.pushed = true;
+        record_breakthroughs(i, prev);
+    }
+}
+
+// In contact. A regiment that looks at an enemy fights him; caught from the side or from behind it turns:
+// one that stood still slowly, one that has come to attack at once. With no room to turn it steps aside.
+void Battle::Impl::fight(int i, bool eager) {
+    Unit& u = units[i];
+    std::vector<int> near;
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        if (units[j].side != u.side && effective(j) && within(i, j, reach())) near.push_back(j);
+    }
+    int foe = nearest_of(units, i, near);
+    if (foe < 0) return;
+    const bool aimed = eager && std::find(near.begin(), near.end(), u.target_index) != near.end();
+    if (aimed) foe = u.target_index;
+    const std::int32_t to_foe = heading_between(u.rect.center, units[foe].rect.center);
+    if (!eager) {
+        if (std::none_of(near.begin(), near.end(), [&](int j) { return faces(u, units[j]); })) turn_in_place(i, to_foe, 8);
+        return;
+    }
+    fold(i, Formation::Line);
+    if (angle_between(u.rect.heading_mdeg, to_foe) <= 12000) {
+        press(i, foe);
+        return;
+    }
+    const std::int32_t before = u.rect.heading_mdeg;
+    turn_in_place(i, to_foe, (u.traits & kMounted) ? 1 : 3);
+    // Half of the front at work is enough where there is no room.
+    if (u.rect.heading_mdeg != before || (faces(u, units[foe]) && lateral_share_bp(u.rect, units[foe].rect) >= 5000)) {
+        press(i, foe);
+        return;
+    }
+    std::int64_t len = 0;
+    slide(i, unit_dir(u.rect.center - units[foe].rect.center, len), u.speed_mm / 2);
+}
+
+// Goes to a point past the enemy. While there is a way the regiment does not stop to fight (u.riding).
+bool Battle::Impl::march(int i, Vec2 to, bool backwards) {
+    Unit& u = units[i];
+    const bool contact = any_enemy_in_contact(i);
+    if (contact && !u.broke_off && u.fatigue_milli > 0 && u.charge_until + 200 > tick && u.charge_until > 0) u.broke_off = true;  // horse after its strike rides off in order
+    if (contact && !u.broke_off && (u.order.type == OrderType::Withdraw || u.order.type == OrderType::Move || u.has_goal)) {
+        u.broke_off = true;
+        add_morale(u, shaken(u, -4000), "broke_off", "");
+    }
+    const std::int32_t heading = u.rect.heading_mdeg;
+    const Vec2 from = u.rect.center;
+    std::int64_t len = 0;
+    const Vec2 way = unit_dir(to - u.rect.center, len);
+    fold(i, Formation::Column);
+    if (backwards) {
+        slide(i, way, std::min(len, speed_of(u) * 2 / 3));
+    } else {
+        move_toward_point(i, to, true);
+        if (!u.moved && u.rect.heading_mdeg == heading) slide(i, way, std::min(len, speed_of(u) / 2));  // no room to turn
+        if (!u.moved && u.rect.heading_mdeg == heading && contact) {
+            const int foe = nearest_effective_enemy(i);
+            std::int64_t gap = 0;
+            if (foe >= 0) slide(i, unit_dir(u.rect.center - units[foe].rect.center, gap), speed_of(u) / 2);
+        }
+    }
+    // Shuffling sideways before an enemy is no way forward.
+    std::int64_t left = 0;
+    (void)unit_dir(to - u.rect.center, left);
+    const bool nearer = len - left >= u.speed_mm / 4 || (u.rect.center.x == from.x && u.rect.center.y == from.y && u.rect.heading_mdeg != heading);
+    u.blocked = nearer ? std::max(0, u.blocked - 1) : u.blocked + 1;
+    u.riding = u.blocked < 12;
+    return u.riding;
+}
+
+// Follows the waypoints; false when they are behind or something bars the way. Horse rides past the enemy,
+// foot stops for him.
+bool Battle::Impl::along_the_route(int i) {
+    Unit& u = units[i];
+    if (static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size()) return false;
+    // Barred from the front or met by an enemy who has come for it: it has to fight its way through.
+    if (any_enemy_in_contact(i)) {
+        if (u.blocked >= 12) return false;
+        for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+            if (units[j].side != u.side && effective(j) && units[j].target_index == i && within(i, j, reach()) && faces(u, units[j]) && faces(units[j], u)) return false;
+        }
+    }
+    if ((u.traits & kMounted) == 0 && u.order.type != OrderType::Move && any_enemy_in_contact(i)) return false;
+    const Vec2 wp = u.order.waypoints[u.waypoint_index];
+    const std::int64_t step = speed_of(u);
+    const bool on_way = march(i, wp);
+    // A corner is passed when it is near enough: nobody walks back for the last metre.
+    const std::int64_t near = u.waypoint_index + 1 == static_cast<std::int32_t>(u.order.waypoints.size()) ? step : 4000;
+    if (center_dist2(u.rect.center, wp) <= near * near) u.waypoint_index += 1;
+    else if (!on_way && !any_enemy_in_contact(i) && u.blocked > 40) u.waypoint_index += 1;  // there is no getting there
+    return on_way;
+}
+
+// Whom to attack: the nearest, but horse looks for marksmen and for backs turned to it and keeps away
+// from spears; nobody crowds where two already fight. The target is not changed for a trifle.
+int Battle::Impl::choose_target(int i) const {
+    const Unit& u = units[i];
+    // Nobody turns his back on the one he is at blows with.
+    const int now = u.target_index;
+    if (now >= 0 && effective(now) && faces(units[now], u) && within(i, now, 16000)) return now;
+    if (u.order.type == OrderType::Reserve && u.reserve_chase_index >= 0 && effective(u.reserve_chase_index)) return u.reserve_chase_index;
+    if (u.focus_index >= 0 && u.order.focus_token != 0 && effective(u.focus_index)) return u.focus_index;
+    if (u.order.type == OrderType::Reserve && !u.reserve_free && !u.order.reserve.has_timer && u.reserve_chase_index < 0) return -1;
+    const bool horse = (u.traits & kMounted) != 0;
+    int best = -1;
+    std::int64_t least = LLONG_MAX;
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        const Unit& t = units[j];
+        if (t.side == u.side || !effective(j)) continue;
+        std::int64_t len = 0;
+        (void)unit_dir(t.rect.center - u.rect.center, len);
+        std::int64_t cost = len;
+        std::int32_t busy = 0;
+        for (int k = 0; k < static_cast<int>(units.size()); ++k) {
+            if (k == i || units[k].side != u.side || !effective(k)) continue;
+            if (units[k].target_index == j && within(k, j, reach())) ++busy;
+        }
+        const bool front = faces(t, u);
+        if (horse) {
+            if ((t.traits & (kTraitSpearmen | kTraitPike)) != 0 || t.order.type == OrderType::Brace) cost += front ? 90000 : 10000;
+            else if (front && is_foot(t)) cost += 40000;
+            if (t.traits & kTraitRanged) cost -= 50000;
+            if (busy > 0 && !front) cost -= 50000;
+            if (t.traits & kTraitElephant) cost += 60000;
+        } else if (busy >= 2) {
+            cost += 30000;
+        }
+        if (j == now) cost -= within(i, j, 16000) ? 50000 : 15000;
+        if (cost < least) least = cost, best = j;
+    }
+    return best;
+}
+
+void Battle::Impl::chase(int i) {
+    Unit& u = units[i];
+    if (u.target_index < 0 || !effective(u.target_index)) u.target_index = choose_target(i);
+    const int t = u.target_index;
+    if (any_enemy_in_contact(i)) {
+        // Horse does not let itself be held by one who stands beside its way.
+        bool caught = t < 0 || within(i, t, reach()) || (u.traits & kMounted) == 0;
+        if (!caught && u.blocked >= 6) {  // he stands in the way: then it is him
+            std::vector<int> near;
+            for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+                if (units[j].side != u.side && effective(j) && within(i, j, reach())) near.push_back(j);
+            }
+            u.target_index = nearest_of(units, i, near);
+            caught = true;
+        }
+        for (int j = 0; j < static_cast<int>(units.size()) && !caught; ++j) {
+            const bool meets = units[j].side != u.side && effective(j) && within(i, j, reach()) && faces(units[j], u) && (faces(u, units[j]) || units[j].target_index == i);
+            if (meets) caught = true, u.target_index = j;
+        }
+        if (caught) {
+            if (u.blocked > 0 && tick % 20 == 0) u.blocked = 0;
+            if (u.order.type == OrderType::Charge) u.order.type = OrderType::Advance;  // the run is over
+            fight(i, true);
+            return;
+        }
+        march(i, units[t].rect.center);
+        return;
+    }
+    u.blocked = 0;
+    if (t < 0) return;
+    fold(i, within(i, t, 28000) ? Formation::Line : Formation::Column);
+    move_toward_enemy(i, t);
+}
+
+// Before the last leg of its way round a raid waits, out of reach, until the lines have met: horse that
+// comes first finds everybody turned to it.
+bool Battle::Impl::lies_in_wait(int i) {
+    Unit& u = units[i];
+    if (u.waypoint_index == 0 || static_cast<std::size_t>(u.waypoint_index) + 1 != u.order.waypoints.size()) return false;
+    if (u.raid_since == 0) u.raid_since = tick;
+    if (tick - u.raid_since >= kAmbushTicks) return false;
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        if (!effective(j)) continue;
+        if (units[j].side != u.side ? within(i, j, 22000) && faces(units[j], u) : is_foot(units[j]) && any_enemy_in_contact(j) && tick - u.raid_since >= 20) {
+            u.raid_since = tick - kAmbushTicks;  // no more waiting
+            return false;
+        }
+    }
+    return true;
+}
+
+void Battle::Impl::raid(int i) {
+    Unit& u = units[i];
+    if (lies_in_wait(i)) {
+        watch(i);
+        return;
+    }
+    if (along_the_route(i)) return;
+    const bool contact = any_enemy_in_contact(i);
+    if (u.raid == 2) {
+        const bool there = center_dist2(u.rect.center, u.goal) <= 8000LL * 8000LL;
+        if (there || tick - u.raid_since >= kRideOffTicks || (u.blocked >= 8 && !contact)) {
+            u.raid = 0;
+            u.has_goal = false;
+            u.target_index = -1;
+            u.blocked = 0;
+            u.broke_off = false;
+        } else if (march(i, u.goal)) {
+            return;
+        } else {
+            fight(i, true);  // held fast
+            return;
+        }
+    }
+    // Being pushed off for a moment does not begin the strike anew.
+    const int foe_near = nearest_effective_enemy(i);
+    if (u.raid == 1 && (foe_near < 0 || !within(i, foe_near, 18000))) u.raid = 0;
+    chase(i);
+    if (u.raid == 0) {
+        if (contact && !u.riding) u.raid = 1, u.raid_since = tick;
+        return;
+    }
+    const int foe = nearest_effective_enemy(i);
+    if (foe < 0) return;
+    // Against foot that has turned to it horse does not stay for long.
+    const bool met = is_foot(units[foe]) && faces(units[foe], u);
+    if (tick - u.raid_since < (met ? kStrikeTicks / 2 : kStrikeTicks)) return;
+    // The charge is spent: away to where there is room for another run.
+    if (units[foe].morale_milli < 30000 && u.morale_milli > 40000) return;  // a little more and he runs
+    if ((units[foe].traits & kMounted) != 0) return;  // from other horse there is no riding off
+    std::int64_t len = 0;
+    const std::int32_t away = heading_between(units[foe].rect.center, u.rect.center);
+    std::int64_t best = -1;
+    for (std::int32_t off : {0, 40000, -40000, 80000, -80000}) {
+        const Vec2 dir = heading_vector(normalize_heading(static_cast<std::int64_t>(away) + off));
+        Vec2 at{u.rect.center.x + (dir.x * 70000) / kDirS, u.rect.center.y + (dir.y * 70000) / kDirS};
+        at.x = clamp_i64(at.x, 24000, spec.field.width_mm - 24000);
+        at.y = clamp_i64(at.y, 24000, spec.field.height_mm - 24000);
+        std::int64_t room = LLONG_MAX;
+        for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+            if (units[j].side == u.side || !effective(j)) continue;
+            (void)unit_dir(units[j].rect.center - at, len);
+            room = std::min(room, len);
+        }
+        const std::int64_t worth = std::min<std::int64_t>(room, 60000) - (off < 0 ? -off : off) / 10;
+        if (worth > best) best = worth, u.goal = at;
+    }
+    u.has_goal = true;
+    u.raid = 2;
+    u.raid_since = tick;
+    u.run_mm = 0;
+}
+
+// Behind the nearest foot of its own; without any, a good way back.
+Vec2 Battle::Impl::behind_the_line(int i, bool& found) const {
+    const Unit& u = units[i];
+    const std::int64_t home = u.side == Side::A ? -1 : 1;
+    int best = -1;
+    std::int64_t least = LLONG_MAX;
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        const Unit& v = units[j];
+        if (j == i || v.side != u.side || v.status != UnitOutcome::Active || !is_foot(v)) continue;
+        std::int64_t cost = center_dist2(u.rect.center, v.rect.center);
+        if (v.order.type == OrderType::Reserve && !v.reserve_activated) cost *= 2;  // rather behind the front
+        if (cost < least) least = cost, best = j;
+    }
+    found = best >= 0;
+    Vec2 at{u.rect.center.x, u.rect.center.y + home * 45000};
+    if (found) at = Vec2{units[best].rect.center.x, units[best].rect.center.y + home * (units[best].rect.half_d + u.rect.half_d + 12000)};
+    at.x = clamp_i64(at.x, u.rect.half_w + 1000, spec.field.width_mm - u.rect.half_w - 1000);
+    at.y = clamp_i64(at.y, 14000, spec.field.height_mm - 14000);
+    return at;
+}
+
+// On its way back; true while it is busy with that.
+bool Battle::Impl::draw_back(int i) {
+    Unit& u = units[i];
+    if (!u.has_goal) return false;
+    const std::int64_t step = speed_of(u);
+    if (center_dist2(u.rect.center, u.goal) <= step * step * 4 || (u.blocked > 20 && !any_enemy_in_contact(i))) {
+        u.has_goal = false;
+        u.settle = true;
+        u.broke_off = false;
+        u.blocked = 0;
+        u.riding = false;
+        return false;
+    }
+    // Foot steps back with its face to an enemy that is near; the others turn and go.
+    const int foe = nearest_effective_enemy(i);
+    const bool facing = foe >= 0 && is_foot(u) && faces(u, units[foe]) && within(i, foe, 60000);
+    if (!facing) turn_in_place(i, heading_between(u.rect.center, u.goal));  // turning tail is quick
+    if (march(i, u.goal, facing)) return true;
+    fight(i, false);
+    return true;
+}
+
+// Standing: turns to the enemy after it has come to its place; later only when nobody is in front.
+void Battle::Impl::watch(int i) {
+    Unit& u = units[i];
+    const int foe = nearest_effective_enemy(i);
+    if (foe < 0) return;
+    const std::int32_t to_foe = heading_between(u.rect.center, units[foe].rect.center);
+    if (u.settle) {
+        if (angle_between(u.rect.heading_mdeg, to_foe) <= 3000) u.settle = false;
+        else turn_in_place(i, to_foe);
+        return;
+    }
+    if (faces(u, units[foe]) || !within(i, foe, 70000)) return;
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        if (units[j].side != u.side && effective(j) && faces(u, units[j]) && within(i, j, 100000)) return;
+    }
+    turn_in_place(i, to_foe, 6);
+}
+
+// Marksmen: into range, shoot, away before the enemy comes.
+void Battle::Impl::loose(int i) {
+    Unit& u = units[i];
+    if (draw_back(i)) return;
+    const bool contact = any_enemy_in_contact(i);
+    const int foe = nearest_effective_enemy(i);
+    if (foe < 0) return;
+    const Unit& e = units[foe];
+    const std::int64_t limit = e.speed_mm > u.speed_mm * 5 / 4 ? kSwapGapFastMm : kSwapGapMm;
+    if (!u.settle && (contact ? !u.broke_off : within(i, foe, limit) && !any_enemy_in_contact(foe))) {
+        bool found = false;
+        const Vec2 at = behind_the_line(i, found);
+        if (center_dist2(u.rect.center, at) > 12000LL * 12000LL) {
+            u.goal = at;
+            u.has_goal = true;
+            draw_back(i);
+            return;
+        }
+    }
+    if (contact) {
+        fight(i, false);
+        return;
+    }
+    if (u.settle || (u.fire_target >= 0 && effective(u.fire_target))) {
+        watch(i);
+        return;
+    }
+    if (u.volleys_left > 0) move_toward_enemy(i, foe);
+}
+
+void Battle::Impl::act(int i) {
+    Unit& u = units[i];
+    u.riding = false;
+    const bool contact = any_enemy_in_contact(i);
+    if (!contact && u.raid == 0 && !u.has_goal) u.broke_off = false;
+    if (u.reform_until > tick) {  // the men are changing places
+        if (contact) fight(i, false);
+        return;
+    }
+    if (!order_running(i)) {
+        if (contact) fight(i, false);
+        return;
+    }
+    const OrderType type = u.order.type;
+    if ((u.traits & kTraitSkirmisher) && type != OrderType::Move && type != OrderType::Withdraw && type != OrderType::Charge && skirmish(i)) return;
+    if ((u.traits & kTraitRanged) && !contact && type != OrderType::Move && type != OrderType::Withdraw && type != OrderType::Charge && !u.has_goal) {
+        const bool aims = u.focus_index >= 0 && u.order.focus_token != 0 && effective(u.focus_index);
+        if (attacks(u) && u.fire_target >= 0 && effective(u.fire_target) && (!aims || u.fire_target == u.focus_index)) return;  // stands and shoots
+        if (u.ammo_exhausted && u.has_fallback) {
+            if (center_dist2(u.rect.center, u.fallback_point) > 4000000) move_toward_point(i, u.fallback_point);
+            else watch(i);
+            return;
+        }
+    }
+
+    switch (type) {
+        case OrderType::Hold:
+        case OrderType::Brace:
+            fold(i, Formation::Line);
+            if (contact) fight(i, false);
+            else watch(i);
+            break;
+        case OrderType::Move:
+            if (static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size()) {
+                u.order.type = OrderType::Hold;
+                u.settle = true;
+            } else if (!along_the_route(i) && contact) {
+                fight(i, true);
+            }
+            break;
+        case OrderType::Withdraw:
+            if (!draw_back(i)) u.order.type = OrderType::Hold;
+            break;
+        case OrderType::Skirmish: loose(i); break;
+        case OrderType::Raid: raid(i); break;
+        case OrderType::Advance:
+        case OrderType::Flank:
+        case OrderType::Charge:
+            if (!along_the_route(i)) chase(i);
+            break;
+        case OrderType::Reserve:
+            if (!u.reserve_activated) {
+                if (contact) fight(i, false);
+                break;
+            }
+            if (u.target_index < 0 && nearest_effective_enemy(i) >= 0) u.target_index = choose_target(i);
+            if (u.target_index < 0 && !contact) {
+                const Vec2 dir = heading_vector(u.order.reserve.sector_heading_mdeg);
+                move_toward_point(i, Vec2{u.rect.center.x + (dir.x * 50000) / kDirS, u.rect.center.y + (dir.y * 50000) / kDirS});
+                break;
+            }
+            chase(i);
+            break;
+        case OrderType::Screen: {
+            if (contact) {
+                fight(i, false);
+                break;
+            }
+            const int t = u.screen_index;
+            if (t < 0 || !effective(t)) break;
+            const Unit& tg = units[t];
+            const Vec2 fwd = heading_vector(tg.rect.heading_mdeg);
+            const std::int64_t behind = tg.rect.half_d + u.rect.half_d + kScreenDistanceMm;
+            const Vec2 at{tg.rect.center.x - (fwd.x * behind) / kDirS, tg.rect.center.y - (fwd.y * behind) / kDirS};
+            const std::int64_t step = speed_of(u);
+            if (center_dist2(u.rect.center, at) <= step * step) {
+                if (angle_between(u.rect.heading_mdeg, tg.rect.heading_mdeg) > 3000) turn_in_place(i, tg.rect.heading_mdeg);
+            } else {
+                move_toward_point(i, at);
+            }
+            break;
+        }
+    }
+}
+
+// --------------------------------------------------------------------------- orders during the battle
+
+Status Battle::Impl::check(const BattleCommand& c) const {
+    auto refuse = [](const char* field, const char* key, const std::string& detail) {
+        return Status::err(make_error(ErrorCode::ValidationFailed, field, key, detail));
+    };
+    if (!spec.extended || finished) return refuse("battle", "no_orders_now", "");
+    auto it = token_index.find(c.token);
+    if (it == token_index.end() || !effective(it->second)) return refuse("token", "regiment_out_of_battle", std::to_string(c.token));
+    const int i = it->second;
+    const OrderSpec& o = c.order;
+    if (!valid_order_type(o.type, true) || o.type == OrderType::Reserve || o.delay_ticks != 0 || c.ranks < -1 || c.ranks > 2) {
+        return refuse("order", "invalid_enum", to_string(o.type));
+    }
+    if (!suits(o.type, units[i].traits)) return refuse("order", "order_not_for_this_arm", to_string(o.type));
+    if (o.waypoints.size() > 8) return refuse("order", "too_many_waypoints", "");
+    if (o.type == OrderType::Move && o.waypoints.empty()) return refuse("order", "missing_waypoint", "");
+    for (const Vec2& p : o.waypoints) {
+        if (p.x < 0 || p.x > spec.field.width_mm || p.y < 0 || p.y > spec.field.height_mm) return refuse("order", "waypoint_out_of_field", "");
+    }
+    if (o.focus_token != 0) {
+        auto f = token_index.find(o.focus_token);
+        if (f == token_index.end() || units[f->second].side == units[i].side) return refuse("focus", "unknown_token", std::to_string(o.focus_token));
+    }
+    if (o.type == OrderType::Screen) {
+        auto f = token_index.find(o.screen_token);
+        if (f == token_index.end() || f->second == i || units[f->second].side != units[i].side) return refuse("focus", "invalid_screen_target", "");
+        int at = f->second;
+        for (std::size_t guard = 0; guard <= units.size() && at >= 0; ++guard) {
+            if (at == i) return refuse("focus", "screen_cycle", "");
+            const Unit& v = units[at];
+            const OrderSpec& next = v.has_pending ? v.pending : v.order;
+            at = next.type == OrderType::Screen ? token_index.at(next.screen_token) : -1;
+        }
+    }
+    return Status::success();
+}
+
+void Battle::Impl::send(int i, const OrderSpec& order, std::int32_t ranks) {
+    Unit& u = units[i];
+    u.has_pending = true;
+    u.pending = order;
+    if (ranks >= 0) u.pending_ranks = ranks;
+    u.pending_at = tick + 10 + (100 - u.discipline) / 2 + (any_enemy_in_contact(i) ? 20 : 0);
+}
+
+void Battle::Impl::deliver_orders() {
+    for (int i = 0; i < static_cast<int>(units.size()); ++i) {
+        if (units[i].has_pending && tick >= units[i].pending_at) obey(i);
+    }
+}
+
+void Battle::Impl::obey(int i) {
+    Unit& u = units[i];
+    u.has_pending = false;
+    if (u.status != UnitOutcome::Active) return;
+    u.order = std::move(u.pending);
+    if (u.pending_ranks >= 0) reform(i, static_cast<Ranks>(u.pending_ranks));
+    u.pending_ranks = -1;
+    if (u.order.type == OrderType::Advance && !u.order.waypoints.empty()) u.order.type = OrderType::Flank;
+    u.focus_index = u.order.focus_token != 0 ? token_index.at(u.order.focus_token) : -1;
+    u.screen_index = u.order.type == OrderType::Screen ? token_index.at(u.order.screen_token) : -1;
+    u.watch_index = -1;
+    u.waypoint_index = 0;
+    u.target_index = -1;
+    u.fire_target = -1;
+    u.reserve_activated = u.reserve_free = false;
+    u.reserve_chase_index = -1;
+    u.has_goal = u.settle = u.broke_off = u.has_fallback = false;
+    u.blocked = 0;
+    u.raid = 0;
+    u.raid_since = 0;
+    u.impetus = u.order.type == OrderType::Charge ? 25 : 0;
+    if (u.order.type == OrderType::Hold) u.settle = !any_enemy_in_contact(i);
+    if (u.order.type == OrderType::Withdraw) {
+        bool found = false;
+        const std::int64_t home = u.side == Side::A ? -1 : 1;
+        u.goal = !u.order.waypoints.empty() ? u.order.waypoints.back()
+                 : (u.traits & kTraitRanged) ? behind_the_line(i, found)
+                                             : Vec2{u.rect.center.x, clamp_i64(u.rect.center.y + home * 45000, 14000, spec.field.height_mm - 14000)};
+        u.has_goal = true;
+    }
+}
+
+// Fewer or more rows. Not in a fight and not without room for them.
+bool Battle::Impl::reform(int i, Ranks ranks) {
+    Unit& u = units[i];
+    if (u.ranks == ranks || any_enemy_in_contact(i)) return false;
+    const FormationExtent e = formation_extent(u.formation, ranks);
+    Rect r = u.rect;
+    r.half_w = e.half_w;
+    r.half_d = e.half_d;
+    if (!can_fit(i, r)) return false;
+    u.rect = r;
+    u.ranks = ranks;
+    u.reform_until = tick + kReformTicks * (150 - u.discipline) / 100;
+    return true;
+}
+
+void Battle::Impl::hearten(Side side, int i) {
+    cheers_left[static_cast<int>(side)] -= 1;
+    events.push_back(BattleEvent{tick, units[i].token, "cheer", "", 0});
+    for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+        if (units[j].side != side || !effective(j) || (j != i && !within(i, j, 60000))) continue;
+        add_morale(units[j], 12000, "general", "");
+        units[j].morale_milli = std::min<std::int64_t>(units[j].morale_milli, 100000);
+    }
+}
+
+// The general of a side looks over the field every two seconds. What he orders goes the same way as the
+// orders of the player.
+void Battle::Impl::lead(Side side) {
+    const int n = static_cast<int>(units.size());
+    auto mine = [&](int i) { return units[i].side == side && effective(i); };
+    auto foe_of = [&](int i, bool foot_only) {
+        int best = -1;
+        std::int64_t least = LLONG_MAX;
+        for (int j = 0; j < n; ++j) {
+            if (units[j].side == side || !effective(j) || (foot_only && !is_foot(units[j]))) continue;
+            const std::int64_t d2 = center_dist2(units[i].rect.center, units[j].rect.center);
+            if (d2 < least) least = d2, best = j;
+        }
+        return best;
+    };
+    auto order = [&](OrderType type, int focus = -1) {
+        OrderSpec o;
+        o.type = type;
+        if (focus >= 0) o.focus_token = units[focus].token;
+        return o;
+    };
+
+    // Shot at from afar without an answer: no use standing any longer.
+    if (!sallied[static_cast<int>(side)]) {
+        std::int32_t men = 0, lost = 0;
+        bool fighting = false, close = false, volleys = false;
+        for (int i = 0; i < n; ++i) {
+            if (units[i].side != side) continue;
+            men += units[i].initial_men;
+            lost += units[i].initial_men - units[i].men;
+            if (!effective(i)) continue;
+            fighting = fighting || any_enemy_in_contact(i);
+            volleys = volleys || units[i].volleys_left > 0;
+            const int foe = foe_of(i, true);
+            close = close || (foe >= 0 && within(i, foe, 50000));
+        }
+        if (!fighting && !close && lost * 100 >= men * (volleys ? 9 : 5)) {
+            sallied[static_cast<int>(side)] = true;
+            for (int i = 0; i < n; ++i) {
+                if (!mine(i) || attacks(units[i]) || (units[i].traits & kTraitArtillery)) continue;
+                send(i, order((units[i].traits & kTraitRanged) ? OrderType::Skirmish : (units[i].traits & kMounted) ? OrderType::Raid : OrderType::Advance));
+            }
+            return;
+        }
+    }
+
+    for (int i = 0; i < n; ++i) {
+        const Unit& u = units[i];
+        if (!mine(i) || u.has_pending || !order_running(i)) continue;
+        const bool contact = any_enemy_in_contact(i);
+        const int foe = nearest_effective_enemy(i);
+        if (foe < 0) return;
+        const Unit& e = units[foe];
+        if ((u.traits & kTraitRanged) && !(u.traits & (kTraitArtillery | kTraitSkirmisher)) && u.order.type == OrderType::Hold && !contact &&
+            within(i, foe, e.speed_mm > u.speed_mm * 5 / 4 ? kSwapGapFastMm : kSwapGapMm) && !any_enemy_in_contact(foe)) {
+            bool found = false;
+            const Vec2 at = behind_the_line(i, found);
+            if (found && center_dist2(at, u.rect.center) > 15000LL * 15000LL) send(i, order(OrderType::Withdraw));
+            continue;
+        }
+        if (!is_foot(u)) continue;
+        // A tired line changes places with a fresh one.
+        if (contact && u.morale_milli > 20000 && u.morale_milli < 32000 && !u.surrounded && u.order.type != OrderType::Withdraw) {
+            for (int j = 0; j < n; ++j) {
+                const Unit& v = units[j];
+                if (j == i || !mine(j) || !is_foot(v) || v.has_pending || v.morale_milli < 50000 || any_enemy_in_contact(j) || !within(i, j, 45000)) continue;
+                send(j, order(OrderType::Advance, foe));
+                send(i, order(OrderType::Withdraw));
+                break;
+            }
+            continue;
+        }
+        if (contact || (u.order.type != OrderType::Hold && u.order.type != OrderType::Brace)) continue;
+        const bool horse_comes = (e.traits & kMounted) != 0 && within(i, foe, 60000) && faces(u, e);
+        if (horse_comes != (u.order.type == OrderType::Brace)) {
+            send(i, order(horse_comes ? OrderType::Brace : OrderType::Hold));
+            continue;
+        }
+        if (horse_comes) continue;
+        // Help for a neighbour who fights alone.
+        for (int j = 0; j < n; ++j) {
+            if (j == i || !mine(j) || !any_enemy_in_contact(j) || !within(i, j, 40000)) continue;
+            const int his = foe_of(j, false);
+            if (his < 0 || !within(i, his, 60000)) continue;
+            int on_him = 0;
+            for (int k = 0; k < n; ++k) if (mine(k) && within(k, his, reach())) ++on_him;
+            if (on_him >= 2) continue;
+            send(i, order(OrderType::Advance, his));
+            break;
+        }
+    }
+
+    if (cheers_left[static_cast<int>(side)] <= 0) return;
+    int where = -1, most = 1;
+    for (int i = 0; i < n; ++i) {
+        if (!mine(i) || !any_enemy_in_contact(i)) continue;
+        int weary = 0;
+        for (int j = 0; j < n; ++j) if (mine(j) && units[j].morale_milli < 36000 && any_enemy_in_contact(j) && (j == i || within(i, j, 60000))) ++weary;
+        if (weary > most) most = weary, where = i;
+    }
+    if (where >= 0) hearten(side, where);
 }
 
 // Once a second: enemies on opposite sides of a regiment take its heart away.
@@ -733,7 +1519,7 @@ void Battle::Impl::feel_surrounded() {
         if (!effective(i)) continue;
         dirs.clear();
         for (int j = 0; j < n; ++j) {
-            if (units[j].side == u.side || !effective(j) || !within(i, j, kContactRangeMm)) continue;
+            if (units[j].side == u.side || !effective(j) || !within(i, j, reach())) continue;
             std::int64_t len = 0;
             dirs.push_back(unit_dir(units[j].rect.center - u.rect.center, len));
         }
@@ -761,7 +1547,7 @@ void Battle::Impl::cut_down_the_running() {
         const std::int32_t safe = u.men_at_rout * 3 / 5;  // the rest get away
         for (int j = 0; j < n && u.men > safe; ++j) {
             Unit& e = units[j];
-            if (e.side == u.side || !effective(j) || !within(i, j, kContactRangeMm)) continue;
+            if (e.side == u.side || !effective(j) || !within(i, j, reach())) continue;
             const std::int32_t pct = (e.traits & (kTraitCavalry | kTraitDogs)) != 0 ? 4 : 1;
             const std::int32_t loss = std::min(u.men - safe, std::max(1, u.initial_men * pct / 100));
             u.men -= loss;
@@ -779,7 +1565,7 @@ bool Battle::Impl::skirmish(int i) {
     if (foe < 0) return false;
     const Unit& e = units[foe];
     const std::int64_t gap = rect_gap_mm(u.rect, e.rect);
-    if (gap <= kContactRangeMm) return false;  // caught: it has to fight
+    if (gap <= reach()) return false;  // caught: it has to fight
     if (gap < kSkirmishGapMm && u.speed_mm > e.speed_mm) {
         // Without turning: riders shoot over the shoulder.
         std::int64_t len = 0;
@@ -832,13 +1618,16 @@ void Battle::Impl::exhaust_ammo(int i) {
 
 std::int64_t Battle::Impl::melee_attack(const Unit& u, const Unit& t, std::int64_t pos_milli) const {
     std::int64_t atk = u.attack_milli;
+    const bool shields = t.order.type == OrderType::Brace && pos_milli == 1000;
+    if (u.order.type == OrderType::Brace) atk = atk * 80 / 100;
     if ((u.traits & kTraitSpearmen) && (t.traits & kTraitCavalry)) {
         atk = (atk * 1500) / 1000;  // spearmen holding front get x1.5 attack vs cavalry
     }
     const bool wall = pos_milli == 1000 && (t.traits & (kTraitPike | kTraitSpearmen)) != 0;  // runs into spears
-    if (u.charge_pct > 0 && u.charge_until > tick && !(wall && (u.traits & (kTraitCavalry | kTraitChariot)))) {
-        atk += atk * u.charge_pct * (u.charge_until - tick) / (100 * kChargeTicks);
+    if (u.charge_pct + u.impetus > 0 && u.charge_until > tick && !shields && !(wall && (u.traits & (kTraitCavalry | kTraitChariot)))) {
+        atk += atk * (u.charge_pct + u.impetus) * (u.charge_until - tick) / (100 * kChargeTicks);
     }
+    if (shields) atk = atk * 78 / 100;
     if ((u.traits & kTraitPike) && faces(u, t)) atk = atk * 130 / 100;
     if (t.traits & kTraitPike) atk = pos_milli == 1000 ? atk * 65 / 100 : atk * 125 / 100;
     if ((t.traits & kTraitElephant) && (u.traits & kTraitCavalry)) atk = atk * 65 / 100;
@@ -863,6 +1652,7 @@ void Battle::Impl::push_back() {
     auto weight = [&](const Unit& u) {
         std::int64_t w = static_cast<std::int64_t>(u.men) * u.mass * (200000 - clamp_i64(u.fatigue_milli, 0, 100000)) / 200000;
         if (u.ranks != Ranks::Normal) w = u.ranks == Ranks::Deep ? w * 3 / 2 : w * 4 / 5;
+        if (u.order.type == OrderType::Brace) w = w * 13 / 10;
         return u.charge_until > tick ? w * 3 / 2 : w;
     };
     for (int i = 0; i < n; ++i) {
@@ -872,7 +1662,7 @@ void Battle::Impl::push_back() {
         int by = -1;
         for (int j = 0; j < n; ++j) {
             const Unit& e = units[j];
-            if (e.side == u.side || e.mass <= 0 || !effective(j) || !within(i, j, kContactRangeMm)) continue;
+            if (e.side == u.side || e.mass <= 0 || !effective(j) || !within(i, j, reach())) continue;
             if (!faces(e, u)) continue;
             const std::int64_t w = weight(e);
             against += w;
@@ -921,13 +1711,14 @@ void Battle::Impl::accumulate_combat() {
     for (int i = 0; i < static_cast<int>(units.size()); ++i) {
         Unit& u = units[i];
         if (u.status != UnitOutcome::Active || u.men <= 0) continue;
+        if (u.riding) continue;  // on its way past the enemy
         engaged.clear();
         std::int64_t sum_share = 0;
         for (int j = 0; j < static_cast<int>(units.size()); ++j) {
             if (j == i) continue;
             const Unit& tj = units[j];
             if (tj.side == u.side || tj.status != UnitOutcome::Active) continue;
-            if (!within(i, j, kContactRangeMm)) continue;
+            if (!within(i, j, reach())) continue;
             const std::int64_t share = lateral_share_bp(u.rect, tj.rect);
             if (share <= 0) continue;
             const std::int64_t pos = position_multiplier_milli(u.rect, tj.rect);
@@ -936,8 +1727,32 @@ void Battle::Impl::accumulate_combat() {
         }
         if (engaged.empty()) continue;
         u.fought = true;
-        if (u.charge_pct > 0) {
-            if (u.run_mm >= kChargeRunMm) u.charge_until = tick + kChargeTicks;
+        if (u.charge_pct + u.impetus > 0) {
+            if (u.run_mm >= kChargeRunMm) {
+                u.charge_until = tick + kChargeTicks;
+                if (spec.extended) {  // the shock itself: from the side or from behind it shakes the bravest
+                    for (const Engaged& e : engaged) {
+                        Unit& t = units[e.j];
+                        const bool stopped = e.pos_milli == 1000 && ((t.traits & (kTraitPike | kTraitSpearmen)) != 0 || t.order.type == OrderType::Brace);
+                        if (!stopped) {  // the first moment of the impact
+                            const std::uint64_t micro = static_cast<std::uint64_t>(u.men) * static_cast<std::uint64_t>(u.charge_pct + u.impetus) * static_cast<std::uint64_t>(e.pos_milli);
+                            t.pending_damage_micro += micro;
+                            u.dealt_micro += micro;
+                            // Weight and speed throw him back, up to six metres.
+                            const std::int64_t blow = static_cast<std::int64_t>(u.men) * std::max(1, u.mass) * (100 + 2 * (u.charge_pct + u.impetus)) / 100;
+                            const std::int64_t stand = std::max<std::int64_t>(1, static_cast<std::int64_t>(t.men) * std::max(1, t.mass)) * (t.ranks == Ranks::Deep ? 3 : 2) / 2;
+                            std::int64_t far = 0;
+                            t.recoil_dir = unit_dir(t.rect.center - u.rect.center, far);
+                            t.recoil_mm = std::min<std::int64_t>(6000, 3000 * blow / stand);
+                        }
+                        events.push_back(BattleEvent{tick, u.token, "clash", token_text(t.token), stopped ? 0 : 1});
+                        if (e.pos_milli == 1000) continue;
+                        const std::int64_t shock = std::min<std::int64_t>(12000, 100 * (u.charge_pct + u.impetus)) * (e.pos_milli == 1600 ? 3 : 2) / 3;
+                        add_morale(t, shaken(t, -shock), "charged", token_text(u.token));
+                        if (shock >= 4000) events.push_back(BattleEvent{tick, u.token, "charge_home", token_text(t.token), e.pos_milli == 1600 ? 2 : 1});
+                    }
+                }
+            }
             u.run_mm = 0;
         }
         for (const Engaged& e : engaged) {
@@ -952,12 +1767,15 @@ void Battle::Impl::accumulate_combat() {
             }
             if (share <= 0) continue;
             const std::int64_t atk = melee_attack(u, t, e.pos_milli);
-            const std::uint64_t micro = melee_damage_micro(u.men, atk, defence_against(t, u.pierce_milli), e.pos_milli, u.fatigue_milli, share);
+            std::uint64_t micro = melee_damage_micro(u.men, atk, defence_against(t, u.pierce_milli), e.pos_milli, u.fatigue_milli, share);
+            // Foot cannot do much to horse that rides past or away.
+            const bool gone = t.riding && (t.traits & kMounted) != 0 && (u.traits & kMounted) == 0;
+            if (gone) micro /= 3;
             if (micro > 0) {
                 t.pending_damage_micro += micro;
                 u.dealt_micro += micro;
-                if (e.pos_milli == 1300) t.pending_flank = true;
-                if (e.pos_milli == 1600) t.pending_rear = true;
+                if (e.pos_milli == 1300 && !gone) t.pending_flank = true;
+                if (e.pos_milli == 1600 && !gone) t.pending_rear = true;
             }
         }
     }
@@ -969,6 +1787,7 @@ void Battle::Impl::accumulate_combat() {
             if (u.status != UnitOutcome::Active || u.men <= 0) continue;
             if ((u.traits & kTraitRanged) == 0 || u.volleys_left <= 0 || u.ammo_exhausted) continue;
             if (!shoots_now(u) || tick <= u.order.delay_ticks) continue;
+            if (spec.extended && u.moved && !(u.traits & kTraitSkirmisher)) continue;
             if (tick < u.next_volley_tick) continue;
             if (u.fire_target < 0) continue;
             Unit& t = units[u.fire_target];
@@ -981,6 +1800,7 @@ void Battle::Impl::accumulate_combat() {
             if (!open) power = power * 3 / 5;  // over the heads of its own, by guess
             if (t.ranks != Ranks::Normal) power = t.ranks == Ranks::Deep ? power * 5 / 4 : power * 4 / 5;
             if ((u.traits & kTraitArtillery) && (t.formation != Formation::Line || (t.traits & (kTraitPike | kTraitElephant)))) power = power * 3 / 2;
+            if (t.order.type == OrderType::Brace) power = power * 13 / 20;
             const std::uint64_t micro = volley_damage_micro(u.men, power, defence_against(t, u.pierce_milli), u.fatigue_milli);
             t.pending_damage_micro += micro;
             u.dealt_micro += micro;
@@ -998,7 +1818,7 @@ void Battle::Impl::update_fatigue() {
     for (Unit& u : units) {
         if (u.status != UnitOutcome::Active) continue;
         if (u.fought) u.fatigue_milli += 5000 / u.stamina;        // fighting: +1 per second
-        else if (u.moved) u.fatigue_milli += 1500 / u.stamina;    // marching: +0.3 per second
+        else if (u.moved) u.fatigue_milli += (u.order.type == OrderType::Charge ? 9000 : 1500) / u.stamina;  // marching: +0.3 per second
         else u.fatigue_milli -= 50;                 // resting: -1 per second
         u.fatigue_milli = clamp_i64(u.fatigue_milli, 0, 100000);
     }
@@ -1267,16 +2087,18 @@ void Battle::Impl::step() {
     }
 
     // 1. Delayed orders become active implicitly through tick > delay (checked in steps below).
+    if (spec.extended) deliver_orders();
     // 2. Target selection every 0.5 s.
     if (tick == 1 || tick % 10 == 0) select_targets();
     // 3. Movement, rotation, breakthrough recording.
     move_units();
     for (Unit& u : units) {
-        if (u.charge_pct > 0 && u.moved) u.run_mm += u.speed_mm;
-        else if (u.charge_pct > 0 && !u.fought && tick % kTicksPerSecond == 0) u.run_mm = 0;  // stood still: no run
+        if (u.charge_pct + u.impetus > 0 && u.moved) u.run_mm += u.speed_mm;
+        else if (u.charge_pct + u.impetus > 0 && !u.fought && tick % kTicksPerSecond == 0) u.run_mm = 0;  // stood still: no run
     }
     // 4. Fatigue and losses (damage is applied simultaneously once per second).
     accumulate_combat();
+    if (spec.extended) recoil();
     update_fatigue();
     if (tick % kTicksPerSecond == 0) {
         apply_damage();
@@ -1298,6 +2120,11 @@ void Battle::Impl::step() {
     apply_ally_rout_shocks();
     check_routs();
     activate_reserves();
+    if (spec.extended && tick % 40 == 20) {
+        for (int s = 0; s < 2; ++s) {
+            if (spec.led_sides & (1u << s)) lead(static_cast<Side>(s));
+        }
+    }
     // 6. Victory / time-out.
     check_end();
     cache_stale = true;
@@ -1401,8 +2228,11 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
             if (by_index[idx] != nullptr) {
                 return fail(ErrorCode::ValidationFailed, ptr + "/token", "duplicate_plan_entry", std::to_string(rp.token));
             }
-            if (!valid_formation(rp.formation) || !valid_order_type(rp.order.type) || static_cast<std::uint8_t>(rp.ranks) > 2) {
+            if (!valid_formation(rp.formation) || !valid_order_type(rp.order.type, spec.extended) || static_cast<std::uint8_t>(rp.ranks) > 2) {
                 return fail(ErrorCode::ValidationFailed, ptr, "invalid_enum", "formation or order");
+            }
+            if (!suits(rp.order.type, spec.regiments[idx].traits)) {
+                return fail(ErrorCode::ValidationFailed, ptr + "/order", "order_not_for_this_arm", to_string(rp.order.type));
             }
             by_index[idx] = &rp;
         }
@@ -1496,6 +2326,8 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
 
     auto impl = std::make_unique<Impl>();
     impl->spec = spec;
+    impl->cheers_left[0] = spec.extended ? spec.cheers[0] : 0;
+    impl->cheers_left[1] = spec.extended ? spec.cheers[1] : 0;
     impl->token_index = token_index;
     impl->units.resize(spec.regiments.size());
 
@@ -1584,6 +2416,53 @@ void Battle::step() {
     impl_->step();
 }
 
+Status Battle::check(const BattleCommand& c) const { return impl_->check(c); }
+
+Status Battle::command(const BattleCommand& c) {
+    Status st = impl_->check(c);
+    if (st.ok()) impl_->send(impl_->token_index.at(c.token), c.order, c.ranks);
+    return st;
+}
+
+Status Battle::cheer(Side side, std::uint64_t token) {
+    Impl& s = *impl_;
+    auto it = s.token_index.find(token);
+    if (s.finished || it == s.token_index.end() || s.units[it->second].side != side || !s.effective(it->second)) {
+        return Status::err(make_error(ErrorCode::InvalidReference, "token", "regiment_out_of_battle", std::to_string(token)));
+    }
+    if (s.cheers_left[static_cast<int>(side)] <= 0) return Status::err(make_error(ErrorCode::ValidationFailed, "cheer", "no_cheers_left", ""));
+    s.hearten(side, it->second);
+    return Status::success();
+}
+
+Status Battle::let_general_lead(Side side, bool on) {
+    if (!impl_->spec.extended || impl_->finished) return Status::err(make_error(ErrorCode::ValidationFailed, "battle", "no_orders_now", ""));
+    const std::uint32_t bit = 1u << static_cast<int>(side);
+    impl_->spec.led_sides = on ? impl_->spec.led_sides | bit : impl_->spec.led_sides & ~bit;
+    return Status::success();
+}
+
+bool Battle::led_by_general(Side side) const { return (impl_->spec.led_sides >> static_cast<int>(side)) & 1u; }
+
+std::int32_t Battle::cheers_left(Side side) const { return impl_->cheers_left[static_cast<int>(side)]; }
+
+OrderView Battle::order_view(std::size_t index) const {
+    const Unit& u = impl_->units[index];
+    const OrderSpec& o = u.has_pending ? u.pending : u.order;
+    OrderView v;
+    v.token = u.token;
+    v.type = o.type;
+    v.on_the_way = u.has_pending;
+    v.ranks = u.has_pending && u.pending_ranks >= 0 ? static_cast<Ranks>(u.pending_ranks) : u.ranks;
+    v.focus_token = o.type == OrderType::Screen ? o.screen_token : o.focus_token;
+    const std::size_t passed = u.has_pending ? 0 : static_cast<std::size_t>(u.waypoint_index);
+    for (std::size_t k = passed; k < o.waypoints.size(); ++k) v.waypoints.push_back(o.waypoints[k]);
+    if (!u.has_pending && u.has_goal) v.waypoints.push_back(u.goal);
+    v.volleys_left = u.volleys_left;
+    v.fatigue_milli = u.fatigue_milli;
+    return v;
+}
+
 void Battle::run() {
     if (!impl_) return;
     while (!impl_->finished) impl_->step();
@@ -1616,7 +2495,8 @@ void Battle::write_frame(Frame& out) const {
         it.morale_milli = static_cast<std::int32_t>(u.morale_milli);
         it.flags = (impl_->any_enemy_in_contact(i) ? 1u : 0u) | (u.moved ? 2u : 0u) |
                    (u.charge_until > impl_->tick ? 4u : 0u) | (u.pushed ? 8u : 0u) | (u.surrounded ? 16u : 0u) |
-                   (!impl_->order_running(i) || (u.order.type == OrderType::Reserve && !u.reserve_activated) ? 32u : 0u);
+                   (!impl_->order_running(i) || (u.order.type == OrderType::Reserve && !u.reserve_activated) ? 32u : 0u) |
+                   (u.has_pending ? 64u : 0u) | (u.order.type == OrderType::Brace ? 128u : 0u);
         it.ranks = u.ranks;
         out.items.push_back(it);
     }
@@ -1674,6 +2554,12 @@ const char* to_string(OrderType type) {
         case OrderType::Flank: return "flank";
         case OrderType::Screen: return "screen";
         case OrderType::Reserve: return "reserve";
+        case OrderType::Move: return "move";
+        case OrderType::Withdraw: return "withdraw";
+        case OrderType::Skirmish: return "skirmish";
+        case OrderType::Raid: return "raid";
+        case OrderType::Charge: return "charge";
+        case OrderType::Brace: return "brace";
     }
     return "?";
 }

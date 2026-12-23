@@ -114,6 +114,11 @@ function Gateway:battle_plan()
 	if self.handle == nil then return nil end
 	return self.sim.battle_plan(self.handle)
 end
+-- What the player's regiments are doing during a campaign battle, and how many times he can hearten them.
+function Gateway:battle_orders()
+	if self.handle == nil then return nil end
+	return self.sim.battle_orders(self.handle)
+end
 function Gateway:battle_report()
 	if self.handle == nil then return nil end
 	return self.sim.battle_report(self.handle)

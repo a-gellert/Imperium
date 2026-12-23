@@ -84,8 +84,16 @@ struct CommandEnvelope {
     std::string session_id;
     std::uint32_t expected_revision = 0;
     std::string request_id;
-    std::string kind;                              // set_plan, commit_orders, deploy, commit_plan, auto_battle, accept_report
+    std::string kind;                              // set_plan, commit_orders, deploy, commit_plan, auto_battle, battle_order, accept_report
     std::map<std::string, std::string> payload;    // flat string key/value pairs
+};
+
+// The battle under way for the player who commands in it: what his regiments are doing.
+struct BattleOrdersView {
+    bool open = false;          // orders can be given now
+    bool general_leads = false;
+    std::int32_t cheers = 0;
+    std::vector<tactics::OrderView> regiments;
 };
 
 // Result of preview(): the state the session would reach after applying the drafts.
@@ -133,6 +141,8 @@ public:
     foundation::Status write_frame(tactics::Frame& out) const;
     // The player's plan of the current campaign battle (WRONG_PHASE without one).
     foundation::Result<BattlePlanView> battle_plan() const;
+    // Orders of the player's regiments during the battle (WRONG_PHASE without a campaign battle).
+    foundation::Result<BattleOrdersView> battle_orders() const;
     // What every regiment has done so far; nullptr before a battle exists.
     const tactics::BattleResult* battle_result() const;
 

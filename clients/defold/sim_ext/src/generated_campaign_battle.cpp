@@ -49,6 +49,28 @@ bool read_uint(const std::string& text, std::int64_t most, std::int64_t& out) {
     return out <= most;
 }
 
+bool read_points(const std::string& text, std::size_t most, std::vector<Vec2>& out) {
+    if (text == "-") return true;
+    for (const std::string& point : split(text, '/')) {
+        const std::vector<std::string> xy = split(point, ',');
+        std::int64_t x = 0, y = 0;
+        if (xy.size() != 2 || !read_uint(xy[0], 1000000, x) || !read_uint(xy[1], 1000000, y)) return false;
+        out.push_back(Vec2{x, y});
+    }
+    return out.size() <= most;
+}
+
+bool read_order(const std::string& word, OrderType& out) {
+    for (OrderType t : {OrderType::Hold, OrderType::Advance, OrderType::Screen, OrderType::Reserve, OrderType::Move, OrderType::Withdraw,
+                        OrderType::Skirmish, OrderType::Raid, OrderType::Charge, OrderType::Brace}) {
+        if (word == to_string(t)) {
+            out = t;
+            return true;
+        }
+    }
+    return false;
+}
+
 // The text of set_battle_plan. Headings, sides and the meaning of the tokens are left to build_battle.
 bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) {
     out.clear();
@@ -69,24 +91,15 @@ bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) 
         rp.pos = Vec2{x, y};
         rp.ranks = static_cast<Ranks>(ranks);
         rp.order.delay_ticks = static_cast<std::int32_t>(delay) * kTicksPerSecond;
-        if (f[8] != "-") {
-            for (const std::string& point : split(f[8], '/')) {
-                const std::vector<std::string> xy = split(point, ',');
-                if (xy.size() != 2 || !read_uint(xy[0], kFar, x) || !read_uint(xy[1], kFar, y)) return false;
-                rp.order.waypoints.push_back(Vec2{x, y});
-            }
-            if (rp.order.waypoints.size() > 6) return false;
-        }
+        if (!read_points(f[8], 6, rp.order.waypoints)) return false;
         const std::string& when = f[6];
-        if (f[4] == "hold") rp.order.type = OrderType::Hold;
-        else if (f[4] == "advance") rp.order.type = rp.order.waypoints.empty() ? OrderType::Advance : OrderType::Flank;
-        else if (f[4] == "screen") rp.order.type = OrderType::Screen;
-        else if (f[4] == "reserve") rp.order.type = OrderType::Reserve;
-        else return false;
-        if (rp.order.type == OrderType::Advance || rp.order.type == OrderType::Flank) rp.order.focus_token = static_cast<std::uint64_t>(focus);
+        if (!read_order(f[4], rp.order.type) || rp.order.type == OrderType::Move || rp.order.type == OrderType::Withdraw) return false;
+        if (rp.order.type == OrderType::Advance && !rp.order.waypoints.empty()) rp.order.type = OrderType::Flank;
+        const OrderType type = rp.order.type;
+        if (type == OrderType::Advance || type == OrderType::Flank || type == OrderType::Raid || type == OrderType::Charge || type == OrderType::Skirmish) rp.order.focus_token = static_cast<std::uint64_t>(focus);
         else if (rp.order.type == OrderType::Screen) rp.order.screen_token = static_cast<std::uint64_t>(focus);
         else if (focus != 0) return false;
-        if (rp.order.type != OrderType::Flank && !rp.order.waypoints.empty()) return false;
+        if (type != OrderType::Flank && type != OrderType::Raid && !rp.order.waypoints.empty()) return false;
         if (rp.order.type == OrderType::Reserve) {
             ReserveSpec& r = rp.order.reserve;
             std::int64_t n = 0;
@@ -109,6 +122,31 @@ bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) 
     }
     return true;
 }
+
+}  // namespace
+
+bool Campaign::parse_battle_orders(const std::string& text, std::vector<BattleCommand>& out) {
+    out.clear();
+    if (text.empty() || text.size() > 4000) return false;
+    for (const std::string& record : split(text, ';')) {
+        const std::vector<std::string> f = split(record, ' ');
+        if (f.size() != 5) return false;
+        std::int64_t token = 0, focus = 0, ranks = -1;
+        BattleCommand c;
+        if (!read_uint(f[0], 0xFFFFFFFFLL, token) || token == 0 || !read_order(f[1], c.order.type) || c.order.type == OrderType::Reserve ||
+            !read_uint(f[2], 0xFFFFFFFFLL, focus) || (f[3] != "-" && !read_uint(f[3], 2, ranks)) || !read_points(f[4], 8, c.order.waypoints)) {
+            return false;
+        }
+        for (const BattleCommand& other : out) if (other.token == static_cast<std::uint64_t>(token)) return false;
+        c.token = static_cast<std::uint64_t>(token);
+        c.ranks = f[3] == "-" ? -1 : static_cast<std::int32_t>(ranks);
+        (c.order.type == OrderType::Screen ? c.order.screen_token : c.order.focus_token) = static_cast<std::uint64_t>(focus);
+        out.push_back(std::move(c));
+    }
+    return true;
+}
+
+namespace {
 
 // How a general draws up an army: foot in the middle, horse on the wings, marksmen behind and the rest
 // of the foot in reserve; the array decides who goes first and how deep they stand.
@@ -215,6 +253,7 @@ void draw_up(std::vector<Drawn> all, Side side, Array array, bool attacks, bool 
         if (x < 0) rest.push_back(d);
         else place(d, x, kSecond);
         if (x >= 0 && (d.unit->traits & kTraitArtillery)) d.plan->order.type = OrderType::Hold;
+        else if (x >= 0 && attacks) d.plan->order.type = OrderType::Skirmish;
     }
     // Skirmishers in front of the line, in its gaps.
     for (std::size_t i = 0; i < light.size(); ++i) {
@@ -236,8 +275,8 @@ void draw_up(std::vector<Drawn> all, Side side, Array array, bool attacks, bool 
         OrderSpec& o = horse[i].plan->order;
         if (attacks && (horse[i].unit->traits & kTraitSkirmisher) == 0) {
             const std::int64_t wing = left ? 24000 : kFieldW - 24000;
-            o.type = OrderType::Flank;
-            o.waypoints = {Vec2{wing, side == Side::A ? 170000 : 70000}, Vec2{wing + (left ? 50000 : -50000), side == Side::A ? 222000 : 18000}};
+            o.type = OrderType::Raid;
+            o.waypoints = {Vec2{wing, side == Side::A ? 140000 : 100000}, Vec2{wing + (left ? 50000 : -50000), side == Side::A ? 222000 : 18000}};
             if (array != Array::Oblique) o.delay_ticks = 200;
         } else if (!attacks) {
             o.type = OrderType::Reserve;
@@ -448,6 +487,11 @@ Result<CampaignBattle> Campaign::build_battle() const {
             } else {
                 rp.order.type = OrderType::Hold;
             }
+            if (generals && (u->traits & kTraitCavalry) != 0 && !forward) {  // horse does not stand idle
+                rp.order.type = side == Side::A ? OrderType::Raid : OrderType::Reserve;
+                if (side == Side::A) rp.order.delay_ticks = 400;
+                else rp.order.reserve.near_mm = 70000;
+            }
             // The player's tactic and the AI's battle style replace the default orders of their own
             // regiments only.
             const CampaignAiStyle* style = s.style_of(sl.army->country);
@@ -462,7 +506,7 @@ Result<CampaignBattle> Campaign::build_battle() const {
                     if (cavalry) {
                         const std::int64_t wing_x = xs[x_index] < 185000 ? 15000 : 345000;
                         const std::int64_t enemy_y = side == Side::A ? 200000 : 40000;
-                        rp.order.type = OrderType::Flank;
+                        rp.order.type = generals && (u->traits & kTraitSkirmisher) == 0 ? OrderType::Raid : OrderType::Flank;
                         rp.order.waypoints = {Vec2{wing_x, rp.pos.y}, Vec2{wing_x, enemy_y}};
                     } else if (forward) {
                         rp.order.type = OrderType::Advance;
@@ -486,6 +530,15 @@ Result<CampaignBattle> Campaign::build_battle() const {
             if (sl.army->country != s.player_country) continue;
             out.player_side = side;
             out.player_regiments.push_back(sl.reg->id);
+        }
+    }
+    if (generals && out.player_side >= 0) {
+        // The player commands his army himself unless he has left it to his general.
+        out.spec.led_sides = s.battle_stance == 4 && s.battle_plan.empty() ? 3u : 1u << (1 - out.player_side);
+        for (int side = 0; side < 2; ++side) {
+            const CampaignArmyState& a = *(side == 0 ? a_slots : b_slots).front().army;
+            const CampaignPerson* leader = s.commander(a.id, a.country);
+            out.spec.cheers[side] = leader && s.skill(*leader, kCommand) >= 4 ? 2 : 1;
         }
     }
     // Against the player the generals draw up the enemy's army; in balance runs both sides fight as usual.

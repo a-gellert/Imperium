@@ -12,8 +12,24 @@ local M = {}
 local T, F = fmt.t, fmt.f
 local function v3(x, y) return vmath.vector3(x, y, 0) end
 
-local ORDERS = { "advance", "hold", "reserve", "screen" }
-local ORDER_ICON = { advance = "march", hold = "walls", reserve = "hourglass", screen = "fort" }
+-- What every arm can be told; the core refuses the rest (suits() of battle.cpp).
+local ARM = { slingers = "shot", archers = "shot", javelineers = "shot", velites = "shot", peltasts = "shot", cretan_archers = "shot", balearic_slingers = "shot",
+	horse_archers = "horseshot", numidian_cavalry = "horseshot", scythian_archers = "horseshot",
+	light_cavalry = "horse", shock_cavalry = "horse", noble_cavalry = "horse", chariots = "horse",
+	war_elephants = "beast", war_dogs = "beast", ballista = "engine" }
+local ORDERS = {
+	foot = { "advance", "charge", "hold", "brace", "reserve", "screen" },
+	shot = { "skirmish", "advance", "hold", "reserve", "screen" },
+	horseshot = { "skirmish", "raid", "advance", "hold", "reserve", "screen" },
+	horse = { "raid", "charge", "advance", "hold", "reserve", "screen" },
+	beast = { "advance", "charge", "hold", "reserve", "screen" },
+	engine = { "advance", "hold", "reserve", "screen" },
+}
+local ORDER_ICON = { advance = "march", hold = "walls", reserve = "hourglass", screen = "alliance", charge = "battle", brace = "spearmen", skirmish = "archers", raid = "light_cavalry", move = "roads", withdraw = "peace" }
+local AIMED = { advance = true, charge = true, raid = true, skirmish = true }  -- orders with an enemy to go for
+local ROUTED = { advance = true, raid = true }                                  -- orders with a way to follow
+M.ORDER_ICON = ORDER_ICON
+function M.arm(unit_type) return ARM[unit_type] or "foot" end
 local CONDITIONS = { "near60", "line", "ally", "t30", "t60" }
 local RANKS = { { 1, "wide" }, { 0, "normal" }, { 2, "deep" } }
 local STANCES = { "standard", "attack", "hold", "flank", "generals" }
@@ -45,11 +61,11 @@ local function encode(plan)
 	local out = {}
 	for _, r in ipairs(plan.regiments) do
 		local points = {}
-		if r.order == "advance" then
+		if ROUTED[r.order] then
 			for i = 1, #r.waypoints, 2 do points[#points + 1] = string.format("%d,%d", r.waypoints[i], r.waypoints[i + 1]) end
 		end
 		local reserve = r.order == "reserve"
-		local focus = (r.order == "advance" or r.order == "screen") and r.focus or 0
+		local focus = (AIMED[r.order] or r.order == "screen") and r.focus or 0
 		out[#out + 1] = string.format("%d %d %d %d %s %d %s %d %s", r.token, r.x, r.y, r.ranks, r.order, reserve and 0 or r.delay,
 			reserve and r.condition or "-", focus, #points > 0 and table.concat(points, "/") or "-")
 	end
@@ -183,6 +199,8 @@ local function unit_at(S, mx, my, px, py)
 	return best
 end
 
+M.unit_at = unit_at
+
 -- True when the press is the business of the field: a regiment is taken in hand or a point is chosen.
 function M.press(S, x, y)
 	if not M.active(S) then return false end
@@ -233,13 +251,13 @@ function M.release(S, x, y, moved)
 		if S.asks and sel and h.own.token ~= S.sel then return answer_question(S, h.own.token) end
 		S.sel, S.asks, S.look = S.sel ~= h.own.token and h.own.token or nil, nil, nil
 	elseif h.unit and h.unit.side ~= S.plan.player_side then
-		if sel and sel.order == "advance" then
+		if sel and AIMED[sel.order] then
 			local token = h.unit.token
 			edit(S, function(own) own[S.sel].focus = own[S.sel].focus ~= token and token or 0 end)
 			return
 		end
 		S.sel, S.look = nil, S.look ~= h.unit.token and h.unit.token or nil
-	elseif sel and sel.order == "advance" and not h.unit then
+	elseif sel and ROUTED[sel.order] and not h.unit then
 		if #sel.waypoints >= MAX_POINTS * 2 then return end
 		edit(S, function(own)
 			local w = own[S.sel].waypoints
@@ -289,6 +307,8 @@ local function outline(parent, u, color, grow)
 	kit.box({ parent = parent, x = u.x, y = u.y, w = u.hw * 2 + grow, h = u.hd * 2 + grow, image = "focus", slice = 20, color = color })
 end
 
+M.arrow, M.outline = arrow, outline
+
 local function nearest_enemy(S, x, y)
 	local best, dist
 	for _, u in ipairs(S.order) do
@@ -305,6 +325,7 @@ function M.draw(S)
 	kit.delete(S.marks)
 	kit.delete(S.marks_top)
 	S.marks, S.marks_top = nil, nil
+	if S.view and S.view.phase == "fighting" then return end  -- see command.lua
 	for _, u in ipairs(S.order or {}) do
 		if u.badge then kit.delete(u.badge) u.badge = nil end
 	end
@@ -323,7 +344,7 @@ function M.draw(S)
 		if u then
 			local chosen = r.token == S.sel
 			local color = theme.with_alpha(chosen and theme.gold_soft or theme.cream, chosen and 1 or 0.55)
-			if r.order == "advance" then
+			if AIMED[r.order] then
 				local pts = { { u.x, u.y } }
 				for i = 1, #r.waypoints, 2 do
 					local x, y = S.to_px(r.waypoints[i], r.waypoints[i + 1])
@@ -378,6 +399,8 @@ local function paragraph(P, x, y, w, text, color, scale)
 	return y - kit.text_height(n, w)
 end
 
+M.paragraph = paragraph
+
 -- One row of buttons; list = { { text, active, on_click } }.
 local function row(P, x, y, w, list, columns)
 	columns = columns or #list
@@ -389,10 +412,14 @@ local function row(P, x, y, w, list, columns)
 	return y - (math.ceil(#list / columns) - 1) * 39 - 36
 end
 
+M.row = row
+
 local function caption(P, x, y, text)
 	kit.text({ parent = P, x = x, y = y, w = 300, h = 16, text = fmt.upper(text), color = theme.ink_faint, scale = 0.8 })
 	return y - 24
 end
+
+M.caption = caption
 
 local function regiment_card(S, P, r, x, y, w)
 	local token = r.token
@@ -432,7 +459,7 @@ local function regiment_card(S, P, r, x, y, w)
 	y = caption(P, x, y, T("cl.deploy.order", "Order"))
 	list = {}
 	local alone = #S.plan.regiments < 2  -- nobody to cover or to watch over
-	for _, o in ipairs(ORDERS) do
+	for _, o in ipairs(ORDERS[M.arm(S.ctx.types[token])]) do
 		if o ~= "screen" or not alone then list[#list + 1] = { T("cl.deploy.order." .. o, o), S.asks and S.asks == o or not S.asks and r.order == o, function()
 			if o == "screen" then
 				S.asks = "screen"
@@ -442,14 +469,17 @@ local function regiment_card(S, P, r, x, y, w)
 			S.asks = nil
 			edit(S, function(own)
 				local e = own[token]
-				if o ~= e.order then e.focus, e.waypoints = 0, {} end
+				if o ~= e.order then
+					if not (AIMED[o] and AIMED[e.order]) then e.focus = 0 end
+					if not (ROUTED[o] and ROUTED[e.order]) then e.waypoints = {} end
+				end
 				e.order = o
 				if o == "reserve" then e.condition = "near60" end
-				if o == "reserve" or o == "hold" then e.delay = 0 end
+				if o == "reserve" or o == "hold" or o == "brace" then e.delay = 0 end
 			end)
 		end } end
 	end
-	y = row(P, x, y, w, list, 2)
+	y = row(P, x, y, w, list, 3)
 	if r.order == "reserve" then
 		y = caption(P, x, y - 2, T("cl.deploy.when", "Goes in when"))
 		list = {}
@@ -467,7 +497,10 @@ local function regiment_card(S, P, r, x, y, w)
 		end
 		return row(P, x, y, w, list, 2)
 	end
-	if r.order == "advance" then
+	if AIMED[r.order] and not ROUTED[r.order] then
+		y = paragraph(P, x, y + 10, w, T("cl.order." .. r.order .. ".desc", ""), nil, 0.88) - 16
+		y = paragraph(P, x, y, w, r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or T("cl.deploy.target.near", "Target: the nearest enemy"), theme.ink, 0.95) - 16
+	elseif ROUTED[r.order] then
 		local target = r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or T("cl.deploy.target.near", "Target: the nearest enemy")
 		local side = function(to_right)
 			return function()
@@ -490,8 +523,8 @@ local function regiment_card(S, P, r, x, y, w)
 	elseif r.order == "screen" then
 		y = paragraph(P, x, y + 10, w, F("cl.deploy.screens", "Follows behind: %s", unit_name(S, r.focus)), theme.ink, 0.95) - 16
 	end
-	if r.order == "hold" then
-		paragraph(P, x, y + 8, w, T("unit." .. (S.ctx.types[token] or "") .. ".text", ""), nil, 0.92)
+	if r.order == "hold" or r.order == "brace" then
+		paragraph(P, x, y + 8, w, r.order == "brace" and T("cl.order.brace.desc", "") or T("unit." .. (S.ctx.types[token] or "") .. ".text", ""), nil, 0.92)
 		return
 	end
 	y = caption(P, x, y, T("cl.deploy.delay", "Sets out"))

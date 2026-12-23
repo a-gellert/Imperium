@@ -20,9 +20,10 @@ function M.height(S)
 end
 -- reasons of the core gathered into what a player would call them
 local CAUSE = { casualties = "casualties", flank_hit = "flank", flank = "flank", rear_hit = "rear", rear = "rear", ally_routed = "ally", surrounded = "surrounded",
-	pushed = "pushed", trampled = "trampled", missiles = "missiles" }
+	pushed = "pushed", trampled = "trampled", missiles = "missiles", charged = "charged", broke_off = "broke_off" }
 local CAUSE_COLOR = { casualties = theme.rgb(178, 58, 44), flank = theme.rgb(222, 160, 60), rear = theme.rgb(240, 206, 110), ally = theme.rgb(110, 130, 170),
-	surrounded = theme.rgb(150, 90, 170), pushed = theme.rgb(120, 150, 90), trampled = theme.rgb(140, 104, 74), missiles = theme.rgb(90, 160, 170) }
+	surrounded = theme.rgb(150, 90, 170), pushed = theme.rgb(120, 150, 90), trampled = theme.rgb(140, 104, 74), missiles = theme.rgb(90, 160, 170),
+	charged = theme.rgb(226, 120, 60), broke_off = theme.rgb(130, 130, 130) }
 
 local function mmss(tick)
 	local s = math.floor(tick / 20)
@@ -133,6 +134,8 @@ local function moments(S, report)
 			seen[e.kind .. o.side] = true
 			if e.kind == "rout" then add(first and 1 or 5, e, "cl.after.ev.rout", "%s fled: %s", who, cause_text(o.causes))
 			elseif e.kind == "broke_in" and first then add(2, e, "cl.after.ev.broke_in", "%s broke through the line", who)
+			elseif e.kind == "charge_home" and first then add(2, e, "cl.after.ev.charge", "%s: struck home in the flank", who)
+			elseif e.kind == "cheer" then add(4, e, "cl.after.ev.cheer", "%s: the general came to them", who)
 			elseif e.kind == "surrounded" then add(first and 2 or 6, e, "cl.after.ev.surrounded", "%s: surrounded", who)
 			elseif e.kind == "reserve_activated" then add(first and 3 or 6, e, "cl.after.ev.reserve", "%s: went in from the reserve", who)
 			elseif e.kind == "trample" then add(4, e, "cl.after.ev.trample", "%s ran wild and trampled their own", who) end

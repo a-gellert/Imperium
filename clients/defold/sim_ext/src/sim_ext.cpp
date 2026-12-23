@@ -8,6 +8,7 @@
 //   sim.advance(handle, units)           -> progress | nil, error
 //   sim.write_frame(handle)              -> flat array | nil, error
 //   sim.battle_plan(handle)              -> the player's plan of a campaign battle | nil, error
+//   sim.battle_orders(handle)            -> what the player's regiments are doing during the battle | nil, error
 //   sim.battle_report(handle)            -> what every regiment has done | nil, error
 //   sim.close(handle)                    -> true
 //   sim.preview / sim.save / sim.restore -> nil, {code="UNSUPPORTED"} (next stages)
@@ -1065,6 +1066,47 @@ int l_battle_plan(lua_State* L) {
     return 1;
 }
 
+// sim.battle_orders(handle) -> { open, general_leads, cheers, regiments = { { token, order, on_the_way, ranks,
+//   focus, volleys, fatigue, waypoints = { x, y, ... } }, ... } } | nil, error
+int l_battle_orders(lua_State* L) {
+    sim::imperium::Session* s = get_session(L, 1);
+    if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
+    auto res = s->battle_orders();
+    if (!res.ok()) return push_foundation_error(L, res.error());
+    const sim::imperium::BattleOrdersView& v = res.value();
+    lua_newtable(L);
+    lua_pushboolean(L, v.open ? 1 : 0);
+    lua_setfield(L, -2, "open");
+    lua_pushboolean(L, v.general_leads ? 1 : 0);
+    lua_setfield(L, -2, "general_leads");
+    push_int_field(L, "cheers", v.cheers);
+    lua_newtable(L);
+    int n = 1;
+    for (const sim::tactics::OrderView& o : v.regiments) {
+        lua_newtable(L);
+        push_int_field(L, "token", static_cast<std::int64_t>(o.token));
+        push_string_field(L, "order", o.type == sim::tactics::OrderType::Flank ? "advance" : sim::tactics::to_string(o.type));
+        lua_pushboolean(L, o.on_the_way ? 1 : 0);
+        lua_setfield(L, -2, "on_the_way");
+        push_int_field(L, "ranks", static_cast<std::int64_t>(o.ranks));
+        push_int_field(L, "focus", static_cast<std::int64_t>(o.focus_token));
+        push_int_field(L, "volleys", o.volleys_left);
+        push_int_field(L, "fatigue", o.fatigue_milli);
+        lua_newtable(L);
+        int k = 1;
+        for (const sim::math::Vec2& w : o.waypoints) {
+            lua_pushnumber(L, static_cast<lua_Number>(w.x));
+            lua_rawseti(L, -2, k++);
+            lua_pushnumber(L, static_cast<lua_Number>(w.y));
+            lua_rawseti(L, -2, k++);
+        }
+        lua_setfield(L, -2, "waypoints");
+        lua_rawseti(L, -2, n++);
+    }
+    lua_setfield(L, -2, "regiments");
+    return 1;
+}
+
 // sim.battle_report(handle) -> { regiments = { { token, side, men, dead, kills, status, morale, fatigue, rout,
 //   flank, rear, surrounded, reserve, causes = { reason = lost morale } }, ... }, events = { { tick, token,
 //   kind, detail }, ... } } | nil, error. Moments are ticks, 0 = never.
@@ -1128,7 +1170,7 @@ const luaL_reg Module_methods[] = {
     {"open", l_open},         {"query", l_query},     {"preview", l_preview},
     {"submit", l_submit},     {"advance", l_advance}, {"write_frame", l_write_frame},
     {"save", l_save},         {"restore", l_restore}, {"close", l_close},
-    {"battle_plan", l_battle_plan}, {"battle_report", l_battle_report},
+    {"battle_plan", l_battle_plan}, {"battle_orders", l_battle_orders}, {"battle_report", l_battle_report},
     {0, 0},
 };
 

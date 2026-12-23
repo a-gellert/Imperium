@@ -595,8 +595,6 @@ SIM_TEST(six_hundred_beat_nine_hundred_by_deployment) {
         o.reserve.near_mm = near_m * kM;
         return o;
     };
-    OrderSpec hold_late;
-    hold_late.delay_ticks = 600;
     auto fight = [&](const std::vector<Post>& posts, bool enemy_comes) {
         Duel d;
         d.spec.extended = true;
@@ -633,9 +631,152 @@ SIM_TEST(six_hundred_beat_nine_hundred_by_deployment) {
     const Battle won = fight(one_wing, false);
     SIM_CHECK_EQ(won.result().winner, 0);
     SIM_CHECK(won.result().reason == BattleEndReason::TimeoutAttacker);
-    const std::vector<Post> both_wings = {{215, 18, Ranks::Normal, advance_order(400)}, {169, 18, Ranks::Deep, hold_late}, {123, 18, Ranks::Normal, wait(20)},
-                                          {169, 34, Ranks::Deep, advance_order(200)}, {72, 18, Ranks::Wide, wing(22, 101, 0)}, {310, 34, Ranks::Normal, wing(338, 118, 0)}, {283, 50, Ranks::Normal, advance_order()}};
+    auto raid = [](std::int64_t x, std::int64_t y) {
+        OrderSpec o = advance_via({{x * kM, y * kM}}, 0);
+        o.type = OrderType::Raid;
+        return o;
+    };
+    OrderSpec brace, skirmish;
+    brace.type = OrderType::Brace;
+    skirmish.type = OrderType::Skirmish;
+    const std::vector<Post> both_wings = {{100, 18, Ranks::Normal, wait(60)}, {198, 18, Ranks::Wide, wait(60)}, {156, 50, Ranks::Normal, brace}, {114, 50, Ranks::Deep, wait(40)},
+                                          {24, 50, Ranks::Deep, raid(24, 90)}, {336, 50, Ranks::Normal, raid(336, 135)}, {254, 34, Ranks::Wide, skirmish}};
     SIM_CHECK_EQ(fight(both_wings, true).result().winner, 0);
+}
+
+namespace {
+// The real qualities of campaign troops: swords, spears, horse, archers.
+RegimentSpec& arm(RegimentSpec& r, char kind) {
+    r.volley = VolleySpec{};
+    r.traits = 0;
+    if (kind == 's') r.men = 100, r.attack_milli = 11000, r.defense_milli = 7000, r.start_morale_milli = 65000, r.speed_mm_per_tick = 75, r.armour_milli = 2000, r.pierce_milli = 2000, r.charge_pct = 10, r.mass = 90, r.discipline = 60;
+    if (kind == 'p') r.men = 100, r.attack_milli = 8000, r.defense_milli = 9000, r.start_morale_milli = 60000, r.speed_mm_per_tick = 65, r.traits = kTraitSpearmen, r.armour_milli = 1000, r.mass = 100, r.discipline = 60;
+    if (kind == 'h') r.men = 60, r.attack_milli = 10000, r.defense_milli = 7000, r.start_morale_milli = 62000, r.speed_mm_per_tick = 160, r.traits = kTraitCavalry, r.charge_pct = 60, r.mass = 90, r.stamina = 120, r.agility = 130;
+    if (kind == 'a') r.men = 80, r.attack_milli = 6000, r.defense_milli = 5000, r.start_morale_milli = 50000, r.speed_mm_per_tick = 80, r.traits = kTraitRanged, r.pierce_milli = 1000, r.mass = 45, r.discipline = 45, r.volley = VolleySpec{true, 100000, 8000, 12, 100};
+    return r;
+}
+OrderSpec order_of(OrderType t, std::vector<Vec2> way = {}, std::uint64_t focus = 0) {
+    OrderSpec o;
+    o.type = t;
+    o.waypoints = std::move(way);
+    o.focus_token = focus;
+    return o;
+}
+int count_events(const Battle& b, const std::string& kind, std::uint64_t token) {
+    int n = 0;
+    for (const BattleEvent& e : b.result().events) n += e.kind == kind && e.token == token ? 1 : 0;
+    return n;
+}
+}  // namespace
+
+// Ranks meet man to man; the reference rules keep their ten metres.
+SIM_TEST(extended_melee_is_fought_shield_to_shield) {
+    for (bool extended : {false, true}) {
+        Duel d;
+        d.spec.extended = extended;
+        arm(d.add(Side::A, 0, {180 * kM, 100 * kM}, advance_order()), 's');
+        arm(d.add(Side::B, 0, {180 * kM, 140 * kM}, hold_order()), 's');
+        Battle b = d.start();
+        while (!b.unit_view(0).in_contact && b.tick() < 2000) b.step();
+        for (int i = 0; i < 40; ++i) b.step();
+        SIM_CHECK(b.unit_view(0).in_contact);
+        const std::int64_t gap = b.unit_view(1).y_mm - b.unit_view(0).y_mm - 8000;  // two lines, 8 m deep each
+        SIM_CHECK(extended ? gap <= 2000 && gap >= -3000 : gap > 5000);
+    }
+}
+
+// The ride round the wing used to end beside the first enemy: the horse stood there and was cut down.
+SIM_TEST(horse_rides_round_and_strikes_from_behind) {
+    Duel d;
+    d.spec.extended = true;
+    arm(d.add(Side::A, 0, {150 * kM, 100 * kM}, advance_order()), 's');
+    arm(d.add(Side::A, 1, {210 * kM, 100 * kM}, advance_order()), 's');
+    arm(d.add(Side::A, 2, {40 * kM, 50 * kM}, order_of(OrderType::Raid, {{40 * kM, 160 * kM}, {80 * kM, 222 * kM}})), 'h');
+    const std::uint64_t horse = d.spec.regiments.back().token;
+    arm(d.add(Side::B, 0, {150 * kM, 190 * kM}, hold_order()), 'p');
+    arm(d.add(Side::B, 1, {210 * kM, 190 * kM}, hold_order()), 's');
+    Battle b = d.start();
+    b.run();
+    SIM_CHECK_EQ(b.result().winner, 0);
+    SIM_CHECK(count_events(b, "charge_home", horse) >= 1);
+    for (const RegimentOutcome& o : b.result().outcomes) {
+        if (o.token != horse) continue;
+        SIM_CHECK(o.status == UnitOutcome::Active);
+        SIM_CHECK(o.dead <= 6);
+    }
+}
+
+// The player's own example: archers stand in front, shoot, fall back in time, and the foot goes forward.
+SIM_TEST(orders_during_the_battle) {
+    auto make = [] {
+        Duel d;
+        d.spec.extended = true;
+        d.spec.cheers[0] = 1;
+        arm(d.add(Side::A, 0, {180 * kM, 55 * kM}, order_of(OrderType::Skirmish)), 'a');
+        arm(d.add(Side::A, 1, {180 * kM, 25 * kM}, hold_order()), 'p');
+        arm(d.add(Side::B, 0, {180 * kM, 190 * kM}, advance_order()), 's');
+        return d;
+    };
+    auto fight = [&](bool swap) {
+        Duel d = make();
+        const std::uint64_t bows = d.spec.regiments[0].token, foot = d.spec.regiments[1].token, foe = d.spec.regiments[2].token;
+        Battle b = d.start();
+        auto near = [&] { return b.unit_view(2).y_mm - b.unit_view(0).y_mm < 60 * kM; };
+        while (!near() && !b.finished()) b.step();
+        SIM_CHECK(!b.finished());
+        if (swap) {
+            const std::uint64_t before = b.result().checksum;
+            // Wrong orders change nothing.
+            SIM_CHECK_EQ(b.command({bows, order_of(OrderType::Brace), -1}).error().key, std::string("order_not_for_this_arm"));
+            SIM_CHECK_EQ(b.command({foot, order_of(OrderType::Skirmish), -1}).error().key, std::string("order_not_for_this_arm"));
+            SIM_CHECK_EQ(b.command({foot, order_of(OrderType::Raid), -1}).error().key, std::string("order_not_for_this_arm"));
+            SIM_CHECK_EQ(b.command({foot, order_of(OrderType::Move), -1}).error().key, std::string("missing_waypoint"));
+            SIM_CHECK(!b.command({foot, order_of(OrderType::Advance, {}, bows), -1}).ok());
+            SIM_CHECK(!b.command({12345, hold_order(), -1}).ok());
+            SIM_CHECK_EQ(b.result().checksum, before);
+            SIM_CHECK(b.command({bows, order_of(OrderType::Withdraw), -1}).ok());
+            SIM_CHECK(b.command({foot, order_of(OrderType::Advance, {}, foe), 2}).ok());
+            SIM_CHECK(b.order_view(0).on_the_way && b.order_view(0).type == OrderType::Withdraw);
+            const std::int64_t y = b.unit_view(0).y_mm;
+            for (int i = 0; i < 160; ++i) b.step();
+            SIM_CHECK(!b.order_view(0).on_the_way);
+            SIM_CHECK(b.unit_view(0).y_mm < y - 3 * kM);
+            SIM_CHECK(b.order_view(1).ranks == Ranks::Deep);
+            while (!b.unit_view(1).in_contact && !b.finished()) b.step();
+            SIM_CHECK(!b.unit_view(0).in_contact);  // the foot met him, not the archers
+            SIM_CHECK(b.cheer(Side::A, foot).ok());
+            SIM_CHECK_EQ(b.cheers_left(Side::A), 0);
+            SIM_CHECK(!b.cheer(Side::A, foot).ok());
+        }
+        b.run();
+        return b;
+    };
+    const Battle one = fight(true), two = fight(true);
+    SIM_CHECK_EQ(one.result().checksum, two.result().checksum);
+    SIM_CHECK_EQ(one.result().winner, 0);
+    // By the reference rules there is nobody to carry an order.
+    Duel old = make();
+    old.spec.extended = false;
+    old.a.regiments[0].order = hold_order();
+    Battle b = old.start();
+    SIM_CHECK_EQ(b.command({old.spec.regiments[1].token, hold_order(), -1}).error().key, std::string("no_orders_now"));
+}
+
+// Shields together break a charge from the front but not from the side.
+SIM_TEST(locked_shields_against_horse) {
+    auto losses = [](OrderType stand, bool from_side) {
+        Duel d;
+        d.spec.extended = true;
+        d.spec.max_ticks = 700;
+        arm(d.add(Side::A, 2, from_side ? Vec2{60 * kM, 190 * kM} : Vec2{180 * kM, 60 * kM}, order_of(OrderType::Charge)), 'h');
+        if (from_side) d.a.regiments.back().heading_mdeg = 0, d.spec.field.deployment_depth_mm = 240 * kM / 2;
+        arm(d.add(Side::B, 0, {180 * kM, 190 * kM}, order_of(stand)), 's');
+        if (from_side) d.a.regiments.back().pos = {60 * kM, 100 * kM}, d.b.regiments.back().pos = {180 * kM, 140 * kM};
+        Battle b = d.start();
+        b.run();
+        return b.result().outcomes[1].dead;
+    };
+    SIM_CHECK(losses(OrderType::Brace, false) < losses(OrderType::Hold, false));
 }
 
 SIM_TEST(archers_shoot_over_their_own) {

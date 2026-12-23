@@ -432,11 +432,15 @@ public:
     static bool known_battle_stance(const std::string& stance);
     // Orders of the player's regiments on top of the tactic, one record per regiment joined by ';':
     //   "token x_mm y_mm ranks order delay_s condition focus waypoints"
-    // ranks 0 normal, 1 wide, 2 deep; order hold|advance|screen|reserve; condition for a reserve:
+    // ranks 0 normal, 1 wide, 2 deep; order hold|advance|screen|reserve|charge|brace|skirmish|raid (the last
+    // three for their own arms only, waypoints with advance and raid); condition for a reserve:
     // - | t30 t45 t60 t90 | line | ally<token> | near<metres>; focus = the enemy to attack or the regiment
     // to screen, 0 = none; waypoints "x,y/x,y" or -. An empty text removes the orders. The command only
     // checks the text; whether the regiments fit on the field is checked by build_battle.
     foundation::Status set_battle_plan(const std::string& plan);
+    // Orders during the battle, records joined by ';': "token order focus ranks waypoints", order
+    // hold|advance|screen|charge|brace|skirmish|raid|move|withdraw, ranks - or 0..2, waypoints as above.
+    static bool parse_battle_orders(const std::string& text, std::vector<sim::tactics::BattleCommand>& out);
     const std::string& battle_plan() const;
     // Lets the generals draw up the player's army when the rules have generals; otherwise the standard tactic.
     foundation::Status let_generals_decide();

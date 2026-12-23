@@ -24,6 +24,8 @@ constexpr std::int32_t kMaxRegimentsPerSide = 12;
 constexpr std::uint32_t kTacticsRulesVersion = 1;
 
 constexpr std::int64_t kContactRangeMm = 10000;   // contact radius 10 m
+constexpr std::int64_t kTouchMm = 2000;           // extended rules: man to man, shields touch
+constexpr std::int64_t kRushMm = 25000;           // extended rules: the last run before the clash
 constexpr std::int64_t kHoldPursuitLimitMm = 15000;
 constexpr std::int64_t kScreenDistanceMm = 15000; // 15 m behind the covered regiment
 constexpr std::int64_t kAllyRoutRadiusMm = 30000; // 30 m
@@ -123,7 +125,20 @@ struct RegimentSpec {
     std::int32_t agility = 100;       // % of the usual turning speed
 };
 
-enum class OrderType : std::uint8_t { Hold = 0, Advance = 1, Flank = 2, Screen = 3, Reserve = 4 };
+enum class OrderType : std::uint8_t {
+    Hold = 0,
+    Advance = 1,
+    Flank = 2,
+    Screen = 3,
+    Reserve = 4,
+    // Extended rules only.
+    Move = 5,      // goes to the points, past the enemy if it can, and stands there
+    Withdraw = 6,  // leaves the fight: marksmen behind the line, the others some way back
+    Skirmish = 7,  // marksmen: into range, shoot, draw back behind the line before the enemy comes
+    Raid = 8,      // horse: strikes, rides off when the charge is spent, strikes again
+    Charge = 9,    // a run at the enemy: faster and harder, but it tires
+    Brace = 10,    // foot: shields together, hard to break from the front, does not move
+};
 
 struct ReserveSpec {
     // Trigger line: a breakthrough is recorded when an enemy centre properly
@@ -177,6 +192,30 @@ struct BattleSpec {
     // marksmen shoot over their own and halt to shoot on the advance, a regiment caught from behind
     // turns round.
     bool extended = false;
+    // Extended rules: sides (bit 0 = A, bit 1 = B) whose general gives orders during the battle by himself,
+    // and how many times each general can hearten his men.
+    std::uint32_t led_sides = 0;
+    std::int32_t cheers[2] = {0, 0};
+};
+
+// An order given during the battle (extended rules). A messenger carries it: the regiment goes on as before
+// for a second or two, longer when it is unruly or in a fight.
+struct BattleCommand {
+    std::uint64_t token = 0;
+    OrderSpec order;
+    std::int32_t ranks = -1;  // new depth, -1 = as it stands
+};
+
+// What a regiment is doing, for the player who commands it.
+struct OrderView {
+    std::uint64_t token = 0;
+    OrderType type = OrderType::Hold;  // the last order given, also when it is still on its way
+    bool on_the_way = false;
+    Ranks ranks = Ranks::Normal;
+    std::uint64_t focus_token = 0;
+    std::vector<math::Vec2> waypoints;  // still ahead
+    std::int32_t volleys_left = 0;
+    std::int64_t fatigue_milli = 0;
 };
 
 enum class UnitOutcome : std::uint8_t {
@@ -224,7 +263,8 @@ enum class BattleEndReason : std::uint8_t {
 struct BattleEvent {
     std::int32_t tick = 0;
     std::uint64_t token = 0;
-    // breakthrough, reserve_activated, rout, destroyed, escaped, trample; extended rules: surrounded, broke_in
+    // breakthrough, reserve_activated, rout, destroyed, escaped, trample; extended rules: surrounded, broke_in,
+    // charge_home (a charge into the flank or the rear), cheer
     std::string kind;
     std::string detail;
     std::int64_t value = 0;
@@ -251,7 +291,8 @@ struct FrameItem {
     std::int32_t men = 0;
     std::int32_t morale_milli = 0;
     // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back, bit 4: surrounded,
-    // bit 5: still waits for its moment (a delay or a reserve)
+    // bit 5: still waits for its moment (a delay or a reserve), bit 6: an order is on its way to it,
+    // bit 7: shields together
     std::uint32_t flags = 0;
     Ranks ranks = Ranks::Normal;
 };
@@ -277,6 +318,17 @@ public:
     const BattleSpec& spec() const;
     std::int32_t tick() const;
     bool finished() const;
+
+    // Extended rules: orders during the battle. Nothing changes when the command is refused.
+    Status check(const BattleCommand& command) const;
+    Status command(const BattleCommand& command);
+    // The general heartens this regiment and those around it.
+    Status cheer(Side side, std::uint64_t token);
+    std::int32_t cheers_left(Side side) const;
+    // Hands a side over to its general, or takes it back.
+    Status let_general_lead(Side side, bool on);
+    bool led_by_general(Side side) const;
+    OrderView order_view(std::size_t index) const;
 
     // Advances by one tick unless finished. Step order follows architecture §7.
     void step();

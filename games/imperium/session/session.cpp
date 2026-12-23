@@ -115,6 +115,7 @@ struct CampaignCommandContext {
     const tactics::BattleResult* battle_result = nullptr;
     std::function<Status(SessionPhase&)> accept_report_done;
     std::function<Status()> rebuild_battle;  // submit only: recreate the battle after a tactic change
+    std::function<Status(const std::string&, const std::string&)> direct_battle;  // submit only: an order during the battle
 };
 
 Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext& ctx) {
@@ -373,6 +374,22 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             return st;
         }
         if (env.kind != "deploy") ctx.phase = SessionPhase::Fighting;
+    } else if (env.kind == "battle_order") {
+        // Exactly one of: orders (Campaign::parse_battle_orders), cheer = regiment, lead = 1|0.
+        if (ctx.phase != SessionPhase::Fighting) return Status::err(wrong_phase());
+        if (env.payload.size() != 1) return Status::err(make_err(ErrorCode::InvalidArgument, "payload", "invalid_battle_order", ""));
+        const auto& what = *env.payload.begin();
+        std::vector<tactics::BattleCommand> parsed;
+        if (what.first != "orders" && what.first != "cheer" && what.first != "lead") {
+            return Status::err(make_err(ErrorCode::InvalidArgument, what.first, "invalid_battle_order", ""));
+        }
+        if (what.first == "orders" && !Campaign::parse_battle_orders(what.second, parsed)) {
+            return Status::err(make_err(ErrorCode::InvalidArgument, "orders", "invalid_battle_order", ""));
+        }
+        if (ctx.direct_battle) {
+            Status st = ctx.direct_battle(what.first, what.second);
+            if (!st.ok()) return st;
+        }
     } else if (env.kind == "accept_report") {
         if (ctx.phase != SessionPhase::Report) return Status::err(wrong_phase());
         if (ctx.model_battle) {
@@ -399,6 +416,13 @@ struct StoredReceipt {
     Receipt receipt;
 };
 
+// Everything the player did during the battle, to fight it again up to the same moment after a load.
+struct BattleDeed {
+    std::uint32_t tick = 0;
+    std::string kind, text;
+};
+constexpr std::uint32_t kBattleRules = 2;  // grows whenever the same orders lead to another battle
+
 struct Session::Impl {
     std::string session_id;
     std::string scenario;
@@ -417,6 +441,58 @@ struct Session::Impl {
     std::unique_ptr<Campaign> campaign;
     std::int32_t campaign_battle_max_ticks = 0;
     BattlePlanView plan_view;  // of the battle above
+    std::vector<BattleDeed> deeds;
+
+    foundation::Status do_deed(const std::string& kind, const std::string& text) {
+        auto refuse = [](const char* key, const std::string& detail) { return foundation::Status::err(make_err(ErrorCode::ValidationFailed, "battle_order", key, detail)); };
+        if (!battle || plan_view.player_side < 0) return refuse("no_orders_now", "");
+        const tactics::Side side = static_cast<tactics::Side>(plan_view.player_side);
+        auto own = [&](std::uint64_t token) {
+            return std::any_of(plan_view.regiments.begin(), plan_view.regiments.end(), [&](const tactics::RegimentPlan& r) { return r.token == token; });
+        };
+        if (kind == "lead") {
+            if (text != "0" && text != "1") return refuse("invalid_battle_order", text);
+            return battle->let_general_lead(side, text == "1");
+        }
+        if (kind == "cheer") {
+            for (const tactics::RegimentPlan& r : plan_view.regiments) {
+                if (std::to_string(r.token) == text) return battle->cheer(side, r.token);
+            }
+            return refuse("not_your_regiment", text);
+        }
+        std::vector<tactics::BattleCommand> orders;
+        if (kind != "orders" || !Campaign::parse_battle_orders(text, orders)) return refuse("invalid_battle_order", "");
+        for (const tactics::BattleCommand& c : orders) {  // all or nothing
+            if (!own(c.token)) return refuse("not_your_regiment", std::to_string(c.token));
+            foundation::Status st = battle->check(c);
+            if (!st.ok()) return st;
+        }
+        for (const tactics::BattleCommand& c : orders) {
+            foundation::Status st = battle->command(c);
+            if (!st.ok()) return st;
+        }
+        return foundation::Status::success();
+    }
+    foundation::Status give(const std::string& kind, const std::string& text) {
+        foundation::Status st = do_deed(kind, text);
+        if (st.ok()) deeds.push_back(BattleDeed{static_cast<std::uint32_t>(battle->tick()), kind, text});
+        return st;
+    }
+    // Fights the battle again up to `tick`.
+    foundation::Status replay(std::uint32_t tick) {
+        std::size_t next = 0;
+        while (true) {
+            while (next < deeds.size() && deeds[next].tick == static_cast<std::uint32_t>(battle->tick())) {
+                foundation::Status st = do_deed(deeds[next].kind, deeds[next].text);
+                if (!st.ok()) return st;
+                ++next;
+            }
+            if (static_cast<std::uint32_t>(battle->tick()) >= tick || battle->finished()) break;
+            battle->step();
+        }
+        return next == deeds.size() ? foundation::Status::success()
+                                    : foundation::Status::err(make_err(ErrorCode::InvariantFailed, "snapshot", "invalid_battle_orders", ""));
+    }
 
     foundation::Status start_campaign_battle() {
         auto built = campaign->build_battle();
@@ -432,6 +508,7 @@ struct Session::Impl {
             }
         }
         battle = std::make_unique<tactics::Battle>(std::move(created.value()));
+        deeds.clear();
         return foundation::Status::success();
     }
 
@@ -670,6 +747,28 @@ Result<BattlePlanView> Session::battle_plan() const {
     return impl_->plan_view;
 }
 
+Result<BattleOrdersView> Session::battle_orders() const {
+    const Impl& s = *impl_;
+    if (!s.campaign_mode || !s.battle || s.plan_view.player_side < 0) {
+        return make_err(ErrorCode::WrongPhase, "phase", "no_battle_yet", to_string(s.phase));
+    }
+    BattleOrdersView v;
+    const tactics::Side side = static_cast<tactics::Side>(s.plan_view.player_side);
+    v.open = s.phase == SessionPhase::Fighting && s.battle->spec().extended && !s.battle->finished();
+    v.general_leads = s.battle->led_by_general(side);
+    v.cheers = s.battle->cheers_left(side);
+    for (std::size_t i = 0; i < s.battle->unit_count(); ++i) {
+        tactics::OrderView o = s.battle->order_view(i);
+        for (const tactics::RegimentPlan& r : s.plan_view.regiments) {
+            if (r.token == o.token) {
+                v.regiments.push_back(std::move(o));
+                break;
+            }
+        }
+    }
+    return v;
+}
+
 const tactics::BattleResult* Session::battle_result() const { return impl_->battle ? &impl_->battle->result() : nullptr; }
 
 Result<Receipt> Session::submit(const CommandEnvelope& env) {
@@ -709,6 +808,7 @@ Result<Receipt> Session::submit(const CommandEnvelope& env) {
         ctx.battle_finished = s.battle != nullptr && s.battle->finished();
         if (s.battle) ctx.battle_result = &s.battle->result();
         ctx.rebuild_battle = [&]() -> Status { return s.start_campaign_battle(); };
+        ctx.direct_battle = [&](const std::string& kind, const std::string& text) -> Status { return s.give(kind, text); };
         ctx.accept_report_done = [&](SessionPhase& phase) -> Status {
             s.battle.reset();
             if (s.campaign->finished()) {
@@ -860,6 +960,7 @@ constexpr std::uint32_t kMetaSection = 1;
 constexpr std::uint32_t kScenarioSection = 2;
 constexpr std::uint32_t kReceiptsSection = 3;
 constexpr std::uint32_t kCampaignSection = 4;
+constexpr std::uint32_t kBattleSection = 5;
 
 void put_u8(std::vector<std::uint8_t>& out, std::uint8_t v) { out.push_back(v); }
 void put_u32(std::vector<std::uint8_t>& out, std::uint32_t v) {
@@ -925,6 +1026,17 @@ Result<std::vector<std::uint8_t>> Session::snapshot() const {
     writer.add_section(kScenarioSection, 1, std::vector<std::uint8_t>(s.scenario_json.begin(), s.scenario_json.end()));
     if (s.campaign_mode) {
         writer.add_section(kCampaignSection, 2, s.campaign->encode_state());
+        if (s.battle) {
+            std::vector<std::uint8_t> fought;
+            put_u32(fought, kBattleRules);
+            put_u32(fought, static_cast<std::uint32_t>(s.deeds.size()));
+            for (const BattleDeed& d : s.deeds) {
+                put_u32(fought, d.tick);
+                put_str(fought, d.kind);
+                put_str(fought, d.text);
+            }
+            writer.add_section(kBattleSection, 1, std::move(fought));
+        }
     }
 
     std::vector<std::uint8_t> receipts;
@@ -1070,6 +1182,28 @@ Result<std::unique_ptr<Session>> Session::restore_campaign(const std::vector<std
         return make_err(ErrorCode::InvariantFailed, "snapshot", "season_mismatch",
                         "meta " + std::to_string(season) + ", campaign " + std::to_string(cv.season));
     }
+    // A battle saved under other battle rules cannot be fought again to the same moment: it begins anew.
+    std::vector<BattleDeed> deeds;
+    if (impl->phase == SessionPhase::Fighting || impl->phase == SessionPhase::Report) {
+        const auto* sec = reader.find(kBattleSection);
+        std::uint32_t rules = 0, count = 0;
+        if (sec) {
+            Cursor bc{sec->data, sec->data + sec->size};
+            if (!bc.u32(rules) || !bc.u32(count) || count > 100000) return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_battle_orders", "");
+            for (std::uint32_t i = 0; i < count && rules == kBattleRules; ++i) {
+                BattleDeed d;
+                if (!bc.u32(d.tick) || !bc.str(d.kind) || !bc.str(d.text) || d.tick > battle_tick) {
+                    return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_battle_orders", std::to_string(i));
+                }
+                deeds.push_back(std::move(d));
+            }
+            if (rules == kBattleRules && !bc.done()) return make_err(ErrorCode::InvalidArgument, "snapshot", "invalid_battle_orders", "trailing bytes");
+        }
+        if (rules != kBattleRules) {
+            impl->phase = SessionPhase::Deployment;
+            battle_tick = 0;
+        }
+    }
     const SessionPhase phase = impl->phase;
     if (phase == SessionPhase::Deployment || phase == SessionPhase::Fighting || phase == SessionPhase::Report) {
         if (!impl->campaign->battle_ready()) {
@@ -1077,9 +1211,9 @@ Result<std::unique_ptr<Session>> Session::restore_campaign(const std::vector<std
         }
         Status b = impl->start_campaign_battle();
         if (!b.ok()) return b.error();
-        while (static_cast<std::uint32_t>(impl->battle->tick()) < battle_tick && !impl->battle->finished()) {
-            impl->battle->step();
-        }
+        impl->deeds = std::move(deeds);
+        Status again = impl->replay(battle_tick);
+        if (!again.ok()) return again.error();
         if (static_cast<std::uint32_t>(impl->battle->tick()) != battle_tick) {
             return make_err(ErrorCode::InvariantFailed, "snapshot", "battle_tick_mismatch",
                             "restored battle reached tick " + std::to_string(impl->battle->tick()) + ", expected " +

@@ -9,6 +9,7 @@ local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local deploy = require("lua.screens.deploy")
+local command = require("lua.screens.command")
 local aftermath = require("lua.screens.aftermath")
 
 local M = {}
@@ -114,17 +115,18 @@ function M.new(app)
 	S.primary = kit.button({ id = "battle_go", parent = S.g_side, x = px, y = PY + 34, w = PW - 28, h = 50, style = "primary", scale = 1.2,
 		icon = "battle", text = "", on_click = function() M.primary(S) end })
 	S.speed_btns = {}
+	S.pause_btn = kit.button({ parent = S.g_side, x = PX + 42, y = PY + 92, w = 56, h = 32, text = "II", on_click = function() M.pause(S) end })
 	for i, sp in ipairs({ 1, 2, 4 }) do
-		S.speed_btns[i] = kit.button({ parent = S.g_side, x = PX + 30 + (i - 1) * 76 + 36, y = PY + 92, w = 70, h = 32,
+		S.speed_btns[i] = kit.button({ parent = S.g_side, x = PX + 42 + i * 62, y = PY + 92, w = 56, h = 32,
 			text = "x" .. sp, on_click = function()
 				S.speed = sp
 				M.refresh_panel(S)
 			end })
 	end
-	S.skip_btn = kit.button({ parent = S.g_side, x = PX + PW - 70, y = PY + 92, w = 110, h = 32,
+	S.skip_btn = kit.button({ parent = S.g_side, x = PX + PW - 64, y = PY + 92, w = 100, h = 32,
 		text = T("cl.battle.skip", "Skip"), on_click = function()
-			S.skipping = true
-			M.refresh_panel(S)
+			S.skipping, S.paused = true, false
+			S.refresh()
 		end })
 	S.extent = extent
 	S.to_px = function(x, y) return mm_to_px(S, x, y) end
@@ -145,8 +147,10 @@ function M.new(app)
 	S.refresh = function()
 		M.refresh_frame(S)
 		S.place()
+		command.load(S)
 		M.refresh_panel(S)
 		deploy.draw(S)
+		command.draw(S)
 	end
 	M.layout(S)
 	gui.set_enabled(S.root, false)
@@ -204,6 +208,8 @@ local function clear_units(S)
 	S.time = 0
 	kit.delete(S.front_group)
 	S.front_group, S.front = nil, nil
+	kit.delete(S.order_marks)
+	S.order_marks, S.orders, S.own, S.picked = nil, nil, {}, {}
 end
 
 local function draw_rivers(S, rivers)
@@ -240,7 +246,7 @@ end
 -- Common reset; `ctx` = { kind = "skirmish"|"campaign", title, sides = {[0]={name,color},[1]=...}, types = {token=unit}, colors = {token=color}, on_done }
 local function reset(S, ctx)
 	S.ctx = ctx
-	S.skipping = false
+	S.skipping, S.paused = false, false
 	S.speed = 2
 	S.acc = 0
 	S.initial = {}
@@ -430,7 +436,8 @@ function M.primary(S)
 			submit(S, "commit_plan")
 		end
 	elseif v.phase == "fighting" then
-		S.skipping = true
+		S.skipping, S.paused = true, false
+		S.refresh()
 	elseif v.phase == "report" then
 		M.open_report(S)
 	elseif v.phase == "finished" or (S.ctx.kind == "campaign") then
@@ -640,6 +647,46 @@ end
 
 local pos = vmath.vector3()
 
+local function spark(S, x, y)
+	if S.fx >= 110 then return end
+	S.fx = S.fx + 1
+	local s = (3 + rnd(4)) * S.cam.zoom
+	local n = kit.box({ parent = S.air, x = x, y = y, w = s, h = s, image = "circle", color = theme.rgb(255, 244, 200, 0.95) })
+	gui.animate(n, "scale", v3(0.2, 0.2), gui.EASING_INQUAD, 0.22, 0, drop_fx(S))
+end
+
+-- The enemy a regiment is at blows with: where he is seen from here (ahead, to the right) and how much
+-- air is left between the two front ranks, so that the picture closes it.
+local function opponent(S, u)
+	local best, dist
+	for _, e in ipairs(S.order) do
+		if e.side ~= u.side and not e.routed and e.contact then
+			local d = (e.x - u.x) ^ 2 + (e.y - u.y) ^ 2
+			if not dist or d < dist then best, dist = e, d end
+		end
+	end
+	if not best then return nil end
+	local ch, sh = math.cos(u.heading), math.sin(u.heading)
+	local dx, dy = best.x - u.x, best.y - u.y
+	local ahead, right = ch * dx + sh * dy, sh * dx - ch * dy
+	local c, s = math.abs(math.cos(best.heading - u.heading)), math.abs(math.sin(best.heading - u.heading))
+	return best, ahead - (c * best.hd + s * best.hw) - u.hd, right, c * best.hw + s * best.hd, ahead
+end
+
+-- A charge comes home: the first ranks burst in, the enemy reels.
+local function shock(S, u, e)
+	u.shock = 1
+	local ch, sh = math.cos(u.heading), math.sin(u.heading)
+	for _, m in ipairs(e.soldiers) do
+		local k = (5 + rnd() * (u.horse and 20 or 9)) * S.cam.zoom
+		m.kx, m.ky = ch * k + (rnd() - 0.5) * k, sh * k + (rnd() - 0.5) * k
+	end
+	for _ = 1, u.horse and 7 or 4 do
+		local side = (rnd() * 2 - 1) * u.hw
+		dust(S, u.x + ch * u.hd + sh * side, u.y + sh * u.hd - ch * side, (30 + rnd(22)) * S.cam.zoom, 0.8, 1)
+	end
+end
+
 local function animate_unit(S, u, dt, active)
 	if u.routed then
 		if not u.fled then
@@ -668,8 +715,20 @@ local function animate_unit(S, u, dt, active)
 	local turned = fresh or math.abs(u.heading - (u.shown or 0)) > 0.03
 	if turned then u.shown = u.heading end
 	local loose = (100 - u.pct) / 100
-	local follow = fresh and 1 or 1 - math.exp(-dt * (u.contact and 4 or 8))
+	local follow = fresh and 1 or 1 - math.exp(-dt * (u.contact and 6 or 8))
 	local step = 2 * u.hd / u.rows
+	local foe, air, right, wide, ahead
+	if u.contact then foe, air, right, wide, ahead = opponent(S, u) end
+	-- only who looks at him steps up to him
+	local meets = foe and ahead > 0 and air < 34 * z
+	if not u.contact then u.struck = nil
+	elseif foe and u.charging and not u.struck and active then
+		u.struck = true
+		shock(S, u, foe)
+	end
+	u.shock = (u.shock or 0) * math.exp(-dt * 2.2)
+	local close = meets and math.max(-4 * z, air / 2) + 2 * z or 0
+	local fade = math.exp(-dt * 3)
 	for _, m in ipairs(u.soldiers) do
 		local along = m.fx * u.hw + m.jx * z
 		local depth = u.hd - (m.row + 0.5) * step + m.jy * z
@@ -678,13 +737,30 @@ local function animate_unit(S, u, dt, active)
 			depth = depth + (math.sin(m.fx * 2.3 + u.phase) * 6 + math.sin(m.fx * 5.3 - u.phase + t * 0.5) * 3) * z
 			along = along + math.sin(m.fx * 8 + u.phase * 2) * 10 * loose * z
 			depth = depth - (math.cos(m.fx * 7 + u.phase) > 0.55 and 9 * loose * z or 0)
-			if m.row == 0 and active then depth = depth + math.max(0, math.sin(t * 6 + m.seed)) * 5 * z end
+			if meets then
+				-- the ranks close up and mix: each man goes in, strikes, steps back for breath
+				local bout = math.sin(t * 1.3 + m.seed * 3)
+				local eager = m.row == 0 and 1 or m.row == 1 and 0.55 or 0.25
+				depth = depth + close + (3 + 7 * math.max(0, bout)) * eager * z + u.shock * (u.horse and 20 or 10) * z * eager
+				-- who has nobody before him laps round the enemy's flank
+				local over = math.abs(along - right) - wide
+				if over > 0 then
+					depth = depth + math.min(over, 16 * z) * 0.8
+					along = along + (along > right and -1 or 1) * math.min(over, 14 * z) * 0.6
+				end
+			end
+			if m.row == 0 and active then depth = depth + math.max(0, math.sin(t * 7 + m.seed)) * 5 * z end
 		elseif u.moved and active then
 			depth = depth + math.sin(t * 9 + m.seed) * 1.1 * z
 			along = along + math.sin(m.fx * 4 + u.phase + t * 0.6) * 1.5 * z
 		end
 		local tx = u.x + ch * depth + sh * along
 		local ty = u.y + sh * depth - ch * along
+		if m.kx then
+			tx, ty = tx + m.kx, ty + m.ky
+			m.kx, m.ky = m.kx * fade, m.ky * fade
+			if m.kx * m.kx + m.ky * m.ky < 0.2 then m.kx, m.ky = nil, nil end
+		end
 		m.x = m.x and m.x + (tx - m.x) * follow or tx
 		m.y = m.y and m.y + (ty - m.y) * follow or ty
 		pos.x, pos.y = m.x, m.y
@@ -702,12 +778,20 @@ local function animate_unit(S, u, dt, active)
 	gui.set_color(u.morale, u.pct >= 50 and theme.rgb(134, 206, 96) or (u.pct >= 25 and theme.gold or theme.rgb(236, 90, 60)))
 	if not active then return end
 
+	if meets then
+		u.spark = (u.spark or 0) - dt
+		if u.spark <= 0 then
+			u.spark = 0.1 + rnd() * 0.16
+			local m = u.soldiers[rnd(math.min(#u.soldiers, u.cols))]
+			spark(S, m.x + ch * 9 * z + (rnd() - 0.5) * 6 * z, m.y + sh * 9 * z + (rnd() - 0.5) * 6 * z)
+		end
+	end
 	u.dust = u.dust - dt
 	if u.dust <= 0 then
 		local side = (rnd() * 2 - 1) * u.hw
 		if u.contact then
-			u.dust = 0.13 + rnd() * 0.12
-			dust(S, u.x + ch * u.hd + sh * side, u.y + sh * u.hd - ch * side, (30 + rnd(22)) * z, 0.95, 1.6)
+			u.dust = 0.22 + rnd() * 0.2
+			dust(S, u.x + ch * u.hd + sh * side, u.y + sh * u.hd - ch * side, (22 + rnd(18)) * z, 0.5, 1.3)
 		elseif u.moved then
 			u.dust = u.charging and 0.05 or u.horse and 0.09 or 0.5
 			dust(S, u.x - ch * u.hd * 1.3 + sh * side, u.y - sh * u.hd * 1.3 - ch * side, (u.horse and 30 or 18) * z, u.horse and 0.95 or 0.5, u.horse and 1.5 or 1)
@@ -801,7 +885,7 @@ end
 
 local function animate(S, dt)
 	if not S.units then return end
-	local fighting = S.view and S.view.phase == "fighting" and not S.skipping
+	local fighting = S.view and S.view.phase == "fighting" and not S.skipping and not S.paused
 	local quick = fighting and math.min(2, 0.6 + 0.4 * S.speed) or 1
 	dt = math.min(dt, 0.05) * quick
 	S.time = S.time + dt
@@ -928,14 +1012,20 @@ function M.refresh_panel(S)
 		local wtext = (winner == 0 or winner == 1) and F("cl.battle.winner", "Victory: %s", (ctx.sides[winner] or {}).name or "?") or T("cl.battle.draw", "Draw")
 		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 26, text = wtext, scale = 1.3, color = theme.red_dark })
 	end
-	if v and (v.phase == "fighting" or v.phase == "report") then
+	local commanded = false
+	if v and v.phase == "fighting" and S.orders then
+		local low
+		commanded, low = command.panel(S, P, LEFT, y + 4, PW - 40)
+		y = low or y
+	end
+	if v and (v.phase == "fighting" or v.phase == "report") and not commanded then
 		-- every regiment: arm, men, morale, experience
 		if v.phase == "report" then y = y - 34 end
 		local rows = { [0] = 0, [1] = 0 }
 		local cw = (PW - 48) / 2
 		for _, u in ipairs(S.order or {}) do
 			local n = rows[u.side]
-			if n < 13 then
+			if n < 13 and y - n * 24 > PY + 122 then
 				rows[u.side] = n + 1
 				local x, ry = LEFT + u.side * (cw + 8), y - n * 24
 				local dim = u.routed and 0.4 or 1
@@ -969,10 +1059,11 @@ function M.refresh_panel(S)
 	kit.set_button(S.primary, { text = caption, style = style, icon = icon, enabled = style ~= "disabled" })
 	local fighting = v and v.phase == "fighting"
 	-- at deployment the panel needs their place
-	for _, b in ipairs({ S.speed_btns[1], S.speed_btns[2], S.speed_btns[3], S.skip_btn }) do gui.set_enabled(b.node, S.plan == nil) end
+	for _, b in ipairs({ S.pause_btn, S.speed_btns[1], S.speed_btns[2], S.speed_btns[3], S.skip_btn }) do gui.set_enabled(b.node, S.plan == nil) end
 	for i, sp in ipairs({ 1, 2, 4 }) do
 		kit.set_button(S.speed_btns[i], { style = (S.speed == sp) and "active" or "normal", enabled = fighting == true })
 	end
+	kit.set_button(S.pause_btn, { style = S.paused and "active" or "normal", enabled = fighting == true })
 	kit.set_button(S.skip_btn, { text = T("cl.battle.skip", "Skip"), style = S.skipping and "active" or "normal", enabled = fighting == true })
 end
 
@@ -1058,6 +1149,7 @@ local function advance(S, dt)
 		return
 	end
 	if v.phase == "fighting" then
+		if S.paused then return end
 		local steps
 		if S.skipping then
 			steps = 200
@@ -1077,8 +1169,7 @@ local function advance(S, dt)
 			if p.phase ~= "fighting" then
 				S.skipping = false
 				query(S)
-				M.refresh_frame(S)
-				M.refresh_panel(S)
+				S.refresh()
 				print(string.format("SMOKE:BATTLE_DONE phase=%s winner=%s checksum=%s", tostring(S.view.phase), tostring(S.view.winner), tostring(S.view.checksum)))
 				if S.view.phase == "report" then M.open_report(S) end
 				return
@@ -1088,15 +1179,26 @@ local function advance(S, dt)
 		S.panel_timer = (S.panel_timer or 0) + dt
 		if S.panel_timer > 0.25 then
 			S.panel_timer = 0
+			command.load(S)
 			M.refresh_panel(S)
+			command.draw(S)
 		end
 	end
 end
 
--- The pointer on the field while the army is drawn up; see hud.gui_script.
-function M.press(S, x, y) return not S.modal and deploy.press(S, x, y) end
+-- Stops the battle and lets it go on; the space bar and the button.
+function M.pause(S)
+	if not (S.view and S.view.phase == "fighting") or S.skipping then return false end
+	command.pause(S, not S.paused)
+	return true
+end
+
+-- The pointer on the field while the army is drawn up or fights; see hud.gui_script.
+function M.press(S, x, y) return not S.modal and (deploy.press(S, x, y) or command.press(S, x, y)) end
 function M.drag(S, x, y) deploy.move(S, x, y) end
-function M.release(S, x, y, moved) deploy.release(S, x, y, moved) end
+function M.release(S, x, y, moved)
+	if S.plan then deploy.release(S, x, y, moved) else command.release(S, moved) end
+end
 function M.cancel(S)
 	S.held = nil
 	if S.drag then
@@ -1104,7 +1206,7 @@ function M.cancel(S)
 		S.refresh()
 	end
 end
-function M.escape(S) return deploy.escape(S) end
+function M.escape(S) return deploy.escape(S) or command.escape(S) end
 
 function M.update(S, dt)
 	advance(S, dt)

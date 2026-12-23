@@ -413,6 +413,7 @@ function on_input(self, action_id, action)
 		local b = app.battle
 		if action_id == A.plan_a then battle.set_plan(b, "west_advance") return true end
 		if action_id == A.plan_b then battle.set_plan(b, "east_reserve") return true end
+		if action_id == A.skip and battle.pause(b) then return true end
 		if action_id == A.skip then
 			b.skipping = not b.skipping
 			battle.refresh_panel(b)
