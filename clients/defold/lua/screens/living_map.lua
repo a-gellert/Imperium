@@ -27,7 +27,9 @@ local FADE = 0.6
 function M.look(cv)
 	if not cv then return nil end
 	local s = { rulers = {}, armies = {}, log = #(cv.log or {}), last = cv.log and cv.log[#cv.log] }
-	for _, p in ipairs(cv.provinces or {}) do s.rulers[p.id] = p.controller end
+	for _, p in ipairs(cv.provinces or {}) do
+		if not p.fogged then s.rulers[p.id] = p.controller end
+	end
 	for _, a in ipairs(cv.armies or {}) do
 		if a.alive then
 			local path
@@ -91,7 +93,7 @@ local function battles_since(cv, from)
 	for i = first, #log do
 		local key = string.match(log[i], "^battle:[^:]*:[^:]*:([^:]+)")
 		local pid = key and by_key[key]
-		if pid and not seen[pid] then
+		if pid and not cv.provinces[pid].fogged and not seen[pid] then
 			seen[pid] = true
 			out[#out + 1] = pid
 		end
@@ -114,16 +116,27 @@ function M.plan(S, cv, from, ahead, fought)
 			alive[a.id] = true
 			local old = from.armies[a.id]
 			if old and old.at ~= a.province then
-				r.walks[a.id] = walk_of(cv, old, a)
-				moved = true
+				local path = walk_of(cv, old, a)
+				local known = not cv.provinces[old.at].fogged
+				for _, id in ipairs(path) do
+					if cv.provinces[id].fogged or not from.rulers[id] then known = false break end
+				end
+				if known or a.country == cv.player_country then
+					r.walks[a.id] = path
+					moved = true
+				end
 			end
 		end
 	end
 	for id, old in pairs(from.armies) do
-		if not alive[id] then r.lost[#r.lost + 1] = { at = old.at, country = old.country } end
+		if not alive[id] and not cv.hidden_armies[id] and not cv.provinces[old.at].fogged then
+			r.lost[#r.lost + 1] = { at = old.at, country = old.country }
+		end
 	end
 	for _, p in ipairs(cv.provinces or {}) do
-		if from.rulers[p.id] ~= p.controller then r.captured[#r.captured + 1] = p.id end
+		if not p.fogged and from.rulers[p.id] and from.rulers[p.id] ~= p.controller then
+			r.captured[#r.captured + 1] = p.id
+		end
 	end
 	if not moved and #r.captured == 0 and #r.battles == 0 then return nil end
 	r.stop = #r.captured > 0 and FLIP + FADE + 0.45 or (#r.battles > 0 and CLASH + 0.9 or MARCH + 0.1)
@@ -265,7 +278,7 @@ end
 -- Who holds the province on the picture right now.
 function M.ruler(S, p)
 	local r = S.replay
-	if r and not r.flipped then return r.rulers[p.id] or p.controller end
+	if r and not r.flipped and not p.fogged then return r.rulers[p.id] or p.controller end
 	return p.controller
 end
 
@@ -273,15 +286,19 @@ end
 
 function M.sieges(S, cv)
 	local L, ui = S.life, api.ui_scale(S)
+	L.siege_loops = L.siege_loops or {}
 	local sign = {}
 	for _, p in ipairs(cv.provinces or {}) do
 		if p.besieged then sign[#sign + 1] = p.id .. ":" .. (p.resilience or 0) end
-		if L.sacked[p.id] and L.sacked[p.id] ~= cv.season then L.sacked[p.id] = nil end
+		if p.fogged or (L.sacked[p.id] and L.sacked[p.id] ~= cv.season) then L.sacked[p.id] = nil end
 		if L.sacked[p.id] and not (S.replay and not S.replay.flipped) then sign[#sign + 1] = "x" .. p.id end
 	end
 	sign = table.concat(sign, " ")
 	if sign == L.siege_sign then return end
 	L.siege_sign = sign
+	-- looped animations keep GUI animation slots until they are cancelled
+	for _, n in ipairs(L.siege_loops) do gui.cancel_animations(n) end
+	L.siege_loops = {}
 	kit.delete(L.siege_dyn)
 	L.siege_dyn = kit.group(L.siege_root, 0, 0)
 	local function smoke(g, x, y, count, tone)
@@ -293,6 +310,7 @@ function M.sieges(S, cv)
 			gui.animate(n, "position", v3(x + 9 + i * 2, y + 34), gui.EASING_OUTSINE, 2.4, late, nil, loop)
 			gui.animate(n, "scale", vmath.vector3(1.9, 1.9, 1), gui.EASING_LINEAR, 2.4, late, nil, loop)
 			gui.animate(n, "color.w", 0, gui.EASING_INQUAD, 2.4, late, nil, loop)
+			L.siege_loops[#L.siege_loops + 1] = n
 		end
 	end
 	for _, p in ipairs(cv.provinces or {}) do
@@ -312,6 +330,7 @@ function M.sieges(S, cv)
 				for _, o in ipairs({ { -17, 1, 1.1 }, { 17, 3, 1.4 } }) do
 					local f = kit.box({ parent = g, x = o[1], y = o[2], w = 11 * o[3], h = 16 * o[3], image = "map_fire" })
 					gui.animate(f, "scale", vmath.vector3(1.16, 1.3, 1), gui.EASING_INOUTSINE, 0.22 * o[3], 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+					L.siege_loops[#L.siege_loops + 1] = f
 				end
 				smoke(g, -14, 10, 2, 0.2)
 				smoke(g, 12, 12, 3, 0.2)
@@ -537,7 +556,7 @@ local CLOUDS = { { 150, 500, 420, 9 }, { 620, 180, 520, 7 }, { 1080, 420, 460, 1
 
 -- roots = { sea_root, sky_root, name_root, siege_root, fx }: layers of the map, from the lowest.
 function M.attach(S, roots)
-	S.life = { time = 0, puffs = {}, extra = {}, extra_names = {}, sacked = {}, ships = {}, clouds = {} }
+	S.life = { time = 0, puffs = {}, extra = {}, extra_names = {}, sacked = {}, ships = {}, clouds = {}, siege_loops = {} }
 	for k, node in pairs(roots) do S.life[k] = node end
 	gui.set_inherit_alpha(roots.name_root, true)
 	gui.set_inherit_alpha(S.label_root, true)
@@ -548,6 +567,9 @@ function M.built(S, base, snow)
 	local L = S.life
 	L.base, L.snow, L.shown_season = base, snow, nil
 	L.cells, L.name_sign, L.siege_sign, L.sacked = nil, nil, nil, {}
+	for _, n in ipairs(L.siege_loops or {}) do gui.cancel_animations(n) end
+	L.siege_loops = {}
+	if L.names then gui.cancel_animations(L.names) end
 	kit.delete(L.names)
 	L.names = nil
 	for _, s in ipairs(L.ships) do kit.delete(s.node) end
@@ -600,8 +622,14 @@ end
 -- Removes everything the replay has drawn.
 function M.sweep(S)
 	local L = S.life
-	for _, p in ipairs(L.puffs) do gui.delete_node(p.node) end
-	for _, n in ipairs(L.extra) do kit.delete(n) end
+	for _, p in ipairs(L.puffs) do
+		gui.cancel_animations(p.node)
+		gui.delete_node(p.node)
+	end
+	for _, n in ipairs(L.extra) do
+		gui.cancel_animations(n)
+		kit.delete(n)
+	end
 	L.puffs, L.extra = {}, {}
 end
 
@@ -611,12 +639,14 @@ function M.update(S, cv, dt)
 	L.time = L.time + dt
 	for i = #L.puffs, 1, -1 do
 		if L.puffs[i].dies <= L.time then
+			gui.cancel_animations(L.puffs[i].node)
 			gui.delete_node(L.puffs[i].node)
 			table.remove(L.puffs, i)
 		end
 	end
 	for i = #L.extra_names, 1, -1 do
 		if L.extra_names[i].dies <= L.time then
+			gui.cancel_animations(L.extra_names[i].node)
 			kit.delete(L.extra_names[i].node)
 			table.remove(L.extra_names, i)
 		end

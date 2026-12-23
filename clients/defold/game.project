@@ -1,5 +1,6 @@
 [bootstrap]
 main_collection = /main/main.collectionc
+render = /main/game.renderc
 
 [display]
 width = 1280
@@ -24,6 +25,12 @@ max_characters = 32768
 
 [gui]
 max_pages = 4
+
+[collection]
+max_instances = 4096
+
+[sprite]
+max_count = 2048
 
 [html5]
 htmlfile = /web/index.html

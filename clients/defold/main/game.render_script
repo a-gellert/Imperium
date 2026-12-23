@@ -1,0 +1,65 @@
+-- main/game.render_script — battle sprites first (plane coordinates matching kit.view, so sprites
+-- line up with GUI overlays), then the GUI in window pixels on top.
+-- Sprites are drawn in strict layer passes without depth test/write: transparent pixels never
+-- occlude sprites behind them.
+
+local function plane_bounds(ww, wh)
+	local w, h
+	if wh > ww * 1.1 then
+		-- upright phone: kit.TALL_W = 660, the plane is 660 units wide
+		w = 660
+		h = 660 * wh / ww
+	else
+		local s = math.min(ww / 1280, wh / 720)
+		w, h = ww / s, wh / s
+	end
+	return 640 - w / 2, 360 - h / 2, w, h
+end
+
+function init(self)
+	self.predicates = {
+		bg = render.predicate({ "battle_bg" }),
+		ground = render.predicate({ "battle_ground" }),
+		unit = render.predicate({ "battle_unit" }),
+		fx = render.predicate({ "battle_fx" }),
+		gui = render.predicate({ "gui" }),
+	}
+	self.clear_buffers = {
+		[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(24 / 255, 15 / 255, 9 / 255, 1),
+		[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
+		[graphics.BUFFER_TYPE_STENCIL_BIT] = 0,
+	}
+	self.view = vmath.matrix4()
+end
+
+function update(self)
+	local ww = render.get_window_width()
+	local wh = render.get_window_height()
+	if ww <= 0 or wh <= 0 then return end
+
+	render.set_depth_mask(true)
+	render.set_stencil_mask(0xff)
+	render.clear(self.clear_buffers)
+	render.set_depth_mask(false)
+
+	render.set_viewport(0, 0, ww, wh)
+
+	-- world pass: battle sprites positioned in GUI plane coordinates, back to front
+	local x0, y0, pw, ph = plane_bounds(ww, wh)
+	render.set_view(self.view)
+	render.set_projection(vmath.matrix4_orthographic(x0, x0 + pw, y0, y0 + ph, -1000, 1000))
+	render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+	render.enable_state(graphics.STATE_BLEND)
+	render.draw(self.predicates.bg)
+	render.draw(self.predicates.ground)
+	render.draw(self.predicates.unit)
+	render.draw(self.predicates.fx)
+
+	-- GUI pass: HUD, banners, deployment and battle overlays on top of the sprites
+	render.set_view(vmath.matrix4())
+	render.set_projection(vmath.matrix4_orthographic(0, ww, 0, wh, -1000, 1000))
+	render.enable_state(graphics.STATE_STENCIL_TEST)
+	render.draw(self.predicates.gui)
+	render.disable_state(graphics.STATE_STENCIL_TEST)
+	render.disable_state(graphics.STATE_BLEND)
+end

@@ -25,6 +25,7 @@ local laws_ui = require("lua.screens.laws")
 local diplomacy_ui = require("lua.screens.diplomacy")
 local army_ui = require("lua.screens.army")
 local living = require("lua.screens.living_map")
+local fog = require("lua.screens.fog")
 local breakdown = require("lua.screens.breakdown")
 local tips = require("lua.ui.tips")
 
@@ -338,7 +339,7 @@ end
 
 -- An enemy city the selected army can reach, best one without an army in it; else any other place.
 function M.suggest_target(S)
-	local cv = cv_of(S)
+	local cv = S.map_cv
 	local a = S.sel_army and S.reach and cv and S.reach_army
 	if not a then return nil end
 	local best, rank
@@ -420,7 +421,7 @@ end
 
 function M.update(S, dt)
 	roll_numbers(S, dt)
-	living.update(S, cv_of(S), dt)
+	living.update(S, S.map_cv, dt)
 	local g = S.glide
 	if not g then return end
 	local k = math.min(1, dt * 9)
@@ -515,6 +516,8 @@ function M.open(S, scenario, restored_view, o)
 	S.message = nil
 	S.turn_from, S.fought = nil, nil
 	S.life.sacked = {}
+	S.map_cv = nil
+	for _, lab in pairs(S.labels or {}) do lab.fogged = nil end
 	for _, chip in pairs(S.top.chips) do chip.shown = nil end
 	S.way, S.peek, S.glide, S.card_rect = nil, nil, nil, nil
 	M.close_modals(S)
@@ -541,6 +544,7 @@ function M.open(S, scenario, restored_view, o)
 	end
 	S.view = view
 	mark_sieges(view.campaign)
+	S.map_cv = fog.project(view.campaign)
 	S.app.store:apply(view.revision, view, scenario)
 	build_map(S, scenario)
 	local cv = cv_of(S)
@@ -569,6 +573,7 @@ function M.sync(S)
 		return nil
 	end
 	mark_sieges(view.campaign)
+	S.map_cv = fog.project(view.campaign)
 	S.app.store:apply(view.revision, view, S.scenario)
 	S.view = view
 	return view
@@ -828,9 +833,10 @@ end
 -- `fade`: seconds in which the colours and state borders flow to the new ones.
 local function refresh_map(S, cv, fade)
 	local me = cv.player_country
-	local function paint(node, col)
+	local function paint(node, col, seconds)
 		gui.cancel_animations(node, "color")
-		if fade then gui.animate(node, "color", col, gui.EASING_INOUTQUAD, fade) else gui.set_color(node, col) end
+		seconds = seconds or fade
+		if seconds then gui.animate(node, "color", col, gui.EASING_INOUTQUAD, seconds) else gui.set_color(node, col) end
 	end
 	local strangled = {}  -- whose harbours a hostile fleet has closed
 	for _, c in ipairs(cv.countries or {}) do strangled[c.id] = (c.blockaded_by or 0) ~= 0 end
@@ -839,11 +845,18 @@ local function refresh_map(S, cv, fade)
 	living.sieges(S, cv)
 	for _, p in ipairs(cv.provinces or {}) do
 		local tint = S.tints[p.id]
+		local lab = S.labels[p.id]
+		local hidden = p.fogged == true
+		local transition = lab and lab.fogged ~= nil and lab.fogged ~= hidden and 0.38 or nil
 		if tint then
 			local owner = country_by_id(cv, living.ruler(S, p))
-			local col = mode_color(S, cv, p) or theme.country_color(owner)
+			local col = not hidden and mode_color(S, cv, p) or theme.country_color(owner)
 			local a = p.id == S.hover_prov and 0.66 or 0.5
-			if S.reach then
+			if hidden then
+				-- Reuse the province mask so fog follows the coastline at every zoom.
+				col = vmath.vector4(0.06 + col.x * 0.18, 0.09 + col.y * 0.18, 0.14 + col.z * 0.18, 1)
+				a = p.id == S.hover_prov and 0.64 or 0.78
+			elseif S.reach then
 				if S.reach[p.id] then
 					col = theme.lighten(col, 0.22)
 					a = p.id == S.hover_prov and 0.8 or 0.62
@@ -852,13 +865,16 @@ local function refresh_map(S, cv, fade)
 					a = p.id == S.hover_prov and 0.7 or 0.6
 				end
 			end
-			paint(tint, theme.with_alpha(col, a))
+			paint(tint, theme.with_alpha(col, a), transition)
 		end
-		local lab = S.labels[p.id]
 		if lab then
+			if lab.fogged ~= hidden then
+				lab.fogged = hidden
+				paint(lab.group, vmath.vector4(1, 1, 1, hidden and 0.54 or 1), transition)
+			end
 			gui.set_text(lab.name, fmt.province(p))
 			local icons = {}
-			if is_capital(cv, p.id) then icons[#icons + 1] = "capital" end
+			if not hidden and is_capital(cv, p.id) then icons[#icons + 1] = "capital" end
 			if p.fortress then icons[#icons + 1] = "fort" end
 			if p.has_walls and not p.fortress then icons[#icons + 1] = "walls" end
 			if p.besieged then icons[#icons + 1] = "siege" end
@@ -903,6 +919,8 @@ end
 local TOKEN_DY = -34  -- army standards stand below the city (also in living_map.lua)
 
 local function refresh_tokens(S, cv)
+	if S.token_glow then gui.cancel_animations(S.token_glow) end
+	S.token_glow = nil
 	kit.delete(S.token_dyn)
 	S.token_dyn = kit.group(S.token_root, 0, 0)
 	S.token_nodes = {}
@@ -943,6 +961,7 @@ local function refresh_tokens(S, cv)
 			if S.sel_army == a.id then
 				local glow = kit.box({ parent = g, x = 0, y = 0, w = 92, h = 104, image = "soft", color = theme.with_alpha(theme.gold_soft, 1) })
 				gui.animate(glow, "scale", v3(1.22, 1.22), gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+				S.token_glow = glow
 			end
 			local _, cloth = kit.standard(g, { x = 0, y = 0, w = 48, country = c })
 			kit.text({ parent = g, x = 0, y = -20, w = 50, h = 16, font = "label", scale = 0.86, pivot = gui.PIVOT_CENTER,
@@ -955,11 +974,11 @@ local function refresh_tokens(S, cv)
 			local walk = old and S.replay and S.replay.walks[a.id]
 			if walk then
 				living.walk(S, g, walk, old.x, old.y, x, y)
-			elseif old and (old.x ~= x or old.y ~= y) then
+			elseif old and (old.province == pid or a.country == cv.player_country) and (old.x ~= x or old.y ~= y) then
 				gui.set_position(g, v3(old.x, old.y))
 				gui.animate(g, "position", v3(x, y), gui.EASING_INOUTQUAD, 0.4)
 			end
-			new_pos[a.id] = { x = x, y = y }
+			new_pos[a.id] = { x = x, y = y, province = pid }
 		end
 	end
 	S.token_pos = new_pos
@@ -1035,10 +1054,16 @@ local function route_time(S, cv, army, path)
 end
 
 local function refresh_paths(S, cv)
+	for _, n in ipairs(S.path_loops or {}) do gui.cancel_animations(n) end
+	S.path_loops = {}
 	kit.delete(S.path_dyn)
 	S.path_dyn = kit.group(S.path_root, 0, 0)
 	kit.delete(S.badge_dyn)
 	S.badge_dyn = kit.group(S.badge_root, 0, 0)
+	local function loop(node, property, to, easing, duration)
+		gui.animate(node, property, to, easing, duration, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+		S.path_loops[#S.path_loops + 1] = node
+	end
 	local ui = ui_scale(S)
 	local sel = S.sel_army and selected_army(S, cv)
 	-- gold outline of the selection
@@ -1047,7 +1072,7 @@ local function refresh_paths(S, cv)
 	if o then
 		local x, y = to_screen(S, o.x + o.w / 2, o.y + o.h / 2)
 		local n = kit.box({ parent = S.path_dyn, x = x, y = y, w = o.w, h = o.h, image = o.image, texture = "map_" .. S.built_for, color = theme.gold_soft })
-		gui.animate(n, "color.w", 0.55, gui.EASING_INOUTSINE, 0.9, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+		loop(n, "color.w", 0.55, gui.EASING_INOUTSINE, 0.9)
 	end
 	if S.reach and sel then
 		-- limits of supply: blue line between supplied and unsupplied provinces
@@ -1066,20 +1091,23 @@ local function refresh_paths(S, cv)
 			kit.box({ parent = g, x = 0, y = 0, w = 21, h = 21, image = "circle", color = theme.rgb(40, 24, 12) })
 			kit.text({ parent = g, x = 0, y = 1, w = 24, h = 18, pivot = gui.PIVOT_CENTER, font = "label", scale = 0.92, text = tostring(r.cost), color = theme.gold_soft })
 			local _, foe = clash(S, cv, sel, id)
-			if foe.men > 0 or hostile_to(cv, cv.player_country, id) then
+			if province(cv, id).fogged then
+				kit.text({ parent = g, x = -50, y = 0, w = 24, h = 24, text = "?", font = "label", pivot = gui.PIVOT_CENTER, color = theme.gold_soft, outline = theme.ink })
+			elseif foe.men > 0 or hostile_to(cv, cv.player_country, id) then
 				local w = kit.icon(g, -50, 0, 28, foe.men > 0 and "battle" or "siege")
-				gui.animate(w, "scale", v3(1.18, 1.18), gui.EASING_INOUTSINE, 0.6, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+				loop(w, "scale", v3(1.18, 1.18), gui.EASING_INOUTSINE, 0.6)
 			end
 			if not fed[id] then kit.icon(g, 0, 22, 18, "famine") end
 		end
 		-- crossings near the army that a fleet has closed
 		for _, l in ipairs(cv.closed_lanes or {}) do
 			local a, b = S.far and S.far[l.a], S.far and S.far[l.b]
-			if l.a == sel.province or l.b == sel.province or math.min(a and a.cost or 99, b and b.cost or 99) <= 10 then
+			if not (province(cv, l.a).fogged and province(cv, l.b).fogged) and
+				(l.a == sel.province or l.b == sel.province or math.min(a and a.cost or 99, b and b.cost or 99) <= 10) then
 				local ax, ay = center_of(S, l.a)
 				local bx, by = center_of(S, l.b)
 				local n = kit.icon(S.badge_dyn, (ax + bx) / 2, (ay + by) / 2, 30 * ui, "blockade")
-				gui.animate(n, "scale", v3(1.14, 1.14), gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+				loop(n, "scale", v3(1.14, 1.14), gui.EASING_INOUTSINE, 0.7)
 			end
 		end
 		if S.march then
@@ -1132,20 +1160,15 @@ local function section(parent, y, title)
 	kit.box({ parent = parent, x = PX + PW / 2, y = y - 11, w = PW - 40, h = 1, image = "white", color = theme.rule })
 end
 
-local function province_panel(S, cv, P)
-	local p = province(cv, S.sel_prov)
-	if not p then return end
-	local me = cv.player_country
-	local owner = country_by_id(cv, p.owner)
+local function province_details(S, cv, P, p, y)
+	if p.fogged then
+		section(P, y, T("cl.fog.title", "Fog of war"))
+		kit.text({ parent = P, x = LEFT, y = y - 54, w = PW - 38, h = 70, wrap = true, scale = 0.94,
+			text = T("cl.fog.explain", "Move an army here or to a neighbouring province to see local forces and the state of the city.") })
+		return y - 122
+	end
 	local controller = country_by_id(cv, p.controller)
-	local top = CARD_TOP - 24
-	kit.standard(P, { x = LEFT + 15, y = top - 13, w = 34, country = owner })
-	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 110, h = 30, font = "heading", scale = 0.76, text = fmt.place(p), color = theme.gold_soft })
-	kit.fit_text(title, PW - 130, 0.76, 0.42)
-	local sub = F("cl.prov.owner_line", "%s · %s · %s", fmt.country(owner), fmt.terrain(p.terrain), fmt.culture(p.culture))
-	local subt = kit.text({ parent = P, x = LEFT + 40, y = top - 25, w = PW - 80, h = 18, text = sub, color = theme.ink_soft })
-	kit.fit_text(subt, PW - 80, 1, 0.6)
-	local y = top - 54
+	local mine = p.owner == cv.player_country and p.controller == cv.player_country
 	if p.occupied and controller then
 		kit.icon(P, LEFT + 9, y, 20, "occupied")
 		kit.text({ parent = P, x = LEFT + 24, y = y, w = PW - 60, h = 18, text = F("cl.prov.occupied", "Occupied by %s", fmt.country(controller)), color = theme.red })
@@ -1235,7 +1258,6 @@ local function province_panel(S, cv, P)
 		end
 	end
 	y = y - 50
-	local mine = p.owner == me and p.controller == me
 	if (p.build_queued or "") ~= "" then
 		kit.icon(P, LEFT + 9, y, 18, "hourglass")
 		local bt = kit.text({ parent = P, x = LEFT + 22, y = y, w = PW - 150, h = 18,
@@ -1259,6 +1281,23 @@ local function province_panel(S, cv, P)
 		y = y - 26
 	end
 	y = y - 6
+	return y
+end
+
+local function province_panel(S, cv, P)
+	local p = province(cv, S.sel_prov)
+	if not p then return end
+	local me = cv.player_country
+	local owner = country_by_id(cv, p.owner)
+	local top = CARD_TOP - 24
+	kit.standard(P, { x = LEFT + 15, y = top - 13, w = 34, country = owner })
+	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 110, h = 30, font = "heading", scale = 0.76, text = fmt.place(p), color = theme.gold_soft })
+	kit.fit_text(title, PW - 130, 0.76, 0.42)
+	local sub = F("cl.prov.owner_line", "%s · %s · %s", fmt.country(owner), fmt.terrain(p.terrain), fmt.culture(p.culture))
+	local subt = kit.text({ parent = P, x = LEFT + 40, y = top - 25, w = PW - 80, h = 18, text = sub, color = theme.ink_soft })
+	kit.fit_text(subt, PW - 80, 1, 0.6)
+	local y = province_details(S, cv, P, p, top - 54)
+	local mine = p.owner == me and p.controller == me
 	if mine then
 		local can = planning(S)
 		kit.button({ id = "city", parent = P, x = BX1, y = y, w = HALF, h = 36, icon = scenario_info(S, cv).realm and "capital" or "farm",
@@ -1449,10 +1488,12 @@ local function march_popover(S, cv, P)
 	kit.text({ parent = g, x = -98, y = 13, w = 90, h = 22, font = "label", scale = 1.05, text = fmt.int(own.men) })
 	local fc = foe.country or target.controller
 	kit.standard(g, { x = 120, y = 13, w = 30, country = country_by_id(cv, fc) })
-	kit.text({ parent = g, x = 98, y = 13, w = 90, h = 22, font = "label", scale = 1.05, pivot = gui.PIVOT_E, text = foe.men > 0 and fmt.int(foe.men) or "—" })
-	kit.icon(g, 0, 13, 28, foe.men > 0 and "battle" or (hostile and "siege" or "march"))
+	kit.text({ parent = g, x = 98, y = 13, w = 90, h = 22, font = "label", scale = 1.05, pivot = gui.PIVOT_E, text = target.fogged and "?" or foe.men > 0 and fmt.int(foe.men) or "—" })
+	kit.icon(g, 0, 13, 28, target.fogged and "march" or foe.men > 0 and "battle" or (hostile and "siege" or "march"))
 	local line, col
-	if not hostile and foe.men == 0 then
+	if target.fogged then
+		line, col = T("cl.fog.unknown", "Enemy strength unknown"), theme.gold_soft
+	elseif not hostile and foe.men == 0 then
 		line = F("cl.tip.cost", "Movement %d · seasons: %d", cost, seasons)
 		col = theme.gold_soft
 		if not supply_area(cv, cv.player_country)[mr.target] then line, col = line .. " · " .. T("cl.tip.no_supply", "Beyond our supply"), theme.red_dark end
@@ -1463,7 +1504,7 @@ local function march_popover(S, cv, P)
 		line = (target.max_resilience or 0) > 0 and F("cl.march.siege", "Siege: defence %d", target.resilience or 0) or T("cl.march.open", "Nobody defends the city")
 		col = theme.gold_soft
 	end
-	if seasons > 1 and (hostile or foe.men > 0) then line = line .. " · " .. F("cl.march.seasons", "seasons: %d", seasons) end
+	if seasons > 1 and (target.fogged or hostile or foe.men > 0) then line = line .. " · " .. F("cl.march.seasons", "seasons: %d", seasons) end
 	local lt = kit.text({ parent = g, x = 0, y = -18, w = 290, h = 18, pivot = gui.PIVOT_CENTER, text = line, color = col })
 	kit.fit_text(lt, 290, 1, 0.6)
 	local touch = kit.view.touch
@@ -1594,6 +1635,7 @@ local function refresh_tip(S, cv)
 		local p = S.hover_prov and province(cv, S.hover_prov)
 		if not p then return end
 		add(fmt.province(p) .. " · " .. fmt.country(country_by_id(cv, p.controller)), theme.gold_soft)
+		if p.fogged then add(T("cl.fog.unknown", "Enemy strength unknown"), theme.ink_soft) end
 		local men, order, enemy = {}, {}, false
 		for _, a in ipairs(cv.armies or {}) do
 			if a.alive and a.province == p.id then
@@ -1617,6 +1659,8 @@ local function refresh_tip(S, cv)
 				add(F("cl.tip.cost", "Movement %d · seasons: %d", cost, seasons), theme.ink_soft)
 				if not supply_area(cv, cv.player_country)[p.id] then add(T("cl.tip.no_supply", "Beyond our supply"), theme.red_dark) end
 				if kit.view.touch then  -- a long press only tells
+				elseif p.fogged then
+					add(T("cl.tip.march", "Right click: march here"), theme.gold_soft)
 				elseif enemy then
 					add(T("cl.tip.fight", "Right click: march and fight"), theme.red_dark)
 				elseif hostile_to(cv, cv.player_country, p.id) then
@@ -1673,8 +1717,10 @@ local function goal_progress(S, cv)
 end
 
 function M.refresh(S)
-	local cv = cv_of(S)
+	local cv = S.map_cv
 	if not cv or S.batch then return end
+	if S.sel_army and not selected_army(S, cv) then S.sel_army, S.march, S.way = nil, nil, nil end
+	if S.hover_army and cv.hidden_armies[S.hover_army] then S.hover_army = nil end
 	update_reach(S, cv)
 	local me = player(cv)
 	local warning
@@ -1758,10 +1804,11 @@ function M.set_order(S, a, path, siege, text)
 end
 
 function M.select_army(S, army_id)
+	if army_id and S.map_cv.hidden_armies[army_id] then return end
 	S.sel_army = army_id
 	S.march, S.way = nil, nil
 	M.refresh(S)
-	local a = army_id and selected_army(S, cv_of(S))
+	local a = army_id and selected_army(S, S.map_cv)
 	if a then M.show_point(S, center_of(S, a.province)) end
 end
 
@@ -1897,7 +1944,7 @@ function M.send(S, pid)
 		return true
 	end
 	-- a finger is less exact than a mouse, so every march asks first
-	if kit.view.touch or hostile_to(cv, cv.player_country, pid) then
+	if kit.view.touch or province(S.map_cv, pid).fogged or hostile_to(cv, cv.player_country, pid) then
 		S.march = { path = path, target = pid }
 		M.refresh(S)
 	else
@@ -2003,7 +2050,7 @@ function M.end_peek(S)
 	if not S.peek then return end
 	S.peek = nil
 	S.hover_prov, S.hover_army = nil, nil
-	local cv = cv_of(S)
+	local cv = S.map_cv
 	if cv then
 		refresh_map(S, cv)
 		refresh_tip(S, cv)
@@ -2029,7 +2076,7 @@ function M.map_hover(S, x, y, finger)
 	if pid ~= S.hover_prov or id ~= S.hover_army then
 		local moved = pid ~= S.hover_prov
 		S.hover_prov, S.hover_army = pid, id
-		local cv = cv_of(S)
+		local cv = S.map_cv
 		if cv then
 			if moved then
 				refresh_map(S, cv)
@@ -2043,7 +2090,7 @@ end
 function M.set_shift(S, down)
 	if S.shift == down then return end
 	S.shift = down
-	local cv = cv_of(S)
+	local cv = S.map_cv
 	if cv and S.reach and not S.march then
 		refresh_paths(S, cv)
 		refresh_tip(S, cv)
@@ -2422,7 +2469,7 @@ end
 
 -- Plays on the map what has changed since the last look at it, then calls `done`.
 function M.show_turn(S, done, battle_at)
-	local cv = cv_of(S)
+	local cv = S.map_cv
 	local from = S.turn_from
 	S.turn_from = living.look(cv)
 	S.replay = from and not S.batch and S.app.settings.replay ~= false and living.plan(S, cv, from, battle_at, not battle_at and S.fought or nil) or nil
@@ -2528,7 +2575,7 @@ function M.end_season(S)
 		M.check_event(S)
 		return
 	end
-	S.turn_from = living.look(v.campaign)
+	S.turn_from = living.look(S.map_cv)
 	if not M.command(S, "commit_orders", {}) then return end
 	S.sel_army, S.sel_prov, S.march, S.way = nil, nil, nil, nil
 	S.auto_season = false

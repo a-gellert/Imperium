@@ -707,6 +707,67 @@ SIM_TEST(horse_rides_round_and_strikes_from_behind) {
 }
 
 // The player's own example: archers stand in front, shoot, fall back in time, and the foot goes forward.
+SIM_TEST(withdraw_keeps_archers_in_separate_files) {
+    for (Side side : {Side::A, Side::B}) {
+        const auto y = [side](int metres) { return (side == Side::A ? metres : 240 - metres) * kM; };
+        Duel d;
+        d.spec.extended = true;
+        d.add(side, 2, {128 * kM, y(110)}, hold_order());
+        d.add(side, 2, {172 * kM, y(110)}, hold_order());
+        d.add(side, 0, {150 * kM, y(65)}, hold_order());
+        d.add(side == Side::A ? Side::B : Side::A, 0, {150 * kM, y(130)}, hold_order());
+        Battle b = d.start();
+        for (auto token : {1ULL, 2ULL})
+            SIM_CHECK(b.command({token, order_of(OrderType::Withdraw), -1}).ok());
+        Frame f;
+        for (int t = 0; t < 810; ++t) {
+            b.step();
+            b.write_frame(f);
+            for (int i = 0; i < 2; ++i) {
+                SIM_CHECK_EQ(b.unit_view(i).x_mm, (128 + i * 44) * kM);
+                SIM_CHECK_EQ(b.unit_view(i).heading_mdeg, side == Side::A ? 90000 : 270000);
+                if (t == 100) SIM_CHECK((f.items[i].flags & 256u) != 0);
+            }
+        }
+        for (int i = 0; i < 2; ++i) {
+            // Two 4 m half-depths + 4 m clearance, within the two-step stopping distance.
+            SIM_CHECK(std::abs(b.unit_view(i).y_mm - y(53)) <= 170);
+            SIM_CHECK(b.order_view(i).type == OrderType::Hold);
+        }
+    }
+}
+
+SIM_TEST(rear_move_keeps_front_in_contact) {
+    Duel d;
+    d.spec.extended = true;
+    d.add(Side::A, 0, {180 * kM, 115 * kM}, hold_order());
+    d.add(Side::B, 0, {180 * kM, 125 * kM}, hold_order());
+    Battle b = d.start();
+    SIM_CHECK(b.unit_view(0).in_contact);
+    SIM_CHECK(b.command({1, order_of(OrderType::Move, {{180 * kM, 90 * kM}}), -1}).ok());
+    for (int t = 0; t < 750; ++t) {
+        b.step();
+        SIM_CHECK_EQ(b.unit_view(0).heading_mdeg, 90000);
+    }
+    SIM_CHECK(!b.unit_view(0).in_contact);
+    SIM_CHECK(std::abs(b.unit_view(0).y_mm - 90 * kM) <= 65);
+}
+
+SIM_TEST(withdraw_reserves_space_at_field_edge) {
+    Duel d;
+    d.spec.extended = true;
+    d.add(Side::A, 2, {180 * kM, 45 * kM}, hold_order());
+    d.add(Side::A, 2, {180 * kM, 58 * kM}, hold_order());
+    d.add(Side::B, 0, {180 * kM, 190 * kM}, hold_order());
+    Battle b = d.start();
+    for (auto token : {1ULL, 2ULL})
+        SIM_CHECK(b.command({token, order_of(OrderType::Withdraw), -1}).ok());
+    for (int t = 0; t < 650; ++t) b.step();
+    SIM_CHECK(b.unit_view(0).y_mm >= 14000);
+    SIM_CHECK(b.unit_view(1).y_mm - b.unit_view(0).y_mm >= 11000);
+    SIM_CHECK(b.unit_view(1).y_mm < 40000);
+}
+
 SIM_TEST(orders_during_the_battle) {
     auto make = [] {
         Duel d;

@@ -133,7 +133,7 @@ enum class OrderType : std::uint8_t {
     Reserve = 4,
     // Extended rules only.
     Move = 5,      // goes to the points, past the enemy if it can, and stands there
-    Withdraw = 6,  // leaves the fight: marksmen behind the line, the others some way back
+    Withdraw = 6,  // leaves the fight in its own file unless an explicit destination was given
     Skirmish = 7,  // marksmen: into range, shoot, draw back behind the line before the enemy comes
     Raid = 8,      // horse: strikes, rides off when the charge is spent, strikes again
     Charge = 9,    // a run at the enemy: faster and harder, but it tires
@@ -292,7 +292,7 @@ struct FrameItem {
     std::int32_t morale_milli = 0;
     // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back, bit 4: surrounded,
     // bit 5: still waits for its moment (a delay or a reserve), bit 6: an order is on its way to it,
-    // bit 7: shields together
+    // bit 7: shields together, bit 8: stepping back in formation
     std::uint32_t flags = 0;
     Ranks ranks = Ranks::Normal;
 };

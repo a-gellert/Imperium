@@ -11,7 +11,9 @@ local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local deploy = require("lua.screens.deploy")
 local command = require("lua.screens.command")
+local formation = require("lua.screens.formation")
 local aftermath = require("lua.screens.aftermath")
+local sprites = require("lua.battle_sprites")
 
 local M = {}
 
@@ -79,15 +81,26 @@ local function extent(formation, ranks)
 end
 local FULL_VIEW = { x = FIELD_W_MM / 2, y = FIELD_H_MM / 2, zoom = 1 }
 
+-- The field and the units are Defold sprites; the world anchor of the GUI layers gives the
+-- plane offset/scale they line up with (see main/game.render_script and battle_sprites.script).
+local function sync_view(S)
+	local p, k = gui.get_position(S.world), gui.get_scale(S.world).x
+	sprites.set_world(p.x, p.y, k)
+	sprites.set_field({
+		anim = S.field_anim or "field_meadow",
+		x = FX0 + FW / 2, y = 332,
+		w = S.field_w or (FW + 4), h = S.field_h or 640,
+		flip = S.field_flip == true,
+		tint = S.field_tint or theme.white,
+	})
+end
+
 function M.new(app)
 	local S = { app = app, gateway = app.gateway }
 	S.root = kit.layer()
-	kit.box({ parent = S.root, x = 640, y = 332, w = 4000, h = 4000, image = "white", color = theme.rgb(24, 15, 9) })
 	-- the field and what moves on it; the side panel; the top bar: docked by M.layout
 	S.world = kit.layer(S.root)
-	S.field_root = kit.layer(S.world)
 	S.plan_root = kit.layer(S.world)   -- the zone of the player at deployment, later the front line
-	S.unit_root = kit.layer(S.world)
 	S.label_root = kit.layer(S.world)
 	S.chrome_root = kit.layer(S.root)
 	S.ground_low = kit.box({ parent = S.chrome_root, x = 640, y = 0, w = 10, h = 10, image = "white", color = theme.rgb(24, 15, 9) })  -- under the orders of an upright phone
@@ -95,10 +108,7 @@ function M.new(app)
 	S.g_left, S.g_right = kit.group(S.chrome_root), kit.group(S.chrome_root)
 	S.panel_dyn = kit.layer(S.root)
 	S.modal_root = kit.layer(S.root)
-
-	-- the picture runs a little past the field of the core, up to the bars
-	S.field = kit.box({ parent = S.field_root, x = FX0 + FW / 2, y = 332, w = FW + 4, h = 640, image = "field_meadow", texture = "fields" })
-	S.river_root = kit.group(S.field_root, 0, 0)
+	S.field_anim, S.field_tint, S.field_flip = "field_meadow", theme.white, false
 
 	kit.panel(S.g_side, PX + PW / 2, PY + PH / 2, PW, PH)
 	local top_y = theme.TOP_Y + theme.TOP_H / 2
@@ -188,7 +198,8 @@ function M.layout(S)
 		S.on_field = function(_, y) return y > low and y <= S.bar_bottom end
 		S.bar_bottom = top
 		kit.anchor(S.world, PX / 2, 332, 640, (top + low) / 2, z)
-		gui.set_size(S.field, v3(640 * PICTURE, 640))
+		S.field_w, S.field_h = 640 * PICTURE, 640
+		sync_view(S)
 		gui.set_size(S.ground_low, v3(4000, 2000))
 		gui.set_position(S.ground_low, v3(640, low - 1000))
 		gui.set_enabled(S.ground_low, true)
@@ -206,7 +217,8 @@ function M.layout(S)
 	local z = math.min(fw / PX, free / 664)
 	kit.anchor(S.world, PX / 2, 332, v.x0 + fw / 2, v.y0 + free / 2, z)
 	local h = math.max(640, free / z, (fw / z + 4) / PICTURE)
-	gui.set_size(S.field, v3(h * PICTURE, h))
+	S.field_w, S.field_h = h * PICTURE, h
+	sync_view(S)
 	if S.leaf then pages.place(S.leaf) end
 end
 
@@ -216,18 +228,20 @@ function M.relabel(S)
 	deploy.draw(S)
 end
 
-function M.show(S, on) gui.set_enabled(S.root, on) end
+function M.show(S, on)
+	gui.set_enabled(S.root, on)
+	sprites.show(on)
+end
 
 local function clear_units(S)
-	kit.delete(S.units_group)
+	sprites.clear()
+	for _, u in pairs(S.units or {}) do
+		if u.mark_node then gui.cancel_animations(u.mark_node) end
+	end
 	kit.delete(S.labels_group)
-	S.units_group = kit.group(S.unit_root, 0, 0)
-	S.ground = kit.group(S.units_group, 0, 0)   -- the fallen
-	S.men = kit.group(S.units_group, 0, 0)
-	S.air = kit.group(S.units_group, 0, 0)      -- dust and missiles
 	S.labels_group = kit.group(S.label_root, 0, 0)
 	S.units, S.order = {}, {}
-	S.fleeing, S.fallen = {}, {}
+	S.fleeing, S.fallen, S.effects = {}, {}, {}
 	S.fx = 0
 	S.time = 0
 	kit.delete(S.front_group)
@@ -237,15 +251,15 @@ local function clear_units(S)
 end
 
 local function draw_rivers(S, rivers)
-	kit.delete(S.river_root)
-	S.river_root = kit.group(S.field_root, 0, 0)
 	for _, r in ipairs(rivers or {}) do
 		local _, y = mm_to_px(S, 0, r.y_mm)
-		kit.box({ parent = S.river_root, x = FX0 + FW / 2, y = y, w = FW * 1.8, h = 18, image = "water", texture = "battle" })
+		sprites.spawn({ proto = "ground", anim = "water", nw = 128, nh = 32,
+			x = FX0 + FW / 2, y = y, w = FW * 1.8, h = 18, z = sprites.Z.ground })
 		for _, fd in ipairs(r.fords or {}) do
 			local x0 = mm_to_px(S, fd.x_min_mm, 0)
 			local x1 = mm_to_px(S, fd.x_max_mm, 0)
-			kit.box({ parent = S.river_root, x = (x0 + x1) / 2, y = y, w = x1 - x0, h = 22, image = "ford", texture = "battle" })
+			sprites.spawn({ proto = "ground", anim = "ford", nw = 64, nh = 32,
+				x = (x0 + x1) / 2, y = y, w = x1 - x0, h = 22, z = sprites.Z.ground })
 		end
 	end
 end
@@ -261,9 +275,10 @@ local function set_landscape(S, p, season)
 		if p.coast and name == "plains" then name = "coast" end
 		if season == "winter" then name = name .. "_winter" end
 	end
-	gui.play_flipbook(S.field, "field_" .. name)
-	gui.set_color(S.field, season == "autumn" and theme.rgb(255, 238, 206) or theme.white)
-	gui.set_scale(S.field, vmath.vector3(p and p.id % 2 == 1 and -1 or 1, 1, 1))
+	S.field_anim = "field_" .. name
+	S.field_tint = season == "autumn" and theme.rgb(255, 238, 206) or theme.white
+	S.field_flip = p ~= nil and p.id % 2 == 1
+	sync_view(S)
 	print("SMOKE:FIELD " .. name)
 end
 
@@ -528,6 +543,7 @@ end
 local function mark(u, name)
 	if u.mark == name then return end
 	u.mark = name
+	if u.mark_node then gui.cancel_animations(u.mark_node) end
 	kit.delete(u.mark_node)
 	u.mark_node = nil
 	if not name then return end
@@ -556,10 +572,10 @@ function M.refresh_frame(S)
 			S.order[#S.order + 1] = u
 		end
 		local ranks = math.floor(flat[idx + 4] / 4)
-		if u.ranks ~= ranks then
+		local changed = u.ranks ~= ranks
+		if changed then
 			-- the men fall in again: fewer rows in wide ranks, more in deep ones
-			for _, m in ipairs(u.soldiers) do gui.delete_node(m.node) end
-			u.soldiers, u.ready, u.ranks = {}, false, ranks
+			u.ranks = ranks
 			u.rows = math.max(1, u.file + (ranks == 1 and -1 or ranks == 2 and (u.file > 2 and 2 or 1) or 0))
 			u.cols = math.ceil(u.full / u.rows)
 		end
@@ -571,8 +587,10 @@ function M.refresh_frame(S)
 		u.y = math.max(FY0 + 20, math.min(FY0 + FH - 20, y))
 		u.heading = math.rad(flat[idx + 3] / 1000) + (S.flip and math.pi or 0)
 		u.hw, u.hd = ext.hw * PX_PER_MM * S.cam.zoom, ext.hd * PX_PER_MM * S.cam.zoom * 1.35
+		if changed and u.ready then formation.ranks(u) end
 		u.contact, u.moved = flags % 2 == 1, math.floor(flags / 2) % 2 == 1
 		u.charging, u.pushed = math.floor(flags / 4) % 2 == 1, math.floor(flags / 8) % 2 == 1
+		u.stepping_back = math.floor(flags / 256) % 2 == 1
 		u.routed = status == 1
 		local fights = S.view and S.view.phase == "fighting" and not u.routed
 		mark(u, fights and (math.floor(flags / 16) % 2 == 1 and "siege" or math.floor(flags / 32) % 2 == 1 and "hourglass") or nil)
@@ -594,63 +612,63 @@ function M.refresh_frame(S)
 	M.refresh_clock(S)
 end
 
--- ---------------------------------------------------------------------- soldiers
+-- ---------------------------------------------------------------------- soldiers (sprites)
 
-local function turn(node, rad)
-	gui.set_rotation(node, vmath.vector3(0, 0, math.deg(rad) - 90))
-end
-
-local function drop_fx(S)
-	return function(_, node)
-		S.fx = S.fx - 1
-		gui.delete_node(node)
-	end
+local function add_effect(S, e)
+	S.fx = S.fx + 1
+	S.effects[#S.effects + 1] = e
+	return e
 end
 
 local function dust(S, x, y, size, alpha, life)
 	if S.fx >= 110 then return end
-	S.fx = S.fx + 1
-	local n = kit.box({ parent = S.air, x = x, y = y, w = size, h = size, image = "dust", texture = "battle", color = vmath.vector4(0.88, 0.92, 0.94, alpha * 0.85) })
-	gui.set_rotation(n, vmath.vector3(0, 0, rnd(360)))
-	gui.animate(n, "scale", v3(1.9, 1.9), gui.EASING_OUTQUAD, life)
-	gui.animate(n, "color.w", 0, gui.EASING_INQUAD, life, 0, drop_fx(S))
+	local it = sprites.spawn({ proto = "fx", anim = "dust", nw = 64, nh = 64, x = x, y = y,
+		w = size, h = size, rot = math.rad(rnd(360)), z = sprites.Z.dust,
+		tint = vmath.vector4(0.88, 0.92, 0.94, alpha * 0.85) })
+	add_effect(S, { kind = "dust", it = it, t = 0, dur = life, w0 = size, h0 = size, alpha0 = alpha * 0.85 })
 end
 
 local function missile(S, x0, y0, x1, y1, stone)
 	if S.fx >= 110 then return end
-	S.fx = S.fx + 1
 	local z = S.cam.zoom
-	local n
+	local it
 	if stone then
-		n = kit.box({ parent = S.air, x = x0, y = y0, w = 4 * z, h = 4 * z, image = "circle", color = theme.rgb(60, 52, 44) })
+		it = sprites.spawn({ proto = "ui", anim = "circle", nw = 64, nh = 64, x = x0, y = y0,
+			w = 4 * z, h = 4 * z, z = sprites.Z.missile, tint = theme.rgb(60, 52, 44) })
 	else
-		n = kit.box({ parent = S.air, x = x0, y = y0, w = 5 * z, h = 18 * z, image = "arrow_shaft", texture = "battle" })
-		turn(n, math.atan2(y1 - y0, x1 - x0))
+		it = sprites.spawn({ proto = "fx", anim = "arrow_shaft", nw = 6, nh = 24, x = x0, y = y0,
+			w = 5 * z, h = 18 * z, rot = math.atan2(y1 - y0, x1 - x0) - math.pi / 2, z = sprites.Z.missile })
 	end
 	local far = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
-	gui.animate(n, "position", v3(x1, y1), gui.EASING_LINEAR, 0.25 + far / 420, rnd() * 0.35, drop_fx(S))
+	add_effect(S, { kind = "missile", it = it, t = 0, delay = rnd() * 0.35, dur = 0.25 + far / 420,
+		x0 = x0, y0 = y0, x1 = x1, y1 = y1 })
 end
 
 -- A soldier who fell stays on the ground; the oldest marks disappear first.
 local function lay_down(S, x, y)
 	local z = S.cam.zoom
-	local n = kit.box({ parent = S.ground, x = x, y = y, w = 14 * z, h = 14 * z, image = "fallen", texture = "battle", color = vmath.vector4(1, 1, 1, 0.8) })
-	gui.set_rotation(n, vmath.vector3(0, 0, rnd(360)))
-	S.fallen[#S.fallen + 1] = n
-	if #S.fallen > 260 then gui.delete_node(table.remove(S.fallen, 1)) end
+	local it = sprites.spawn({ proto = "ground", anim = "fallen", nw = 16, nh = 16, x = x, y = y,
+		w = 14 * z, h = 14 * z, rot = math.rad(rnd(360)), z = sprites.Z.ground,
+		tint = vmath.vector4(1, 1, 1, 0.8) })
+	S.fallen[#S.fallen + 1] = it
+	if #S.fallen > 260 then sprites.kill(table.remove(S.fallen, 1)) end
 end
 
 local function muster(S, u)
 	local k = S.cam.zoom * (u.horse and 0.78 or u.fw > 20 and 0.72 or 0.6)
 	local image = sprite_of(u)
+	local nw, nh = u.fw, u.fh
+	if u.fw > 20 then nw, nh = 40, 52 end  -- elephants, chariots, ballistae are drawn larger than their box
 	local n = math.max(1, math.ceil(u.full * math.min(1, u.men / u.start)))
 	for i = 1, n do
 		local col, row = (i - 1) % u.cols, math.floor((i - 1) / u.cols)
+		local seed = rnd() * 6.28
 		u.soldiers[i] = {
-			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = rnd() * 6.28, jx = (rnd() - 0.5) * 3, jy = (rnd() - 0.5) * 3,
-			node = kit.box({ parent = S.men, x = u.x, y = u.y, w = u.fw * k, h = u.fh * k, image = image, texture = "battle", color = u.color }),
+			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = seed, jx = (rnd() - 0.5) * 3, jy = (rnd() - 0.5) * 3,
+			pace = 1 + 0.16 * math.cos(seed), response = 8 + 3 * math.sin(seed),
+			spr = sprites.spawn({ proto = "soldier", anim = image, nw = nw, nh = nh, x = u.x, y = u.y,
+				w = u.fw * k, h = u.fh * k, rot = u.heading - math.pi / 2, z = sprites.Z.unit, tint = u.color }),
 		}
-		gui.set_material(u.soldiers[i].node, "soldier")
 	end
 end
 
@@ -660,23 +678,49 @@ local function scatter(S, u)
 	for _, m in ipairs(u.soldiers) do
 		local ang = back + (rnd() - 0.5) * 1.9
 		local v = (u.horse and 62 or 34) * (0.7 + rnd() * 0.6) * S.cam.zoom
-		if u.fw == 20 then gui.set_color(m.node, ROUTED) end  -- beasts and engines keep their looks
-		turn(m.node, ang)
-		S.fleeing[#S.fleeing + 1] = { node = m.node, x = m.x or u.x, y = m.y or u.y, vx = math.cos(ang) * v, vy = math.sin(ang) * v, life = 4 + rnd() * 4, wait = rnd() * 0.6 }
+		if u.fw == 20 then m.spr.tint = ROUTED end  -- beasts and engines keep their looks
+		m.x, m.y, m.facing = m.x or u.x, m.y or u.y, m.facing or u.heading
+		m.spr.x, m.spr.y, m.spr.rot = m.x, m.y, m.facing - math.pi / 2
+		m.escape, m.speed, m.life, m.wait = ang, v, 4 + rnd() * 4, rnd() * 0.6
+		S.fleeing[#S.fleeing + 1] = m
 	end
 	u.soldiers = {}
 	gui.animate(u.tag, "euler.z", u.low and -80 or 80, gui.EASING_INQUAD, 0.8)
 	gui.animate(u.tag, "scale", vmath.vector3(0.01, 0.01, 1), gui.EASING_INQUAD, 0.6, 0.7, function(_, node) gui.set_enabled(node, false) end)
 end
 
-local pos = vmath.vector3()
-
 local function spark(S, x, y)
 	if S.fx >= 110 then return end
-	S.fx = S.fx + 1
 	local s = (3 + rnd(4)) * S.cam.zoom
-	local n = kit.box({ parent = S.air, x = x, y = y, w = s, h = s, image = "circle", color = theme.rgb(255, 244, 200, 0.95) })
-	gui.animate(n, "scale", v3(0.2, 0.2), gui.EASING_INQUAD, 0.22, 0, drop_fx(S))
+	local it = sprites.spawn({ proto = "ui", anim = "circle", nw = 64, nh = 64, x = x, y = y,
+		w = s, h = s, z = sprites.Z.spark, tint = theme.rgb(255, 244, 200, 0.95) })
+	add_effect(S, { kind = "spark", it = it, t = 0, dur = 0.22, w0 = s, h0 = s })
+end
+
+local function update_effects(S, dt)
+	for i = #S.effects, 1, -1 do
+		local e = S.effects[i]
+		e.t = e.t + dt
+		local p = (e.t - (e.delay or 0)) / e.dur
+		if p < 0 then p = 0 elseif p > 1 then p = 1 end
+		local it = e.it
+		if e.kind == "dust" then
+			local sc = 1 + 0.9 * (1 - (1 - p) * (1 - p))
+			it.w, it.h = e.w0 * sc, e.h0 * sc
+			it.tint = vmath.vector4(it.tint.x, it.tint.y, it.tint.z, e.alpha0 * (1 - p * p))
+		elseif e.kind == "missile" then
+			it.x = e.x0 + (e.x1 - e.x0) * p
+			it.y = e.y0 + (e.y1 - e.y0) * p
+		elseif e.kind == "spark" then
+			local sc = 1 - 0.8 * p * p
+			it.w, it.h = e.w0 * sc, e.h0 * sc
+		end
+		if e.t >= (e.delay or 0) + e.dur then
+			sprites.kill(it)
+			table.remove(S.effects, i)
+			S.fx = S.fx - 1
+		end
+	end
 end
 
 -- The enemy a regiment is at blows with: where he is seen from here (ahead, to the right) and how much
@@ -733,16 +777,15 @@ local function animate_unit(S, u, dt, active)
 		if u.soldiers[i].row > 0 then i = math.min(i, rnd(#u.soldiers)) end
 		local m = table.remove(u.soldiers, i)
 		lay_down(S, m.x or u.x, m.y or u.y)
-		gui.delete_node(m.node)
+		sprites.kill(m.spr)
 	end
 	local ch, sh = math.cos(u.heading), math.sin(u.heading)
-	local turned = fresh or math.abs(u.heading - (u.shown or 0)) > 0.03
-	if turned then u.shown = u.heading end
+	formation.update(u, dt, active)
 	local loose = (100 - u.pct) / 100
 	local follow = fresh and 1 or 1 - math.exp(-dt * (u.contact and 6 or 8))
 	local step = 2 * u.hd / u.rows
 	local foe, air, right, wide, ahead
-	if u.contact then foe, air, right, wide, ahead = opponent(S, u) end
+	if u.contact and not u.backing then foe, air, right, wide, ahead = opponent(S, u) end
 	-- only who looks at him steps up to him
 	local meets = foe and ahead > 0 and air < 34 * z
 	if not u.contact then u.struck = nil
@@ -756,7 +799,7 @@ local function animate_unit(S, u, dt, active)
 	for _, m in ipairs(u.soldiers) do
 		local along = m.fx * u.hw + m.jx * z
 		local depth = u.hd - (m.row + 0.5) * step + m.jy * z
-		if u.contact then
+		if u.contact and not u.backing then
 			-- the front bends, thins out where the regiment wavers, and the first rank lunges
 			depth = depth + (math.sin(m.fx * 2.3 + u.phase) * 6 + math.sin(m.fx * 5.3 - u.phase + t * 0.5) * 3) * z
 			along = along + math.sin(m.fx * 8 + u.phase * 2) * 10 * loose * z
@@ -774,22 +817,27 @@ local function animate_unit(S, u, dt, active)
 				end
 			end
 			if m.row == 0 and active then depth = depth + math.max(0, math.sin(t * 7 + m.seed)) * 5 * z end
-		elseif u.moved and active then
-			depth = depth + math.sin(t * 9 + m.seed) * 1.1 * z
-			along = along + math.sin(m.fx * 4 + u.phase + t * 0.6) * 1.5 * z
+		elseif active and (u.moved or u.gather > 0) then
+			local stride = t * (u.backing and 7 or 9) * m.pace + m.seed
+			local weight = u.moved and 1 or u.gather
+			depth = depth + math.sin(stride) * (u.backing and 0.85 or 1.1) * weight * z
+			along = along + math.sin(m.fx * 4 + u.phase + t * 0.6) * (u.backing and 0.4 or 1.5) * weight * z
+			along = along * (1 - u.gather * 0.32)
+			depth = depth + u.gather * (depth * 0.25 + m.jy * 2 * z)
 		end
-		local tx = u.x + ch * depth + sh * along
-		local ty = u.y + sh * depth - ch * along
+		local tx = u.x + u.line_cos * depth + u.line_sin * along
+		local ty = u.y + u.line_sin * depth - u.line_cos * along
 		if m.kx then
 			tx, ty = tx + m.kx, ty + m.ky
 			m.kx, m.ky = m.kx * fade, m.ky * fade
 			if m.kx * m.kx + m.ky * m.ky < 0.2 then m.kx, m.ky = nil, nil end
 		end
-		m.x = m.x and m.x + (tx - m.x) * follow or tx
-		m.y = m.y and m.y + (ty - m.y) * follow or ty
-		pos.x, pos.y = m.x, m.y
-		gui.set_position(m.node, pos)
-		if turned then turn(m.node, u.heading) end
+		formation.step(u, m, tx, ty, z, dt, active)
+	end
+	formation.space(u, z, dt)
+	for _, m in ipairs(u.soldiers) do
+		local it = m.spr
+		if it then it.x, it.y, it.rot = m.x, m.y, m.facing - math.pi / 2 end
 	end
 	-- the banner stands behind the regiment
 	local by = u.y + (u.low and -1 or 1) * (u.hd + 36)
@@ -813,18 +861,19 @@ local function animate_unit(S, u, dt, active)
 	u.dust = u.dust - dt
 	if u.dust <= 0 then
 		local side = (rnd() * 2 - 1) * u.hw
-		if u.contact then
+		if u.contact and not u.backing then
 			u.dust = 0.22 + rnd() * 0.2
 			dust(S, u.x + ch * u.hd + sh * side, u.y + sh * u.hd - ch * side, (22 + rnd(18)) * z, 0.5, 1.3)
 		elseif u.moved then
 			u.dust = u.charging and 0.05 or u.horse and 0.09 or 0.5
-			dust(S, u.x - ch * u.hd * 1.3 + sh * side, u.y - sh * u.hd * 1.3 - ch * side, (u.horse and 30 or 18) * z, u.horse and 0.95 or 0.5, u.horse and 1.5 or 1)
+			local trail = u.hd * (u.backing and -1.3 or 1.3)
+			dust(S, u.x - ch * trail + sh * side, u.y - sh * trail - ch * side, (u.horse and 30 or 18) * z, u.horse and 0.95 or 0.5, u.horse and 1.5 or 1)
 		else
 			u.dust = 0.3
 		end
 	end
 	local shot = MISSILES[u.type]
-	if shot and not u.contact then
+	if shot and not u.contact and not u.stepping_back then
 		u.volley = u.volley - dt
 		if u.volley <= 0 then
 			u.volley = 1.1 + rnd() * 0.5
@@ -908,8 +957,8 @@ local function animate_front(S, dt, on)
 end
 
 local function animate(S, dt)
-	if not S.units then return end
-	local fighting = S.view and S.view.phase == "fighting" and not S.skipping and not S.paused
+	if not S.units or S.paused then return end
+	local fighting = S.view and S.view.phase == "fighting" and not S.skipping
 	local quick = fighting and math.min(2, 0.6 + 0.4 * S.speed) or 1
 	dt = math.min(dt, 0.05) * quick
 	S.time = S.time + dt
@@ -926,21 +975,26 @@ local function animate(S, dt)
 	end
 	for _, u in ipairs(S.order) do animate_unit(S, u, dt, fighting) end
 	animate_front(S, dt, S.view and S.view.phase == "fighting")
+	update_effects(S, dt)
 	for i = #S.fleeing, 1, -1 do
 		local m = S.fleeing[i]
 		m.wait = m.wait - dt
 		if m.wait <= 0 then
 			m.life = m.life - dt
-			m.x, m.y = m.x + m.vx * dt, m.y + m.vy * dt
+			formation.face(m, m.escape, dt)
+			local step = m.speed * dt * math.max(0, math.cos(m.escape - m.facing))
+			m.x, m.y = m.x + math.cos(m.facing) * step, m.y + math.sin(m.facing) * step
 		end
 		local out = m.x < FX0 + 6 or m.x > FX0 + FW - 6 or m.y < FY0 + 8 or m.y > FY0 + FH - 8
 		if m.life <= 0 or out then
-			gui.delete_node(m.node)
+			sprites.kill(m.spr)
 			table.remove(S.fleeing, i)
 		else
-			pos.x, pos.y = m.x, m.y
-			gui.set_position(m.node, pos)
-			if m.life < 1.2 then gui.set_color(m.node, vmath.vector4(1, 1, 1, m.life / 1.2)) end
+			local it = m.spr
+			if it then
+				it.x, it.y, it.rot = m.x, m.y, m.facing - math.pi / 2
+				if m.life < 1.2 then it.tint = vmath.vector4(1, 1, 1, m.life / 1.2) end
+			end
 		end
 	end
 end

@@ -200,6 +200,7 @@ struct Unit {
 
     // Per-tick flags.
     bool moved = false;
+    bool backing = false;
     bool fought = false;
     bool pushed = false;
 
@@ -219,6 +220,8 @@ struct Unit {
     std::int32_t raid_since = 0;
     std::int32_t impetus = 0;   // % on top of the charge, from the order to charge
     std::int32_t reform_until = 0;
+    bool manual_withdraw = false;  // maintain the file for an explicit withdrawal
+    bool pending_withdraw = false;
     bool has_pending = false;   // an order on its way
     std::int32_t pending_at = 0;
     OrderSpec pending;
@@ -439,6 +442,7 @@ struct Battle::Impl {
     bool slide(int i, Vec2 dir, std::int64_t step);
     void fold(int i, Formation formation);
     bool draw_back(int i);
+    Vec2 retreat_slot(int i, std::int64_t distance) const;
     void watch(int i);
     Vec2 behind_the_line(int i, bool& found) const;
     int choose_target(int i) const;
@@ -807,6 +811,12 @@ std::int32_t angle_between(std::int32_t a, std::int32_t b) {
 bool is_foot(const Unit& u) {
     return (u.traits & (kMounted | kTraitRanged | kTraitElephant | kTraitDogs)) == 0;
 }
+
+// Foot and dismounted shooters can walk backwards into the rear sector.
+bool can_backstep(const Unit& u, Vec2 to) {
+    return !(u.traits & (kMounted | kTraitDogs | kTraitElephant | kTraitArtillery)) &&
+           angle_between(u.rect.heading_mdeg, heading_between(u.rect.center, to)) >= 120000;
+}
 }  // namespace
 
 // Moves without turning, straight or along one of the axes.
@@ -926,7 +936,9 @@ bool Battle::Impl::march(int i, Vec2 to, bool backwards) {
     const Vec2 way = unit_dir(to - u.rect.center, len);
     fold(i, Formation::Column);
     if (backwards) {
-        slide(i, way, std::min(len, speed_of(u) * 2 / 3));
+        // Light missile troops need their normal pace to clear the front.
+        const auto pace = (u.traits & kTraitRanged) ? speed_of(u) : speed_of(u) * 2 / 3;
+        u.backing = slide(i, way, std::min(len, pace));
     } else {
         move_toward_point(i, to, true);
         if (!u.moved && u.rect.heading_mdeg == heading) slide(i, way, std::min(len, speed_of(u) / 2));  // no room to turn
@@ -950,17 +962,18 @@ bool Battle::Impl::march(int i, Vec2 to, bool backwards) {
 bool Battle::Impl::along_the_route(int i) {
     Unit& u = units[i];
     if (static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size()) return false;
+    const Vec2 wp = u.order.waypoints[u.waypoint_index];
+    const bool backwards = u.order.type == OrderType::Move && can_backstep(u, wp);
     // Barred from the front or met by an enemy who has come for it: it has to fight its way through.
-    if (any_enemy_in_contact(i)) {
+    if (!backwards && any_enemy_in_contact(i)) {
         if (u.blocked >= 12) return false;
         for (int j = 0; j < static_cast<int>(units.size()); ++j) {
             if (units[j].side != u.side && effective(j) && units[j].target_index == i && within(i, j, reach()) && faces(u, units[j]) && faces(units[j], u)) return false;
         }
     }
     if ((u.traits & kMounted) == 0 && u.order.type != OrderType::Move && any_enemy_in_contact(i)) return false;
-    const Vec2 wp = u.order.waypoints[u.waypoint_index];
     const std::int64_t step = speed_of(u);
-    const bool on_way = march(i, wp);
+    const bool on_way = march(i, wp, backwards);
     // A corner is passed when it is near enough: nobody walks back for the last metre.
     const std::int64_t near = u.waypoint_index + 1 == static_cast<std::int32_t>(u.order.waypoints.size()) ? step : 4000;
     if (center_dist2(u.rect.center, wp) <= near * near) u.waypoint_index += 1;
@@ -1121,6 +1134,37 @@ void Battle::Impl::raid(int i) {
     u.run_mm = 0;
 }
 
+// Allies may pass through each other, but must not
+// finish on top of a stationary regiment or another withdrawal destination.
+Vec2 Battle::Impl::retreat_slot(int i, std::int64_t distance) const {
+    const Unit& u = units[i];
+    const auto from = u.rect.center;
+    const int home = u.side == Side::A ? -1 : 1;
+    const auto room = (home < 0 ? from.y : spec.field.height_mm - from.y) - 14000;
+    if (room <= 0 || distance <= 0) return from;
+    distance = std::min(distance, room);
+    Rect slot = u.rect;
+    slot.half_d += 4000;  // room between the last rank and the next line
+    auto free = [&](std::int64_t d) {
+        slot.center.y = from.y + home * d;
+        for (int j = 0; j < static_cast<int>(units.size()); ++j) {
+            const Unit& v = units[j];
+            if (j == i || v.side != u.side || !effective(j)) continue;
+            Rect other = v.rect;
+            if (v.has_goal) other.center = v.goal;
+            else if (v.has_fallback) other.center = v.fallback_point;
+            if (overlaps(slot, other)) return false;
+        }
+        return can_place(i, slot.center);
+    };
+    // Prefer a second line farther back; shorten the withdrawal near the edge.
+    for (auto d = distance; d <= std::min(room, distance + 36000); d += 2000)
+        if (free(d)) return slot.center;
+    for (auto d = distance - 2000; d > 0; d -= 2000)
+        if (free(d)) return slot.center;
+    return from;
+}
+
 // Behind the nearest foot of its own; without any, a good way back.
 Vec2 Battle::Impl::behind_the_line(int i, bool& found) const {
     const Unit& u = units[i];
@@ -1149,15 +1193,19 @@ bool Battle::Impl::draw_back(int i) {
     const std::int64_t step = speed_of(u);
     if (center_dist2(u.rect.center, u.goal) <= step * step * 4 || (u.blocked > 20 && !any_enemy_in_contact(i))) {
         u.has_goal = false;
-        u.settle = true;
+        const int foe = nearest_effective_enemy(i);
+        u.settle = !u.manual_withdraw || (foe >= 0 && !faces(u, units[foe]));
+        u.manual_withdraw = false;
         u.broke_off = false;
         u.blocked = 0;
         u.riding = false;
         return false;
     }
-    // Foot steps back with its face to an enemy that is near; the others turn and go.
+    // Keep the front throughout a rearward withdrawal, including archers and
+    // slingers. Crossing a range threshold must not trigger an about-face.
     const int foe = nearest_effective_enemy(i);
-    const bool facing = foe >= 0 && is_foot(u) && faces(u, units[foe]) && within(i, foe, 60000);
+    const bool facing = u.manual_withdraw ? can_backstep(u, u.goal)
+        : foe >= 0 && is_foot(u) && faces(u, units[foe]) && within(i, foe, 60000);
     if (!facing) turn_in_place(i, heading_between(u.rect.center, u.goal));  // turning tail is quick
     if (march(i, u.goal, facing)) return true;
     fight(i, false);
@@ -1338,6 +1386,7 @@ Status Battle::Impl::check(const BattleCommand& c) const {
 void Battle::Impl::send(int i, const OrderSpec& order, std::int32_t ranks) {
     Unit& u = units[i];
     u.has_pending = true;
+    u.pending_withdraw = false;
     u.pending = order;
     if (ranks >= 0) u.pending_ranks = ranks;
     u.pending_at = tick + 10 + (100 - u.discipline) / 2 + (any_enemy_in_contact(i) ? 20 : 0);
@@ -1354,6 +1403,7 @@ void Battle::Impl::obey(int i) {
     u.has_pending = false;
     if (u.status != UnitOutcome::Active) return;
     u.order = std::move(u.pending);
+    u.manual_withdraw = u.pending_withdraw;
     if (u.pending_ranks >= 0) reform(i, static_cast<Ranks>(u.pending_ranks));
     u.pending_ranks = -1;
     if (u.order.type == OrderType::Advance && !u.order.waypoints.empty()) u.order.type = OrderType::Flank;
@@ -1374,9 +1424,10 @@ void Battle::Impl::obey(int i) {
     if (u.order.type == OrderType::Withdraw) {
         bool found = false;
         const std::int64_t home = u.side == Side::A ? -1 : 1;
-        u.goal = !u.order.waypoints.empty() ? u.order.waypoints.back()
-                 : (u.traits & kTraitRanged) ? behind_the_line(i, found)
-                                             : Vec2{u.rect.center.x, clamp_i64(u.rect.center.y + home * 45000, 14000, spec.field.height_mm - 14000)};
+        if (!u.order.waypoints.empty()) u.goal = u.order.waypoints.back();
+        else if (u.manual_withdraw) u.goal = retreat_slot(i, 45000);
+        else if (u.traits & kTraitRanged) u.goal = behind_the_line(i, found);
+        else u.goal = Vec2{u.rect.center.x, clamp_i64(u.rect.center.y + home * 45000, 14000, spec.field.height_mm - 14000)};
         u.has_goal = true;
     }
 }
@@ -2082,6 +2133,7 @@ void Battle::Impl::step() {
     ++tick;
     for (Unit& u : units) {
         u.moved = false;
+        u.backing = false;
         u.fought = false;
         if (tick % kTicksPerSecond == 1) u.pushed = false;
     }
@@ -2420,7 +2472,11 @@ Status Battle::check(const BattleCommand& c) const { return impl_->check(c); }
 
 Status Battle::command(const BattleCommand& c) {
     Status st = impl_->check(c);
-    if (st.ok()) impl_->send(impl_->token_index.at(c.token), c.order, c.ranks);
+    if (st.ok()) {
+        const int i = impl_->token_index.at(c.token);
+        impl_->send(i, c.order, c.ranks);
+        impl_->units[i].pending_withdraw = c.order.type == OrderType::Withdraw;
+    }
     return st;
 }
 
@@ -2496,7 +2552,8 @@ void Battle::write_frame(Frame& out) const {
         it.flags = (impl_->any_enemy_in_contact(i) ? 1u : 0u) | (u.moved ? 2u : 0u) |
                    (u.charge_until > impl_->tick ? 4u : 0u) | (u.pushed ? 8u : 0u) | (u.surrounded ? 16u : 0u) |
                    (!impl_->order_running(i) || (u.order.type == OrderType::Reserve && !u.reserve_activated) ? 32u : 0u) |
-                   (u.has_pending ? 64u : 0u) | (u.order.type == OrderType::Brace ? 128u : 0u);
+                   (u.has_pending ? 64u : 0u) | (u.order.type == OrderType::Brace ? 128u : 0u) |
+                   (u.backing ? 256u : 0u);
         it.ranks = u.ranks;
         out.items.push_back(it);
     }

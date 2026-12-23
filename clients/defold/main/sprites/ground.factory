@@ -1,0 +1,2 @@
+prototype: "/main/sprites/ground.go"
+load_dynamically: false

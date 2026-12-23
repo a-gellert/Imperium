@@ -1,0 +1,141 @@
+-- Turns the logical battle sprites in lua/battle_sprites.lua into pooled Defold sprite components.
+-- One game object per sprite, recycled through per-prototype pools; no GUI nodes and no gui.animate.
+
+local view = require("lua.battle_sprites")
+
+local FACTORY = {
+	soldier = "#soldier_factory",
+	ground = "#ground_factory",
+	fx = "#fx_factory",
+	ui = "#ui_factory",
+	field = "#field_factory",
+}
+
+local pos = vmath.vector3()
+local scl = vmath.vector3()
+
+local function pool_of(self, proto)
+	local p = self.pools[proto]
+	if not p then
+		p = {}
+		self.pools[proto] = p
+	end
+	return p
+end
+
+local function attach(self, it)
+	local id
+	local pool = pool_of(self, it.proto)
+	local pooled = false
+	if #pool > 0 then
+		id = pool[#pool]
+		pool[#pool] = nil
+		pooled = true
+	else
+		id = factory.create(FACTORY[it.proto], vmath.vector3(it.x or 0, it.y or 0, it.z or 0))
+	end
+	it.id = id
+	it.url = msg.url(nil, id, "sprite")
+	it.disabled = false
+	it.a_anim, it.a_x, it.a_y, it.a_z, it.a_rot = nil, nil, nil, nil, nil
+	it.a_sx, it.a_sy, it.a_flip = nil, nil, nil
+	it.a_tr, it.a_tg, it.a_tb, it.a_ta = nil, nil, nil, nil
+	if pooled then msg.post(id, "enable") end
+end
+
+local function sync(self, it)
+	if it.dead then return end
+	if not it.id then attach(self, it) end
+	if it.disabled then
+		msg.post(it.id, "enable")
+		it.disabled = false
+	end
+	local url = it.url
+	if it.anim and it.anim ~= it.a_anim then
+		sprite.play_flipbook(url, hash(it.anim))
+		it.a_anim, it.a_flip = it.anim, nil
+	end
+	local w = self.world.x + (it.x or 0) * self.world.s
+	local y = self.world.y + (it.y or 0) * self.world.s
+	local z = it.z or 0
+	if it.a_x ~= w or it.a_y ~= y or it.a_z ~= z then
+		pos.x, pos.y, pos.z = w, y, z
+		go.set_position(pos, it.id)
+		it.a_x, it.a_y, it.a_z = w, y, z
+	end
+	local rot = it.rot or 0
+	if it.a_rot ~= rot then
+		if rot == 0 then
+			go.set_rotation(vmath.quat(), it.id)
+		else
+			go.set_rotation(vmath.quat_rotation_z(rot), it.id)
+		end
+		it.a_rot = rot
+	end
+	local flip = it.flip == true
+	if it.a_flip ~= flip then
+		sprite.set_hflip(url, flip)
+		it.a_flip = flip
+	end
+	local sx = (it.w or it.nw) / it.nw * self.world.s
+	local sy = (it.h or it.nh) / it.nh * self.world.s
+	if it.a_sx ~= sx or it.a_sy ~= sy then
+		scl.x, scl.y, scl.z = sx, sy, 1
+		go.set_scale(scl, it.id)
+		it.a_sx, it.a_sy = sx, sy
+	end
+	local tint = it.tint
+	if tint then
+		if it.a_tr ~= tint.x or it.a_tg ~= tint.y or it.a_tb ~= tint.z or it.a_ta ~= tint.w then
+			go.set(url, "tint", tint)
+			it.a_tr, it.a_tg, it.a_tb, it.a_ta = tint.x, tint.y, tint.z, tint.w
+		end
+	end
+end
+
+function init(self)
+	self.pools = {}
+	self.world = view.world
+	self.hidden = nil
+end
+
+function update(self, dt)
+	-- visibility is controlled by the battle screen (show/hide)
+	if not view.visible then
+		if not self.hidden then
+			self.hidden = true
+			for _, it in ipairs(view.items) do
+				if it.id and not it.disabled then
+					msg.post(it.id, "disable")
+					it.disabled = true
+				end
+			end
+			local f = view.field
+			if f and f.id and not f.disabled then
+				msg.post(f.id, "disable")
+				f.disabled = true
+			end
+		end
+		return
+	end
+	self.hidden = false
+
+	-- recycle logical items that the battle screen removed
+	local items = view.items
+	for i = #items, 1, -1 do
+		local it = items[i]
+		if it.dead then
+			if it.id then
+				msg.post(it.id, "disable")
+				local pool = pool_of(self, it.proto)
+				pool[#pool + 1] = it.id
+				it.id, it.url, it.disabled = nil, nil, false
+			end
+			table.remove(items, i)
+		end
+	end
+
+	local f = view.field
+	if f then sync(self, f) end
+	for i = 1, #items do sync(self, items[i]) end
+end
