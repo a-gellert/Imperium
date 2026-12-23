@@ -255,6 +255,20 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   Исходники лежат в `tools/art/icons/` на пяти листах по 4×4 ячейки. Порядок значков и три символа
   управления заданы в `tools/art/icons.js`. Внизу превью показаны размеры 18, 24 и 30 пикселей.
 
+## Редактор данных
+
+`tools/editor/editor.html` открывается двойным щелчком в Edge или Chrome, сервер не нужен. Нажмите «Выбрать папку Imperium»
+и разрешите менять файлы: редактор читает и пишет прямо в проект. В других браузерах изменённые файлы скачиваются.
+
+- Что правит: страны, провинции (с картой), армии, войны и отношения, войска, постройки, реформы, товары, богов, события,
+  законы, цели, черты, имена, стили ИИ, все числа правил, меню кампаний, «Два брода», базовый пакет и все тексты (ru/en).
+  Цвета стран, картины событий и список кампаний берутся из `theme.lua`, `politics.lua` и `campaigns.lua`.
+- Сценарии и общие тексты сохраняются сразу в обе копии (`content/` и `clients/defold/data/`); неизменённые строки файлов не трогаются.
+- «Ошибок» вверху повторяет проверки `campaign_load.cpp`. Поменялись границы или ссылки в загрузчике — поправить
+  `NUM`, `eachRef` и `check` в редакторе. Проверка: `node tools/editor/test_editor.js`.
+- После правок: пересобрать клиент (`clients/defold/build_web.ps1`) и, если менялся сценарий, контрольные суммы в `campaign_tests.cpp`.
+- Провинции нельзя добавить или переименовать из редактора: их очертания рисует `tools/art/gen_art.js`.
+
 
 ## Структура
 
@@ -279,7 +293,8 @@ content/examples/campanian_guard/  пример мода (§9): манифест
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (кампания: сезон/партии),
-                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), art/ (gen_art.js, vases.js, canvas.js, png.js)
+                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), art/ (gen_art.js, vases.js, canvas.js, png.js),
+                editor/ (editor.html — редактор данных, test_editor.js)
 clients/defold/ Клиент Defold: main/ (hud.gui + hud.gui_script — приложение), lua/screens/ (menu, campaign, battle),
                 lua/ui/ (theme, kit, fmt), lua/ (gateway, store, l10n, chronicle), assets/ (арт и атласы),
                 fonts/ (Source Sans Pro + OFL), sim_ext/ (нативное расширение), data/ (сценарии, maps/, locales/)
