@@ -636,7 +636,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     for (CampaignArmyState& a : s.armies) a.baggage_milli = s.ledger.balance(a.baggage_account);
 
     const std::uint32_t wars_count = r.u32();
-    if (wars_count > 64) return io_error("invalid_wars");
+    if (wars_count > 1024) return io_error("invalid_wars");
     s.wars.clear();
     for (std::uint32_t i = 0; i < wars_count; ++i) {
         CampaignWarState ws;
@@ -664,7 +664,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     });
 
     const std::uint32_t base_rel_count = r.u32();
-    if (base_rel_count > 256) return io_error("invalid_relations");
+    if (base_rel_count > 1024) return io_error("invalid_relations");
     s.base_relations.clear();
     for (std::uint32_t i = 0; i < base_rel_count; ++i) {
         const std::uint32_t a = r.u32(), b = r.u32();
@@ -692,7 +692,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         s.relation_effects.push_back(std::move(e));
     }
     const std::uint32_t alliance_count = r.u32();
-    if (alliance_count > 64) return io_error("invalid_alliances");
+    if (alliance_count > 1024) return io_error("invalid_alliances");
     s.alliances.clear();
     for (std::uint32_t i = 0; i < alliance_count; ++i) {
         const std::uint32_t a = r.u32(), b = r.u32();
@@ -703,7 +703,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     s.alliances.erase(std::unique(s.alliances.begin(), s.alliances.end()), s.alliances.end());
 
     const std::uint32_t trade_count = r.u32();
-    if (trade_count > 64) return io_error("invalid_trades");
+    if (trade_count > 1024) return io_error("invalid_trades");
     s.trades.clear();
     for (std::uint32_t i = 0; i < trade_count; ++i) {
         CampaignTradeState t;
@@ -742,7 +742,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         s.claims.push_back(c);
     }
     const std::uint32_t embassy_count = r.u32();
-    if (embassy_count > 256) return io_error("invalid_embassies");
+    if (embassy_count > 1024) return io_error("invalid_embassies");
     s.last_embassy.clear();
     for (std::uint32_t i = 0; i < embassy_count; ++i) {
         const std::uint32_t a = r.u32(), b = r.u32(), last = r.u32();
@@ -793,7 +793,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
     s.world.frozen_armies.clear();
     for (std::uint32_t i = 0; i < frozen_army_count; ++i) s.world.frozen_armies.insert(r.u64());
     const std::uint32_t pending_count = r.u32();
-    if (pending_count > 64) return io_error("invalid_pending_encounters");
+    if (pending_count > 256) return io_error("invalid_pending_encounters");
     s.pending_encounters.clear();
     for (std::uint32_t i = 0; i < pending_count; ++i) {
         strategy::EncounterRequest req;

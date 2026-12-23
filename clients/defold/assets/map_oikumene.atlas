@@ -1,0 +1,1800 @@
+images {
+  image: "/assets/maps/oikumene_base.png"
+}
+images {
+  image: "/assets/maps/oikumene_snow.png"
+}
+images {
+  image: "/assets/maps/oikumene_p1.png"
+}
+images {
+  image: "/assets/maps/oikumene_p2.png"
+}
+images {
+  image: "/assets/maps/oikumene_p3.png"
+}
+images {
+  image: "/assets/maps/oikumene_p4.png"
+}
+images {
+  image: "/assets/maps/oikumene_p5.png"
+}
+images {
+  image: "/assets/maps/oikumene_p6.png"
+}
+images {
+  image: "/assets/maps/oikumene_p7.png"
+}
+images {
+  image: "/assets/maps/oikumene_p8.png"
+}
+images {
+  image: "/assets/maps/oikumene_p9.png"
+}
+images {
+  image: "/assets/maps/oikumene_p10.png"
+}
+images {
+  image: "/assets/maps/oikumene_p11.png"
+}
+images {
+  image: "/assets/maps/oikumene_p12.png"
+}
+images {
+  image: "/assets/maps/oikumene_p13.png"
+}
+images {
+  image: "/assets/maps/oikumene_p14.png"
+}
+images {
+  image: "/assets/maps/oikumene_p15.png"
+}
+images {
+  image: "/assets/maps/oikumene_p16.png"
+}
+images {
+  image: "/assets/maps/oikumene_p17.png"
+}
+images {
+  image: "/assets/maps/oikumene_p18.png"
+}
+images {
+  image: "/assets/maps/oikumene_p19.png"
+}
+images {
+  image: "/assets/maps/oikumene_p20.png"
+}
+images {
+  image: "/assets/maps/oikumene_p21.png"
+}
+images {
+  image: "/assets/maps/oikumene_p22.png"
+}
+images {
+  image: "/assets/maps/oikumene_p23.png"
+}
+images {
+  image: "/assets/maps/oikumene_p24.png"
+}
+images {
+  image: "/assets/maps/oikumene_p25.png"
+}
+images {
+  image: "/assets/maps/oikumene_p26.png"
+}
+images {
+  image: "/assets/maps/oikumene_p27.png"
+}
+images {
+  image: "/assets/maps/oikumene_p28.png"
+}
+images {
+  image: "/assets/maps/oikumene_p29.png"
+}
+images {
+  image: "/assets/maps/oikumene_p30.png"
+}
+images {
+  image: "/assets/maps/oikumene_p31.png"
+}
+images {
+  image: "/assets/maps/oikumene_p32.png"
+}
+images {
+  image: "/assets/maps/oikumene_p33.png"
+}
+images {
+  image: "/assets/maps/oikumene_p34.png"
+}
+images {
+  image: "/assets/maps/oikumene_p35.png"
+}
+images {
+  image: "/assets/maps/oikumene_p36.png"
+}
+images {
+  image: "/assets/maps/oikumene_p37.png"
+}
+images {
+  image: "/assets/maps/oikumene_p38.png"
+}
+images {
+  image: "/assets/maps/oikumene_p39.png"
+}
+images {
+  image: "/assets/maps/oikumene_p40.png"
+}
+images {
+  image: "/assets/maps/oikumene_p41.png"
+}
+images {
+  image: "/assets/maps/oikumene_p42.png"
+}
+images {
+  image: "/assets/maps/oikumene_p43.png"
+}
+images {
+  image: "/assets/maps/oikumene_p44.png"
+}
+images {
+  image: "/assets/maps/oikumene_p45.png"
+}
+images {
+  image: "/assets/maps/oikumene_p46.png"
+}
+images {
+  image: "/assets/maps/oikumene_p47.png"
+}
+images {
+  image: "/assets/maps/oikumene_p48.png"
+}
+images {
+  image: "/assets/maps/oikumene_p49.png"
+}
+images {
+  image: "/assets/maps/oikumene_p50.png"
+}
+images {
+  image: "/assets/maps/oikumene_p51.png"
+}
+images {
+  image: "/assets/maps/oikumene_p52.png"
+}
+images {
+  image: "/assets/maps/oikumene_p53.png"
+}
+images {
+  image: "/assets/maps/oikumene_p54.png"
+}
+images {
+  image: "/assets/maps/oikumene_p55.png"
+}
+images {
+  image: "/assets/maps/oikumene_p56.png"
+}
+images {
+  image: "/assets/maps/oikumene_p57.png"
+}
+images {
+  image: "/assets/maps/oikumene_p58.png"
+}
+images {
+  image: "/assets/maps/oikumene_p59.png"
+}
+images {
+  image: "/assets/maps/oikumene_p60.png"
+}
+images {
+  image: "/assets/maps/oikumene_p61.png"
+}
+images {
+  image: "/assets/maps/oikumene_p62.png"
+}
+images {
+  image: "/assets/maps/oikumene_p63.png"
+}
+images {
+  image: "/assets/maps/oikumene_p64.png"
+}
+images {
+  image: "/assets/maps/oikumene_p65.png"
+}
+images {
+  image: "/assets/maps/oikumene_p66.png"
+}
+images {
+  image: "/assets/maps/oikumene_p67.png"
+}
+images {
+  image: "/assets/maps/oikumene_p68.png"
+}
+images {
+  image: "/assets/maps/oikumene_p69.png"
+}
+images {
+  image: "/assets/maps/oikumene_p70.png"
+}
+images {
+  image: "/assets/maps/oikumene_p71.png"
+}
+images {
+  image: "/assets/maps/oikumene_p72.png"
+}
+images {
+  image: "/assets/maps/oikumene_p73.png"
+}
+images {
+  image: "/assets/maps/oikumene_p74.png"
+}
+images {
+  image: "/assets/maps/oikumene_p75.png"
+}
+images {
+  image: "/assets/maps/oikumene_p76.png"
+}
+images {
+  image: "/assets/maps/oikumene_p77.png"
+}
+images {
+  image: "/assets/maps/oikumene_p78.png"
+}
+images {
+  image: "/assets/maps/oikumene_p79.png"
+}
+images {
+  image: "/assets/maps/oikumene_p80.png"
+}
+images {
+  image: "/assets/maps/oikumene_p81.png"
+}
+images {
+  image: "/assets/maps/oikumene_p82.png"
+}
+images {
+  image: "/assets/maps/oikumene_p83.png"
+}
+images {
+  image: "/assets/maps/oikumene_p84.png"
+}
+images {
+  image: "/assets/maps/oikumene_p85.png"
+}
+images {
+  image: "/assets/maps/oikumene_p86.png"
+}
+images {
+  image: "/assets/maps/oikumene_p87.png"
+}
+images {
+  image: "/assets/maps/oikumene_p88.png"
+}
+images {
+  image: "/assets/maps/oikumene_p89.png"
+}
+images {
+  image: "/assets/maps/oikumene_p90.png"
+}
+images {
+  image: "/assets/maps/oikumene_p91.png"
+}
+images {
+  image: "/assets/maps/oikumene_p92.png"
+}
+images {
+  image: "/assets/maps/oikumene_p93.png"
+}
+images {
+  image: "/assets/maps/oikumene_p94.png"
+}
+images {
+  image: "/assets/maps/oikumene_p95.png"
+}
+images {
+  image: "/assets/maps/oikumene_p96.png"
+}
+images {
+  image: "/assets/maps/oikumene_p97.png"
+}
+images {
+  image: "/assets/maps/oikumene_p98.png"
+}
+images {
+  image: "/assets/maps/oikumene_p99.png"
+}
+images {
+  image: "/assets/maps/oikumene_p100.png"
+}
+images {
+  image: "/assets/maps/oikumene_p101.png"
+}
+images {
+  image: "/assets/maps/oikumene_p102.png"
+}
+images {
+  image: "/assets/maps/oikumene_p103.png"
+}
+images {
+  image: "/assets/maps/oikumene_p104.png"
+}
+images {
+  image: "/assets/maps/oikumene_p105.png"
+}
+images {
+  image: "/assets/maps/oikumene_p106.png"
+}
+images {
+  image: "/assets/maps/oikumene_p107.png"
+}
+images {
+  image: "/assets/maps/oikumene_p108.png"
+}
+images {
+  image: "/assets/maps/oikumene_p109.png"
+}
+images {
+  image: "/assets/maps/oikumene_p110.png"
+}
+images {
+  image: "/assets/maps/oikumene_p111.png"
+}
+images {
+  image: "/assets/maps/oikumene_p112.png"
+}
+images {
+  image: "/assets/maps/oikumene_p113.png"
+}
+images {
+  image: "/assets/maps/oikumene_p114.png"
+}
+images {
+  image: "/assets/maps/oikumene_p115.png"
+}
+images {
+  image: "/assets/maps/oikumene_p116.png"
+}
+images {
+  image: "/assets/maps/oikumene_p117.png"
+}
+images {
+  image: "/assets/maps/oikumene_p118.png"
+}
+images {
+  image: "/assets/maps/oikumene_p119.png"
+}
+images {
+  image: "/assets/maps/oikumene_p120.png"
+}
+images {
+  image: "/assets/maps/oikumene_p121.png"
+}
+images {
+  image: "/assets/maps/oikumene_p122.png"
+}
+images {
+  image: "/assets/maps/oikumene_p123.png"
+}
+images {
+  image: "/assets/maps/oikumene_p124.png"
+}
+images {
+  image: "/assets/maps/oikumene_p125.png"
+}
+images {
+  image: "/assets/maps/oikumene_p126.png"
+}
+images {
+  image: "/assets/maps/oikumene_p127.png"
+}
+images {
+  image: "/assets/maps/oikumene_p128.png"
+}
+images {
+  image: "/assets/maps/oikumene_p129.png"
+}
+images {
+  image: "/assets/maps/oikumene_p130.png"
+}
+images {
+  image: "/assets/maps/oikumene_p131.png"
+}
+images {
+  image: "/assets/maps/oikumene_p132.png"
+}
+images {
+  image: "/assets/maps/oikumene_p133.png"
+}
+images {
+  image: "/assets/maps/oikumene_p134.png"
+}
+images {
+  image: "/assets/maps/oikumene_p135.png"
+}
+images {
+  image: "/assets/maps/oikumene_p136.png"
+}
+images {
+  image: "/assets/maps/oikumene_p137.png"
+}
+images {
+  image: "/assets/maps/oikumene_p138.png"
+}
+images {
+  image: "/assets/maps/oikumene_p139.png"
+}
+images {
+  image: "/assets/maps/oikumene_p140.png"
+}
+images {
+  image: "/assets/maps/oikumene_p141.png"
+}
+images {
+  image: "/assets/maps/oikumene_p142.png"
+}
+images {
+  image: "/assets/maps/oikumene_p143.png"
+}
+images {
+  image: "/assets/maps/oikumene_p144.png"
+}
+images {
+  image: "/assets/maps/oikumene_p145.png"
+}
+images {
+  image: "/assets/maps/oikumene_p146.png"
+}
+images {
+  image: "/assets/maps/oikumene_p147.png"
+}
+images {
+  image: "/assets/maps/oikumene_p148.png"
+}
+images {
+  image: "/assets/maps/oikumene_p149.png"
+}
+images {
+  image: "/assets/maps/oikumene_p150.png"
+}
+images {
+  image: "/assets/maps/oikumene_b1_2.png"
+}
+images {
+  image: "/assets/maps/oikumene_b1_3.png"
+}
+images {
+  image: "/assets/maps/oikumene_b1_4.png"
+}
+images {
+  image: "/assets/maps/oikumene_b101_103.png"
+}
+images {
+  image: "/assets/maps/oikumene_b101_105.png"
+}
+images {
+  image: "/assets/maps/oikumene_b102_104.png"
+}
+images {
+  image: "/assets/maps/oikumene_b102_107.png"
+}
+images {
+  image: "/assets/maps/oikumene_b102_114.png"
+}
+images {
+  image: "/assets/maps/oikumene_b103_104.png"
+}
+images {
+  image: "/assets/maps/oikumene_b103_105.png"
+}
+images {
+  image: "/assets/maps/oikumene_b103_106.png"
+}
+images {
+  image: "/assets/maps/oikumene_b104_106.png"
+}
+images {
+  image: "/assets/maps/oikumene_b104_107.png"
+}
+images {
+  image: "/assets/maps/oikumene_b105_106.png"
+}
+images {
+  image: "/assets/maps/oikumene_b105_108.png"
+}
+images {
+  image: "/assets/maps/oikumene_b106_108.png"
+}
+images {
+  image: "/assets/maps/oikumene_b107_114.png"
+}
+images {
+  image: "/assets/maps/oikumene_b109_110.png"
+}
+images {
+  image: "/assets/maps/oikumene_b110_112.png"
+}
+images {
+  image: "/assets/maps/oikumene_b111_112.png"
+}
+images {
+  image: "/assets/maps/oikumene_b113_114.png"
+}
+images {
+  image: "/assets/maps/oikumene_b113_120.png"
+}
+images {
+  image: "/assets/maps/oikumene_b113_125.png"
+}
+images {
+  image: "/assets/maps/oikumene_b114_125.png"
+}
+images {
+  image: "/assets/maps/oikumene_b115_116.png"
+}
+images {
+  image: "/assets/maps/oikumene_b118_119.png"
+}
+images {
+  image: "/assets/maps/oikumene_b118_120.png"
+}
+images {
+  image: "/assets/maps/oikumene_b118_121.png"
+}
+images {
+  image: "/assets/maps/oikumene_b119_120.png"
+}
+images {
+  image: "/assets/maps/oikumene_b122_123.png"
+}
+images {
+  image: "/assets/maps/oikumene_b122_124.png"
+}
+images {
+  image: "/assets/maps/oikumene_b123_124.png"
+}
+images {
+  image: "/assets/maps/oikumene_b124_125.png"
+}
+images {
+  image: "/assets/maps/oikumene_b126_127.png"
+}
+images {
+  image: "/assets/maps/oikumene_b126_134.png"
+}
+images {
+  image: "/assets/maps/oikumene_b127_134.png"
+}
+images {
+  image: "/assets/maps/oikumene_b127_135.png"
+}
+images {
+  image: "/assets/maps/oikumene_b130_131.png"
+}
+images {
+  image: "/assets/maps/oikumene_b13_111.png"
+}
+images {
+  image: "/assets/maps/oikumene_b13_16.png"
+}
+images {
+  image: "/assets/maps/oikumene_b13_26.png"
+}
+images {
+  image: "/assets/maps/oikumene_b131_133.png"
+}
+images {
+  image: "/assets/maps/oikumene_b131_139.png"
+}
+images {
+  image: "/assets/maps/oikumene_b131_140.png"
+}
+images {
+  image: "/assets/maps/oikumene_b133_140.png"
+}
+images {
+  image: "/assets/maps/oikumene_b134_135.png"
+}
+images {
+  image: "/assets/maps/oikumene_b135_136.png"
+}
+images {
+  image: "/assets/maps/oikumene_b136_137.png"
+}
+images {
+  image: "/assets/maps/oikumene_b139_140.png"
+}
+images {
+  image: "/assets/maps/oikumene_b140_141.png"
+}
+images {
+  image: "/assets/maps/oikumene_b14_138.png"
+}
+images {
+  image: "/assets/maps/oikumene_b141_142.png"
+}
+images {
+  image: "/assets/maps/oikumene_b145_148.png"
+}
+images {
+  image: "/assets/maps/oikumene_b146_147.png"
+}
+images {
+  image: "/assets/maps/oikumene_b146_148.png"
+}
+images {
+  image: "/assets/maps/oikumene_b147_148.png"
+}
+images {
+  image: "/assets/maps/oikumene_b149_150.png"
+}
+images {
+  image: "/assets/maps/oikumene_b16_24.png"
+}
+images {
+  image: "/assets/maps/oikumene_b16_26.png"
+}
+images {
+  image: "/assets/maps/oikumene_b17_19.png"
+}
+images {
+  image: "/assets/maps/oikumene_b17_20.png"
+}
+images {
+  image: "/assets/maps/oikumene_b17_21.png"
+}
+images {
+  image: "/assets/maps/oikumene_b18_149.png"
+}
+images {
+  image: "/assets/maps/oikumene_b18_19.png"
+}
+images {
+  image: "/assets/maps/oikumene_b18_20.png"
+}
+images {
+  image: "/assets/maps/oikumene_b19_149.png"
+}
+images {
+  image: "/assets/maps/oikumene_b19_20.png"
+}
+images {
+  image: "/assets/maps/oikumene_b19_21.png"
+}
+images {
+  image: "/assets/maps/oikumene_b2_102.png"
+}
+images {
+  image: "/assets/maps/oikumene_b2_104.png"
+}
+images {
+  image: "/assets/maps/oikumene_b2_3.png"
+}
+images {
+  image: "/assets/maps/oikumene_b22_109.png"
+}
+images {
+  image: "/assets/maps/oikumene_b22_110.png"
+}
+images {
+  image: "/assets/maps/oikumene_b22_112.png"
+}
+images {
+  image: "/assets/maps/oikumene_b22_23.png"
+}
+images {
+  image: "/assets/maps/oikumene_b22_24.png"
+}
+images {
+  image: "/assets/maps/oikumene_b22_25.png"
+}
+images {
+  image: "/assets/maps/oikumene_b23_111.png"
+}
+images {
+  image: "/assets/maps/oikumene_b23_112.png"
+}
+images {
+  image: "/assets/maps/oikumene_b23_24.png"
+}
+images {
+  image: "/assets/maps/oikumene_b23_26.png"
+}
+images {
+  image: "/assets/maps/oikumene_b24_25.png"
+}
+images {
+  image: "/assets/maps/oikumene_b24_26.png"
+}
+images {
+  image: "/assets/maps/oikumene_b25_109.png"
+}
+images {
+  image: "/assets/maps/oikumene_b25_31.png"
+}
+images {
+  image: "/assets/maps/oikumene_b26_111.png"
+}
+images {
+  image: "/assets/maps/oikumene_b27_101.png"
+}
+images {
+  image: "/assets/maps/oikumene_b27_105.png"
+}
+images {
+  image: "/assets/maps/oikumene_b27_28.png"
+}
+images {
+  image: "/assets/maps/oikumene_b27_30.png"
+}
+images {
+  image: "/assets/maps/oikumene_b27_31.png"
+}
+images {
+  image: "/assets/maps/oikumene_b28_109.png"
+}
+images {
+  image: "/assets/maps/oikumene_b28_29.png"
+}
+images {
+  image: "/assets/maps/oikumene_b28_30.png"
+}
+images {
+  image: "/assets/maps/oikumene_b28_31.png"
+}
+images {
+  image: "/assets/maps/oikumene_b29_30.png"
+}
+images {
+  image: "/assets/maps/oikumene_b30_105.png"
+}
+images {
+  image: "/assets/maps/oikumene_b30_108.png"
+}
+images {
+  image: "/assets/maps/oikumene_b3_4.png"
+}
+images {
+  image: "/assets/maps/oikumene_b31_101.png"
+}
+images {
+  image: "/assets/maps/oikumene_b31_109.png"
+}
+images {
+  image: "/assets/maps/oikumene_b32_33.png"
+}
+images {
+  image: "/assets/maps/oikumene_b32_34.png"
+}
+images {
+  image: "/assets/maps/oikumene_b32_35.png"
+}
+images {
+  image: "/assets/maps/oikumene_b33_34.png"
+}
+images {
+  image: "/assets/maps/oikumene_b34_117.png"
+}
+images {
+  image: "/assets/maps/oikumene_b34_35.png"
+}
+images {
+  image: "/assets/maps/oikumene_b36_107.png"
+}
+images {
+  image: "/assets/maps/oikumene_b36_113.png"
+}
+images {
+  image: "/assets/maps/oikumene_b36_114.png"
+}
+images {
+  image: "/assets/maps/oikumene_b36_40.png"
+}
+images {
+  image: "/assets/maps/oikumene_b37_38.png"
+}
+images {
+  image: "/assets/maps/oikumene_b37_39.png"
+}
+images {
+  image: "/assets/maps/oikumene_b37_40.png"
+}
+images {
+  image: "/assets/maps/oikumene_b38_106.png"
+}
+images {
+  image: "/assets/maps/oikumene_b38_108.png"
+}
+images {
+  image: "/assets/maps/oikumene_b38_39.png"
+}
+images {
+  image: "/assets/maps/oikumene_b39_104.png"
+}
+images {
+  image: "/assets/maps/oikumene_b39_106.png"
+}
+images {
+  image: "/assets/maps/oikumene_b39_107.png"
+}
+images {
+  image: "/assets/maps/oikumene_b39_40.png"
+}
+images {
+  image: "/assets/maps/oikumene_b40_107.png"
+}
+images {
+  image: "/assets/maps/oikumene_b4_5.png"
+}
+images {
+  image: "/assets/maps/oikumene_b4_6.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_118.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_121.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_122.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_42.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_43.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_44.png"
+}
+images {
+  image: "/assets/maps/oikumene_b41_45.png"
+}
+images {
+  image: "/assets/maps/oikumene_b42_113.png"
+}
+images {
+  image: "/assets/maps/oikumene_b42_118.png"
+}
+images {
+  image: "/assets/maps/oikumene_b42_120.png"
+}
+images {
+  image: "/assets/maps/oikumene_b42_122.png"
+}
+images {
+  image: "/assets/maps/oikumene_b42_124.png"
+}
+images {
+  image: "/assets/maps/oikumene_b42_125.png"
+}
+images {
+  image: "/assets/maps/oikumene_b43_126.png"
+}
+images {
+  image: "/assets/maps/oikumene_b43_127.png"
+}
+images {
+  image: "/assets/maps/oikumene_b43_44.png"
+}
+images {
+  image: "/assets/maps/oikumene_b43_45.png"
+}
+images {
+  image: "/assets/maps/oikumene_b43_47.png"
+}
+images {
+  image: "/assets/maps/oikumene_b44_121.png"
+}
+images {
+  image: "/assets/maps/oikumene_b44_132.png"
+}
+images {
+  image: "/assets/maps/oikumene_b44_47.png"
+}
+images {
+  image: "/assets/maps/oikumene_b45_122.png"
+}
+images {
+  image: "/assets/maps/oikumene_b45_126.png"
+}
+images {
+  image: "/assets/maps/oikumene_b45_52.png"
+}
+images {
+  image: "/assets/maps/oikumene_b46_130.png"
+}
+images {
+  image: "/assets/maps/oikumene_b46_132.png"
+}
+images {
+  image: "/assets/maps/oikumene_b46_47.png"
+}
+images {
+  image: "/assets/maps/oikumene_b46_48.png"
+}
+images {
+  image: "/assets/maps/oikumene_b47_130.png"
+}
+images {
+  image: "/assets/maps/oikumene_b47_132.png"
+}
+images {
+  image: "/assets/maps/oikumene_b48_130.png"
+}
+images {
+  image: "/assets/maps/oikumene_b48_49.png"
+}
+images {
+  image: "/assets/maps/oikumene_b49_131.png"
+}
+images {
+  image: "/assets/maps/oikumene_b49_133.png"
+}
+images {
+  image: "/assets/maps/oikumene_b50_123.png"
+}
+images {
+  image: "/assets/maps/oikumene_b50_51.png"
+}
+images {
+  image: "/assets/maps/oikumene_b50_52.png"
+}
+images {
+  image: "/assets/maps/oikumene_b50_53.png"
+}
+images {
+  image: "/assets/maps/oikumene_b50_57.png"
+}
+images {
+  image: "/assets/maps/oikumene_b5_6.png"
+}
+images {
+  image: "/assets/maps/oikumene_b5_60.png"
+}
+images {
+  image: "/assets/maps/oikumene_b51_129.png"
+}
+images {
+  image: "/assets/maps/oikumene_b51_53.png"
+}
+images {
+  image: "/assets/maps/oikumene_b51_55.png"
+}
+images {
+  image: "/assets/maps/oikumene_b51_57.png"
+}
+images {
+  image: "/assets/maps/oikumene_b52_122.png"
+}
+images {
+  image: "/assets/maps/oikumene_b52_123.png"
+}
+images {
+  image: "/assets/maps/oikumene_b52_126.png"
+}
+images {
+  image: "/assets/maps/oikumene_b52_53.png"
+}
+images {
+  image: "/assets/maps/oikumene_b53_126.png"
+}
+images {
+  image: "/assets/maps/oikumene_b54_128.png"
+}
+images {
+  image: "/assets/maps/oikumene_b54_129.png"
+}
+images {
+  image: "/assets/maps/oikumene_b54_55.png"
+}
+images {
+  image: "/assets/maps/oikumene_b55_128.png"
+}
+images {
+  image: "/assets/maps/oikumene_b55_129.png"
+}
+images {
+  image: "/assets/maps/oikumene_b57_123.png"
+}
+images {
+  image: "/assets/maps/oikumene_b57_129.png"
+}
+images {
+  image: "/assets/maps/oikumene_b58_60.png"
+}
+images {
+  image: "/assets/maps/oikumene_b6_58.png"
+}
+images {
+  image: "/assets/maps/oikumene_b6_60.png"
+}
+images {
+  image: "/assets/maps/oikumene_b61_136.png"
+}
+images {
+  image: "/assets/maps/oikumene_b61_137.png"
+}
+images {
+  image: "/assets/maps/oikumene_b61_62.png"
+}
+images {
+  image: "/assets/maps/oikumene_b61_63.png"
+}
+images {
+  image: "/assets/maps/oikumene_b62_135.png"
+}
+images {
+  image: "/assets/maps/oikumene_b62_136.png"
+}
+images {
+  image: "/assets/maps/oikumene_b63_137.png"
+}
+images {
+  image: "/assets/maps/oikumene_b63_83.png"
+}
+images {
+  image: "/assets/maps/oikumene_b63_85.png"
+}
+images {
+  image: "/assets/maps/oikumene_b64_65.png"
+}
+images {
+  image: "/assets/maps/oikumene_b64_66.png"
+}
+images {
+  image: "/assets/maps/oikumene_b64_67.png"
+}
+images {
+  image: "/assets/maps/oikumene_b64_72.png"
+}
+images {
+  image: "/assets/maps/oikumene_b65_66.png"
+}
+images {
+  image: "/assets/maps/oikumene_b65_67.png"
+}
+images {
+  image: "/assets/maps/oikumene_b66_71.png"
+}
+images {
+  image: "/assets/maps/oikumene_b66_72.png"
+}
+images {
+  image: "/assets/maps/oikumene_b67_138.png"
+}
+images {
+  image: "/assets/maps/oikumene_b68_72.png"
+}
+images {
+  image: "/assets/maps/oikumene_b68_73.png"
+}
+images {
+  image: "/assets/maps/oikumene_b68_98.png"
+}
+images {
+  image: "/assets/maps/oikumene_b68_100.png"
+}
+images {
+  image: "/assets/maps/oikumene_b70_75.png"
+}
+images {
+  image: "/assets/maps/oikumene_b70_76.png"
+}
+images {
+  image: "/assets/maps/oikumene_b70_77.png"
+}
+images {
+  image: "/assets/maps/oikumene_b7_17.png"
+}
+images {
+  image: "/assets/maps/oikumene_b7_21.png"
+}
+images {
+  image: "/assets/maps/oikumene_b7_8.png"
+}
+images {
+  image: "/assets/maps/oikumene_b73_74.png"
+}
+images {
+  image: "/assets/maps/oikumene_b73_98.png"
+}
+images {
+  image: "/assets/maps/oikumene_b73_99.png"
+}
+images {
+  image: "/assets/maps/oikumene_b74_137.png"
+}
+images {
+  image: "/assets/maps/oikumene_b74_75.png"
+}
+images {
+  image: "/assets/maps/oikumene_b74_78.png"
+}
+images {
+  image: "/assets/maps/oikumene_b74_83.png"
+}
+images {
+  image: "/assets/maps/oikumene_b74_99.png"
+}
+images {
+  image: "/assets/maps/oikumene_b75_136.png"
+}
+images {
+  image: "/assets/maps/oikumene_b75_137.png"
+}
+images {
+  image: "/assets/maps/oikumene_b75_76.png"
+}
+images {
+  image: "/assets/maps/oikumene_b76_134.png"
+}
+images {
+  image: "/assets/maps/oikumene_b76_135.png"
+}
+images {
+  image: "/assets/maps/oikumene_b76_136.png"
+}
+images {
+  image: "/assets/maps/oikumene_b76_77.png"
+}
+images {
+  image: "/assets/maps/oikumene_b77_134.png"
+}
+images {
+  image: "/assets/maps/oikumene_b78_79.png"
+}
+images {
+  image: "/assets/maps/oikumene_b78_80.png"
+}
+images {
+  image: "/assets/maps/oikumene_b78_83.png"
+}
+images {
+  image: "/assets/maps/oikumene_b78_84.png"
+}
+images {
+  image: "/assets/maps/oikumene_b78_99.png"
+}
+images {
+  image: "/assets/maps/oikumene_b79_147.png"
+}
+images {
+  image: "/assets/maps/oikumene_b79_80.png"
+}
+images {
+  image: "/assets/maps/oikumene_b79_81.png"
+}
+images {
+  image: "/assets/maps/oikumene_b79_86.png"
+}
+images {
+  image: "/assets/maps/oikumene_b79_87.png"
+}
+images {
+  image: "/assets/maps/oikumene_b79_99.png"
+}
+images {
+  image: "/assets/maps/oikumene_b80_142.png"
+}
+images {
+  image: "/assets/maps/oikumene_b80_84.png"
+}
+images {
+  image: "/assets/maps/oikumene_b80_86.png"
+}
+images {
+  image: "/assets/maps/oikumene_b8_21.png"
+}
+images {
+  image: "/assets/maps/oikumene_b8_9.png"
+}
+images {
+  image: "/assets/maps/oikumene_b81_145.png"
+}
+images {
+  image: "/assets/maps/oikumene_b81_147.png"
+}
+images {
+  image: "/assets/maps/oikumene_b81_148.png"
+}
+images {
+  image: "/assets/maps/oikumene_b81_87.png"
+}
+images {
+  image: "/assets/maps/oikumene_b82_139.png"
+}
+images {
+  image: "/assets/maps/oikumene_b82_140.png"
+}
+images {
+  image: "/assets/maps/oikumene_b82_141.png"
+}
+images {
+  image: "/assets/maps/oikumene_b82_84.png"
+}
+images {
+  image: "/assets/maps/oikumene_b82_85.png"
+}
+images {
+  image: "/assets/maps/oikumene_b83_137.png"
+}
+images {
+  image: "/assets/maps/oikumene_b83_84.png"
+}
+images {
+  image: "/assets/maps/oikumene_b83_85.png"
+}
+images {
+  image: "/assets/maps/oikumene_b84_141.png"
+}
+images {
+  image: "/assets/maps/oikumene_b84_142.png"
+}
+images {
+  image: "/assets/maps/oikumene_b84_85.png"
+}
+images {
+  image: "/assets/maps/oikumene_b85_139.png"
+}
+images {
+  image: "/assets/maps/oikumene_b86_142.png"
+}
+images {
+  image: "/assets/maps/oikumene_b86_87.png"
+}
+images {
+  image: "/assets/maps/oikumene_b86_90.png"
+}
+images {
+  image: "/assets/maps/oikumene_b87_88.png"
+}
+images {
+  image: "/assets/maps/oikumene_b87_90.png"
+}
+images {
+  image: "/assets/maps/oikumene_b87_91.png"
+}
+images {
+  image: "/assets/maps/oikumene_b88_89.png"
+}
+images {
+  image: "/assets/maps/oikumene_b88_91.png"
+}
+images {
+  image: "/assets/maps/oikumene_b89_91.png"
+}
+images {
+  image: "/assets/maps/oikumene_b89_92.png"
+}
+images {
+  image: "/assets/maps/oikumene_b89_95.png"
+}
+images {
+  image: "/assets/maps/oikumene_b89_97.png"
+}
+images {
+  image: "/assets/maps/oikumene_b90_142.png"
+}
+images {
+  image: "/assets/maps/oikumene_b90_91.png"
+}
+images {
+  image: "/assets/maps/oikumene_b90_94.png"
+}
+images {
+  image: "/assets/maps/oikumene_b9_14.png"
+}
+images {
+  image: "/assets/maps/oikumene_b91_94.png"
+}
+images {
+  image: "/assets/maps/oikumene_b91_95.png"
+}
+images {
+  image: "/assets/maps/oikumene_b92_97.png"
+}
+images {
+  image: "/assets/maps/oikumene_b93_143.png"
+}
+images {
+  image: "/assets/maps/oikumene_b93_144.png"
+}
+images {
+  image: "/assets/maps/oikumene_b93_94.png"
+}
+images {
+  image: "/assets/maps/oikumene_b93_96.png"
+}
+images {
+  image: "/assets/maps/oikumene_b94_143.png"
+}
+images {
+  image: "/assets/maps/oikumene_b94_95.png"
+}
+images {
+  image: "/assets/maps/oikumene_b95_143.png"
+}
+images {
+  image: "/assets/maps/oikumene_b95_97.png"
+}
+images {
+  image: "/assets/maps/oikumene_b96_143.png"
+}
+images {
+  image: "/assets/maps/oikumene_b96_144.png"
+}
+images {
+  image: "/assets/maps/oikumene_b97_143.png"
+}
+images {
+  image: "/assets/maps/oikumene_b98_147.png"
+}
+images {
+  image: "/assets/maps/oikumene_b98_99.png"
+}
+images {
+  image: "/assets/maps/oikumene_b98_100.png"
+}
+images {
+  image: "/assets/maps/oikumene_b99_147.png"
+}
+images {
+  image: "/assets/maps/oikumene_b100_146.png"
+}
+images {
+  image: "/assets/maps/oikumene_b100_147.png"
+}
+images {
+  image: "/assets/maps/oikumene_b10_59.png"
+}
+images {
+  image: "/assets/maps/oikumene_o1.png"
+}
+images {
+  image: "/assets/maps/oikumene_o2.png"
+}
+images {
+  image: "/assets/maps/oikumene_o3.png"
+}
+images {
+  image: "/assets/maps/oikumene_o4.png"
+}
+images {
+  image: "/assets/maps/oikumene_o5.png"
+}
+images {
+  image: "/assets/maps/oikumene_o6.png"
+}
+images {
+  image: "/assets/maps/oikumene_o7.png"
+}
+images {
+  image: "/assets/maps/oikumene_o8.png"
+}
+images {
+  image: "/assets/maps/oikumene_o9.png"
+}
+images {
+  image: "/assets/maps/oikumene_o10.png"
+}
+images {
+  image: "/assets/maps/oikumene_o11.png"
+}
+images {
+  image: "/assets/maps/oikumene_o12.png"
+}
+images {
+  image: "/assets/maps/oikumene_o13.png"
+}
+images {
+  image: "/assets/maps/oikumene_o14.png"
+}
+images {
+  image: "/assets/maps/oikumene_o15.png"
+}
+images {
+  image: "/assets/maps/oikumene_o16.png"
+}
+images {
+  image: "/assets/maps/oikumene_o17.png"
+}
+images {
+  image: "/assets/maps/oikumene_o18.png"
+}
+images {
+  image: "/assets/maps/oikumene_o19.png"
+}
+images {
+  image: "/assets/maps/oikumene_o20.png"
+}
+images {
+  image: "/assets/maps/oikumene_o21.png"
+}
+images {
+  image: "/assets/maps/oikumene_o22.png"
+}
+images {
+  image: "/assets/maps/oikumene_o23.png"
+}
+images {
+  image: "/assets/maps/oikumene_o24.png"
+}
+images {
+  image: "/assets/maps/oikumene_o25.png"
+}
+images {
+  image: "/assets/maps/oikumene_o26.png"
+}
+images {
+  image: "/assets/maps/oikumene_o27.png"
+}
+images {
+  image: "/assets/maps/oikumene_o28.png"
+}
+images {
+  image: "/assets/maps/oikumene_o29.png"
+}
+images {
+  image: "/assets/maps/oikumene_o30.png"
+}
+images {
+  image: "/assets/maps/oikumene_o31.png"
+}
+images {
+  image: "/assets/maps/oikumene_o32.png"
+}
+images {
+  image: "/assets/maps/oikumene_o33.png"
+}
+images {
+  image: "/assets/maps/oikumene_o34.png"
+}
+images {
+  image: "/assets/maps/oikumene_o35.png"
+}
+images {
+  image: "/assets/maps/oikumene_o36.png"
+}
+images {
+  image: "/assets/maps/oikumene_o37.png"
+}
+images {
+  image: "/assets/maps/oikumene_o38.png"
+}
+images {
+  image: "/assets/maps/oikumene_o39.png"
+}
+images {
+  image: "/assets/maps/oikumene_o40.png"
+}
+images {
+  image: "/assets/maps/oikumene_o41.png"
+}
+images {
+  image: "/assets/maps/oikumene_o42.png"
+}
+images {
+  image: "/assets/maps/oikumene_o43.png"
+}
+images {
+  image: "/assets/maps/oikumene_o44.png"
+}
+images {
+  image: "/assets/maps/oikumene_o45.png"
+}
+images {
+  image: "/assets/maps/oikumene_o46.png"
+}
+images {
+  image: "/assets/maps/oikumene_o47.png"
+}
+images {
+  image: "/assets/maps/oikumene_o48.png"
+}
+images {
+  image: "/assets/maps/oikumene_o49.png"
+}
+images {
+  image: "/assets/maps/oikumene_o50.png"
+}
+images {
+  image: "/assets/maps/oikumene_o51.png"
+}
+images {
+  image: "/assets/maps/oikumene_o52.png"
+}
+images {
+  image: "/assets/maps/oikumene_o53.png"
+}
+images {
+  image: "/assets/maps/oikumene_o54.png"
+}
+images {
+  image: "/assets/maps/oikumene_o55.png"
+}
+images {
+  image: "/assets/maps/oikumene_o56.png"
+}
+images {
+  image: "/assets/maps/oikumene_o57.png"
+}
+images {
+  image: "/assets/maps/oikumene_o58.png"
+}
+images {
+  image: "/assets/maps/oikumene_o59.png"
+}
+images {
+  image: "/assets/maps/oikumene_o60.png"
+}
+images {
+  image: "/assets/maps/oikumene_o61.png"
+}
+images {
+  image: "/assets/maps/oikumene_o62.png"
+}
+images {
+  image: "/assets/maps/oikumene_o63.png"
+}
+images {
+  image: "/assets/maps/oikumene_o64.png"
+}
+images {
+  image: "/assets/maps/oikumene_o65.png"
+}
+images {
+  image: "/assets/maps/oikumene_o66.png"
+}
+images {
+  image: "/assets/maps/oikumene_o67.png"
+}
+images {
+  image: "/assets/maps/oikumene_o68.png"
+}
+images {
+  image: "/assets/maps/oikumene_o69.png"
+}
+images {
+  image: "/assets/maps/oikumene_o70.png"
+}
+images {
+  image: "/assets/maps/oikumene_o71.png"
+}
+images {
+  image: "/assets/maps/oikumene_o72.png"
+}
+images {
+  image: "/assets/maps/oikumene_o73.png"
+}
+images {
+  image: "/assets/maps/oikumene_o74.png"
+}
+images {
+  image: "/assets/maps/oikumene_o75.png"
+}
+images {
+  image: "/assets/maps/oikumene_o76.png"
+}
+images {
+  image: "/assets/maps/oikumene_o77.png"
+}
+images {
+  image: "/assets/maps/oikumene_o78.png"
+}
+images {
+  image: "/assets/maps/oikumene_o79.png"
+}
+images {
+  image: "/assets/maps/oikumene_o80.png"
+}
+images {
+  image: "/assets/maps/oikumene_o81.png"
+}
+images {
+  image: "/assets/maps/oikumene_o82.png"
+}
+images {
+  image: "/assets/maps/oikumene_o83.png"
+}
+images {
+  image: "/assets/maps/oikumene_o84.png"
+}
+images {
+  image: "/assets/maps/oikumene_o85.png"
+}
+images {
+  image: "/assets/maps/oikumene_o86.png"
+}
+images {
+  image: "/assets/maps/oikumene_o87.png"
+}
+images {
+  image: "/assets/maps/oikumene_o88.png"
+}
+images {
+  image: "/assets/maps/oikumene_o89.png"
+}
+images {
+  image: "/assets/maps/oikumene_o90.png"
+}
+images {
+  image: "/assets/maps/oikumene_o91.png"
+}
+images {
+  image: "/assets/maps/oikumene_o92.png"
+}
+images {
+  image: "/assets/maps/oikumene_o93.png"
+}
+images {
+  image: "/assets/maps/oikumene_o94.png"
+}
+images {
+  image: "/assets/maps/oikumene_o95.png"
+}
+images {
+  image: "/assets/maps/oikumene_o96.png"
+}
+images {
+  image: "/assets/maps/oikumene_o97.png"
+}
+images {
+  image: "/assets/maps/oikumene_o98.png"
+}
+images {
+  image: "/assets/maps/oikumene_o99.png"
+}
+images {
+  image: "/assets/maps/oikumene_o100.png"
+}
+images {
+  image: "/assets/maps/oikumene_o101.png"
+}
+images {
+  image: "/assets/maps/oikumene_o102.png"
+}
+images {
+  image: "/assets/maps/oikumene_o103.png"
+}
+images {
+  image: "/assets/maps/oikumene_o104.png"
+}
+images {
+  image: "/assets/maps/oikumene_o105.png"
+}
+images {
+  image: "/assets/maps/oikumene_o106.png"
+}
+images {
+  image: "/assets/maps/oikumene_o107.png"
+}
+images {
+  image: "/assets/maps/oikumene_o108.png"
+}
+images {
+  image: "/assets/maps/oikumene_o109.png"
+}
+images {
+  image: "/assets/maps/oikumene_o110.png"
+}
+images {
+  image: "/assets/maps/oikumene_o111.png"
+}
+images {
+  image: "/assets/maps/oikumene_o112.png"
+}
+images {
+  image: "/assets/maps/oikumene_o113.png"
+}
+images {
+  image: "/assets/maps/oikumene_o114.png"
+}
+images {
+  image: "/assets/maps/oikumene_o115.png"
+}
+images {
+  image: "/assets/maps/oikumene_o116.png"
+}
+images {
+  image: "/assets/maps/oikumene_o117.png"
+}
+images {
+  image: "/assets/maps/oikumene_o118.png"
+}
+images {
+  image: "/assets/maps/oikumene_o119.png"
+}
+images {
+  image: "/assets/maps/oikumene_o120.png"
+}
+images {
+  image: "/assets/maps/oikumene_o121.png"
+}
+images {
+  image: "/assets/maps/oikumene_o122.png"
+}
+images {
+  image: "/assets/maps/oikumene_o123.png"
+}
+images {
+  image: "/assets/maps/oikumene_o124.png"
+}
+images {
+  image: "/assets/maps/oikumene_o125.png"
+}
+images {
+  image: "/assets/maps/oikumene_o126.png"
+}
+images {
+  image: "/assets/maps/oikumene_o127.png"
+}
+images {
+  image: "/assets/maps/oikumene_o128.png"
+}
+images {
+  image: "/assets/maps/oikumene_o129.png"
+}
+images {
+  image: "/assets/maps/oikumene_o130.png"
+}
+images {
+  image: "/assets/maps/oikumene_o131.png"
+}
+images {
+  image: "/assets/maps/oikumene_o132.png"
+}
+images {
+  image: "/assets/maps/oikumene_o133.png"
+}
+images {
+  image: "/assets/maps/oikumene_o134.png"
+}
+images {
+  image: "/assets/maps/oikumene_o135.png"
+}
+images {
+  image: "/assets/maps/oikumene_o136.png"
+}
+images {
+  image: "/assets/maps/oikumene_o137.png"
+}
+images {
+  image: "/assets/maps/oikumene_o138.png"
+}
+images {
+  image: "/assets/maps/oikumene_o139.png"
+}
+images {
+  image: "/assets/maps/oikumene_o140.png"
+}
+images {
+  image: "/assets/maps/oikumene_o141.png"
+}
+images {
+  image: "/assets/maps/oikumene_o142.png"
+}
+images {
+  image: "/assets/maps/oikumene_o143.png"
+}
+images {
+  image: "/assets/maps/oikumene_o144.png"
+}
+images {
+  image: "/assets/maps/oikumene_o145.png"
+}
+images {
+  image: "/assets/maps/oikumene_o146.png"
+}
+images {
+  image: "/assets/maps/oikumene_o147.png"
+}
+images {
+  image: "/assets/maps/oikumene_o148.png"
+}
+images {
+  image: "/assets/maps/oikumene_o149.png"
+}
+images {
+  image: "/assets/maps/oikumene_o150.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

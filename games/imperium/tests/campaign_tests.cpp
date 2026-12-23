@@ -983,6 +983,36 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     SIM_CHECK_EQ(c.view().checksum, 0xe086c3481d7fa4e4ULL);
 }
 
+SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/oikumene/oikumene.json");
+    SIM_CHECK(!text.empty());
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    Campaign& c = created.value();
+    CampaignView v = c.view();
+    SIM_CHECK(v.countries.size() == 61U && v.provinces.size() == 150U);
+    std::size_t small = 0;
+    for (const CampaignCountryView& k : v.countries) small += k.minor ? 1 : 0;
+    SIM_CHECK_EQ(small, std::size_t{42});
+    for (int i = 0; i < 12; ++i) SIM_CHECK(play_season(c));
+    v = c.view();
+    std::int32_t great_glory = 0;
+    for (const CampaignCountryView& k : v.countries) {
+        if (k.minor) SIM_CHECK(k.glory == 0 && k.ambitions.empty());
+        else great_glory += k.glory;
+    }
+    SIM_CHECK(great_glory > 0);
+    // Pinned for every compiler; changes only together with the rules or the scenario data.
+    SIM_CHECK_EQ(v.checksum, 0xfe6694c974f40ba3ULL);
+    // The player leads a great power.
+    std::string wrong = text;
+    const std::string small_state = "\"player\": false,\n      \"minor\": true";
+    const std::size_t at = wrong.find(small_state);
+    SIM_CHECK(at != std::string::npos);
+    wrong.replace(at, 15, "\"player\": true");
+    SIM_CHECK(!Campaign::create(wrong, 42).ok());
+}
+
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
     std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
     res[0] = resource_line(5000, 75, 0, "\"farm\"");

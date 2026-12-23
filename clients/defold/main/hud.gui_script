@@ -267,6 +267,7 @@ local A = {
 	slice_campaign = hash("slice_campaign"),
 	italy_campaign = hash("italy_campaign"),
 	greece_campaign = hash("greece_campaign"),
+	oikumene_campaign = hash("oikumene_campaign"),
 	finish_campaign = hash("finish_campaign"),
 	left = hash("left"),
 	right = hash("right"),
@@ -413,7 +414,8 @@ function on_input(self, action_id, action)
 		if action_id == A.campaign then app:open_skirmish()
 		elseif action_id == A.italy_campaign then app:start_campaign("italy")
 		elseif action_id == A.slice_campaign then app:start_campaign("italy_slice")
-		elseif action_id == A.greece_campaign then app:start_campaign("greece") end
+		elseif action_id == A.greece_campaign then app:start_campaign("greece")
+		elseif action_id == A.oikumene_campaign then app:start_campaign("oikumene") end
 		return true
 	end
 	if action_id == A.back then

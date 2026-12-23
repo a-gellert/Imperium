@@ -33,12 +33,13 @@ if (!Number.isInteger(jobs)) throw new Error('invalid --jobs');
 
 const scenario = JSON.parse(fs.readFileSync(path.join(ROOT, 'content/scenarios', scenarioName, `${scenarioName}.json`), 'utf8'));
 const keys = scenario.countries.map((c) => c.key);
+const great = scenario.countries.filter((c) => !c.minor).map((c) => c.key);  // small states are only listed
 const seasons = Number(scenario.victory.seasons);
 const original = scenario.countries.find((c) => c.player);
 if (!original) throw new Error('scenario has no player country');
 const player = flag('--player', original.key);
 const rotate = player === 'rotate';
-if (!rotate && !keys.includes(player)) throw new Error('unknown --player');
+if (!rotate && !great.includes(player)) throw new Error('unknown --player');
 if (player !== original.key && scenario.victory.mode !== 'glory') throw new Error('fixed player scenario');
 if (args.includes('--rome') && (player !== 'rome' || args.includes('--style'))) {
   throw new Error('--rome is for Rome only, use --player and --style');
@@ -51,7 +52,7 @@ if (style !== 'default' && style !== 'passive' && !(scenario.ai_styles || []).so
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'playtest-'));
 process.on('exit', () => fs.rmSync(tmpDir, { recursive: true, force: true }));
 const files = new Map();
-for (const key of rotate ? keys : [player]) {
+for (const key of rotate ? great : [player]) {
   const countries = scenario.countries.map(c => ({ ...c, player: c.key === key }));
   const chosen = countries.find(c => c.player);
   if (style !== 'default' && style !== 'passive') chosen.ai_style = style;
@@ -170,7 +171,7 @@ function parseGame(seed, text) {
 }
 
 const play = (seed) => new Promise((resolve, reject) => {
-  const slot = rotate ? keys[(seed - seedStart) % keys.length] : player;
+  const slot = rotate ? great[(seed - seedStart) % great.length] : player;
   execFile(exe, ['--scenario', scenarioName, '--scenario-file', files.get(slot), '--seed', String(seed),
     '--seasons', String(seasons)], { cwd: ROOT, maxBuffer: 1 << 26 }, (err, stdout, stderr) => {
     if (err) return reject(new Error(`seed ${seed}: ${stderr || err.message}`));
@@ -310,8 +311,8 @@ const pct = (part, whole) => (whole ? (100 * part / whole).toFixed(1) + '%' : '-
     }
     md.push('');
     md.push('Победа по исключению (`elimination`) засчитывается лидеру по славе, когда страна-игрок теряет все провинции;');
-    md.push(`досрочная победа (\`early_victory\`) — ${Math.ceil(2 * keys.length / 3)} из ${keys.length} региональных столиц 8 сезонов подряд.`);
-    if (rotate) md.push(`Страны по очереди занимали место игрока. Порядок — ${keys.join(', ')}.`);
+    md.push(`досрочная победа (\`early_victory\`) — ${Math.ceil(2 * great.length / 3)} из ${great.length} региональных столиц 8 сезонов подряд.`);
+    if (rotate) md.push(`Страны по очереди занимали место игрока. Порядок — ${great.join(', ')}.`);
     md.push('');
     md.push('## Частота событий (всего за прогон)', '');
     md.push('| Событие | Всего | На партию |', '|---|---:|---:|');

@@ -89,7 +89,7 @@ i64 Campaign::Impl::country_strength(u32 country_id) const {
 void Campaign::Impl::award_glory(u32 country_id, std::int32_t points, const std::string& reason, u32 province_id) {
     if (!glory.enabled || points <= 0 || country_id == 0) return;
     CampaignCountryState& c = country(country_id);
-    if (c.eliminated) return;
+    if (c.eliminated || c.minor) return;
     c.glory += points;
     add_log("glory:" + c.key + ":" + std::to_string(points) + ":" + reason + ":" + province(province_id).key);
 }
@@ -477,9 +477,10 @@ void Campaign::Impl::run_ai_peace() {
 void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll) {
     const CampaignCountryState& c = country(cid);
     const std::vector<u32> foes = enemies_of(cid);
-    if (c.overlord != 0) return;
+    if (c.overlord != 0 || c.minor) return;
     if (foes.size() < 2 && c.war_exhaustion <= 5 && !c.crisis && ai_coalition_war(cid)) return;
-    if (static_cast<int>(foes.size()) >= style.max_wars || (style.careful && feared_too_much(cid)) || c.war_exhaustion > style.war_exhaustion_limit) return;
+    const bool busy = static_cast<int>(foes.size()) >= style.max_wars;  // still has a hand free for a small state
+    if (static_cast<int>(foes.size()) > style.max_wars || (style.careful && feared_too_much(cid)) || c.war_exhaustion > style.war_exhaustion_limit) return;
     if (c.crisis || season < 3 || season + 3 > seasons_total) return;
 
     i64 own = country_strength(cid);
@@ -488,9 +489,10 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
     i64 best = std::numeric_limits<i64>::min();
     for (const CampaignCountryState& e : countries) {
         if (e.id == cid || e.eliminated || at_war(cid, e.id) || truce_active(cid, e.id) || allied(cid, e.id) || pact_active(cid, e.id)) continue;
+        if (busy && !e.minor) continue;
         if (c.coalition != 0 && c.coalition == e.coalition) continue;
         const std::int32_t rel = relation_value(cid, e.id);
-        if (rel > style.war_relation) continue;
+        if (rel > style.war_relation + (e.minor ? 40 : 0)) continue;  // a small neighbour is a temptation
         const std::size_t its_wars = enemies_of(e.id).size();
         if (e.id == player_country && its_wars >= 2) continue;  // no pile-on against the player
         bool border = false;

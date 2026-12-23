@@ -234,6 +234,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_setfield(L, -2, "capital");
         lua_pushboolean(L, c.is_player ? 1 : 0);
         lua_setfield(L, -2, "is_player");
+        lua_pushboolean(L, c.minor ? 1 : 0);
+        lua_setfield(L, -2, "minor");
         lua_pushboolean(L, c.crisis ? 1 : 0);
         lua_setfield(L, -2, "crisis");
         push_string_field(L, "ai_style", c.ai_style);

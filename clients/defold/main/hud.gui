@@ -39,6 +39,10 @@ textures {
   name: "map_greece"
   texture: "/assets/map_greece.atlas"
 }
+textures {
+  name: "map_oikumene"
+  texture: "/assets/map_oikumene.atlas"
+}
 adjust_reference: ADJUST_REFERENCE_PARENT
 material: "/builtins/materials/gui.material"
 max_nodes: 6144

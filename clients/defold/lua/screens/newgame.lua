@@ -14,7 +14,7 @@ local T, F = fmt.t, fmt.f
 -- The frame everything is laid out in; a phone shows it enlarged.
 local W, H = 1272, 612
 local X0, Y0 = 640 - W / 2, 360 - H / 2
-local MAP_K = 0.5                 -- the map of 1280x664 is drawn at half size
+local MAP_W, MAP_H = 640, 332      -- the map, whatever its own size, is drawn into this frame
 local MX, MY = X0 + 10, Y0 + 196  -- its lower left corner
 local RX, RW = X0 + 674, 594      -- the column of choices
 local TOP = Y0 + 536              -- upper edge of both columns
@@ -32,7 +32,12 @@ local function scenario_of(entry)
 		local t = parsed("/data/" .. name .. ".json")
 		local d = { countries = t.countries or {}, by_key = {}, owner = {}, name_key = {}, levels = t.difficulty_levels or {},
 			victory = t.victory or {}, ambitions = t.politics and t.politics.ambitions or {} }
-		for _, c in ipairs(d.countries) do d.by_key[c.key] = c end
+		local great = {}  -- small states are not for the player
+		for _, c in ipairs(d.countries) do
+			d.by_key[c.key] = c
+			if not c.minor then great[#great + 1] = c end
+		end
+		d.countries = great
 		for _, p in ipairs(t.provinces or {}) do
 			d.owner[p.key], d.name_key[p.key] = p.owner, p.name_key
 		end
@@ -75,7 +80,9 @@ end
 local function draw_map(S, G, e, d, chosen)
 	kit.panel(G, MX + 320, MY + 166, 656, 348)
 	local g = kit.group(G, MX, MY)
-	gui.set_scale(g, vmath.vector3(MAP_K, MAP_K, 1))
+	local w, h = d.map and d.map.width or 1280, d.map and d.map.height or 664
+	local up = w / 1280  -- signs keep their size on a larger map
+	gui.set_scale(g, vmath.vector3(MAP_W / w, MAP_H / h, 1))
 	if e.battle then
 		kit.box({ parent = g, x = 640, y = 332, w = 1280, h = 664, image = "field_meadow", texture = "fields" })
 		for i, key in ipairs({ "rome", "samnium" }) do
@@ -86,9 +93,9 @@ local function draw_map(S, G, e, d, chosen)
 	local L, tex = d.map, "map_" .. e.scenario
 	if not L or not L.provinces then return end
 	local function put(m, color)
-		return kit.box({ parent = g, x = m.x + m.w / 2, y = 664 - m.y - m.h / 2, w = m.w, h = m.h, image = m.image, texture = tex, color = color })
+		return kit.box({ parent = g, x = m.x + m.w / 2, y = h - m.y - m.h / 2, w = m.w, h = m.h, image = m.image, texture = tex, color = color })
 	end
-	kit.box({ parent = g, x = 640, y = 332, w = 1280, h = 664, image = e.scenario .. "_base", texture = tex })
+	kit.box({ parent = g, x = w / 2, y = h / 2, w = w, h = h, image = e.scenario .. "_base", texture = tex })
 	local key_of, center = {}, {}
 	for _, p in ipairs(L.provinces) do
 		key_of[p.id], center[p.key] = p.key, p.center
@@ -106,21 +113,24 @@ local function draw_map(S, G, e, d, chosen)
 	local seats = {}
 	for _, c in ipairs(d.countries) do
 		local at = center[c.capital]
-		if at then seats[#seats + 1] = { c = c, x = at[1], y = 664 - at[2], mine = c.key == chosen } end
+		if at then seats[#seats + 1] = { c = c, x = at[1], y = h - at[2], mine = c.key == chosen } end
 	end
 	table.sort(seats, function(a, b) return a.y > b.y end)
-	for _, s in ipairs(seats) do kit.standard(g, { x = s.x, y = s.y + 22, w = s.mine and 74 or 54, country = s.c }) end
+	local crowd = #seats > 10  -- small standards, and only the chosen power is named
+	for _, s in ipairs(seats) do kit.standard(g, { x = s.x, y = s.y + 22, w = (s.mine and 74 or (crowd and 38 or 54)) * up, country = s.c }) end
 	local placed = {}
 	for _, s in ipairs(seats) do
-		local size = s.mine and 2.2 or 1.8
+		if s.mine or not crowd then
+		local size = (s.mine and 2.2 or 1.8) * up
 		local name = kit.text({ parent = g, x = s.x, y = 0, w = 400, h = 40, font = "label", scale = size, pivot = gui.PIVOT_CENTER,
 			color = s.mine and theme.gold_soft or theme.rgb(255, 246, 222), outline = theme.rgb(28, 16, 8), text = fmt.country(s.c) })
-		local half, y = kit.text_width(name) / 2 + 6, s.y - (s.mine and 46 or 32)
+		local half, y = kit.text_width(name) / 2 + 6, s.y - (s.mine and 46 or 32) * up
 		for _, o in ipairs(placed) do
 			if math.abs(o.x - s.x) < o.half + half and math.abs(o.y - y) < 36 then y = o.y - 36 end
 		end
 		gui.set_position(name, kit.v3(s.x, y))
 		placed[#placed + 1] = { x = s.x, y = y, half = half }
+		end
 	end
 end
 
@@ -130,13 +140,12 @@ function M.click(S, x, y)
 	local at = S.new.map_at
 	if not at or not e.start or e.locked then return end
 	local d = scenario_of(e)
-	local mx, my = (x - at[1]) / at[3], 664 - (y - at[2]) / at[3]
 	local pick = d.map and d.map.pick
-	if not pick or mx < 0 or my < 0 or mx > 1280 or my > 664 then return end
-	local row = pick.rows[math.floor(my / pick.cell) + 1]
-	local ch = row and string.byte(row, math.floor(mx / pick.cell) + 1)
-	if not ch or ch == 46 then return end
-	local id = ch >= 97 and ch - 70 or ch - 64
+	if not pick then return end
+	local fx, fy = (x - at[1]) / at[3] / MAP_W, 1 - (y - at[2]) / at[3] / MAP_H
+	if fx < 0 or fy < 0 or fx > 1 or fy > 1 then return end
+	local id = theme.map_cell(pick, math.floor(fx * d.map.width / pick.cell) + 1, math.floor(fy * d.map.height / pick.cell) + 1)
+	if not id then return end
 	for _, p in ipairs(d.map.provinces) do
 		if p.id == id and d.owner[p.key] then
 			S.new.country[e.key] = d.owner[p.key]
@@ -168,14 +177,17 @@ local function draw_powers(S, G, e, d, chosen, y)
 	heading(G, y - 22, T("cl.pick.title", "Whom will you lead"))
 	local list = d.countries
 	if e.player then list = { d.by_key[e.player] } end
-	local step = math.min(88, (RW - 40) / math.max(1, #list))
+	local rows = #list > 10 and 2 or 1  -- many powers stand in two rows
+	local per = math.ceil(#list / rows)
+	local step = math.min(88, (RW - 40) / math.max(1, per))
 	for i, c in ipairs(list) do
-		local b = kit.button({ id = "power_" .. c.key, parent = G, x = RX + 20 + step * (i - 0.5), y = y - 78, w = step - 6, h = 74, text = "",
+		local col, row = (i - 1) % per, math.floor((i - 1) / per)
+		local b = kit.button({ id = "power_" .. c.key, parent = G, x = RX + 20 + step * (col + 0.5), y = rows == 1 and y - 78 or y - 59 - row * 39, w = step - (rows == 1 and 6 or 3), h = rows == 1 and 74 or 38, text = "",
 			style = c.key == chosen and "active" or "dark", on_click = function()
 				S.new.country[e.key] = c.key
 				S.refresh()
 			end })
-		kit.standard(b.node, { x = 0, y = 0, w = 46, country = c })
+		kit.standard(b.node, { x = 0, y = 0, w = rows == 1 and 46 or 25, country = c })
 	end
 	local c = d.by_key[chosen] or {}
 	kit.text({ parent = G, x = RX + 20, y = y - 134, w = 340, h = 30, font = "heading", scale = 0.8, text = fmt.country(c) })
@@ -234,7 +246,7 @@ function M.draw(S, G)
 	local s = math.min(v.w / (W + 14), v.h / (H + 12), v.touch and 1.35 or 1)
 	local rect = kit.anchor(G, 640, 360, (v.x0 + v.x1) / 2, (v.y0 + v.y1) / 2, s)
 	local r = rect(MX, MY, MX + 640, MY + 332)
-	S.new.map_at = { r[1], r[2], s * MAP_K }
+	S.new.map_at = { r[1], r[2], s }
 
 	-- the name between its arrows
 	local hy = Y0 + H - 34

@@ -81,7 +81,8 @@ module.exports = function icons() {
   }
   // troops of Hellas share the paintings of their kind
   const kin = { spartiates: 'triarii', sacred_band: 'principes', argive_thousand: 'triarii', marines: 'velites', thessalian_cavalry: 'noble_cavalry', companions: 'noble_cavalry',
-    phalangites: 'pikemen', rhodian_slingers: 'balearic_slingers', thracian_peltasts: 'peltasts' };
+    phalangites: 'pikemen', rhodian_slingers: 'balearic_slingers', thracian_peltasts: 'peltasts',
+    cataphracts: 'shock_cavalry', falxmen: 'gaesatae', frame_spears: 'spearmen', libyan_spears: 'triarii', camel_archers: 'horse_archers', persian_bows: 'archers' };
   for (const [key, from] of Object.entries(kin)) result[key] = result[from];
   result.check = control(S.union(S.line(10, 33, 25, 48, 12), S.line(25, 48, 54, 14, 12)), '#c3f870', '#368132');
   result.cross = control(S.union(S.line(13, 13, 51, 51, 12), S.line(51, 13, 13, 51, 12)), '#ff7952', '#a51217');

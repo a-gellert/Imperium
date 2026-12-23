@@ -176,6 +176,10 @@ out\dev\simulator.exe --load out\slice.bin --seasons 8
 # «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0xe086c3481d7fa4e4); равновесие держав
 out\dev\simulator.exe --scenario greece --seed 42 --seasons 60
 node tools\balance\balance.js --scenario greece --seeds 48 --rome merchant
+
+# «Ойкумена», главная кампания: 150 провинций, 19 держав и 42 малых государства, 80 ходов (checksum 0x8bf94c5c49ef30df, около 15 с)
+out\dev\simulator.exe --scenario oikumene --seed 42 --seasons 80
+node tools\balance\playtest.js --scenario oikumene --player rotate --seeds 38
 ```
 
 Пример мода: `content/examples/campanian_guard/` (отряд-наследник `base:spearmen`, патч римского ростера
@@ -222,8 +226,8 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   `E` — сценарный сезон (как в CLI), `F` — доиграть кампанию, `Enter` — конец хода;
   в бою `1`/`2` — план, `Space`/`Enter` — дальше, `R` — заново.
 - Смоук печатает `SMOKE:CAMPAIGN_CHECKSUM=...` (сезон 1) и `SMOKE:CAMPAIGN_FINAL_CHECKSUM=...`
-  (доигрыш); `run_smoke.ps1` сравнивает их с `simulator --scenario italy|italy_slice|greece --seed 42
-  --seasons 1|60`; `-Only "slots,greece"` запускает только названные сценарии. Сценарии `tutorial`, `phone` и `fingers` проходят обучение и играют касаниями.
+  (доигрыш); `run_smoke.ps1` сравнивает их с `simulator --scenario italy|italy_slice|greece|oikumene --seed 42
+  --seasons 1|60|80`; `-Only "slots,greece"` запускает только названные сценарии. Сценарии `tutorial`, `phone` и `fingers` проходят обучение и играют касаниями.
 - Соседство провинций большой кампании выводится из нарисованных границ:
   `node tools/art/gen_art.js --neighbors italy_slice` записывает его в сценарий (это меняет игру и
   контрольные суммы: после команды нужны `stage_defold.ps1` и тесты).
@@ -289,6 +293,8 @@ content/scenarios/two_fords/  сценарный фикстур «Два бро�
 content/scenarios/italy/      малая кампания «Италия» (8 провинций, 2 страны, 16 сезонов)
 content/scenarios/italy_slice/ игровой срез (30 провинций, 6 стран, 60 сезонов, слава)
 content/scenarios/greece/     кампания «Эллада» (35 провинций, 7 держав, 60 сезонов, слава)
+content/scenarios/oikumene/   главная кампания «Ойкумена» (от Британии до Ирана, 278 г. до н. э.: 150 провинций,
+                19 держав, 42 малых государства, 80 ходов, слава)
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)

@@ -18,7 +18,8 @@ game_binding = /input/game.input_bindingc
 shared_state = 1
 
 [graphics]
-max_font_batches = 1024
+max_font_batches = 2048
+max_characters = 32768
 
 [gui]
 max_pages = 4

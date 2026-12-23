@@ -338,6 +338,10 @@ struct CampaignCountryState {
     bool hill_infantry_speed = false;
     std::uint32_t original_capital = 0;
     bool is_player = false;
+    std::int32_t start_ruler = -1;  // from the scenario: name of the first ruler (index in the culture's list), -1 = by lot
+    std::uint32_t start_ruler_house = 0;
+    std::array<std::int32_t, 4> start_ruler_skills{};
+    bool minor = false;  // from the scenario: never attacks first, earns no glory, its capital is an ordinary city
     std::int64_t scenario_gold_milli = 0;   // initial posting from the scenario
     std::int64_t scenario_grain_milli = 0;  // initial posting from the scenario
     strategy::AccountId gold_account = 0;

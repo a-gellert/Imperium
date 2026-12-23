@@ -137,6 +137,78 @@ images {
   image: "/assets/ui/emblem_epirus.png"
 }
 images {
+  image: "/assets/ui/emblem_carthage.png"
+}
+images {
+  image: "/assets/ui/emblem_numidia.png"
+}
+images {
+  image: "/assets/ui/emblem_celtiberia.png"
+}
+images {
+  image: "/assets/ui/emblem_arverni.png"
+}
+images {
+  image: "/assets/ui/emblem_britons.png"
+}
+images {
+  image: "/assets/ui/emblem_suebi.png"
+}
+images {
+  image: "/assets/ui/emblem_dacia.png"
+}
+images {
+  image: "/assets/ui/emblem_scythia.png"
+}
+images {
+  image: "/assets/ui/emblem_achaea.png"
+}
+images {
+  image: "/assets/ui/emblem_pontus.png"
+}
+images {
+  image: "/assets/ui/emblem_egypt.png"
+}
+images {
+  image: "/assets/ui/emblem_seleucids.png"
+}
+images {
+  image: "/assets/ui/emblem_armenia.png"
+}
+images {
+  image: "/assets/ui/emblem_media.png"
+}
+images {
+  image: "/assets/ui/emblem_parthia.png"
+}
+images {
+  image: "/assets/ui/emblem_nabataea.png"
+}
+images {
+  image: "/assets/ui/emblem_ship.png"
+}
+images {
+  image: "/assets/ui/emblem_sun.png"
+}
+images {
+  image: "/assets/ui/emblem_mountain.png"
+}
+images {
+  image: "/assets/ui/emblem_axes.png"
+}
+images {
+  image: "/assets/ui/emblem_trident.png"
+}
+images {
+  image: "/assets/ui/emblem_silphium.png"
+}
+images {
+  image: "/assets/ui/emblem_camel.png"
+}
+images {
+  image: "/assets/ui/emblem_elephant.png"
+}
+images {
   image: "/assets/ui/emblem_other.png"
 }
 images {
@@ -264,6 +336,24 @@ images {
 }
 images {
   image: "/assets/ui/troop_thracian_peltasts.png"
+}
+images {
+  image: "/assets/ui/troop_cataphracts.png"
+}
+images {
+  image: "/assets/ui/troop_falxmen.png"
+}
+images {
+  image: "/assets/ui/troop_frame_spears.png"
+}
+images {
+  image: "/assets/ui/troop_libyan_spears.png"
+}
+images {
+  image: "/assets/ui/troop_camel_archers.png"
+}
+images {
+  image: "/assets/ui/troop_persian_bows.png"
 }
 images {
   image: "/assets/ui/coin_1.png"
@@ -561,6 +651,24 @@ images {
 }
 images {
   image: "/assets/ui/icon_thracian_peltasts.png"
+}
+images {
+  image: "/assets/ui/icon_cataphracts.png"
+}
+images {
+  image: "/assets/ui/icon_falxmen.png"
+}
+images {
+  image: "/assets/ui/icon_frame_spears.png"
+}
+images {
+  image: "/assets/ui/icon_libyan_spears.png"
+}
+images {
+  image: "/assets/ui/icon_camel_archers.png"
+}
+images {
+  image: "/assets/ui/icon_persian_bows.png"
 }
 images {
   image: "/assets/ui/icon_check.png"

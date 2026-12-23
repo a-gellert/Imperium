@@ -8,7 +8,7 @@ M.rgb = c
 M.SCREEN_W, M.SCREEN_H = 1280, 720
 
 -- Campaign map rectangle (screen coordinates, origin bottom-left): the whole screen below the top
--- bar; matches tools/art/gen_art.js MAP_W/H. Cards float over it.
+-- bar; matches tools/art/gen_art.js MAP_W/H. Cards float over it. A layout may be larger (S.map_w/h).
 M.MAP_X, M.MAP_Y, M.MAP_W, M.MAP_H = 0, 0, 1280, 664
 M.TOP_Y, M.TOP_H = 664, 56
 
@@ -57,8 +57,80 @@ M.COUNTRY = {
 	thessaly = c(204, 142, 44),
 	macedon = c(30, 134, 138),
 	epirus = c(132, 86, 52),
+	carthage = c(138, 58, 134),
+	numidia = c(201, 116, 44),
+	celtiberia = c(176, 86, 63),
+	arverni = c(79, 138, 60),
+	britons = c(58, 127, 160),
+	suebi = c(107, 122, 58),
+	dacia = c(122, 90, 168),
+	scythia = c(184, 144, 46),
+	achaea = c(74, 144, 200),
+	pontus = c(47, 143, 122),
+	egypt = c(217, 177, 58),
+	seleucids = c(44, 90, 160),
+	armenia = c(194, 69, 63),
+	media = c(140, 106, 63),
+	parthia = c(91, 74, 160),
+	nabataea = c(194, 106, 132),
+	-- small states
+	massalia = c(63, 127, 154),
+	veneti = c(90, 154, 106),
+	ligures = c(138, 122, 74),
+	insubres = c(143, 90, 122),
+	aedui = c(160, 106, 58),
+	helvetii = c(90, 111, 143),
+	belgae = c(154, 138, 58),
+	vascones = c(106, 138, 122),
+	lusitani = c(138, 74, 90),
+	boii = c(74, 122, 122),
+	norici = c(122, 122, 138),
+	hiberni = c(74, 138, 106),
+	caledonii = c(90, 106, 154),
+	venedae = c(138, 154, 106),
+	gutones = c(160, 138, 90),
+	lugii = c(106, 90, 122),
+	bastarnae = c(154, 106, 90),
+	scordisci = c(160, 90, 74),
+	ardiaei = c(74, 106, 138),
+	liburni = c(122, 90, 58),
+	odrysians = c(74, 138, 90),
+	byzantium = c(176, 138, 74),
+	aetolia = c(154, 90, 58),
+	bosporus = c(58, 106, 154),
+	olbia = c(90, 154, 170),
+	sarmatians = c(160, 122, 58),
+	pergamon = c(138, 90, 154),
+	bithynia = c(154, 74, 106),
+	galatia = c(106, 138, 58),
+	cappadocia = c(160, 114, 90),
+	cyrene = c(90, 138, 74),
+	colchis = c(176, 144, 58),
+	iberia = c(122, 74, 74),
+	albania = c(106, 122, 154),
+	atropatene = c(176, 122, 74),
+	bactria = c(74, 122, 160),
+	dahae = c(138, 122, 58),
+	gerrha = c(160, 90, 138),
+	lihyan = c(106, 154, 90),
+	qedar = c(192, 160, 96),
+	mauri = c(138, 90, 74),
 }
+-- A small state borrows its sign and the painted soldiers of a power with a similar colour.
+M.SIGN = { massalia = "etruria", veneti = "thessaly", ligures = "mountain", insubres = "senones", aedui = "senones", helvetii = "mountain", belgae = "thessaly", vascones = "axes", lusitani = "samnium", boii = "senones", norici = "scythia", hiberni = "scythia", caledonii = "samnium", venedae = "suebi", gutones = "sun", lugii = "axes", bastarnae = "samnium", scordisci = "lucania", ardiaei = "ship", liburni = "ship", odrysians = "axes", byzantium = "tarentum", aetolia = "senones", bosporus = "trident", olbia = "tarentum", sarmatians = "numidia", pergamon = "athens", bithynia = "epirus", galatia = "senones", cappadocia = "media", cyrene = "silphium", colchis = "sun", iberia = "etruria", albania = "mountain", atropatene = "media", bactria = "epirus", dahae = "parthia", gerrha = "camel", lihyan = "nabataea", qedar = "camel", mauri = "elephant" }
+M.SOLDIERS = { massalia = "britons", veneti = "pontus", ligures = "media", insubres = "carthage", aedui = "media", helvetii = "britons", belgae = "scythia", vascones = "pontus", lusitani = "media", boii = "pontus", norici = "dacia", hiberni = "pontus", caledonii = "parthia", venedae = "media", gutones = "media", lugii = "parthia", bastarnae = "media", scordisci = "celtiberia", ardiaei = "britons", liburni = "media", odrysians = "arverni", byzantium = "scythia", aetolia = "media", bosporus = "britons", olbia = "achaea", sarmatians = "media", pergamon = "dacia", bithynia = "carthage", galatia = "suebi", cappadocia = "media", cyrene = "arverni", colchis = "scythia", iberia = "epirus", albania = "dacia", atropatene = "scythia", bactria = "britons", dahae = "media", gerrha = "nabataea", lihyan = "arverni", qedar = "egypt", mauri = "media" }
 M.FALLBACK = { c(178, 46, 38), c(46, 112, 150), c(118, 78, 150), c(78, 128, 58), c(206, 140, 44), c(132, 86, 52), c(70, 70, 120), c(150, 60, 110) }
+
+-- Province in a cell of the ownership grid of a map ('.' is sea or foreign land). A letter is a province;
+-- maps with more provinces than letters write the number itself (`digits` signs a cell).
+function M.map_cell(pick, col, line)
+	local row = pick.rows[line]
+	if not row or col < 1 then return nil end
+	if pick.digits then return tonumber(string.sub(row, (col - 1) * pick.digits + 1, col * pick.digits)) end
+	local ch = string.byte(row, col)
+	if not ch or ch == 46 then return nil end
+	return ch >= 97 and ch - 70 or ch - 64
+end
 
 function M.country_color(country)
 	if not country then return c(150, 150, 150) end
@@ -66,7 +138,8 @@ function M.country_color(country)
 end
 
 function M.emblem(country)
-	return "emblem_" .. (country and M.COUNTRY[country.key] and country.key or "other")
+	local key = country and M.COUNTRY[country.key] and country.key or "other"
+	return "emblem_" .. (M.SIGN[key] or key)
 end
 
 function M.with_alpha(color, a)

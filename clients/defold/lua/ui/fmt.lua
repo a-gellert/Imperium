@@ -64,8 +64,20 @@ function M.country(c)
 	return l10n.text(c.name_key or ("country." .. tostring(c.key)), c.key or "?")
 end
 
+-- A province is called by its city when the campaign names one ("city.*"), otherwise by the land.
 function M.province(p)
 	if not p then return "?" end
+	local city = l10n.text("city." .. tostring(p.key), "")
+	return city ~= "" and city or M.region(p)
+end
+
+-- "Rome · Latium"
+function M.place(p)
+	local city, land = M.province(p), p and M.region(p) or "?"
+	return city == land and land or city .. " · " .. land
+end
+
+function M.region(p)
 	return l10n.text(p.name_key or ("province." .. tostring(p.key)), p.key or "?")
 end
 

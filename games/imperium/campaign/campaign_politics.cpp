@@ -155,7 +155,19 @@ void Campaign::Impl::setup_politics() {
             const u32 count = 3 + rng.bounded(2);
             for (u32 i = 0; i < count; ++i) add_person(c.id, static_cast<u32>(h), 4 * (22 + static_cast<std::int32_t>(rng.bounded(30))), rng);
         }
-        choose_ruler(c, false);
+        if (c.start_ruler >= 0) {
+            // The first of that house steps into the shoes of the ruler history knows.
+            const auto it = std::find_if(people.begin(), people.end(), [&](const CampaignPerson& p) { return p.country == c.id && p.house == c.start_ruler_house; });
+            it->name = static_cast<u32>(c.start_ruler);
+            it->skills = c.start_ruler_skills;
+            it->office = Office::Ruler;
+            c.ruling_house = it->house;
+            c.has_ruler = true;
+            new_ruler_authority(c);
+            if (const PolGovernment* gov = politics.government(c.government)) c.next_election = gov->term > 0 ? season + gov->term : 0;
+        } else {
+            choose_ruler(c, false);
+        }
         fill_offices(c.id, true);
         refill_ambitions(c);
     }
@@ -322,7 +334,7 @@ std::int32_t Campaign::Impl::goal_progress(const CampaignCountryState& c, const 
     } else if (g.type == "cities") {
         for (const CampaignProvinceState& p : provinces) n += own(p) ? 1 : 0;
     } else if (g.type == "capitals") {
-        for (const CampaignCountryState& o : countries) n += own(province(o.original_capital)) ? 1 : 0;
+        for (const CampaignCountryState& o : countries) n += !o.minor && own(province(o.original_capital)) ? 1 : 0;
     } else if (g.type == "flourishing") {
         for (const CampaignProvinceState& p : provinces) n += own(p) && p.prosperity >= glory.flourishing_from ? 1 : 0;
     } else if (g.type == "great_works") {
@@ -365,6 +377,7 @@ std::int32_t Campaign::Impl::goal_progress(const CampaignCountryState& c, const 
 }
 
 void Campaign::Impl::refill_ambitions(CampaignCountryState& c) {
+    if (c.minor) return;
     Rng rng = Rng::derive(seed, RngTask::Worldgen, season, kSeasonStream + c.id);
     while (static_cast<std::int32_t>(c.ambitions.size()) < politics.ambition_count) {
         std::vector<const PolGoal*> pool;
@@ -403,7 +416,7 @@ void Campaign::Impl::apply_outcome(CampaignCountryState& c, const PolOutcome& o,
     c.piety = clamp32(c.piety + v(PolOut::Piety), 0, 100);
     c.recruits = std::max(0, c.recruits + v(PolOut::Recruits));
     c.reform_points = std::max(0, c.reform_points + v(PolOut::ReformPoints));
-    if (v(PolOut::Glory) > 0) {
+    if (v(PolOut::Glory) > 0 && !c.minor) {
         c.glory += v(PolOut::Glory);
         add_log("glory:" + c.key + ":" + std::to_string(v(PolOut::Glory)) + ":politics:" + province(c.original_capital).key);
     }

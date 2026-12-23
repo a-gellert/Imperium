@@ -283,6 +283,47 @@ const EMBLEM = {
     const half = S.union(S.poly([[32, 1], [37, 22], [32, 30], [27, 22]]), S.arc(20, 22, 11, 4, -0.5 * Math.PI, 0.35 * Math.PI), S.arc(44, 22, 11, 4, 0.65 * Math.PI, 1.5 * Math.PI), S.poly([[22, 5], [22, 17], [13, 9]]), S.poly([[42, 5], [42, 17], [51, 9]]));
     return S.union(half, (x, y) => half(x, 64 - y), S.ellipse(32, 32, 9, 6));
   },
+  // Carthage: the sign of Tanit
+  carthage: () => S.union(S.sub(S.poly([[32, 26], [55, 60], [9, 60]]), S.poly([[32, 37], [44, 55], [20, 55]])), S.line(8, 27, 56, 27, 5), S.line(9, 27, 7, 18, 4), S.line(55, 27, 57, 18, 4), S.circle(32, 13, 9)),
+  // Numidia: the head of a horse
+  numidia: () => S.sub(horse, S.circle(40, 24, 2.4)),
+  // Celtiberians: the head of a bull
+  celtiberia: () => { const h = S.union(S.arc(18, 12, 13, 5, 0.02 * Math.PI, 0.72 * Math.PI), S.poly([[18, 27], [5, 32], [17, 36]])); return S.sub(S.union(h, mirror(h), S.poly([[17, 22], [47, 22], [43, 46], [38, 60], [26, 60], [21, 46]])), S.union(S.circle(25, 35, 2.6), S.circle(39, 35, 2.6), S.line(28, 55, 36, 55, 2))); },
+  // Arverni: the wheel of Taranis
+  arverni: () => S.union(S.ring(32, 32, 26, 5), S.circle(32, 32, 7), ...[0, 1, 2, 3].map((i) => { const a = (i * Math.PI) / 4, c = Math.cos(a) * 26, s = Math.sin(a) * 26; return S.line(32 - c, 32 - s, 32 + c, 32 + s, 3.4); })),
+  // Britons: a triskele
+  britons: () => S.union(S.circle(32, 32, 5), ...[0, 1, 2].map((i) => { const a = (i * 2 * Math.PI) / 3 - Math.PI / 2, x = 32 + Math.cos(a) * 15, y = 32 + Math.sin(a) * 15; return S.union(S.arc(x, y, 12, 5, a - 0.85 * Math.PI, a + 0.75 * Math.PI), S.circle(x, y, 4)); })),
+  // Suebi: the holy tree
+  suebi: () => S.union(S.rect(32, 46, 3.6, 16), S.poly([[32, 2], [46, 20], [18, 20]]), S.poly([[32, 12], [52, 34], [12, 34]]), S.poly([[32, 24], [58, 48], [6, 48]])),
+  // Dacians: two falxes
+  dacia: () => { const h = S.union(S.arc(27, 30, 23, 5.4, -0.62 * Math.PI, 0.04 * Math.PI), S.line(49, 31, 36, 60, 4.6), S.poly([[18, 12], [22, 3], [25, 10]])); return S.union(h, mirror(h)); },
+  // Scythia: a stag with branching antlers
+  scythia: () => beast({ body: 7.5, head: 5, headY: 24, legs: 17, snout: 7, extra: [S.line(48, 21, 42, 4, 3), S.line(45, 13, 33, 8, 2.6), S.line(47, 17, 34, 17, 2.6), S.line(51, 21, 59, 5, 3), S.line(56, 11, 62, 14, 2.4)] }),
+  // Achaean League: its monogram
+  achaea: () => S.union(S.line(32, 5, 10, 59, 6), S.line(32, 5, 54, 59, 6), S.line(12, 24, 52, 50, 4.6), S.line(52, 24, 12, 50, 4.6)),
+  // Pontus: a crescent and a star
+  pontus: () => S.union(S.sub(S.circle(30, 34, 27), S.circle(36, 25, 23)), ...Array.from({ length: 8 }, (_, i) => { const a = (i * Math.PI) / 4, c = Math.cos(a), s = Math.sin(a); return S.poly([[40 + c * 14, 20 + s * 14], [40 - s * 3.4, 20 + c * 3.4], [40 + s * 3.4, 20 - c * 3.4]]); })),
+  // Egypt: the ankh
+  egypt: () => S.union(S.sub(S.ellipse(32, 18, 13, 16), S.ellipse(32, 18, 6.5, 10)), S.poly([[29, 31], [35, 31], [38, 62], [26, 62]]), S.poly([[32, 34], [54, 30], [54, 43], [32, 39]]), S.poly([[32, 34], [10, 30], [10, 43], [32, 39]])),
+  // Seleucids: the anchor of Seleucus
+  seleucids: () => S.union(S.ring(32, 9, 6, 3.6), S.line(32, 14, 32, 56, 5.4), S.line(19, 21, 45, 21, 5), S.arc(32, 34, 23, 5.4, 0.08 * Math.PI, 0.92 * Math.PI), S.poly([[3, 44], [8, 29], [18, 41]]), S.poly([[61, 44], [56, 29], [46, 41]])),
+  // Armenia: the wheel of eternity
+  armenia: () => S.union(S.circle(32, 32, 4), ...Array.from({ length: 6 }, (_, i) => { const a = (i * Math.PI) / 3; return S.arc(32 + Math.cos(a) * 14, 32 + Math.sin(a) * 14, 13.5, 6, a - 0.95 * Math.PI, a + 0.02 * Math.PI); })),
+  // Media: a fire altar
+  media: () => S.union(S.rect(32, 58, 21, 4), S.rect(32, 46, 9, 10), S.rect(32, 34, 17, 4), S.sub(S.poly([[32, 1], [41, 13], [45, 22], [41, 31], [23, 31], [19, 22], [25, 15]]), S.poly([[32, 17], [37, 25], [32, 30], [27, 25]]))),
+  // Parthia: a drawn bow
+  parthia: () => S.union(S.arc(16, 32, 27, 5.6, -0.42 * Math.PI, 0.42 * Math.PI), S.line(23, 7, 12, 32, 2.2), S.line(23, 57, 12, 32, 2.2), spear(4, 32, 63, 32)),
+  // Nabataeans: a palm over a well
+  nabataea: () => { const leaf = S.union(S.arc(18, 29, 16, 5, -0.72 * Math.PI, -0.03 * Math.PI), S.arc(20, 18, 13, 4.6, -0.75 * Math.PI, 0.05 * Math.PI)); return S.union(leaf, mirror(leaf), S.poly([[30, 16], [34, 16], [37, 54], [27, 54]]), S.ellipse(32, 57, 21, 5)); },
+  // signs shared by small states: a ship, the sun, a mountain, crossed axes, a trident, silphium, a camel, an elephant
+  ship: () => S.union(S.poly([[4, 42], [12, 45], [50, 45], [58, 30], [62, 32], [54, 58], [12, 58]]), S.rect(30, 26, 1.8, 20), S.poly([[13, 10], [47, 10], [50, 34], [10, 34]]), S.line(12, 60, 6, 64, 3)),
+  sun: () => S.union(S.circle(32, 32, 13), ...Array.from({ length: 12 }, (_, i) => { const a = (i * Math.PI) / 6, c = Math.cos(a), s = Math.sin(a); return S.poly([[32 + c * 30, 32 + s * 30], [32 + c * 16 - s * 4, 32 + s * 16 + c * 4], [32 + c * 16 + s * 4, 32 + s * 16 - c * 4]]); })),
+  mountain: () => S.sub(S.union(S.poly([[2, 58], [24, 12], [40, 44], [44, 58]]), S.poly([[26, 58], [46, 26], [62, 58]])), S.union(S.poly([[24, 20], [30, 33], [25, 30], [21, 34], [18, 32]]), S.poly([[46, 33], [50, 42], [46, 40], [42, 42]]))),
+  axes: () => { const a = S.union(S.line(14, 60, 46, 8, 4.4), S.poly([[36, 4], [58, 14], [50, 34], [40, 22]])); return S.union(a, mirror(a)); },
+  trident: () => S.union(S.line(32, 62, 32, 6, 4.6), S.arc(32, 14, 17, 4.6, 0.02 * Math.PI, 0.98 * Math.PI), S.line(15, 15, 15, 6, 4.4), S.line(49, 15, 49, 6, 4.4), S.poly([[32, 0], [38, 11], [26, 11]]), S.poly([[15, 1], [20, 11], [10, 11]]), S.poly([[49, 1], [54, 11], [44, 11]]), S.line(24, 44, 40, 44, 3.6)),
+  silphium: () => { const h = S.union(S.arc(20, 40, 12, 4.6, -0.5 * Math.PI, 0.2 * Math.PI), S.arc(19, 24, 12, 4.4, -0.5 * Math.PI, 0.2 * Math.PI), S.circle(20, 27, 4), S.circle(19, 11, 4)); return S.union(h, mirror(h), S.line(32, 62, 32, 14, 5), S.circle(32, 9, 7.5), S.ellipse(32, 60, 12, 3.4)); },
+  camel: () => S.poly([[8, 60], [10, 36], [20, 20], [30, 34], [40, 22], [46, 34], [50, 14], [62, 12], [60, 20], [55, 22], [52, 44], [46, 60], [41, 60], [41, 46], [18, 46], [14, 60]]),
+  elephant: () => TROOPS.war_elephants(),
   // anybody else
   other: () => S.union(S.ring(32, 32, 20, 5), S.circle(32, 32, 7)),
 };
@@ -347,6 +388,12 @@ Object.assign(TROOPS, {
   phalangites: () => TROOPS.pikemen(),
   rhodian_slingers: () => TROOPS.slingers(),
   thracian_peltasts: () => TROOPS.peltasts(),
+  cataphracts: () => S.union(S.sub(horse, S.union(S.circle(40, 24, 2.4), S.line(24, 40, 46, 30, 2), S.line(22, 48, 38, 42, 2))), spear(4, 60, 62, 4)),
+  falxmen: () => S.union(S.arc(24, 28, 24, 6, -0.6 * Math.PI, 0.05 * Math.PI), S.line(47, 30, 30, 61, 5)),
+  frame_spears: () => S.union(S.sub(S.poly([[20, 6], [36, 20], [36, 44], [20, 58], [4, 44], [4, 20]]), S.circle(20, 32, 5)), spear(50, 62, 50, 2)),
+  libyan_spears: () => S.union(S.sub(S.circle(25, 34, 21), S.sub(S.poly([[25, 26], [36, 46], [14, 46]]), S.circle(25, 38, 2))), spear(55, 62, 55, 2)),
+  camel_archers: () => S.union(S.poly([[8, 60], [10, 36], [20, 22], [30, 34], [40, 24], [46, 34], [50, 14], [62, 12], [60, 20], [55, 22], [52, 44], [46, 60], [41, 60], [41, 46], [18, 46], [14, 60]]), S.arc(14, 18, 14, 3.4, -0.45 * Math.PI, 0.45 * Math.PI)),
+  persian_bows: () => TROOPS.archers(),
 });
 for (const [key, shape] of Object.entries(TROOPS)) UI['troop_' + key] = () => mark(64, shape());
 
@@ -485,6 +532,43 @@ const COAST_GREECE = {
   skyros: [[24.5, 39.0], [24.68, 38.88], [24.58, 38.78]],
   skiathos: [[23.6, 39.25], [23.85, 39.2], [23.7, 39.13]],
 };
+// The known world. Eurasia and Africa are one outline; the inner seas are cut out of it (`seas` of the layout).
+const COAST_WORLD = {
+  mainland: [
+    [10.6, 57.7], [8.2, 57.1], [8.1, 55.5], [8.6, 54.3], [8.7, 53.9], [7.1, 53.6], [5.0, 53.2], [4.2, 52.0], [3.2, 51.4], [1.7, 50.9], [1.5, 50.1], [0.2, 49.6], [-1.2, 49.3], [-1.3, 49.7], [-1.9, 49.7], [-1.5, 48.65], [-3.0, 48.8], [-4.7, 48.5],
+    [-4.4, 47.9], [-2.8, 47.5], [-2.0, 47.1], [-1.2, 46.0], [-1.3, 44.5], [-1.6, 43.4], [-3.8, 43.5], [-5.8, 43.65], [-8.0, 43.75], [-9.2, 43.1], [-8.8, 42.0], [-8.8, 40.5], [-9.5, 38.8], [-8.8, 38.3], [-8.9, 37.05], [-7.4, 37.15], [-6.4, 36.8], [-5.8, 36.35], [-5.2, 36.4],
+    [-4.4, 36.7], [-2.2, 36.75], [-1.6, 37.4], [-0.7, 37.7], [0.2, 38.75], [-0.3, 39.4], [0.6, 40.6], [2.1, 41.3], [3.2, 41.95], [3.05, 42.6], [3.3, 43.25], [4.3, 43.45], [5.3, 43.3], [6.5, 43.15], [7.5, 43.8], [8.9, 44.4], [10.2, 43.9],
+    [10.5, 43.0], [11.2, 42.4], [12.3, 41.7], [13.6, 41.2], [14.4, 40.7], [15.3, 40.05], [15.9, 39.5], [16.1, 38.9], [15.8, 38.35], [16.2, 38.1], [16.6, 38.6], [17.1, 39.0], [16.6, 39.75], [17.0, 40.5], [17.9, 40.3], [18.3, 39.85], [18.4, 40.2],
+    [17.5, 40.9], [16.0, 41.45], [16.1, 41.85], [15.2, 41.95], [14.0, 42.7], [13.5, 43.6], [12.4, 44.25], [12.4, 45.2], [13.6, 45.7], [13.7, 44.95], [14.3, 45.2], [15.2, 44.2], [16.5, 43.4], [18.2, 42.5], [19.4, 41.8], [19.4, 40.5], [20.3, 39.5],
+    [21.0, 38.8], [21.1, 38.4], [21.2, 37.7], [21.7, 36.85], [22.4, 36.4], [23.1, 36.5], [22.9, 37.2], [23.4, 37.3], [23.2, 37.75], [24.1, 37.6], [24.2, 38.2], [23.2, 38.9], [22.9, 39.3], [22.7, 40.2], [22.9, 40.5], [23.7, 40.0], [24.3, 40.2],
+    [23.9, 40.7], [25.0, 40.9], [26.1, 40.65], [26.2, 40.1], [26.4, 39.9], [26.1, 39.5], [26.9, 39.2], [26.8, 38.5], [26.4, 38.2], [27.2, 37.7], [27.4, 37.0], [28.2, 36.7], [29.2, 36.3], [30.5, 36.5], [30.8, 36.85], [32.0, 36.5], [32.9, 36.05],
+    [34.0, 36.3], [35.4, 36.6], [36.1, 36.7], [35.9, 35.9], [35.9, 34.8], [35.4, 33.8], [34.9, 32.5], [34.3, 31.3], [33.0, 31.1], [31.8, 31.5], [30.2, 31.2], [29.0, 30.85], [27.2, 31.35], [25.2, 31.6], [23.2, 32.3], [21.7, 32.95], [20.1, 32.2],
+    [20.0, 31.0], [19.0, 30.35], [17.5, 30.9], [15.6, 31.6], [15.2, 32.35], [13.2, 32.9], [11.2, 33.2], [10.1, 33.9], [10.5, 34.7], [11.0, 35.4], [10.5, 36.3], [11.0, 37.0], [9.8, 37.2], [7.5, 37.0], [5.0, 36.8], [2.5, 36.6], [0, 35.9], [-2.0, 35.1],
+    [-3.0, 35.2], [-5.2, 35.1], [-5.9, 35.4], [-6.5, 34.6], [-7.6, 33.6], [-9.3, 32.4], [-9.8, 30.5], [-11.5, 28.5], [-13, 27.5], [-20, 20], [-20, 10], [80, 10], [80, 70], [24, 70], [24, 57], [24.4, 57.2], [23.5, 57.0], [21.5, 57.4],
+    [21.0, 56.0], [20.0, 54.8], [18.7, 54.5], [16.5, 54.4], [14.2, 54.0], [12.3, 54.3], [10.9, 54.1], [10.3, 55.3],
+  ],
+  britain: [[-5.6, 50.1], [-3.5, 50.3], [-1.2, 50.75], [0.9, 51.2], [0.9, 51.7], [1.7, 52.6], [0.3, 53.0], [-0.2, 54.2], [-1.6, 55.2], [-2.2, 56.0], [-2.1, 57.5], [-4, 58.5], [-6, 57.5], [-5.3, 55.7], [-3.2, 54.9], [-3.0, 53.6], [-4.5, 53.2], [-4.6, 52.0], [-5.1, 51.7], [-3.0, 51.4], [-4.3, 51.1]],
+  ireland: [[-6.4, 52.2], [-10, 51.6], [-9.9, 53.4], [-8.4, 55.1], [-6.5, 55.2], [-6.0, 54.4], [-6.3, 53.3]],
+  // islands that carry a province are drawn larger than they are and a little off the straits
+  sicily: [[15.6, 38.05], [14.0, 38.05], [12.3, 38.15], [12.1, 37.6], [13.2, 37.0], [14.4, 36.55], [15.3, 36.45], [15.4, 37.2]],
+  sardinia: [[9.2, 41.4], [9.9, 40.9], [9.9, 39.2], [9.0, 38.7], [8.2, 38.9], [8.1, 40.9]],
+  balearis: [[1.5, 39.8], [2.8, 40.4], [4.4, 40.0], [3.8, 39.1], [2.3, 38.9]],
+  creta: [[23.3, 35.75], [24.8, 35.65], [26.5, 35.45], [26.4, 34.85], [24.8, 34.6], [23.3, 34.95]],
+  cyprus: [[31.9, 35.1], [32.9, 35.6], [34.7, 35.85], [34.4, 35.0], [33.2, 34.3], [32.2, 34.45]],
+  corsica: [[9.42, 43.0], [9.55, 42.2], [9.35, 41.75], [9.0, 41.75], [8.6, 42.1], [8.7, 42.55]],
+  rhodes: [[27.7, 36.25], [28.2, 36.45], [28.0, 35.9]],
+  scandinavia: [[11, 60], [11.3, 58.5], [12.8, 56.2], [13, 55.4], [14.3, 55.5], [16.0, 56.3], [16.6, 57.5], [17, 60]],
+  seland: [[11, 55.7], [12.4, 56.0], [12.2, 55.0], [11.2, 55.2]],
+};
+const SEAS_WORLD = [
+  [[28.1, 41.7], [27.7, 42.6], [28.5, 43.6], [29.7, 45.0], [30.8, 46.3], [32.0, 46.2], [33.4, 46.0], [32.6, 45.4], [33.6, 44.5], [35.2, 45.0], [36.5, 45.1], [37.3, 44.8], [39.2, 43.8], [41.4, 42.4], [41.6, 41.6], [39.5, 41.0], [37.2, 41.1], [36.0, 41.7], [34.9, 42.05], [33.3, 42.0], [31.3, 41.3], [29.3, 41.2]],
+  [[35.0, 46.3], [37.5, 47.1], [39.2, 47.2], [38.0, 46.4], [37.6, 45.6], [36.7, 45.4], [35.3, 45.4]],
+  [[27.1, 40.45], [27.5, 40.95], [28.9, 41.0], [29.5, 40.75], [28.0, 40.35]],
+  [[47.0, 45.0], [48.0, 46.0], [51.0, 46.9], [53.0, 46.4], [51.2, 45.0], [50.4, 44.4], [51.8, 43.2], [52.8, 41.6], [53.0, 40.0], [53.9, 38.0], [53.9, 36.9], [51.5, 36.65], [49.5, 37.4], [48.9, 38.4], [49.4, 40.3], [48.5, 41.8], [47.5, 43.0]],
+  [[48.0, 30.2], [49.5, 30.1], [50.8, 29.0], [52.5, 27.6], [54.5, 26.6], [56.4, 27.1], [57.0, 26.7], [58.5, 25.6], [61.6, 25.1], [66.5, 25.3], [70, 24], [70, 12], [59.5, 21], [58.6, 23.6], [56.5, 24.7], [56.2, 26.1], [54.5, 24.3], [51.8, 24.4], [51.4, 25.9], [50.1, 26.5], [48.5, 28.3]],
+  [[32.5, 29.9], [33.5, 28.2], [34.4, 27.9], [34.9, 29.4], [35.1, 28.1], [36.9, 25.8], [38.5, 23.5], [39.2, 21.2], [40, 18], [37, 18], [37.2, 21.0], [35.5, 23.9], [34.0, 26.5], [32.4, 29.0]],
+  [[58.6, 44.5], [60.3, 46.3], [61.4, 45], [60, 43.8]],
+];
 const lerpKnots = (knots, v) => {
   let i = 1;
   while (i < knots.length - 1 && v > knots[i][0]) i++;
@@ -564,6 +648,63 @@ const LAYOUTS = {
       dodone: [20.85, 39.65], buthroton: [20.25, 39.9], kerkyra: [19.42, 39.65], ambrakia: [21.1, 39.2], stratos: [21.35, 38.7],
     },
   },
+  // from Hibernia to Aria; the Mediterranean is stretched, the steppe and the deserts are pressed together
+  oikumene: {
+    size: [2560, 1328],
+    lon: [[-11, 0], [0, 307], [7, 522], [19, 1149], [28, 1515], [45, 2064], [66, 2560]],
+    lat: [[22.5, 1328], [35, 967], [47, 303], [57, 0]],
+    ox: 0, oy: 0,
+    coast: COAST_WORLD, seas: SEAS_WORLD, land: ['mainland', 'britain', 'ireland', 'sicily', 'sardinia', 'corsica', 'balearis', 'creta', 'cyprus'], rough: 13, grain: 0.07,
+    compass: [125, 392],
+    // south of this line there is sand instead of woods; snow comes only north of the other
+    desert: [[-12, 32.6], [2, 34.2], [12, 33.6], [36, 32.2], [41, 34.4], [47, 31], [50, 28.5], [66, 27]], snowLine: [33.5, 43],
+    ferries: [['cantium', 'belgica'], ['dumnonia', 'armorica'], ['hibernia', 'brigantia'], ['hibernia', 'dumnonia'], ['gades', 'tingis'], ['balearis', 'edetania'], ['balearis', 'icosium'], ['sardinia', 'latium'], ['corsica', 'sardinia'], ['corsica', 'liguria'], ['sardinia', 'zeugitana'],
+      ['lilybaeum', 'zeugitana'], ['syracusae', 'bruttium'], ['tarentum', 'ambracia'], ['creta', 'laconia'], ['creta', 'cyrenaica'], ['cyprus', 'cilicia'], ['cyprus', 'antiocheia'], ['attica', 'lydia'], ['thebais', 'hegra']],
+    rivers: [
+      [[-6.3, 42.9], [-4.0, 41.7], [-6.5, 41.1], [-8.6, 41.1]], [[-3.5, 38.0], [-5.0, 37.7], [-6.2, 37.0]], [[-3.5, 42.9], [-1.0, 41.6], [0.7, 40.8]],
+      [[4.0, 44.9], [3.1, 46.8], [1.2, 47.6], [-1.8, 47.3]], [[4.6, 47.6], [2.6, 48.8], [0.4, 49.4]], [[6.0, 46.2], [4.8, 45.6], [4.7, 43.6]], [[8.4, 47.4], [7.7, 48.6], [7.2, 50.6], [6.0, 51.8], [4.4, 52.0]],
+      [[7.2, 45.0], [9.5, 45.05], [12.2, 44.95]], [[15.6, 50.4], [13.6, 51.2], [11.4, 53.0], [9.0, 53.9]], [[18.2, 49.8], [17.0, 51.3], [14.5, 52.8], [14.4, 53.9]], [[19.4, 49.9], [21.4, 51.0], [19.0, 53.0], [18.9, 54.3]],
+      [[8.6, 48.1], [12.0, 48.8], [16.5, 48.2], [18.9, 47.4], [19.2, 45.4], [21.8, 44.7], [25.5, 43.8], [27.8, 44.6], [29.5, 45.3]], [[24.0, 49.4], [27.6, 48.2], [30.4, 46.4]], [[31.4, 52.0], [32.2, 49.6], [35.0, 48.4], [33.2, 46.7]],
+      [[39.5, 51.5], [42.6, 49.0], [39.8, 47.3]], [[47.0, 52.0], [45.4, 49.6], [47.8, 46.2]], [[42.8, 41.6], [45.6, 41.4], [47.6, 40.2], [49.2, 39.4]],
+      [[38.6, 39.6], [38.2, 37.8], [38.0, 36.4], [40.6, 35.0], [43.2, 33.6], [45.6, 31.6], [47.9, 30.4]], [[40.0, 38.2], [42.4, 37.2], [43.6, 35.4], [44.6, 33.2], [46.6, 32.0], [47.9, 30.4]],
+      [[32.8, 22.6], [32.9, 24.6], [32.0, 26.4], [30.9, 28.6], [31.2, 30.2], [30.6, 31.3]], [[62.0, 37.0], [62.6, 38.4]], [[66, 38.6], [63.0, 40.6], [60.4, 43.6]],
+    ],
+    fat: 1, relax: 5, ui: 0.78,
+    lanes: [
+      [[1113, 790], [1157, 878], [1230, 956], [1097, 995], [1014, 956], [1055, 856]],
+      [[1618, 491], [1721, 502], [1825, 524], [1890, 568], [1789, 546], [1660, 524]],
+      [[491, 590], [504, 718], [479, 801], [344, 833], [473, 778], [468, 635]],
+      [[27, 285], [140, 296], [206, 370], [167, 424], [27, 414]],
+      [[1567, 978], [1612, 1007], [1677, 1024], [1596, 1036], [1528, 1012]],
+      [[2196, 580], [2206, 690], [2215, 778], [2203, 679]],
+    ],
+    nudge: {},
+    playable: (lon, lat) => Math.min(
+      (lerpKnots([[-12, 55.9], [0, 55.9], [8, 54.8], [22, 55.2], [30, 50.5], [44, 50.2], [47, 45.5], [49, 42.4], [54, 40.2], [66, 40.0]], lon) - lat) * 26,
+      (lat - lerpKnots([[-10, 31.8], [3, 31.2], [12, 30.2], [25, 28.8], [28.5, 23.4], [36, 23.0], [46, 24.2], [50, 24.6], [66, 24.8]], lon)) * 26,
+      (64.6 - lon) * 19, lon > 22 && lon < 31 && lat > 49 ? (51.6 - lat) * 26 : 99),
+    sites: {
+      latium: [12.9, 41.75], etruria: [11.3, 43.2], picenum: [13.1, 43.05], samnium: [14.7, 41.75], campania: [14.5, 40.95], apulia: [15.9, 41.4],
+      zeugitana: [9.9, 36.6], byzacium: [9.9, 35], tripolis: [13, 32.2], lilybaeum: [13.1, 37.35], sardinia: [9, 39.9], balearis: [2.9, 39.6], gades: [-5.4, 37.1], syrtis: [17.4, 31], corsica: [9.1, 42.2], mastia: [-1.7, 38],
+      cirta: [6.4, 36.1], siga: [0.6, 35.5], volubilis: [-5, 33.9], gaetulia: [2.6, 33.2], tingis: [-5.5, 35.3], icosium: [3.8, 36.4], capsa: [7.9, 33.9],
+      numantia: [-2.6, 41.4], carpetania: [-4.1, 39.4], lusitania: [-8, 39.3], gallaecia: [-7.5, 42.5], edetania: [-0.8, 39.4], ilergetia: [1.2, 41.6], cantabria: [-4.4, 43], vasconia: [-1.3, 42.8], oretania: [-3.9, 38.4],
+      arvernia: [3, 45.5], aeduia: [4.6, 47], aquitania: [0, 44.4], massalia: [5, 43.9], armorica: [-2, 48.2], carnutia: [1.2, 48.2], insubria: [9.4, 45.5], venetia: [11.9, 45.7], liguria: [8.4, 44.4], helvetia: [7.6, 46.9], tolosa: [1.7, 43.4],
+      cantium: [0, 51.5], dumnonia: [-3.4, 50.9], brigantia: [-2, 54.2], hibernia: [-7.3, 54], icenia: [0.6, 52.7], caledonia: [-3.7, 55.4], mumonia: [-8.6, 52.3],
+      suebia: [12.6, 52], belgica: [4.8, 50.3], cheruscia: [9.2, 52.1], gothonia: [18.8, 53.6], boiohaemum: [14.6, 49.8], batavia: [6.2, 52.5], chattia: [9.3, 50.4], langobardia: [11, 53.6], lugia: [18, 51.2], veneda: [22.6, 52.4],
+      sarmizegetusa: [23.3, 45.9], pannonia: [17.8, 46.8], noricum: [13.2, 47.4], getia: [27.4, 44.8], bastarnia: [24.6, 48.9], scordiscia: [20.4, 44.6], costobocia: [26.6, 47.2], triballia: [23.8, 43.7], raetia: [10.9, 47.3],
+      scythia: [33.4, 47.6], olbia: [30.6, 47.4], bosporos: [34.4, 45.4], sarmatia: [42.6, 47.9], maeotia: [40.4, 45.2], tyras: [29, 46.6], gelonia: [35.6, 49.6], tanais: [38.6, 47.6],
+      pella: [21.9, 41], thessalia: [22.1, 39.5], paeonia: [21.8, 42.6], thracia: [25.4, 41.7], chalcidice: [23.6, 40.7], byzantion: [28, 41.5],
+      achaia: [21.8, 37.7], attica: [23.6, 38.2], aetolia: [21.6, 38.7], creta: [24.9, 35.2], laconia: [22.6, 36.9],
+      ambracia: [20.6, 39.7], illyria: [19.6, 41.9], dalmatia: [17.6, 43.9], tarentum: [17, 40.6], syracusae: [14.7, 37.4], liburnia: [15.7, 45.1], bruttium: [16.4, 39.1],
+      amaseia: [36.6, 40.7], paphlagonia: [33.4, 41.4], bithynia: [30.4, 40.4], galatia: [32.6, 39.6], colchis: [42.2, 42.3], trapezus: [39.7, 40.7],
+      alexandria: [30.3, 30.5], memphis: [30.6, 28.4], thebais: [32.2, 25.7], cyrenaica: [21.7, 31.8], marmarica: [26.2, 30.6], judaea: [35.3, 31.7], cyprus: [33.3, 35.1], lycia: [29.7, 36.9], berenice: [34.4, 24.4], sinai: [33.6, 30], phoenicia: [35.8, 33.7],
+      antiocheia: [36.8, 35.4], cilicia: [34.2, 37.2], phrygia: [30.4, 38.6], lydia: [27.9, 38.3], cappadocia: [36.4, 38.7], osrhoene: [40.4, 35.9], babylonia: [44.2, 32.9], mysia: [27.9, 39.8], assyria: [43.4, 36.2], characene: [46.8, 30.7],
+      armavir: [43.7, 40.1], sophene: [40, 38.6], iberia: [45.2, 41.9], albania: [47.4, 40.6], vaspurakan: [43.6, 38.5], taik: [41.7, 40.4],
+      ecbatana: [48.4, 35], atropatene: [46.8, 37.6], susiana: [49, 31.8], persis: [53, 29.7], carmania: [58, 29], rhagae: [51.2, 35.2], aspadana: [51.9, 32.6], gedrosia: [61.8, 27.4],
+      nisa: [57.6, 38], hyrcania: [54.4, 36.4], aria: [61.6, 34.6], margiana: [62, 38], drangiana: [62, 31.2], dahae: [55.6, 39.4], bactria: [63.6, 36.4],
+      petra: [36.3, 29.9], palmyrene: [39.6, 32.8], hegra: [38.8, 25.6], gerrha: [47.6, 27.4], dumatha: [40.8, 30], nefud: [43.4, 27.6], madiana: [36.3, 27.9],
+    },
+  },
   // the short campaign: Latium, Campania and Samnium between the two seas
   italy: {
     lon: [[11.75, 0], [16.35, 880]],
@@ -586,7 +727,11 @@ const LAYOUTS = {
 const TERRAIN_INK = hex('#5e4a32');
 
 // Signed distance to a polygon in pixels, positive inside.
+// Far away (more than any effect reaches) the distance to its box will do.
 function polyDist(poly, x, y) {
+  const b = poly.box || (poly.box = [0, 1].flatMap((i) => [Math.min(...poly.map((p) => p[i])), Math.max(...poly.map((p) => p[i]))]));
+  const far = Math.max(b[0] - x, x - b[1], b[2] - y, y - b[3]);
+  if (far > 170) return -far;
   let d = Infinity, inside = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [ax, ay] = poly[j], [bx, by] = poly[i];
@@ -654,13 +799,15 @@ function buildMap(name, scenario) {
   const provs = scenario.provinces;
   const n = provs.length;
   const L = LAYOUTS[name];
-  const W = MAP_W, H = MAP_H;
+  const [W, H] = L.size || [MAP_W, MAP_H];
+  const [frameW, frameH] = L.size || [FRAME_W, FRAME_H];
   const project = ([lon, lat]) => [lerpKnots(L.lon, lon) + L.ox, lerpKnots(L.lat, lat) + L.oy];
   const invert = (knots) => knots.map(([v, p]) => [p, v]).sort((p, q) => p[0] - q[0]);
   const lonOf = invert(L.lon), latOf = invert(L.lat);
   const coast = L.coast || COAST, playableLand = L.land || ['mainland'];
   const polys = Object.entries(coast).map(([key, c]) => [playableLand.includes(key), c.map(project)]).sort((p, q) => q[0] - p[0]);
   const mains = polys.filter((p) => p[0]).length;
+  const seas = (L.seas || []).map((c) => c.map(project));
   // land = signed distance to any coast; play = signed distance to the part divided into provinces
   const land = new Float32Array(W * H), play = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
@@ -670,18 +817,35 @@ function buildMap(name, scenario) {
       const rough = (fbm(fx * (L.grain || 0.045), fy * (L.grain || 0.045), 77, 4) - 0.5) * (L.rough || 16) + L.fat;
       let main = -Infinity;
       for (let i = 0; i < mains; i++) main = Math.max(main, polyDist(polys[i][1], x + 0.5, y + 0.5) + rough);
+      for (const sea of seas) main = Math.min(main, -polyDist(sea, x + 0.5, y + 0.5) + rough);
       let any = main;
       for (let i = mains; i < polys.length; i++) any = Math.max(any, polyDist(polys[i][1], x + 0.5, y + 0.5) + rough - L.fat);
       land[k] = any;
       const wobble = (fbm(fx * 0.03, fy * 0.03, 78, 3) - 0.5) * 36;
-      const inFrame = fx >= 0 && fy >= 0 && fx < FRAME_W && fy < FRAME_H;
+      const inFrame = fx >= 0 && fy >= 0 && fx < frameW && fy < frameH;
       const side = fx - 19;  // the western limit of the provinces is as uneven as the other ones
       play[k] = inFrame ? Math.min(main, Math.min(side, L.playable(lerpKnots(lonOf, fx), lerpKnots(latOf, fy))) + wobble) : -1;
     }
   }
+  const degrees = (x, y) => [lerpKnots(lonOf, x - L.ox), lerpKnots(latOf, y - L.oy)];
+  // 0 in the green land, 1 in the sands
+  const sand = (x, y) => {
+    if (!L.desert) return 0;
+    const [lon, lat] = degrees(x, y);
+    return smooth(-0.6, 1.4, lerpKnots(L.desert, lon) - lat + (fbm(x * 0.02, y * 0.02, 88, 3) - 0.5) * 2.4);
+  };
   const start = provs.map((p) => {
     if (!L.sites[p.key]) throw new Error(`${name}: no map site for ${p.key}`);
-    return project(L.sites[p.key]);
+    // a city that the coarse coast has put into the water steps onto the nearest land
+    const [sx, sy] = project(L.sites[p.key]);
+    if (play[Math.floor(sy) * W + Math.floor(sx)] > 0) return [sx, sy];
+    let near = null, best = 40;
+    for (let y = Math.max(0, Math.floor(sy) - 40); y < Math.min(H, sy + 40); y++) for (let x = Math.max(0, Math.floor(sx) - 40); x < Math.min(W, sx + 40); x++) {
+      const d = Math.hypot(x - sx, y - sy);
+      if (play[y * W + x] > 5 && d < best) { best = d; near = [x, y]; }
+    }
+    if (!near) throw new Error(`${name}: ${p.key} is not on playable land`);
+    return near;
   });
   // even out province sizes a little without losing the geography
   let sites = start.map((p) => p.slice());
@@ -775,6 +939,7 @@ function buildMap(name, scenario) {
       if (isLand(k)) {
         const ter = isProv(k) ? TERRAIN_TINT[provs[owner[k]].terrain] || paper0 : hex('#b8a279');
         c = mix(mix(paper0, paper1, n1), ter, 0.6);
+        if (L.desert) c = mix(c, hex('#e6c583'), sand(x, y) * 0.75);
         // the coast is lighter, valleys are shaded
         c = mix(c, hex('#f2e4bd'), (1 - smooth(0, 9, land[k])) * 0.4);
         c = mix(c, hex('#8d7350'), smooth(0.52, 0.75, fbm(x * 0.03, y * 0.03, 12, 4)) * 0.28);
@@ -885,6 +1050,14 @@ function buildMap(name, scenario) {
       img.paint(cov1(tri), (px) => (px < x ? hex('#6b7d3c') : hex('#45572a')), 1, ...box);
     }
   };
+  // a dune: a crest with a shaded lee
+  const dune = (x, y, s) => {
+    const box = [x - s * 1.5, y - s, x + s * 1.5, y + s];
+    const top = (px) => y - s * 0.5 * Math.cos(((px - x) / s) * 1.25);
+    const body = (px, py) => (Math.abs(px - x) > s * 1.25 ? 0 : clamp(py - top(px) + 0.5, 0, 1) * (1 - smooth(0, s * 0.5, py - top(px))));
+    img.paint(body, hex('#b98a4c'), 0.55, ...box);
+    img.paint((px, py) => (Math.abs(px - x) > s * 1.25 ? 0 : clamp(1.1 - Math.abs(py - top(px)), 0, 1)), hex('#7a5528'), 0.6, ...box);
+  };
   const linked = new Set();
   provs.forEach((p, i) => (p.neighbors || []).forEach((nb) => key2id.has(nb) && linked.add(pairKey(i, key2id.get(nb)))));
   // Land outside the scenario: ranges where the ground rises (bands of noise), woods between them;
@@ -898,7 +1071,14 @@ function buildMap(name, scenario) {
       const outside = isLand(k) && !isProv(k) && land[k] > 13 && bis[k] > 12;
       if (!closed && !outside) continue;
       const high = Math.abs(fbm(x * 0.0085, y * 0.0085, 91, 3) - 0.5) < 0.075;
-      const wood = !high && fbm(x * 0.016, y * 0.016, 92, 3) > 0.56;
+      const sandy = !high && sand(x, y) > 0.5;
+      const wood = !high && !sandy && fbm(x * 0.016, y * 0.016, 92, 3) > 0.56;
+      if (sandy) {
+        if (fbm(x * 0.012, y * 0.02, 94, 3) < 0.5 || spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 2.2) < 25)) continue;
+        spots.push([x, y]);
+        relief.push(['dune', x, y, 8 + dec() * 5]);
+        continue;
+      }
       if (!closed && !high && !wood) continue;
       if (spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.5) < (closed ? 14 : high ? 21 : 9))) continue;
       spots.push([x, y]);
@@ -927,7 +1107,8 @@ function buildMap(name, scenario) {
       const gap = mountainous ? 14 : hilly ? 14 : 8;
       if (near.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.6) < gap)) continue;
       near.push([x, y]);
-      relief.push(mountainous ? ['peak', x, y, 9 + dec() * 5] : hilly ? ['peak', x, y, 6 + dec() * 2.5] : ['tree', x, y, 3.6 + dec() * 1.4]);
+      if (!rock && sand(x, y) > 0.5) relief.push(['dune', x, y, 6 + dec() * 3]);
+      else relief.push(mountainous ? ['peak', x, y, 9 + dec() * 5] : hilly ? ['peak', x, y, 6 + dec() * 2.5] : ['tree', x, y, 3.6 + dec() * 1.4]);
     }
   }
   relief.sort((p, q) => p[2] - q[2]);
@@ -982,7 +1163,7 @@ function buildMap(name, scenario) {
       img.paint((x, y) => (land[Math.floor(y) * W + Math.floor(x)] > -1 ? 0 : sd(x, y)), hex('#f1dcae'), 0.85, Math.min(px, qx) - 3, Math.min(py, qy) - 3, Math.max(px, qx) + 3, Math.max(py, qy) + 3);
     }
   }
-  for (const [kind, x, y, size] of relief) (kind === 'peak' ? peak : tree)(x, y, size);
+  for (const [kind, x, y, size] of relief) ({ peak, tree, dune })[kind](x, y, size);
 
   // province borders (dark) and rivers along shared borders
   const riverPairs = new Set();
@@ -1004,7 +1185,7 @@ function buildMap(name, scenario) {
   }
   // Compass rose on the western sea.
   {
-    const cx = name === 'italy' ? 150 : 205, cy = H - 150;
+    const [cx, cy] = L.compass || [name === 'italy' ? 150 : 205, H - 150];
     const gold = hex('#d9b36c');
     img.paint(cov1(S.ring(cx, cy, 30, 1.2)), gold, 0.8, cx - 60, cy - 60, cx + 60, cy + 60);
     img.paint(cov1(S.ring(cx, cy, 12, 1.2)), gold, 0.8, cx - 60, cy - 60, cx + 60, cy + 60);
@@ -1026,12 +1207,7 @@ function buildMap(name, scenario) {
   // province masks: white, inset from the borders, half resolution (stretched ×2 at runtime)
   const masks = [];
   for (let i = 0; i < n; i++) {
-    let x0 = W, y0 = H, x1 = 0, y1 = 0;
-    for (let k = 0; k < W * H; k++) {
-      if (owner[k] !== i) continue;
-      const x = k % W, y = Math.floor(k / W);
-      if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
-    }
+    let [x0, y0, x1, y1] = boxes[i];
     if (x1 <= x0) throw new Error(`${name}: ${provs[i].key} got no land`);
     x0 = Math.max(0, x0 - 2) & ~1; y0 = Math.max(0, y0 - 2) & ~1;
     x1 = Math.min(W, x1 + 3); y1 = Math.min(H, y1 + 3);
@@ -1055,11 +1231,11 @@ function buildMap(name, scenario) {
     }
     masks.push({ img: m, x: x0, y: y0, w: mw * 2, h: mh * 2 });
   }
-  const halfMask = (inside, coverage) => {
+  // `inside` is looked for within the box
+  const halfMask = (box, inside, coverage) => {
     let x0 = W, y0 = H, x1 = -1, y1 = -1;
-    for (let k = 0; k < W * H; k++) {
-      if (!inside(k)) continue;
-      const x = k % W, y = (k / W) | 0;
+    for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) {
+      if (!inside(y * W + x)) continue;
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     }
     if (x1 < 0) return null;
@@ -1080,10 +1256,10 @@ function buildMap(name, scenario) {
   };
   const borders = [];
   for (const key of [...shared.keys()].sort()) {
-    const m = halfMask((k) => bis[k] < 4 && isProv(k) && nearPair.get(k) === key, (k) => clamp(3.4 - bis[k], 0, 1));
+    const m = halfMask(boxes[key.split(':')[0]].map((v, i) => clamp(v + (i < 2 ? -8 : 8), 0, i % 2 ? H - 1 : W - 1)), (k) => bis[k] < 4 && isProv(k) && nearPair.get(k) === key, (k) => clamp(3.4 - bis[k], 0, 1));
     if (m) borders.push({ ...m, pair: key.split(':').map((v) => Number(v) + 1) });
   }
-  const outlines = provs.map((_, i) => halfMask((k) => owner[k] === i && Math.min(bis[k], land[k]) < 6, (k) => clamp(5 - Math.min(bis[k], land[k]), 0, 1)));
+  const outlines = provs.map((_, i) => halfMask(boxes[i], (k) => owner[k] === i && Math.min(bis[k], land[k]) < 6, (k) => clamp(5 - Math.min(bis[k], land[k]), 0, 1)));
 
   // coarse ownership grid for picking: one character per cell, '.' = nobody, 'A' = province 1
   // winter: snow over the land, deeper in the north, on high ground and around the peaks
@@ -1099,7 +1275,8 @@ function buildMap(name, scenario) {
   const snow = new Img(W >> 1, H >> 1).fill((x, y) => {
     const k = Math.floor(y) * 2 * W + Math.floor(x) * 2;
     const deep = fbm(x * 0.05, y * 0.05, 63, 4) * 0.7 + (1 - (y * 2) / H) * 0.32 + high[Math.floor(y) * (W >> 1) + Math.floor(x)] * 0.55;
-    return [244, 248, 252, smooth(0, 7, land[k]) * (0.08 + 0.6 * smooth(0.42, 0.9, deep))];
+    const cold = L.snowLine ? smooth(L.snowLine[0], L.snowLine[1], degrees(x * 2, y * 2)[1]) : 1;
+    return [244, 248, 252, smooth(0, 7, land[k]) * cold * (0.08 + 0.6 * smooth(0.42, 0.9, deep))];
   });
   // sea lanes of the ships: always clear of the coast
   const lanes = (L.lanes || []).map((lane) => {
@@ -1113,7 +1290,10 @@ function buildMap(name, scenario) {
     return lane;
   });
 
+  // More provinces than letters: the number itself, two or three digits a cell.
   const PICK = 6;
+  const digits = n <= 52 ? 0 : String(n).length;
+  if (digits && n > 200) throw new Error(`${name}: too many provinces for the pick grid`);
   const pick = [];
   for (let gy = 0; gy < Math.ceil(H / PICK); gy++) {
     let row = '';
@@ -1126,7 +1306,7 @@ function buildMap(name, scenario) {
         }
       }
       const top = [...votes].sort((p, q) => q[1] - p[1])[0];
-      row += top ? String.fromCharCode(65 + top[0] + (top[0] >= 26 ? 6 : 0)) : '.';
+      row += !top ? '.'.repeat(digits || 1) : digits ? String(top[0] + 1).padStart(digits, '0') : String.fromCharCode(65 + top[0] + (top[0] >= 26 ? 6 : 0));
     }
     pick.push(row);
   }
@@ -1145,7 +1325,7 @@ function buildMap(name, scenario) {
     borders: borders.map((b) => ({ a: b.pair[0], b: b.pair[1], image: `${name}_b${b.pair[0]}_${b.pair[1]}`, x: b.x, y: b.y, w: b.w, h: b.h })),
     snow: `${name}_snow`,
     lanes,
-    pick: { cell: PICK, rows: pick },
+    pick: { cell: PICK, ...(digits ? { digits } : {}), rows: pick },
   };
   layout.provinces.forEach((p, i) => {
     const o = outlines[i];
@@ -1299,7 +1479,9 @@ function battleField(kind, winter) {
 // A soldier seen from above, facing up: a rimmed dot with a small weapon. Colours are baked in,
 // because the white rim must stay white.
 const SIDE_COLORS = { rome: '#c01f1a', samnium: '#0f4a72', etruria: '#6b3f94', lucania: '#3f7434', tarentum: '#c58416', senones: '#7c4a26',
-  athens: '#2a63a8', sparta: '#b3201c', thebes: '#357a48', argos: '#74429a', thessaly: '#c08418', macedon: '#157f82', epirus: '#7c4a26', other: '#4a4a78', routed: '#8d8a80' };
+  athens: '#2a63a8', sparta: '#b3201c', thebes: '#357a48', argos: '#74429a', thessaly: '#c08418', macedon: '#157f82', epirus: '#7c4a26',
+  carthage: '#8a3a86', numidia: '#c9742c', celtiberia: '#b0563f', arverni: '#4f8a3c', britons: '#3a7fa0', suebi: '#6b7a3a', dacia: '#7a5aa8', scythia: '#b8902e', achaea: '#4a90c8', pontus: '#2f8f7a', egypt: '#d9b13a', seleucids: '#2c5aa0', armenia: '#c2453f', media: '#8c6a3f', parthia: '#5b4aa0', nabataea: '#c26a84',
+  other: '#4a4a78', routed: '#8d8a80' };
 function soldier(color, weapon) {
   const img = new Img(20, 28);
   const ink = [34, 28, 22];
@@ -1492,7 +1674,7 @@ function maps() {
 function contactSheet(preview, mapPreviews) {
   const cols = 12, cellPx = 72;
   const rows = Math.ceil(preview.length / cols);
-  const sheetW = Math.max(cols * cellPx, MAP_W), sheetH = rows * cellPx + mapPreviews.length * (MAP_H + 8);
+  const sheetW = Math.max(cols * cellPx, ...mapPreviews.map((m) => m.w)), sheetH = rows * cellPx + mapPreviews.reduce((h, m) => h + m.h + 8, 0);
   const sheet = new Img(sheetW, sheetH).fill(() => hex('#5a5048'));
   const blit = (src, ox, oy) => {
     for (let y = 0; y < src.h; y++) {
@@ -1516,7 +1698,8 @@ function contactSheet(preview, mapPreviews) {
     }
     blit(img, (i % cols) * cellPx + 4, Math.floor(i / cols) * cellPx + 4);
   });
-  mapPreviews.forEach((img, i) => blit(img, 0, rows * cellPx + i * (MAP_H + 8)));
+  let top = rows * cellPx;
+  for (const img of mapPreviews) { blit(img, 0, top); top += img.h + 8; }
   sheet.save(path.resolve(ROOT, PREVIEW));
 }
 

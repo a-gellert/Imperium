@@ -472,7 +472,7 @@ end
 -- ---------------------------------------------------------------------- frame
 
 local function sprite_of(S, u, routed)
-	local key = routed and "routed" or (theme.COUNTRY[u.key] and u.key or "other")
+	local key = routed and "routed" or (theme.SOLDIERS[u.key] or theme.COUNTRY[u.key] and u.key or "other")
 	return "soldier_" .. key .. "_" .. (WEAPON[u.type] or "spear")
 end
 

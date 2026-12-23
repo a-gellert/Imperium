@@ -339,10 +339,9 @@ local function cells_of(S)
 	if L.cells then return L.cells end
 	local cells, pick = {}, S.layout.pick
 	for j, row in ipairs(pick.rows) do
-		for i = 1, #row do
-			local ch = string.byte(row, i)
-			if ch ~= 46 then
-				local pid = ch >= 97 and ch - 70 or ch - 64
+		for i = 1, #row / (pick.digits or 1) do
+			local pid = theme.map_cell(pick, i, j)
+			if pid then
 				cells[pid] = cells[pid] or {}
 				local x, y = api.to_screen(S, (i - 0.5) * pick.cell, (j - 0.5) * pick.cell)
 				table.insert(cells[pid], { x, y })
@@ -492,10 +491,18 @@ end
 function M.zoomed(S, z, least)
 	local L = S.life
 	if not L then return end
-	local a = 1 - smooth((z / least - 1.5) / 0.6)
+	local large = S.map_w > theme.MAP_W and 0.25 or 0
+	local a = 1 - smooth((z / least - 1.5 - large) / 0.6)
 	if a ~= L.name_alpha then
 		L.name_alpha = a
 		gui.set_color(L.name_root, vmath.vector4(1, 1, 1, a))
+	end
+	-- names of the cities that would be too small to read are not drawn at all
+	local b = smooth((z * api.ui_scale(S) - 0.5) / 0.14)
+	if b ~= L.label_alpha then
+		L.label_alpha = b
+		gui.set_enabled(S.label_root, b > 0)
+		gui.set_color(S.label_root, vmath.vector4(1, 1, 1, b))
 	end
 end
 
@@ -533,6 +540,7 @@ function M.attach(S, roots)
 	S.life = { time = 0, puffs = {}, extra = {}, extra_names = {}, sacked = {}, ships = {}, clouds = {} }
 	for k, node in pairs(roots) do S.life[k] = node end
 	gui.set_inherit_alpha(roots.name_root, true)
+	gui.set_inherit_alpha(S.label_root, true)
 end
 
 -- The map of another scenario was built.
@@ -559,9 +567,11 @@ function M.built(S, base, snow)
 		local node = kit.box({ parent = L.sea_root, x = pts[1][1], y = pts[1][2], w = 30, h = 27, image = "boat", color = vmath.vector4(1, 1, 1, 0.92) })
 		L.ships[i] = { node = node, pts = pts, len = len, at = len * (0.15 + 0.3 * i) % len, k = 1 }
 	end
+	local spread = S.map_w / theme.MAP_W
+	L.map_w = S.map_w
 	for i, c in ipairs(CLOUDS) do
-		local node = kit.box({ parent = L.sky_root, x = c[1], y = c[2], w = c[3], h = c[3] * 0.56, image = "cloud", color = vmath.vector4(0.05, 0.07, 0.12, 0.2) })
-		L.clouds[i] = { node = node, x = c[1], y = c[2], w = c[3], v = c[4] }
+		local node = kit.box({ parent = L.sky_root, x = c[1] * spread, y = c[2] * spread, w = c[3], h = c[3] * 0.56, image = "cloud", color = vmath.vector4(0.05, 0.07, 0.12, 0.2) })
+		L.clouds[i] = { node = node, x = c[1] * spread, y = c[2] * spread, w = c[3], v = c[4] }
 	end
 end
 
@@ -582,7 +592,7 @@ local function ambience(L, dt)
 	end
 	for _, c in ipairs(L.clouds) do
 		c.x = c.x + c.v * dt
-		if c.x - c.w / 2 > theme.MAP_X + theme.MAP_W then c.x = theme.MAP_X - c.w / 2 end
+		if c.x - c.w / 2 > theme.MAP_X + L.map_w then c.x = theme.MAP_X - c.w / 2 end
 		gui.set_position(c.node, v3(c.x, c.y))
 	end
 end

@@ -112,7 +112,8 @@ end
 
 local function is_capital(cv, pid)
 	for _, c in ipairs(cv.countries or {}) do
-		if (c.capital == pid or c.original_capital == pid) and not c.eliminated then return true end
+		-- the seat of a small state is an ordinary city: it does not count for victory
+		if (c.capital == pid or c.original_capital == pid) and not c.eliminated and not c.minor then return true end
 	end
 	return false
 end
@@ -164,6 +165,7 @@ function M.new(app)
 	S.root = kit.layer()
 	kit.box({ parent = S.root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.rgb(24, 52, 70) })  -- open sea around the map
 	S.world = kit.layer(S.root)
+	S.map_w, S.map_h = theme.MAP_W, theme.MAP_H
 	S.cam = { x = theme.MAP_W / 2, y = theme.MAP_H / 2, z = 1 }
 	S.map_root = kit.layer(S.world)
 	local sea_root = kit.layer(S.world)
@@ -275,7 +277,7 @@ end
 -- The part of the plane where the map shows, and the zoom at which the map just covers it.
 local function map_area(S)
 	local v = kit.view
-	return v.x0, v.y0, v.x1, S.top_y, math.max(v.w / theme.MAP_W, (S.top_y - v.y0) / theme.MAP_H)
+	return v.x0, v.y0, v.x1, S.top_y, math.max(v.w / S.map_w, (S.top_y - v.y0) / S.map_h)
 end
 
 -- For the adviser: where a province and an army stand on the plane.
@@ -283,7 +285,7 @@ function M.province_point(S, pid)
 	local p = pid and S.layout and S.layout.provinces[pid]
 	if not p then return nil end
 	local w = gui.get_position(S.world)
-	return w.x + p.center[1] * S.cam.z, w.y + (theme.MAP_H - p.center[2]) * S.cam.z
+	return w.x + p.center[1] * S.cam.z, w.y + (S.map_h - p.center[2]) * S.cam.z
 end
 
 function M.token_rect(S, army_id)
@@ -319,8 +321,8 @@ function M.move_camera(S, x, y, z)
 	local hw, hh = (x1 - x0) / 2 / z, (y1 - y0) / 2 / z
 	-- the open card hides the west of the map: on a phone it can be pulled out from under it
 	local card = kit.view.touch and S.card_rect and (S.card_rect[3] - x0) / z or 0
-	S.cam.x = math.max(hw - card, math.min(theme.MAP_W - hw, x))
-	S.cam.y = math.max(hh, math.min(theme.MAP_H - hh, y))
+	S.cam.x = math.max(hw - card, math.min(S.map_w - hw, x))
+	S.cam.y = math.max(hh, math.min(S.map_h - hh, y))
 	S.cam.z = z
 	gui.set_position(S.world, v3((x0 + x1) / 2 - S.cam.x * z, (y0 + y1) / 2 - S.cam.y * z))
 	gui.set_scale(S.world, vmath.vector3(z, z, 1))
@@ -398,7 +400,7 @@ local function load_layout(scenario)
 end
 
 local function to_screen(S, x, y)
-	return theme.MAP_X + x, theme.MAP_Y + theme.MAP_H - y
+	return theme.MAP_X + x, theme.MAP_Y + S.map_h - y
 end
 
 -- Labels and tokens shrink on maps with many small provinces.
@@ -412,12 +414,13 @@ local function build_map(S, scenario)
 	S.labels = {}
 	S.layout = load_layout(scenario)
 	if not S.layout then return end
+	S.map_w, S.map_h = S.layout.width or theme.MAP_W, S.layout.height or theme.MAP_H
 	local tex = "map_" .. scenario
-	local base = kit.box({ parent = S.map_root, x = theme.MAP_X + theme.MAP_W / 2, y = theme.MAP_Y + theme.MAP_H / 2,
-		w = theme.MAP_W, h = theme.MAP_H, image = scenario .. "_base", texture = tex })
+	local base = kit.box({ parent = S.map_root, x = theme.MAP_X + S.map_w / 2, y = theme.MAP_Y + S.map_h / 2,
+		w = S.map_w, h = S.map_h, image = scenario .. "_base", texture = tex })
 	S.map_nodes[#S.map_nodes + 1] = base
-	local snow = kit.box({ parent = S.map_root, x = theme.MAP_X + theme.MAP_W / 2, y = theme.MAP_Y + theme.MAP_H / 2,
-		w = theme.MAP_W, h = theme.MAP_H, image = S.layout.snow, texture = tex })
+	local snow = kit.box({ parent = S.map_root, x = theme.MAP_X + S.map_w / 2, y = theme.MAP_Y + S.map_h / 2,
+		w = S.map_w, h = S.map_h, image = S.layout.snow, texture = tex })
 	S.map_nodes[#S.map_nodes + 1] = snow
 	living.built(S, base, snow)
 	for _, p in ipairs(S.layout.provinces) do
@@ -1077,8 +1080,8 @@ local function province_panel(S, cv, P)
 	local controller = country_by_id(cv, p.controller)
 	local top = CARD_TOP - 24
 	kit.standard(P, { x = LEFT + 15, y = top - 13, w = 34, country = owner })
-	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 110, h = 30, font = "heading", scale = 0.76, text = fmt.province(p), color = theme.gold_soft })
-	kit.fit_text(title, PW - 112, 0.76, 0.5)
+	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 110, h = 30, font = "heading", scale = 0.76, text = fmt.place(p), color = theme.gold_soft })
+	kit.fit_text(title, PW - 130, 0.76, 0.42)
 	local sub = F("cl.prov.owner_line", "%s · %s · %s", fmt.country(owner), fmt.terrain(p.terrain), fmt.culture(p.culture))
 	local subt = kit.text({ parent = P, x = LEFT + 40, y = top - 25, w = PW - 80, h = 18, text = sub, color = theme.ink_soft })
 	kit.fit_text(subt, PW - 80, 1, 0.6)
@@ -1593,7 +1596,7 @@ local function goal_progress(S, cv)
 		local mine = player(cv)
 		local place, total = 1, 0
 		for _, c in ipairs(cv.countries or {}) do
-			if not c.eliminated then
+			if not c.eliminated and not c.minor then
 				total = total + 1
 				if mine and (c.glory or 0) > (mine.glory or 0) then place = place + 1 end
 			end
@@ -1701,17 +1704,18 @@ function M.select_army(S, army_id)
 	if a then M.show_point(S, center_of(S, a.province)) end
 end
 
--- The view a campaign opens with: everything, or on a phone our capital from close by.
+-- The view a campaign opens with: everything, or on a phone and on a map larger than the screen our capital from close by.
 function M.home(S)
 	local cv = cv_of(S)
 	S.layout_touch = kit.view.touch
-	M.move_camera(S, theme.MAP_W / 2, theme.MAP_H / 2, 1)
+	local large = S.map_w > theme.MAP_W
+	M.move_camera(S, S.map_w / 2, S.map_h / 2, large and 0 or 1)
 	local me = cv and player(cv)
-	if not kit.view.touch or not me then return end
+	if not (kit.view.touch or large) or not me then return end
 	local pid = me.capital or me.original_capital
 	if pid and S.layout and S.layout.provinces[pid] then
 		local x, y = center_of(S, pid)
-		M.move_camera(S, x, y, S.cam.z * 1.45)
+		M.move_camera(S, x, y, S.cam.z * (large and 1.75 or 1.45))
 	end
 end
 
@@ -1949,13 +1953,9 @@ end
 function M.province_at(S, x, y)
 	if not S.layout then return nil end
 	x, y = plane_to_map(S, x, y)
-	if x < theme.MAP_X or x > theme.MAP_X + theme.MAP_W or y < theme.MAP_Y or y > theme.MAP_Y + theme.MAP_H then return nil end
-	-- the layout carries a coarse ownership grid: '.' is sea or foreign land, letters are provinces
+	if x < theme.MAP_X or x > theme.MAP_X + S.map_w or y < theme.MAP_Y or y > theme.MAP_Y + S.map_h then return nil end
 	local pick = S.layout.pick
-	local row = pick.rows[math.floor((theme.MAP_Y + theme.MAP_H - y) / pick.cell) + 1]
-	local ch = row and string.byte(row, math.floor((x - theme.MAP_X) / pick.cell) + 1)
-	if not ch or ch == 46 then return nil end
-	return ch >= 97 and ch - 70 or ch - 64
+	return theme.map_cell(pick, math.floor((x - theme.MAP_X) / pick.cell) + 1, math.floor((theme.MAP_Y + S.map_h - y) / pick.cell) + 1)
 end
 
 function M.map_hover(S, x, y, finger)
@@ -2156,7 +2156,8 @@ function M.open_goal(S)
 	local vic = scenario_info(S, cv).victory
 	local rows = {}
 	if vic.mode == "glory" then
-		local n = #(cv.countries or {})
+		local n = 0
+		for _, c in ipairs(cv.countries or {}) do if not c.minor then n = n + 1 end end
 		rows[1] = { "glory", F("cl.goal.glory", "Have the most glory when season %d ends.", cv.seasons_total) }
 		rows[2] = { "hourglass", (vic.glory and vic.glory.great_work) and F("cl.goal.scoring_realm", "%d %d %d", vic.glory.flourishing_from or 100, vic.glory.flourishing_max or 0, vic.glory.great_work) or T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
 		local g = vic.glory
@@ -2319,11 +2320,11 @@ function M.open_game_over(S)
 	for _, p in ipairs(cv.provinces or {}) do prov[p.id] = p end
 	local caps = {}
 	for _, c in ipairs(cv.countries or {}) do
-		local p = prov[c.original_capital]
+		local p = not c.minor and prov[c.original_capital]
 		if p and p.owner == p.controller then caps[p.owner] = (caps[p.owner] or 0) + 1 end
 	end
 	local others = {}
-	for _, c in ipairs(cv.countries or {}) do others[#others + 1] = c end
+	for _, c in ipairs(cv.countries or {}) do if not c.minor then others[#others + 1] = c end end
 	table.sort(others, function(a, b)
 		if (a.eliminated or false) ~= (b.eliminated or false) then return not a.eliminated end
 		if (a.glory or 0) ~= (b.glory or 0) then return (a.glory or 0) > (b.glory or 0) end

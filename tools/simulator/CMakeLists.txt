@@ -27,3 +27,11 @@ add_test(NAME simulator_greece_save_restore
                  -DBASE=${CMAKE_SOURCE_DIR}/content/base
                  -DSCENARIO=greece
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_save_restore.cmake)
+add_test(NAME simulator_validate_oikumene COMMAND simulator --scenario oikumene --validate)
+add_test(NAME simulator_oikumene_save_restore
+         COMMAND ${CMAKE_COMMAND}
+                 -DSIMULATOR=$<TARGET_FILE:simulator>
+                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}
+                 -DBASE=${CMAKE_SOURCE_DIR}/content/base
+                 -DSCENARIO=oikumene
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_save_restore.cmake)

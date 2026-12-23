@@ -110,7 +110,7 @@ void Campaign::Impl::run_siege() {
                 }
             }
             if (p.owner != besieger) {
-                const bool capital = p.id == country(p.owner).original_capital;
+                const bool capital = !country(p.owner).minor && p.id == country(p.owner).original_capital;
                 const std::int32_t pts = capital ? 25 : 10;
                 award_glory(besieger, capital ? glory.capital : glory.city, capital ? "capital" : "city", p.id);
                 std::uint32_t target = p.owner;
@@ -565,9 +565,10 @@ void Campaign::Impl::run_summary() {
     }
     if (season % 4 == 0) {
         for (CampaignCountryState& c : countries) {
-            if (c.eliminated) continue;
+            if (c.eliminated || c.minor) continue;
             std::int32_t pts = 0;
             for (const CampaignCountryState& cap_owner : countries) {
+                if (cap_owner.minor) continue;
                 const CampaignProvinceState& p = province(cap_owner.original_capital);
                 if (p.owner == c.id && p.controller == c.id) pts += 2;
             }
@@ -621,22 +622,24 @@ void Campaign::Impl::run_summary() {
                         alliances.end());
     }
     run_diplomacy_season();
-    // Early victory (glory mode, GDD §02): every non-eliminated country counts the regional
+    // Early victory (glory mode, GDD §02; small states stand aside): every non-eliminated country counts the regional
     // capitals (each country's original capital province) it both owns and controls. Holding at
     // least ceil(2/3 * country_count) for 8 consecutive seasons wins immediately.
     auto capitals_held = [&](std::uint32_t country_id) {
         int32_t n = 0;
         for (const CampaignCountryState& cap_owner : countries) {
+            if (cap_owner.minor) continue;
             const CampaignProvinceState& p = province(cap_owner.original_capital);
             if (p.owner == country_id && p.controller == country_id) ++n;
         }
         return n;
     };
     if (victory.mode == "glory") {
-        const int32_t capitals_total = static_cast<int32_t>(countries.size());
+        const int32_t capitals_total = static_cast<int32_t>(
+            std::count_if(countries.begin(), countries.end(), [](const CampaignCountryState& c) { return !c.minor; }));
         const int32_t capitals_needed = (2 * capitals_total + 2) / 3;  // ceil(2/3 * N)
         for (CampaignCountryState& c : countries) {
-            if (c.eliminated || capitals_held(c.id) < capitals_needed) {
+            if (c.eliminated || c.minor || capitals_held(c.id) < capitals_needed) {
                 c.early_victory_streak = 0;
             } else {
                 c.early_victory_streak += 1;
@@ -646,7 +649,7 @@ void Campaign::Impl::run_summary() {
     auto leader_by_glory = [&]() -> std::uint32_t {
         std::uint32_t best = 0;
         for (const CampaignCountryState& c : countries) {
-            if (c.eliminated) continue;
+            if (c.eliminated || c.minor) continue;
             if (best == 0) {
                 best = c.id;
                 continue;

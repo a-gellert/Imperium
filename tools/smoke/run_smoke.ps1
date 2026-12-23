@@ -153,7 +153,7 @@ $runs.full = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:F;until:SMOKE:CAM
 
 # New campaign from the menu: the goal window, reachable provinces, tooltip; then an order after each of
 # two Continues (every restored session must execute its orders, not answer with old receipts).
-$runs.orders = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:0.8;key:ArrowRight;wait:0.8;shot:15a_new_game;click:$start;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
+$runs.orders = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:0.8;key:ArrowRight;wait:0.5;key:ArrowRight;wait:0.8;shot:15a_new_game;click:$start;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
     "key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice beneventum);wait:0.8;shot:16b_march_question;key:Enter;wait:0.6;shot:17_order;" +
     "key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice tibur);wait:0.8;shot:18_order_after_continue"
 
@@ -202,16 +202,18 @@ $runs.phone = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;tap:640,360;foll
 # Fingers without the tutorial: long press, a route with a second point, the adviser's note at the first look into a
 # window, then zoom and drag. The press is long because the game draws few frames per second here.
 $flags.fingers = $flags.phone
-$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
+$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;swipe:300,150,120,150;wait:0.6;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
     "pinch:440,260,120,220;wait:0.4;swipe:560,260,440,200;wait:0.4;shot:68_phone_zoom;tap:590,20;wait:1;shot:69_phone_note"
 
 # "New game": the arrows, Hellas, a power chosen on the map, a difficulty; saved into a slot, from the menu loaded
 # from it again (both ask once more), then the slot is deleted.
-$runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;wait:0.6;click:951,72;wait:0.6;click:$(Spot2 greece larissa);wait:0.4;click:1041,550;wait:0.6;shot:80_hellas;click:$start;wait:1.5;key:Enter;wait:0.6;" +
+$runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;wait:0.6;click:951,72;wait:0.6;click:951,72;wait:0.6;click:$(Spot2 greece larissa);wait:0.4;click:1041,550;wait:0.6;shot:80_hellas;click:$start;wait:1.5;key:Enter;wait:0.6;" +
     "click:1101,28;wait:0.6;click:640,267;wait:0.8;shot:81_saved;click:614,267;wait:0.4;shot:82_overwrite;key:Escape;wait:0.4;$toMenu;shot:83_menu;click:306,492;wait:0.8;shot:84_load;click:614,267;wait:1.5;shot:85_loaded;" +
     "key:Escape;wait:0.6;click:640,385;wait:0.8;click:754,267;wait:0.4;click:749,267;wait:0.6;shot:86_deleted;key:Escape;wait:0.4;key:Escape;wait:0.6;shot:87_settings_back"
 
 # Hellas: the first turn by the script of the CLI, a window with the Greek names, then all 60 turns.
+# The whole known world: a map larger than the screen, pages of the diplomacy list, a season and the full run.
+$runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:518,566;wait:0.6;shot:92_world_diplomacy;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,300;wait:1;shot:94_world_finished"
 $runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:$city;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
 
 if ($Only -ne "") { foreach ($name in @($runs.Keys)) { if ($Only.Split(",") -notcontains $name) { $runs.Remove($name) } } }
@@ -265,6 +267,8 @@ Expect $logs.fingers 'SMOKE:NOTE economy' 1 "NOTE OF THE ADVISER"
 
 Expect $logs.slots 'SMOKE:SAVE ok=true slot=slot1' 1 "SAVED INTO A SLOT, OVERWRITING ASKS FIRST"
 Expect $logs.slots 'SMOKE:CONTINUE season=1 phase=planning slot=slot1' 1 "LOADED FROM A SLOT"
+if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario oikumene --seasons 1" "OIKUMENE SEASON 1")) { $failed = $true }
+if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario oikumene --seasons 80" "OIKUMENE FULL")) { $failed = $true }
 if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario greece --seasons 1" "HELLAS SEASON 1")) { $failed = $true }
 if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario greece --seasons 60" "HELLAS FULL")) { $failed = $true }
 

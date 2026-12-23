@@ -715,7 +715,7 @@ void Campaign::Impl::transfer_city(CampaignProvinceState& p, std::uint32_t to) {
 void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) {
     CampaignProvinceState& p = province(province_id);
     bool regional_capital = false;
-    for (const CampaignCountryState& c : countries) regional_capital = regional_capital || c.original_capital == p.id;
+    for (const CampaignCountryState& c : countries) regional_capital = regional_capital || (!c.minor && c.original_capital == p.id);
     if (diplomacy.enabled) {
         const std::int32_t points = diplomacy.threat_city + (regional_capital ? diplomacy.threat_capital : 0);
         spread_fear(to, p.owner, has_active_claim(to, province_id) ? points / 2 : points);
@@ -978,6 +978,7 @@ CampaignView Campaign::Impl::build_view() const {
         cv.original_capital = c.original_capital;
         cv.capital = effective_capital(c.id);
         cv.is_player = c.is_player;
+        cv.minor = c.minor;
         cv.crisis = c.crisis;
         cv.eliminated = c.eliminated;
         cv.gold_milli = ledger.balance(c.gold_account);

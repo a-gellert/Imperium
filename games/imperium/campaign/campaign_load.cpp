@@ -543,10 +543,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         }
     }
 
-    // --- countries (2..8 for the campaign engine; Italy slice uses 6) ---
+    // --- countries (2..64, small states included) ---
     const Json& countries = j["countries"];
-    if (!countries.is_array() || countries.size() < 2 || countries.size() > 8) {
-        return err("/countries", "expected_countries", "2..8 countries");
+    if (!countries.is_array() || countries.size() < 2 || countries.size() > 64) {
+        return err("/countries", "expected_countries", "2..64 countries");
     }
     std::map<std::string, std::uint32_t> country_by_key;
     for (std::size_t i = 0; i < countries.size(); ++i) {
@@ -564,6 +564,8 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         c.culture = cj["culture"].as_string();
         if (c.key.empty() || country_by_key.count(c.key)) return err(ptr + "/key", "duplicate_or_empty_key", c.key);
         c.is_player = cj["player"].as_bool(false);
+        c.minor = cj["minor"].as_bool(false);
+        if (c.minor && c.is_player) return err(ptr + "/minor", "player_country", c.key);
         if (cj.contains("ai_style")) {
             if (!cj["ai_style"].is_string()) return err(ptr + "/ai_style", "expected_string", "");
             c.ai_style = cj["ai_style"].as_string();
@@ -604,6 +606,21 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 h.interest = static_cast<std::int32_t>(it - all.begin());
                 c.houses.push_back(std::move(h));
             }
+            if (cj.contains("ruler")) {  // a ruler known to history
+                const Json& rj = cj["ruler"];
+                std::int64_t n = 0;
+                if (!rj.is_object() || !read_int(rj, "name", 0, 999, n)) return err(ptr + "/ruler/name", "out_of_range", "0..999");
+                c.start_ruler = static_cast<std::int32_t>(n);
+                const auto of = std::find_if(c.houses.begin(), c.houses.end(), [&](const CampaignHouse& h) { return h.key == rj["house"].as_string(); });
+                if (of == c.houses.end()) return err(ptr + "/ruler/house", "unknown_house", rj["house"].as_string());
+                c.start_ruler_house = static_cast<std::uint32_t>(of - c.houses.begin());
+                if (rj["skills"].size() != c.start_ruler_skills.size()) return err(ptr + "/ruler/skills", "out_of_range", "4");
+                for (std::size_t k = 0; k < c.start_ruler_skills.size(); ++k) {
+                    const std::int64_t skill = rj["skills"][k].as_int(0);
+                    if (skill < 1 || skill > 6) return err(ptr + "/ruler/skills", "out_of_range", "1..6");
+                    c.start_ruler_skills[k] = static_cast<std::int32_t>(skill);
+                }
+            }
         }
         if (!read_int(cj, "gold", 0, 100000000, v)) return err(ptr + "/gold", "out_of_range", "");
         c.scenario_gold_milli = v * strategy::kMoneyUnit + (c.is_player ? impl->realm.difficulty.gold_milli : 0);
@@ -613,10 +630,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         impl->countries.push_back(std::move(c));
     }
 
-    // --- provinces (2..64; the slice scenario uses 30) ---
+    // --- provinces (2..200) ---
     const Json& provinces = j["provinces"];
-    if (!provinces.is_array() || provinces.size() < 2 || provinces.size() > 64) {
-        return err("/provinces", "expected_provinces", "2..64 provinces");
+    if (!provinces.is_array() || provinces.size() < 2 || provinces.size() > 200) {
+        return err("/provinces", "expected_provinces", "2..200 provinces");
     }
     std::map<std::string, std::uint32_t> province_by_key;
     for (std::size_t i = 0; i < provinces.size(); ++i) {

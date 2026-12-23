@@ -242,9 +242,9 @@ void print_text(const Summary& s) {
                 v.scenario.c_str(), static_cast<unsigned long long>(s.seed), s.seasons_played, c.season,
                 to_string(v.phase), c.finished ? 1 : 0, static_cast<unsigned long long>(c.checksum));
     for (const CampaignCountryView& co : c.countries) {
-        std::printf("  country %s: gold=%.3f grain=%.3f recruits=%d influence=%d glory=%d%s%s\n", co.key.c_str(),
+        std::printf("  country %s: gold=%.3f grain=%.3f recruits=%d influence=%d glory=%d%s%s%s\n", co.key.c_str(),
                     static_cast<double>(co.gold_milli) / 1000.0, static_cast<double>(co.grain_milli) / 1000.0,
-                    co.recruits, co.influence, co.glory, co.crisis ? " CRISIS" : "", co.eliminated ? " ELIMINATED" : "");
+                    co.recruits, co.influence, co.glory, co.crisis ? " CRISIS" : "", co.eliminated ? " ELIMINATED" : "", co.minor ? " MINOR" : "");
     }
     for (const CampaignProvinceView& p : c.provinces) {
         std::printf("  province %s: owner=%u controller=%u pop=%d loyalty=%d resilience=%d/%d%s%s\n", p.key.c_str(),

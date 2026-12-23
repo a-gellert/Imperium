@@ -109,6 +109,7 @@ struct CampaignCountryView {
     std::uint32_t original_capital = 0;  // province id
     std::uint32_t capital = 0;           // effective capital (reassigned when occupied)
     bool is_player = false;
+    bool minor = false;  // a small state: not for the player, outside the contest for glory
     bool crisis = false;
     bool eliminated = false;
     std::int64_t gold_milli = 0;

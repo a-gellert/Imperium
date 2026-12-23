@@ -1,4 +1,8 @@
 key_trigger {
+  input: KEY_O
+  action: "oikumene_campaign"
+}
+key_trigger {
   input: KEY_G
   action: "greece_campaign"
 }

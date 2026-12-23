@@ -610,7 +610,7 @@ const Core = (() => {
     }
 
     const cs = d.countries || [], ps = d.provinces || [];
-    if (cs.length < 2 || cs.length > 8) add('countries', null, 'Стран должно быть от 2 до 8');
+    if (cs.length < 2 || cs.length > 64) add('countries', null, 'Стран должно быть от 2 до 64');
     dup(cs, 'countries', 'Страна'); dup(ps, 'provinces', 'Провинция'); dup(d.armies, 'armies', 'Армия');
     if (cs.filter(c => c.player).length !== 1) add('campaign', null, 'Страна игрока должна быть ровно одна');
     const byP = new Map(ps.map(x => [x.key, x]));
@@ -627,7 +627,7 @@ const Core = (() => {
       }
       if (!ps.some(x => x.owner === c.key)) add('countries', c.key, 'У страны нет ни одного города');
     });
-    if (ps.length < 2 || ps.length > 64) add('provinces', null, 'Провинций должно быть от 2 до 64');
+    if (ps.length < 2 || ps.length > 200) add('provinces', null, 'Провинций должно быть от 2 до 200');
     ps.forEach(x => {
       num('province', x, 'provinces', x.key, ['population', 'loyalty', 'autonomy']);
       for (const k of ['owner', 'controller', 'culture', 'name_key']) if (!x[k]) add('provinces', x.key, `Не задано поле ${k}`);
@@ -1130,7 +1130,7 @@ function mapView({ onPick, chosen, links }) {
   if (!layout) return null;
   const W = layout.width, H = layout.height, cv = h('canvas', { width: W, height: H }), sv = h('svg', { viewBox: `0 0 ${W} ${H}` });
   const by = () => new Map(D().provinces.map(p => [p.key, p]));
-  const at = e => { const r = sv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H, c = layout.pick.cell, row = layout.pick.rows[Math.floor(y / c)], ch = row && row.charCodeAt(Math.floor(x / c)); return ch && ch !== 46 ? layout.provinces.find(p => p.id === ch - 64) : null; };
+  const at = e => { const r = sv.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * W, y = (e.clientY - r.top) / r.height * H, c = layout.pick.cell, row = layout.pick.rows[Math.floor(y / c)], n = layout.pick.digits, i = Math.floor(x / c), ch = row && row.charCodeAt(i), id = !row ? 0 : n ? +row.slice(i * n, i * n + n) : ch === 46 ? 0 : ch >= 97 ? ch - 70 : ch - 64; return id ? layout.provinces.find(p => p.id === id) : null; };
   sv.addEventListener('click', e => { const p = at(e); if (p) onPick(p.key); });
   const modes = { owner: 'Владения', terrain: 'Местность', culture: 'Народы', goods: 'Товары', population: 'Население', loyalty: 'Лояльность' };
   let turn = 0;
@@ -1250,7 +1250,7 @@ const SECTIONS = {
         text2(o.name_key, 'Название', { scoped: false }), D().realm ? text2('cl.pick.' + o.key, 'Описание при выборе страны', { big: true, scoped: false }) : null,
         D().realm ? null : text2('ui.tag.' + o.key, 'Сокращение', { scoped: false }),
         group('Главное', grid(pickOne(o, 'capital', 'Столица', D().provinces.filter(x => x.owner === o.key || x.key === o.capital).map(x => [x.key, nameOf('province', x.key)]), { link: 'provinces' }), pickOne(o, 'culture', 'Народ', 'culture', { tip: 'Определяет веру, имена и часть войск' }), pickOne(o, 'school', 'Военная школа', schools),
-          D().ai_styles ? pickOne(o, 'ai_style', 'Как правит ИИ', 'style', { link: 'styles' }) : null, col ? field('Цвет на карте', ci) : null, flag(o, 'sword_reserve_morale', 'Мечники в резерве держат мораль'), flag(o, 'hill_infantry_speed', 'Пехота быстрее на холмах'))),
+          D().ai_styles ? pickOne(o, 'ai_style', 'Как правит ИИ', 'style', { link: 'styles' }) : null, col ? field('Цвет на карте', ci) : null, flag(o, 'minor', 'Малое государство: игроку не выбрать, славу не получает'), flag(o, 'sword_reserve_morale', 'Мечники в резерве держат мораль'), flag(o, 'hill_infantry_speed', 'Пехота быстрее на холмах'))),
         group('Начальные запасы', grid(nums(o, 'country'))),
         p ? group('Правление и законы', grid(pickOne(o, 'government', 'Правление', 'government', { link: 'governments' }), p.laws.filter(l => !l.constitution).map(l => {
           const s = h('select', { onchange: () => edit('Закон страны', () => { o.laws ??= {}; if (s.value) o.laws[l.key] = s.value; else delete o.laws[l.key]; if (!Object.keys(o.laws).length) delete o.laws; }) }, h('option', { value: '' }, 'По обычаю'), l.options.slice(1).map(x => h('option', { value: x.key }, text(`pol.law.${l.key}.${x.key}`) || x.key)));
