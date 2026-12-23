@@ -1,4 +1,4 @@
-// Campaign snapshot section: binary state (version 12; decodes versions 2-11 for older
+// Campaign snapshot section: binary state (version 13; decodes versions 2-12 for older
 // snapshots) with a trailing FNV-1a checksum. Static scenario data is rebuilt from the scenario
 // JSON on restore; all mutable state (including dynamic armies/regiments/accounts, wars,
 // relations, trade, claims, production queues, early-victory streaks and pending P1 drafts)
@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 12;
+constexpr std::uint32_t kStateVersion = 13;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -447,6 +447,14 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
     // Version 12: orders of single regiments in the pending battle.
     w.str(battle_plan);
     w.b(old_battle_rules);
+    // Version 13: characters of the powers, small states that have grown.
+    w.b(characters.enabled);
+    if (characters.enabled) {
+        for (const CampaignCountryState& c : countries) {
+            w.str(c.ai_style);
+            w.b(c.minor);
+        }
+    }
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -1184,6 +1192,19 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         s.battle_plan = r.str();
         s.old_battle_rules = r.b();
         if ((!s.battle_plan.empty() || s.old_battle_rules) && s.pending_encounters.empty()) return io_error("invalid_battle_plan");
+    }
+    if (version >= 13) {
+        if (r.b() != s.characters.enabled) return io_error("characters_mismatch");
+        if (s.characters.enabled) {
+            for (CampaignCountryState& c : s.countries) {
+                c.ai_style = r.str();
+                const bool minor = r.b();
+                const bool known = c.ai_home.empty() ? c.ai_style.empty()
+                                                     : std::any_of(s.ai_styles.begin(), s.ai_styles.end(), [&](const CampaignAiStyle& st) { return st.key == c.ai_style; });
+                if (!r.ok || !known || (minor && !c.minor)) return io_error("invalid_character", c.key);
+                c.minor = minor;
+            }
+        }
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

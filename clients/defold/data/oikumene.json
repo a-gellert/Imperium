@@ -4393,7 +4393,33 @@
     "peace_gold_cost": 15,
     "gift_pct": 15,
     "giant_pct": 140,
-    "giant_step": 2
+    "giant_step": 2,
+    "kin_culture": 6,
+    "kin_faith": 3,
+    "kin_strangers": -3,
+    "kin_government": 2
+  },
+  "ai_character": {
+    "home": 40,
+    "lot": 10,
+    "ruler": 100,
+    "settled": 30,
+    "rise_cities": 3,
+    "minor_ambition": 45,
+    "modes": [
+      {
+        "key": "history",
+        "home": 100,
+        "lot": 0,
+        "ruler": 30
+      },
+      {
+        "key": "random",
+        "home": 0,
+        "lot": 40,
+        "ruler": 60
+      }
+    ]
   },
   "ai_styles": [
     {
@@ -4451,7 +4477,26 @@
         "citizens:closed"
       ],
       "pacts": 1,
-      "vassals": true
+      "vassals": true,
+      "taste": {
+        "skills": [
+          6,
+          0,
+          0,
+          0
+        ],
+        "traits": {
+          "brave": 12,
+          "ambitious": 14,
+          "victor": 14,
+          "cruel": 6,
+          "tyrant": 6,
+          "lazy": -15,
+          "timid": -15,
+          "prudent": -8
+        },
+        "interest": "war"
+      }
     },
     {
       "key": "raider",
@@ -4505,7 +4550,24 @@
         "constitution:league"
       ],
       "pacts": 0,
-      "trades": 3
+      "trades": 3,
+      "taste": {
+        "skills": [
+          5,
+          -2,
+          0,
+          -1
+        ],
+        "traits": {
+          "cruel": 14,
+          "greedy": 10,
+          "horseman": 10,
+          "brave": 6,
+          "drunkard": 6,
+          "just": -10,
+          "learned": -8
+        }
+      }
     },
     {
       "key": "merchant",
@@ -4567,7 +4629,24 @@
       "pacts": 3,
       "guarantees": true,
       "vassals": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          -2,
+          5,
+          0,
+          2
+        ],
+        "traits": {
+          "greedy": 8,
+          "financier": 14,
+          "prudent": 6,
+          "lazy": 6,
+          "generous": 6,
+          "diplomat": 5
+        },
+        "interest": "trade"
+      }
     },
     {
       "key": "guardian",
@@ -4626,7 +4705,26 @@
       ],
       "pacts": 2,
       "guarantees": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          -1,
+          1,
+          5,
+          0
+        ],
+        "traits": {
+          "devout": 12,
+          "prudent": 10,
+          "timid": 14,
+          "builder": 10,
+          "just": 8,
+          "seer": 8,
+          "lazy": 6,
+          "ambitious": -12
+        },
+        "interest": "faith"
+      }
     },
     {
       "key": "schemer",
@@ -4686,7 +4784,22 @@
         "constitution:oligarchy"
       ],
       "pacts": 1,
-      "vassals": true
+      "vassals": true,
+      "taste": {
+        "skills": [
+          -1,
+          1,
+          0,
+          6
+        ],
+        "traits": {
+          "eloquent": 12,
+          "diplomat": 10,
+          "embezzler": 8,
+          "learned": 6,
+          "ambitious": 6
+        }
+      }
     },
     {
       "key": "consular",
@@ -4749,7 +4862,24 @@
       ],
       "pacts": 1,
       "vassals": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          3,
+          3,
+          0,
+          0
+        ],
+        "traits": {
+          "just": 8,
+          "statesman": 12,
+          "administrator": 8,
+          "drillmaster": 10,
+          "tactician": 8,
+          "learned": 6
+        },
+        "interest": "land"
+      }
     }
   ],
   "unit_types": {

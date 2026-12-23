@@ -107,18 +107,18 @@ function App:open_menu()
 	self:show("menu")
 end
 
--- Fixed seed: keyboard shortcuts and the smoke test, comparable with the simulator CLI.
+-- Fixed seed: keyboard shortcuts and the smoke test, comparable with the simulator CLI (web_smoke.js --seed picks another).
 function App:start_campaign(scenario)
 	self.guide:stop()
 	self:show("campaign")
-	campaign.open(self.campaign, scenario)
+	campaign.open(self.campaign, scenario, nil, { seed = tonumber(js("window.IMPERIUM_SEED || ''")) })
 end
 
 -- What the player starts from the menu: a fresh seed and the goal of the scenario first.
-function App:new_campaign(scenario, country, difficulty)
+function App:new_campaign(scenario, country, difficulty, characters)
 	self.guide:stop()
 	self:show("campaign")
-	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, guided = true })
+	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, characters = characters, guided = true })
 end
 
 -- The tutorial is a real campaign of Rome with an adviser; afterwards it simply goes on.

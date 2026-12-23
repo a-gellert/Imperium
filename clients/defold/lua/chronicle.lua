@@ -47,6 +47,21 @@ function M.season_lines(cv, opts)
 	local function cname(key) return by_country[key] and fmt.country(by_country[key]) or tostring(key) end
 	local function pname(key) return by_province[key] and fmt.province(by_province[key]) or tostring(key) end
 	local function mine_prov(key) return by_province[key] and by_province[key].owner == me end
+	local bordering
+	local function near(key)
+		if not bordering then
+			local owner = {}
+			bordering = {}
+			for _, p in ipairs(cv.provinces or {}) do owner[p.id] = p.owner end
+			for _, p in ipairs(cv.provinces or {}) do
+				if p.owner == me then
+					for _, nb in ipairs(p.neighbors or {}) do bordering[owner[nb] or 0] = true end
+				end
+			end
+		end
+		local c = by_country[key]
+		return c ~= nil and c.id ~= me and bordering[c.id] == true
+	end
 	local names = opts or {}
 	local function house(i) return names.house and names.house(tonumber(i) or 0) or tostring(i) end
 	local function person(h, n) return names.person and names.person(tonumber(h) or 0, tonumber(n) or 0) or "?" end
@@ -174,6 +189,11 @@ function M.season_lines(cv, opts)
 		elseif kind == "market" then
 			local up = (tonumber(p[3]) or 0) > 0
 			add("market", "info", fmt.f(up and "cl.chr.market_up" or "cl.chr.market_down", up and "Shortage: %s is getting dearer" or "Glut: %s is getting cheaper", fmt.goods(p[2]) or p[2]))
+		elseif kind == "risen" then
+			add("glory", "info", fmt.f("cl.chr.risen", "%s is a great power now and contends for glory", cname(p[2])))
+		elseif kind == "character" then
+			-- of the whole world only the neighbours concern us
+			if near(p[2]) then add("capital", "info", fmt.f("cl.chr.character", "%s: a new ruler, a new temper — %s", cname(p[2]), fmt.t("cl.style." .. tostring(p[3]), tostring(p[3])))) end
 		elseif kind == "ruler" and p[2] == my_key then
 			add("glory", "good", fmt.f("cl.chr.ruler", "New ruler: %s", person(p[3], p[4])))
 		elseif kind == "succession" and p[2] == my_key then

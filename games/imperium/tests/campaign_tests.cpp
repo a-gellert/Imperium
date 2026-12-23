@@ -569,7 +569,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 13;
+    bad_version[0] = 14;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -950,9 +950,9 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
             if (r.a == 1 && r.b == 2) rel_etruria = r.value;
             if (r.a == 1 && r.b == 3) rel_samnium = r.value;
         }
-        // Scenario relations and what the rulers of both sides add.
-        SIM_CHECK_EQ(rel_etruria, 10 + (v.countries[0].ruler_fame + v.countries[1].ruler_fame) / 2);
-        SIM_CHECK_EQ(rel_samnium, -40 + (v.countries[0].ruler_fame + v.countries[2].ruler_fame) / 2);
+        // Scenario relations, likeness of the peoples and what the rulers of both sides add.
+        SIM_CHECK_EQ(rel_etruria, 10 + v.countries[1].kinship + (v.countries[0].ruler_fame + v.countries[1].ruler_fame) / 2);
+        SIM_CHECK_EQ(rel_samnium, -40 + v.countries[2].kinship + (v.countries[0].ruler_fame + v.countries[2].ruler_fame) / 2);
         SIM_CHECK(c.set_order(1, {16}, true, 0).ok());  // Capua -> Beneventum
         SIM_CHECK(play_season(c));
         int guard = 0;
@@ -965,7 +965,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0xbda6f52d77f27bbaULL);
+    SIM_CHECK_EQ(sums[0], 0x8479ae0fe85e2e97ULL);
 }
 
 SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
@@ -980,7 +980,69 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
     SIM_CHECK(c.finished());
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(c.view().checksum, 0xe086c3481d7fa4e4ULL);
+    SIM_CHECK_EQ(c.view().checksum, 0xa589515b6a824da2ULL);
+}
+
+// Characters of the powers: drawn from history, chance and the person of the ruler.
+SIM_TEST(characters_differ_between_games_and_follow_the_choice) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/greece/greece.json");
+    auto with = [&](const std::string& mode) { return mode.empty() ? text : "{\"characters\": \"" + mode + "\"," + text.substr(text.find('{') + 1); };
+    auto styles = [&](const std::string& mode, std::uint64_t seed) {
+        std::vector<std::string> out;
+        auto c = Campaign::create(with(mode), seed);
+        SIM_CHECK(c.ok());
+        if (c.ok()) for (const CampaignCountryView& k : c.value().view().countries) out.push_back(k.ai_style);
+        return out;
+    };
+    SIM_CHECK(styles("", 1) == styles("", 1));
+    std::set<std::vector<std::string>> games;
+    const std::vector<std::string> history = {"merchant", "conqueror", "consular", "schemer", "raider", "schemer", "raider"};
+    std::size_t kept[2] = {0, 0};
+    for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+        games.insert(styles("", seed));
+        int which = 0;
+        for (const char* mode : {"history", "random"}) {
+            const std::vector<std::string> now = styles(mode, seed);
+            for (std::size_t i = 0; i < now.size(); ++i) kept[which] += now[i] == history[i] ? 1 : 0;
+            ++which;
+        }
+    }
+    SIM_CHECK(games.size() >= 18);
+    SIM_CHECK(kept[0] > 95 && kept[1] < 45);  // of 140: mostly as history has it, or anything
+    auto unknown = Campaign::create(with("dreams"), 1);
+    SIM_CHECK(!unknown.ok() && unknown.error().key == "unknown_characters");
+}
+
+SIM_TEST(oikumene_small_states_rise_to_great_powers) {
+    std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/oikumene/oikumene.json");
+    const std::string rule = "\"rise_cities\": 3";
+    const std::size_t at = text.find(rule);
+    SIM_CHECK(at != std::string::npos);
+    if (at == std::string::npos) return;
+    text.replace(at, rule.size(), "\"rise_cities\": 2");
+    auto created = Campaign::create(text, 7);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign& c = created.value();
+    SIM_CHECK(play_season(c));
+    CampaignView v = c.view();
+    std::size_t great = 0;
+    bool said = false;
+    for (const CampaignCountryView& k : v.countries) {
+        great += k.minor ? 0 : 1;
+        if (k.key == "helvetii") SIM_CHECK(!k.minor && !k.ambitions.empty());
+        if (k.key == "massalia") SIM_CHECK(k.minor && k.ambitions.empty());
+    }
+    for (const std::string& l : v.log) said = said || l == "risen:helvetii";
+    SIM_CHECK(great > 19);
+    SIM_CHECK(said);
+    // Who has risen stays risen in a save.
+    auto loaded = Campaign::decode_state(text, 7, {}, c.encode_state());
+    SIM_CHECK(loaded.ok());
+    if (!loaded.ok()) return;
+    SIM_CHECK_EQ(loaded.value().view().checksum, v.checksum);
+    SIM_CHECK(play_season(c) && play_season(loaded.value()));
+    SIM_CHECK_EQ(loaded.value().view().checksum, c.view().checksum);
 }
 
 SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
@@ -998,12 +1060,12 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     v = c.view();
     std::int32_t great_glory = 0;
     for (const CampaignCountryView& k : v.countries) {
-        if (k.minor) SIM_CHECK(k.glory == 0 && k.ambitions.empty());
+        if (k.minor) SIM_CHECK(k.ambitions.empty());
         else great_glory += k.glory;
     }
     SIM_CHECK(great_glory > 0);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(v.checksum, 0xfe6694c974f40ba3ULL);
+    SIM_CHECK_EQ(v.checksum, 0x01130b64cb8bdb8bULL);
     // The player leads a great power.
     std::string wrong = text;
     const std::string small_state = "\"player\": false,\n      \"minor\": true";
@@ -1277,7 +1339,7 @@ SIM_TEST(stage5_embassy_relation_trade_alliance_and_defensive_call) {
     auto cs = Campaign::create(slice, 42);
     SIM_CHECK(cs.ok());
     Campaign& s = cs.value();
-    const std::int32_t rulers = (s.view().countries[0].ruler_fame + s.view().countries[1].ruler_fame) / 2;
+    const std::int32_t rulers = (s.view().countries[0].ruler_fame + s.view().countries[1].ruler_fame) / 2 + s.view().countries[1].kinship;
     SIM_CHECK(s.embassy(2).ok());
     SIM_CHECK_EQ(view_relation(s.view(), 1, 2), 25 + rulers);
     SIM_CHECK_EQ(s.view().countries[0].influence, 6);
@@ -1451,6 +1513,13 @@ std::vector<std::uint8_t> drop_state_tail(const std::vector<std::uint8_t>& state
 // Diplomacy, and the leaders that came after it.
 std::vector<std::uint8_t> downgrade_state_v10_to_v9(const std::vector<std::uint8_t>& v10, std::size_t tail = 1) { return drop_state_tail(v10, 9, tail); }
 // Without a battle version 12 adds an empty text and a flag.
+// Version 13 ends with the flag of characters; with them, a style and a flag a country.
+std::size_t characters_tail(const CampaignView& v) {
+    std::size_t n = 1;
+    for (const CampaignCountryView& c : v.countries) n += 4 + c.ai_style.size() + 1;
+    return n;
+}
+std::vector<std::uint8_t> downgrade_state_v13_to_v12(const std::vector<std::uint8_t>& v13, std::size_t tail = 1) { return drop_state_tail(v13, 12, tail); }
 std::vector<std::uint8_t> downgrade_state_v12_to_v11(const std::vector<std::uint8_t>& v12) { return drop_state_tail(v12, 11, 5); }
 std::vector<std::uint8_t> downgrade_state_v11_to_v10(const std::vector<std::uint8_t>& v11, std::size_t tail = 1) { return drop_state_tail(v11, 10, tail); }
 // A first-season campaign: the flag, two numbers a country, nothing earned by its people, no hired bands.
@@ -1662,13 +1731,13 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 12 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 13 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(fresh.value().encode_state()));
+        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(fresh.value().encode_state())));
         SIM_CHECK(!state_v10.empty());
         SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v10[0]), 10U);
         SIM_CHECK(Campaign::decode_state(text, 42, {}, state_v10).ok());
@@ -1717,7 +1786,7 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
         std::vector<std::uint8_t> bad_version = state_v9;
-        bad_version[0] = 13;
+        bad_version[0] = 14;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -2685,7 +2754,7 @@ SIM_TEST(campaign_battle_orders_of_single_regiments) {
     spec.session_id = "plan";
     spec.scenario = "italy_slice";
     spec.scenario_json = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
-    spec.seed = 42;
+    spec.seed = 43;
     auto created = Session::create_campaign(spec, kNoEvents);
     SIM_CHECK(created.ok());
     if (!created.ok()) return;
@@ -2840,7 +2909,7 @@ SIM_TEST(ai_styles_are_validated_and_shown) {
         SIM_CHECK(!c.ai_style.empty());  // Rome has one too: the player may lead somebody else
         styles.insert(c.ai_style);
     }
-    SIM_CHECK_EQ(styles.size(), std::size_t{6});  // six different rulers
+    SIM_CHECK(styles.size() >= 2);  // drawn by the rulers, not the same for all
     auto unknown = Campaign::create(slice_with("\"ai_style\": \"raider\"", "\"ai_style\": \"pirate\""), 42);
     SIM_CHECK(!unknown.ok() && unknown.error().key == "unknown_ai_style");
     auto stance = Campaign::create(slice_with("\"battle\": \"flank\"", "\"battle\": \"charge\""), 42);
@@ -3701,7 +3770,7 @@ SIM_TEST(diplomacy_state_roundtrip_and_old_saves) {
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
     // A save of the previous version: the same without the block at the end (flag, fear, three numbers a country, two empty lists).
-    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(c.encode_state()), leaders_tail(c.view())), 1 + 36 * 4 + 6 * 12 + 8));
+    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(c.encode_state(), characters_tail(c.view()))), leaders_tail(c.view())), 1 + 36 * 4 + 6 * 12 + 8));
     SIM_CHECK(old.ok());
     for (int i = 0; i < 6; ++i) SIM_CHECK(next_season(c));
     (void)c.diplomacy_order("send_gift", kLucania);

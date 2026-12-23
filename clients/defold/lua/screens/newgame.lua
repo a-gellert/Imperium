@@ -30,7 +30,7 @@ local function scenario_of(entry)
 	local name = entry.scenario
 	if not data[name] then
 		local t = parsed("/data/" .. name .. ".json")
-		local d = { countries = t.countries or {}, by_key = {}, owner = {}, name_key = {}, levels = t.difficulty_levels or {},
+		local d = { countries = t.countries or {}, by_key = {}, owner = {}, name_key = {}, levels = t.difficulty_levels or {}, tempers = t.ai_character and t.ai_character.modes,
 			victory = t.victory or {}, ambitions = t.politics and t.politics.ambitions or {} }
 		local great = {}  -- small states are not for the player
 		for _, c in ipairs(d.countries) do
@@ -49,7 +49,7 @@ end
 
 function M.open(S)
 	local learnt = S.app.settings.tutorial_done or require("lua.saves").any()
-	S.new = S.new or { i = learnt and 2 or 1, country = {}, level = "" }
+	S.new = S.new or { i = learnt and 2 or 1, country = {}, level = "", temper = "" }
 end
 
 local function entry_of(S) return LIST[S.new.i] end
@@ -72,7 +72,8 @@ function M.start(S)
 	if e.tutorial then return app:start_tutorial() end
 	if e.battle then return app:open_skirmish() end
 	local level = S.new.level ~= "" and #scenario_of(e).levels > 0 and S.new.level or nil
-	app:new_campaign(e.scenario, e.start and country_of(S) or nil, level)
+	local temper = scenario_of(e).tempers and S.new.temper ~= "" and S.new.temper or nil
+	app:new_campaign(e.scenario, e.start and country_of(S) or nil, level, temper)
 end
 
 -- ---------------------------------------------------------------------- the map
@@ -237,6 +238,22 @@ local function draw_levels(S, G, d, y)
 	kit.fit_text(t, 554, 0.95, 0.6)
 end
 
+-- How the characters of the other powers are found: as history has them, by the ruler, or by lot.
+local function draw_tempers(S, G)
+	local w = 616 / 3
+	for i, key in ipairs({ "history", "", "random" }) do
+		local name = key ~= "" and key or "ruler"
+		kit.button({ id = "temper_" .. name, parent = G, x = MX + 12 + w * (i - 0.5), y = Y0 + 54, w = w - 6, h = 36, text = T("cl.temper." .. name, name),
+			style = S.new.temper == key and "active" or "dark", on_click = function()
+				S.new.temper = key
+				S.refresh()
+			end })
+	end
+	local t = kit.text({ parent = G, x = MX + 320, y = Y0 + 23, w = 616, h = 18, pivot = gui.PIVOT_CENTER, scale = 0.95, color = theme.ink_soft,
+		text = T("cl.temper." .. (S.new.temper ~= "" and S.new.temper or "ruler") .. ".text", "") })
+	kit.fit_text(t, 616, 0.95, 0.6)
+end
+
 function M.draw(S, G)
 	local v = kit.view
 	local e = entry_of(S)
@@ -265,8 +282,10 @@ function M.draw(S, G)
 
 	draw_map(S, G, e, d, chosen)
 	kit.panel(G, MX + 320, Y0 + 92, 656, 172)
-	local about = kit.text({ parent = G, x = MX + 12, y = Y0 + 160, w = 616, h = 140, wrap = true, scale = 1.2, text = T("cl.camp." .. e.key .. ".text", "") })
+	local tempers = d.tempers and e.start
+	local about = kit.text({ parent = G, x = MX + 12, y = Y0 + (tempers and 167 or 160), w = 616, h = 140, wrap = true, scale = tempers and 1.04 or 1.2, text = T("cl.camp." .. e.key .. ".text", "") })
 	gui.set_pivot(about, gui.PIVOT_NW)
+	if tempers then draw_tempers(S, G) end
 
 	kit.panel(G, RX + RW / 2, (TOP + Y0 + 6) / 2, RW, TOP - Y0 - 6)
 	if e.locked then

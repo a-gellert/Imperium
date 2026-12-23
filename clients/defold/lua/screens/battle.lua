@@ -471,10 +471,10 @@ end
 
 -- ---------------------------------------------------------------------- frame
 
-local function sprite_of(S, u, routed)
-	local key = routed and "routed" or (theme.SOLDIERS[u.key] or theme.COUNTRY[u.key] and u.key or "other")
-	return "soldier_" .. key .. "_" .. (WEAPON[u.type] or "spear")
-end
+local ROUTED = theme.rgb(141, 138, 128)  -- who runs has thrown the colours away
+
+-- One picture for all states; the "soldier" material paints its marked part (main/soldier.fp).
+local function sprite_of(u) return "soldier_" .. (WEAPON[u.type] or "spear") end
 
 local function new_unit(S, token, side, men)
 	local info = S.ctx.sides[side] or {}
@@ -618,25 +618,25 @@ end
 
 local function muster(S, u)
 	local k = S.cam.zoom * (u.horse and 0.78 or u.fw > 20 and 0.72 or 0.6)
-	local image = sprite_of(S, u)
+	local image = sprite_of(u)
 	local n = math.max(1, math.ceil(u.full * math.min(1, u.men / u.start)))
 	for i = 1, n do
 		local col, row = (i - 1) % u.cols, math.floor((i - 1) / u.cols)
 		u.soldiers[i] = {
 			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = rnd() * 6.28, jx = (rnd() - 0.5) * 3, jy = (rnd() - 0.5) * 3,
-			node = kit.box({ parent = S.men, x = u.x, y = u.y, w = u.fw * k, h = u.fh * k, image = image, texture = "battle" }),
+			node = kit.box({ parent = S.men, x = u.x, y = u.y, w = u.fw * k, h = u.fh * k, image = image, texture = "battle", color = u.color }),
 		}
+		gui.set_material(u.soldiers[i].node, "soldier")
 	end
 end
 
 -- The regiment breaks: every man throws himself back on his own.
 local function scatter(S, u)
-	local image = sprite_of(S, u, true)
 	local back = u.low and -math.pi / 2 or math.pi / 2
 	for _, m in ipairs(u.soldiers) do
 		local ang = back + (rnd() - 0.5) * 1.9
 		local v = (u.horse and 62 or 34) * (0.7 + rnd() * 0.6) * S.cam.zoom
-		if u.fw == 20 then gui.play_flipbook(m.node, image) end  -- beasts and engines keep their looks
+		if u.fw == 20 then gui.set_color(m.node, ROUTED) end  -- beasts and engines keep their looks
 		turn(m.node, ang)
 		S.fleeing[#S.fleeing + 1] = { node = m.node, x = m.x or u.x, y = m.y or u.y, vx = math.cos(ang) * v, vy = math.sin(ang) * v, life = 4 + rnd() * 4, wait = rnd() * 0.6 }
 	end

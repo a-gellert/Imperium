@@ -568,7 +568,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         if (c.minor && c.is_player) return err(ptr + "/minor", "player_country", c.key);
         if (cj.contains("ai_style")) {
             if (!cj["ai_style"].is_string()) return err(ptr + "/ai_style", "expected_string", "");
-            c.ai_style = cj["ai_style"].as_string();
+            c.ai_style = c.ai_home = cj["ai_style"].as_string();
         }
         c.sword_reserve_morale = cj["sword_reserve_morale"].as_bool(false);
         c.hill_infantry_speed = cj["hill_infantry_speed"].as_bool(false);
@@ -882,6 +882,8 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             {"vassal_season_glory", &d.vassal_season_glory, 0, 100}, {"vassal_relation_bonus", &d.vassal_relation_bonus, -100, 100},
             {"freedom_relation", &d.freedom_relation, -100, 100}, {"peace_gold_pct", &d.peace_gold_pct, 0, 100},
             {"peace_gold_cost", &d.peace_gold_cost, 0, 100},
+            {"kin_culture", &d.kin_culture, -50, 50},          {"kin_faith", &d.kin_faith, -50, 50},
+            {"kin_strangers", &d.kin_strangers, -50, 50},      {"kin_government", &d.kin_government, -50, 50},
         };
         std::int64_t v = 0;
         for (const Field& f : fields) {
@@ -994,7 +996,53 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 }
                 if (!found) return err(ptr + "/laws", "unknown_law", text);
             }
+            if (sj.contains("taste")) {
+                const Json& tj = sj["taste"];
+                if (!impl->politics.enabled || !tj.is_object()) return err(ptr + "/taste", "expected_object", "politics");
+                for (std::size_t k = 0; k < st.taste_skills.size() && k < tj["skills"].size(); ++k) {
+                    st.taste_skills[k] = static_cast<std::int32_t>(tj["skills"][k].as_int(0));
+                }
+                if (tj["traits"].is_object()) {
+                    for (const auto& kv : tj["traits"].members()) {
+                        if (!impl->politics.trait(kv.first)) return err(ptr + "/taste/traits", "unknown_trait", kv.first);
+                        st.taste_traits.emplace_back(kv.first, static_cast<std::int32_t>(kv.second.as_int(0)));
+                    }
+                }
+                if (tj.contains("interest")) {
+                    const std::vector<std::string>& all = impl->politics.interests;
+                    const auto it = std::find(all.begin(), all.end(), tj["interest"].as_string());
+                    if (it == all.end()) return err(ptr + "/taste/interest", "unknown_interest", tj["interest"].as_string());
+                    st.taste_interest = static_cast<std::int32_t>(it - all.begin());
+                }
+            }
             impl->ai_styles.push_back(std::move(st));
+        }
+    }
+    // --- characters of the powers: how much history, chance and the ruler decide ---
+    if (j.contains("ai_character")) {
+        const Json& cj = j["ai_character"];
+        if (!cj.is_object() || impl->ai_styles.empty() || !impl->politics.enabled) return err("/ai_character", "expected_object", "ai_styles/politics");
+        CampaignCharacters& ch = impl->characters;
+        ch.enabled = true;
+        auto read = [&](const Json& o, const std::string& ptr) -> std::string {
+            for (const auto& [name, value] : {std::pair<const char*, std::int32_t*>{"home", &ch.home}, {"lot", &ch.lot}, {"ruler", &ch.ruler}, {"settled", &ch.settled},
+                                              {"rise_cities", &ch.rise_cities}, {"minor_ambition", &ch.minor_ambition}}) {
+                if (!o.contains(name)) continue;
+                std::int64_t v = 0;
+                if (!read_int(o, name, 0, 1000, v)) return ptr + "/" + name;
+                *value = static_cast<std::int32_t>(v);
+            }
+            return "";
+        };
+        if (const std::string bad = read(cj, "/ai_character"); !bad.empty()) return err(bad, "out_of_range", "0..1000");
+        if (j.contains("characters")) {  // the choice made for this game
+            bool found = false;
+            for (std::size_t i = 0; i < cj["modes"].size(); ++i) {
+                if (cj["modes"][i]["key"].as_string() != j["characters"].as_string()) continue;
+                found = true;
+                if (const std::string bad = read(cj["modes"][i], "/ai_character/modes/" + std::to_string(i)); !bad.empty()) return err(bad, "out_of_range", "0..1000");
+            }
+            if (!found) return err("/characters", "unknown_characters", j["characters"].as_string());
         }
     }
     for (const CampaignCountryState& c : impl->countries) {

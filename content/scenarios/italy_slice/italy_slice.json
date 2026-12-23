@@ -3499,7 +3499,33 @@
     "peace_gold_cost": 15,
     "gift_pct": 15,
     "giant_pct": 140,
-    "giant_step": 2
+    "giant_step": 2,
+    "kin_culture": 6,
+    "kin_faith": 4,
+    "kin_strangers": -2,
+    "kin_government": 2
+  },
+  "ai_character": {
+    "home": 40,
+    "lot": 10,
+    "ruler": 100,
+    "settled": 30,
+    "rise_cities": 4,
+    "minor_ambition": 55,
+    "modes": [
+      {
+        "key": "history",
+        "home": 100,
+        "lot": 0,
+        "ruler": 30
+      },
+      {
+        "key": "random",
+        "home": 0,
+        "lot": 40,
+        "ruler": 60
+      }
+    ]
   },
   "ai_styles": [
     {
@@ -3554,7 +3580,26 @@
         "citizens:closed"
       ],
       "pacts": 1,
-      "vassals": true
+      "vassals": true,
+      "taste": {
+        "skills": [
+          6,
+          0,
+          0,
+          0
+        ],
+        "traits": {
+          "brave": 12,
+          "ambitious": 14,
+          "victor": 14,
+          "cruel": 6,
+          "tyrant": 6,
+          "lazy": -15,
+          "timid": -15,
+          "prudent": -8
+        },
+        "interest": "war"
+      }
     },
     {
       "key": "raider",
@@ -3606,7 +3651,24 @@
         "constitution:league"
       ],
       "pacts": 0,
-      "trades": 3
+      "trades": 3,
+      "taste": {
+        "skills": [
+          5,
+          -2,
+          0,
+          -1
+        ],
+        "traits": {
+          "cruel": 14,
+          "greedy": 10,
+          "horseman": 10,
+          "brave": 6,
+          "drunkard": 6,
+          "just": -10,
+          "learned": -8
+        }
+      }
     },
     {
       "key": "merchant",
@@ -3667,7 +3729,24 @@
       "pacts": 3,
       "guarantees": true,
       "vassals": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          -2,
+          5,
+          0,
+          2
+        ],
+        "traits": {
+          "greedy": 8,
+          "financier": 14,
+          "prudent": 6,
+          "lazy": 6,
+          "generous": 6,
+          "diplomat": 5
+        },
+        "interest": "trade"
+      }
     },
     {
       "key": "guardian",
@@ -3725,7 +3804,26 @@
       ],
       "pacts": 2,
       "guarantees": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          -1,
+          1,
+          5,
+          0
+        ],
+        "traits": {
+          "devout": 12,
+          "prudent": 10,
+          "timid": 14,
+          "builder": 10,
+          "just": 8,
+          "seer": 8,
+          "lazy": 6,
+          "ambitious": -12
+        },
+        "interest": "faith"
+      }
     },
     {
       "key": "schemer",
@@ -3784,7 +3882,22 @@
         "constitution:oligarchy"
       ],
       "pacts": 1,
-      "vassals": true
+      "vassals": true,
+      "taste": {
+        "skills": [
+          -1,
+          1,
+          0,
+          6
+        ],
+        "traits": {
+          "eloquent": 12,
+          "diplomat": 10,
+          "embezzler": 8,
+          "learned": 6,
+          "ambitious": 6
+        }
+      }
     },
     {
       "key": "consular",
@@ -3845,7 +3958,24 @@
       ],
       "pacts": 1,
       "vassals": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          3,
+          3,
+          0,
+          0
+        ],
+        "traits": {
+          "just": 8,
+          "statesman": 12,
+          "administrator": 8,
+          "drillmaster": 10,
+          "tactician": 8,
+          "learned": 6
+        },
+        "interest": "land"
+      }
     }
   ],
   "unit_types": {
@@ -4819,7 +4949,7 @@
       "culture": "latin",
       "capital": "roma",
       "player": true,
-      "gold": 90,
+      "gold": 60,
       "grain": 40,
       "recruits": 20,
       "influence": 10,
@@ -4870,8 +5000,8 @@
       "culture": "etruscan",
       "capital": "tarquinii",
       "player": false,
-      "gold": 80,
-      "grain": 35,
+      "gold": 40,
+      "grain": 25,
       "recruits": 20,
       "influence": 8,
       "tax_rate_bp": 10000,
@@ -4925,7 +5055,7 @@
       "culture": "samnite",
       "capital": "beneventum",
       "player": false,
-      "gold": 180,
+      "gold": 200,
       "grain": 60,
       "recruits": 140,
       "influence": 8,
@@ -5017,7 +5147,7 @@
       "culture": "greek",
       "capital": "tarentum",
       "player": false,
-      "gold": 90,
+      "gold": 110,
       "grain": 30,
       "recruits": 15,
       "influence": 8,
@@ -5071,7 +5201,7 @@
       "culture": "gallic",
       "capital": "senagallia",
       "player": false,
-      "gold": 230,
+      "gold": 260,
       "grain": 60,
       "recruits": 170,
       "influence": 7,
@@ -5121,8 +5251,8 @@
         "ariminum",
         "pisae"
       ],
-      "population": 29000,
-      "loyalty": 75,
+      "population": 35500,
+      "loyalty": 83,
       "autonomy": 25,
       "buildings": [
         "farm",
@@ -5145,8 +5275,8 @@
         "clusium",
         "volaterrae"
       ],
-      "population": 22000,
-      "loyalty": 75,
+      "population": 16500,
+      "loyalty": 71,
       "autonomy": 20,
       "buildings": [
         "farm",
@@ -5171,8 +5301,8 @@
         "tibur",
         "roma"
       ],
-      "population": 24000,
-      "loyalty": 80,
+      "population": 18500,
+      "loyalty": 76,
       "autonomy": 15,
       "buildings": [
         "farm",
@@ -5193,8 +5323,8 @@
         "bovianum",
         "capua"
       ],
-      "population": 17000,
-      "loyalty": 70,
+      "population": 18500,
+      "loyalty": 74,
       "autonomy": 30,
       "buildings": [
         "farm",
@@ -5216,8 +5346,8 @@
         "caudium",
         "grumentum"
       ],
-      "population": 23000,
-      "loyalty": 72,
+      "population": 27500,
+      "loyalty": 78,
       "autonomy": 25,
       "buildings": [
         "farm",
@@ -5260,8 +5390,8 @@
         "mediolanum",
         "pisae"
       ],
-      "population": 20000,
-      "loyalty": 70,
+      "population": 25000,
+      "loyalty": 78,
       "autonomy": 28,
       "buildings": [
         "farm"
@@ -5282,8 +5412,8 @@
         "clusium",
         "tarquinii"
       ],
-      "population": 20000,
-      "loyalty": 78,
+      "population": 15000,
+      "loyalty": 74,
       "autonomy": 20,
       "buildings": [
         "farm",
@@ -5305,8 +5435,8 @@
         "tibur",
         "capua"
       ],
-      "population": 20000,
-      "loyalty": 80,
+      "population": 15000,
+      "loyalty": 76,
       "autonomy": 15,
       "buildings": [
         "farm",
@@ -5329,8 +5459,8 @@
         "capua",
         "beneventum"
       ],
-      "population": 31000,
-      "loyalty": 80,
+      "population": 34000,
+      "loyalty": 84,
       "autonomy": 12,
       "buildings": [
         "market",
@@ -5354,8 +5484,8 @@
         "paestum",
         "grumentum"
       ],
-      "population": 17000,
-      "loyalty": 72,
+      "population": 20000,
+      "loyalty": 78,
       "autonomy": 28,
       "buildings": [
         "farm",
@@ -5398,8 +5528,8 @@
         "ankona",
         "veii"
       ],
-      "population": 31000,
-      "loyalty": 70,
+      "population": 38000,
+      "loyalty": 78,
       "autonomy": 15,
       "buildings": [
         "market",
@@ -5422,8 +5552,8 @@
         "clusium",
         "caere"
       ],
-      "population": 30000,
-      "loyalty": 82,
+      "population": 23000,
+      "loyalty": 78,
       "autonomy": 12,
       "buildings": [
         "market",
@@ -5448,7 +5578,7 @@
         "ostia"
       ],
       "population": 35000,
-      "loyalty": 85,
+      "loyalty": 81,
       "autonomy": 10,
       "buildings": [
         "market",
@@ -5473,8 +5603,8 @@
         "volcei",
         "caudium"
       ],
-      "population": 30000,
-      "loyalty": 78,
+      "population": 33000,
+      "loyalty": 82,
       "autonomy": 15,
       "buildings": [
         "market",
@@ -5497,8 +5627,8 @@
         "volcei",
         "grumentum"
       ],
-      "population": 25000,
-      "loyalty": 75,
+      "population": 29500,
+      "loyalty": 81,
       "autonomy": 18,
       "buildings": [
         "market",
@@ -5545,8 +5675,8 @@
         "senagallia",
         "clusium"
       ],
-      "population": 20000,
-      "loyalty": 72,
+      "population": 25000,
+      "loyalty": 80,
       "autonomy": 24,
       "buildings": [
         "farm",
@@ -5569,8 +5699,8 @@
         "tarquinii",
         "roma"
       ],
-      "population": 22000,
-      "loyalty": 78,
+      "population": 16500,
+      "loyalty": 74,
       "autonomy": 18,
       "buildings": [
         "farm",
@@ -5595,8 +5725,8 @@
         "capua",
         "ostia"
       ],
-      "population": 19000,
-      "loyalty": 78,
+      "population": 14500,
+      "loyalty": 74,
       "autonomy": 20,
       "buildings": [
         "farm",
@@ -5618,8 +5748,8 @@
         "potentia",
         "volcei"
       ],
-      "population": 24000,
-      "loyalty": 74,
+      "population": 26000,
+      "loyalty": 78,
       "autonomy": 22,
       "buildings": [
         "farm",
@@ -5643,8 +5773,8 @@
         "paestum",
         "consilinum"
       ],
-      "population": 16000,
-      "loyalty": 70,
+      "population": 19000,
+      "loyalty": 76,
       "autonomy": 28,
       "buildings": [
         "farm",
@@ -5688,8 +5818,8 @@
         "veii",
         "tibur"
       ],
-      "population": 17000,
-      "loyalty": 70,
+      "population": 20500,
+      "loyalty": 78,
       "autonomy": 26,
       "buildings": [
         "farm",
@@ -5715,8 +5845,8 @@
         "tarquinii",
         "caere"
       ],
-      "population": 18000,
-      "loyalty": 76,
+      "population": 14000,
+      "loyalty": 72,
       "autonomy": 22,
       "buildings": [
         "farm",
@@ -5740,8 +5870,8 @@
         "beneventum",
         "caudium"
       ],
-      "population": 30000,
-      "loyalty": 75,
+      "population": 25500,
+      "loyalty": 71,
       "autonomy": 20,
       "buildings": [
         "farm",
@@ -5763,8 +5893,8 @@
         "beneventum",
         "paestum"
       ],
-      "population": 18000,
-      "loyalty": 70,
+      "population": 20000,
+      "loyalty": 74,
       "autonomy": 25,
       "buildings": [
         "farm",
@@ -5785,8 +5915,8 @@
         "grumentum",
         "thourioi"
       ],
-      "population": 15000,
-      "loyalty": 68,
+      "population": 18000,
+      "loyalty": 74,
       "autonomy": 30,
       "buildings": [
         "farm"
@@ -6190,7 +6320,7 @@
     {
       "a": "rome",
       "b": "lucania",
-      "value": 0
+      "value": -10
     },
     {
       "a": "rome",
@@ -6200,12 +6330,12 @@
     {
       "a": "rome",
       "b": "senones",
-      "value": -20
+      "value": -35
     },
     {
       "a": "etruria",
       "b": "samnium",
-      "value": -10
+      "value": -15
     },
     {
       "a": "etruria",

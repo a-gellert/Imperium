@@ -457,11 +457,12 @@ function M.show(S, on)
 end
 
 -- Opens a new session for `scenario` (or adopts an already restored view).
--- o = { seed, player, difficulty, intro = show the goal first, before = snapshot from the save }.
+-- o = { seed, player, difficulty, characters, intro = show the goal first, before = snapshot from the save }.
 function M.open(S, scenario, restored_view, o)
 	o = o or {}
 	S.scenario = scenario
 	S.difficulty = o.difficulty  -- remembered for the list of saves and for "play again"
+	S.characters = o.characters
 	l10n.set_scope(scenario)
 	S.sel_army, S.sel_prov = nil, nil
 	S.reach, S.reach_key = nil, nil
@@ -492,7 +493,7 @@ function M.open(S, scenario, restored_view, o)
 			return false
 		end
 		local err
-		view, err = g:open(scenario, { scenario_json = data, seed = o.seed or 42, session_id = "s1", player = o.player, difficulty = o.difficulty })
+		view, err = g:open(scenario, { scenario_json = data, seed = o.seed or 42, session_id = "s1", player = o.player, difficulty = o.difficulty, characters = o.characters })
 		if not view then
 			M.toast(S, F("ui.msg.open_failed", "open failed %s", tostring(err)), true)
 			return false
@@ -2357,7 +2358,7 @@ function M.open_game_over(S)
 	modal_button(win, 125, -h / 2 + 40, 220, T("cl.btn.play_again", "Play again"), "primary", function()
 		M.close_modals(S)
 		local me = player(cv_of(S))
-		S.app:new_campaign(S.scenario, me and me.key, S.difficulty)
+		S.app:new_campaign(S.scenario, me and me.key, S.difficulty, S.characters)
 	end)
 end
 

@@ -45,10 +45,10 @@
   и дипломатии проверяются на копии состояния с прежними черновиками и применяются (списание,
   очереди, договоры, войны, мир) в P2; `view()` показывает проекцию черновиков, отмена постройки/
   найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
-  также в P2. Снимок состояния v12 (читает v2–v11, хранит черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
+  также в P2. Снимок состояния v13 (читает v2–v12, хранит характеры держав, черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Для seed 42 после первого сезона
-  получаем `0xc4f8b6649c21eafe`, после восьмого — `0x5cc64003871e1af3`, в конце — `0xbda6f52d77f27bba`. Эталоны
+  получаем `0x2c1a0ae34be2f9b5`, после восьмого — `0x7663d9c8469286f7`, в конце — `0x8479ae0fe85e2e97`. Эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -167,17 +167,17 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0xbda6f52d77f27bba), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x8479ae0fe85e2e97), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
 out\dev\simulator.exe --load out\slice.bin --seasons 8
 
-# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0xe086c3481d7fa4e4); равновесие держав
+# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0xa589515b6a824da2); равновесие держав
 out\dev\simulator.exe --scenario greece --seed 42 --seasons 60
 node tools\balance\balance.js --scenario greece --seeds 48 --rome merchant
 
-# «Ойкумена», главная кампания: 150 провинций, 19 держав и 42 малых государства, 80 ходов (checksum 0x8bf94c5c49ef30df, около 15 с)
+# «Античный мир», главная кампания: 150 провинций, 19 держав и 42 малых государства, 80 ходов (checksum 0xe22d01d74e267ed9, около 15 с)
 out\dev\simulator.exe --scenario oikumene --seed 42 --seasons 80
 node tools\balance\playtest.js --scenario oikumene --player rotate --seeds 38
 ```
@@ -293,7 +293,7 @@ content/scenarios/two_fords/  сценарный фикстур «Два бро�
 content/scenarios/italy/      малая кампания «Италия» (8 провинций, 2 страны, 16 сезонов)
 content/scenarios/italy_slice/ игровой срез (30 провинций, 6 стран, 60 сезонов, слава)
 content/scenarios/greece/     кампания «Эллада» (35 провинций, 7 держав, 60 сезонов, слава)
-content/scenarios/oikumene/   главная кампания «Ойкумена» (от Британии до Ирана, 278 г. до н. э.: 150 провинций,
+content/scenarios/oikumene/   главная кампания «Античный мир» (от Британии до Ирана, 278 г. до н. э.: 150 провинций,
                 19 держав, 42 малых государства, 80 ходов, слава)
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,

@@ -45,4 +45,8 @@ textures {
 }
 adjust_reference: ADJUST_REFERENCE_PARENT
 material: "/builtins/materials/gui.material"
+materials {
+  name: "soldier"
+  material: "/main/soldier.material"
+}
 max_nodes: 6144

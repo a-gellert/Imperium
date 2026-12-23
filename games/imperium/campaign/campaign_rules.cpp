@@ -975,6 +975,9 @@ CampaignView Campaign::Impl::build_view() const {
         cv.school = c.school;
         cv.culture = c.culture;
         cv.ai_style = c.ai_style;
+        if (characters.enabled) cv.ambition = ambition(c.id);
+        if (c.id != player_country) cv.kinship = kinship(c.id, player_country);
+        if (const auto it = realm.culture_tradition.find(c.culture); it != realm.culture_tradition.end()) cv.faith = realm.traditions[static_cast<std::size_t>(it->second)];
         cv.original_capital = c.original_capital;
         cv.capital = effective_capital(c.id);
         cv.is_player = c.is_player;
@@ -1315,6 +1318,10 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
         boolean(c.capital_lost_this_season);
         i64(ledger.balance(c.gold_account));
         i64(ledger.balance(c.grain_account));
+        if (characters.enabled) {
+            str(c.ai_style);
+            boolean(c.minor);
+        }
     }
     for (const CampaignProvinceState& p : provinces) {
         u32(p.id);

@@ -563,9 +563,10 @@ void Campaign::Impl::run_summary() {
         for (const CampaignProvinceState& p : provinces) any_owned = any_owned || p.owner == c.id;
         c.eliminated = !any_owned;
     }
+    raise_small_states();
     if (season % 4 == 0) {
         for (CampaignCountryState& c : countries) {
-            if (c.eliminated || c.minor) continue;
+            if (c.eliminated || (c.minor && !characters.enabled)) continue;
             std::int32_t pts = 0;
             for (const CampaignCountryState& cap_owner : countries) {
                 if (cap_owner.minor) continue;

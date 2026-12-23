@@ -21,6 +21,7 @@ using i64 = std::int64_t;
 using u32 = std::uint32_t;
 
 constexpr std::int32_t kSeasonMove = 4;
+constexpr u32 kAmbitionStream = 1U << 20, kCharacterStream = 1U << 21;
 constexpr std::int32_t kUnreachable = std::numeric_limits<std::int32_t>::max();
 
 // Cheapest marches from one province. Hostile land can only be the last step.
@@ -69,6 +70,54 @@ const CampaignAiStyle* Campaign::Impl::style_of(u32 country_id) const {
 
 // Every campaign has other rulers: boldness differs by up to 15% either way for the whole game.
 CampaignAiStyle Campaign::Impl::tempered(const CampaignAiStyle& style, u32 country_id) const {
+    if (characters.enabled) {
+        // The ambition of the ruler and the strength of the state beside its neighbours.
+        CampaignAiStyle out = style;
+        const std::int32_t will = ambition(country_id);
+        const std::int32_t caution = 100 + (50 - will) * 2 / 5;
+        out.attack_ratio = out.attack_ratio * caution / 100;
+        out.war_ratio = out.war_ratio * caution / 100;
+        out.regiments_per_province = out.regiments_per_province * (90 + will / 5) / 100;
+        if (country(country_id).minor && will >= characters.minor_ambition) {
+            out.regiments_per_province = out.regiments_per_province * 14 / 10;  // everything for the army
+            out.attack_ratio = out.attack_ratio * 8 / 10;
+            out.war_ratio = out.war_ratio * 6 / 10;  // or it will never be more than a town
+            out.gold_reserve /= 2;
+        }
+        std::vector<u32> near;
+        for (const CampaignProvinceState& p : provinces) {
+            if (p.owner != country_id) continue;
+            for (u32 nb : p.neighbors) near.push_back(province(nb).owner);
+        }
+        std::sort(near.begin(), near.end());
+        near.erase(std::unique(near.begin(), near.end()), near.end());
+        i64 strongest = 0;
+        for (u32 id : near) {
+            if (id != 0 && id != country_id && !allied(id, country_id)) strongest = std::max(strongest, country_strength(id));
+        }
+        const i64 own = country_strength(country_id);
+        const bool weak = own * 100 < strongest * 60, strong = own * 100 > strongest * 160;
+        if (will >= 70) {
+            out.war_relation += 10;
+            out.garrison = out.garrison * 2 / 3;
+            out.gold_reserve = out.gold_reserve * 2 / 3;
+            if (strong) out.max_wars += 1;
+            if (!weak) out.careful = false;
+        } else if (will <= 30) {
+            out.war_relation -= 10;
+            out.garrison = std::min(80, out.garrison + 15);
+            out.trades += 1;
+            out.careful = true;
+        }
+        if (weak) {
+            // Next to a giant one looks for friends first.
+            out.alliances = std::min(2, out.alliances + 1);
+            out.pacts += 1;
+            out.embassies = true;
+            if (will < 70) out.careful = true;
+        }
+        return out;
+    }
     foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, 0, country_id);
     const std::int32_t boldness = 85 + static_cast<std::int32_t>(rng.bounded(31));
     CampaignAiStyle out = style;
@@ -76,6 +125,72 @@ CampaignAiStyle Campaign::Impl::tempered(const CampaignAiStyle& style, u32 count
     out.attack_ratio = out.attack_ratio * boldness / 100 * ruler / 100;
     out.war_ratio = out.war_ratio * boldness / 100 * ruler / 100;
     return out;
+}
+
+// How much the ruler wants: his command, his temper, and what only he knows about himself.
+std::int32_t Campaign::Impl::ambition(u32 country_id) const {
+    const CampaignPerson* r = politics.enabled ? holder(country_id, Office::Ruler, 0) : nullptr;
+    if (!r) return 40;
+    std::int32_t v = 33 + 5 * (skill(*r, kCommand) - 3);
+    for (const PolTrait* t : traits_of(*r)) v += 3 * t->boldness;
+    foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, 0, kAmbitionStream + r->id);
+    v += static_cast<std::int32_t>(rng.bounded(36));
+    return std::max(0, std::min(100, v));
+}
+
+// A new ruler, a new character: history, chance and the person himself have their say. The lot is
+// the same for the same seed, so a campaign can be played again as it was.
+void Campaign::Impl::choose_character(CampaignCountryState& c) {
+    if (!characters.enabled || c.ai_home.empty() || ai_styles.empty()) return;
+    const CampaignPerson* r = politics.enabled ? holder(c.id, Office::Ruler, 0) : nullptr;
+    if (!r) return;
+    const PolGovernment* gov = politics.government(c.government);
+    const bool elected = gov && gov->term > 0 && c.character_known;
+    std::vector<std::int32_t> weights;
+    std::int32_t total = 0;
+    for (const CampaignAiStyle& s : ai_styles) {
+        std::int32_t taste = 0;
+        for (std::size_t i = 0; i < s.taste_skills.size(); ++i) taste += s.taste_skills[i] * (skill(*r, static_cast<int>(i)) - 3);
+        for (const PolTrait* t : traits_of(*r)) {
+            for (const auto& [key, points] : s.taste_traits) taste += key == t->key ? points : 0;
+        }
+        if (s.taste_interest >= 0 && c.houses[r->house].interest == s.taste_interest) taste += 10;
+        std::int32_t w = characters.lot + (s.key == c.ai_home ? characters.home : 0) + taste * characters.ruler / 100;
+        if (elected && s.key == c.ai_style) w += characters.settled;
+        weights.push_back(std::max(0, w));
+        total += weights.back();
+    }
+    std::string chosen = c.ai_home;
+    if (total > 0) {
+        foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, season, kCharacterStream + c.id);
+        std::int32_t at = static_cast<std::int32_t>(rng.bounded(static_cast<u32>(total)));
+        for (std::size_t i = 0; i < weights.size(); ++i) {
+            if (at < weights[i]) {
+                chosen = ai_styles[i].key;
+                break;
+            }
+            at -= weights[i];
+        }
+    }
+    if (c.character_known && chosen != c.ai_style) add_log("character:" + c.key + ":" + chosen);
+    c.character_known = true;
+    c.ai_style = chosen;
+}
+
+// A small state that has gathered enough land becomes a power like the others: it contends for glory with
+// all it has earned so far, and its capital counts among the capitals.
+void Campaign::Impl::raise_small_states() {
+    if (!characters.enabled) return;
+    for (CampaignCountryState& c : countries) {
+        if (!c.minor || c.eliminated || c.overlord != 0) continue;
+        std::int32_t cities = 0;
+        for (const CampaignProvinceState& p : provinces) cities += p.owner == c.id && p.controller == c.id ? 1 : 0;
+        if (cities < characters.rise_cities) continue;
+        c.minor = false;
+        add_log("risen:" + c.key);
+        change_authority(c.id, 10, "risen");
+        if (politics.enabled) refill_ambitions(c);
+    }
 }
 
 i64 Campaign::Impl::country_strength(u32 country_id) const {
@@ -89,7 +204,7 @@ i64 Campaign::Impl::country_strength(u32 country_id) const {
 void Campaign::Impl::award_glory(u32 country_id, std::int32_t points, const std::string& reason, u32 province_id) {
     if (!glory.enabled || points <= 0 || country_id == 0) return;
     CampaignCountryState& c = country(country_id);
-    if (c.eliminated || c.minor) return;
+    if (c.eliminated || (c.minor && !characters.enabled)) return;
     c.glory += points;
     add_log("glory:" + c.key + ":" + std::to_string(points) + ":" + reason + ":" + province(province_id).key);
 }
@@ -477,7 +592,7 @@ void Campaign::Impl::run_ai_peace() {
 void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll) {
     const CampaignCountryState& c = country(cid);
     const std::vector<u32> foes = enemies_of(cid);
-    if (c.overlord != 0 || c.minor) return;
+    if (c.overlord != 0 || (c.minor && (!characters.enabled || ambition(cid) < characters.minor_ambition))) return;
     if (foes.size() < 2 && c.war_exhaustion <= 5 && !c.crisis && ai_coalition_war(cid)) return;
     const bool busy = static_cast<int>(foes.size()) >= style.max_wars;  // still has a hand free for a small state
     if (static_cast<int>(foes.size()) > style.max_wars || (style.careful && feared_too_much(cid)) || c.war_exhaustion > style.war_exhaustion_limit) return;
@@ -492,7 +607,7 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
         if (busy && !e.minor) continue;
         if (c.coalition != 0 && c.coalition == e.coalition) continue;
         const std::int32_t rel = relation_value(cid, e.id);
-        if (rel > style.war_relation + (e.minor ? 40 : 0)) continue;  // a small neighbour is a temptation
+        if (rel > style.war_relation + (e.minor && !c.minor ? 40 : 0)) continue;  // a small neighbour is a temptation
         const std::size_t its_wars = enemies_of(e.id).size();
         if (e.id == player_country && its_wars >= 2) continue;  // no pile-on against the player
         bool border = false;
@@ -701,13 +816,15 @@ void Campaign::Impl::run_ai_policy() {
     run_ai_peace();
     for (std::size_t i = 0; i < countries.size(); ++i) {
         const u32 cid = static_cast<u32>(i + 1);
-        const CampaignAiStyle* style = countries[i].eliminated ? nullptr : style_of(cid);
-        if (!style) continue;
+        const CampaignAiStyle* own = countries[i].eliminated ? nullptr : style_of(cid);
+        if (!own) continue;
+        const CampaignAiStyle now = characters.enabled ? tempered(*own, cid) : *own;
+        const CampaignAiStyle* style = &now;
         // A different stream from the one P1 used for this country and season.
         foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, season, 1000 + cid);
         if (politics.enabled) run_ai_politics(cid, *style);
         run_ai_vassal(cid);
-        run_ai_war(cid, tempered(*style, cid), rng.bounded(1000));
+        run_ai_war(cid, characters.enabled ? now : tempered(now, cid), rng.bounded(1000));
         run_ai_diplomacy(cid, *style);
         run_ai_treaties(cid, *style);
         if (realm.enabled) run_ai_realm(cid, *style);

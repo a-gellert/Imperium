@@ -116,9 +116,8 @@ M.COUNTRY = {
 	qedar = c(192, 160, 96),
 	mauri = c(138, 90, 74),
 }
--- A small state borrows its sign and the painted soldiers of a power with a similar colour.
+-- A small state borrows the sign of another one.
 M.SIGN = { massalia = "etruria", veneti = "thessaly", ligures = "mountain", insubres = "senones", aedui = "senones", helvetii = "mountain", belgae = "thessaly", vascones = "axes", lusitani = "samnium", boii = "senones", norici = "scythia", hiberni = "scythia", caledonii = "samnium", venedae = "suebi", gutones = "sun", lugii = "axes", bastarnae = "samnium", scordisci = "lucania", ardiaei = "ship", liburni = "ship", odrysians = "axes", byzantium = "tarentum", aetolia = "senones", bosporus = "trident", olbia = "tarentum", sarmatians = "numidia", pergamon = "athens", bithynia = "epirus", galatia = "senones", cappadocia = "media", cyrene = "silphium", colchis = "sun", iberia = "etruria", albania = "mountain", atropatene = "media", bactria = "epirus", dahae = "parthia", gerrha = "camel", lihyan = "nabataea", qedar = "camel", mauri = "elephant" }
-M.SOLDIERS = { massalia = "britons", veneti = "pontus", ligures = "media", insubres = "carthage", aedui = "media", helvetii = "britons", belgae = "scythia", vascones = "pontus", lusitani = "media", boii = "pontus", norici = "dacia", hiberni = "pontus", caledonii = "parthia", venedae = "media", gutones = "media", lugii = "parthia", bastarnae = "media", scordisci = "celtiberia", ardiaei = "britons", liburni = "media", odrysians = "arverni", byzantium = "scythia", aetolia = "media", bosporus = "britons", olbia = "achaea", sarmatians = "media", pergamon = "dacia", bithynia = "carthage", galatia = "suebi", cappadocia = "media", cyrene = "arverni", colchis = "scythia", iberia = "epirus", albania = "dacia", atropatene = "scythia", bactria = "britons", dahae = "media", gerrha = "nabataea", lihyan = "arverni", qedar = "egypt", mauri = "media" }
 M.FALLBACK = { c(178, 46, 38), c(46, 112, 150), c(118, 78, 150), c(78, 128, 58), c(206, 140, 44), c(132, 86, 52), c(70, 70, 120), c(150, 60, 110) }
 
 -- Province in a cell of the ownership grid of a map ('.' is sea or foreign land). A letter is a province;

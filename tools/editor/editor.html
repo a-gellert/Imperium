@@ -402,6 +402,11 @@ const Core = (() => {
       vassal_cities: ['Вассал: не больше городов', 1, 100, ''], vassal_cost: ['Вассал: цена в мире', 0, 100, ''], vassal_ratio: ['Вассал: перевес силы, %', 10, 1000, ''], vassal_relation: ['Вассал: нужны отношения', -100, 100, ''], vassal_influence: ['Вассал: влияние', 0, 50, ''],
       vassal_tribute_pct: ['Вассал: дань, %', 0, 100, ''], vassal_glory: ['Вассал: слава сразу', 0, 100, ''], vassal_season_glory: ['Вассал: слава по ходу', 0, 100, ''], vassal_relation_bonus: ['Вассал: отношения с господином', -100, 100, ''], freedom_relation: ['Свобода: отношения', -100, 100, ''],
       peace_gold: ['Выкуп за мир: золото', 1, 100000, ''], peace_gold_pct: ['Выкуп: доля казны, %', 0, 100, ''], peace_gold_cost: ['Выкуп: цена в мире', 0, 100, ''],
+      kin_culture: ['Один народ', -50, 50, 'Добавка к отношениям'], kin_faith: ['Одна вера', -50, 50, ''], kin_strangers: ['Ни народа, ни веры', -50, 50, 'Обычно меньше нуля'], kin_government: ['Одинаковое правление', -50, 50, ''],
+    },
+    character: {
+      home: ['История', 0, 1000, 'Насколько держава держится своего исторического стиля'], lot: ['Случай', 0, 1000, 'Шанс любого стиля, кем бы ни был правитель'], ruler: ['Правитель', 0, 1000, 'Насколько решают навыки, черты и дом правителя'], settled: ['Привычка', 0, 1000, 'Где правителя выбирают, нынешний стиль держится крепче'],
+      rise_cities: ['Малое государство становится великим с городов', 0, 1000, '0 — никогда'], minor_ambition: ['Малое нападает само при честолюбии правителя от', 0, 1000, 'Честолюбие от 0 до 100'],
     },
     style: {
       attack_ratio: ['Нападает армией при силе, %', 10, 1000, '100 — равные силы, больше — осторожнее'], war_ratio: ['Объявляет войну при силе, %', 10, 1000, ''], war_relation: ['Воюет при отношениях не выше', -100, 100, ''], max_wars: ['Войн сразу', 0, 8, ''],
@@ -483,7 +488,7 @@ const Core = (() => {
     if (d.war) for (const k of ['a', 'b']) one(d.war, k, 'country', { sec: 'relations', id: null }, 'война');
     (d.ai_styles || []).forEach(o => {
       const w = { sec: 'styles', id: o.key };
-      many(o, 'build', 'building', w, 'строит'); many(o, 'units', 'unit', w, 'набирает'); many(o, 'reforms', 'reform', w, 'реформы'); many(o, 'laws', 'lawopt', w, 'законы'); one(o, 'god', 'god', w, 'бог'); one(o, 'battle', 'stance', w, 'в бою');
+      many(o, 'build', 'building', w, 'строит'); many(o, 'units', 'unit', w, 'набирает'); many(o, 'reforms', 'reform', w, 'реформы'); many(o, 'laws', 'lawopt', w, 'законы'); keys(o.taste, 'traits', 'trait', w, 'какой правитель'); one(o.taste, 'interest', 'interest', w, 'чей дом'); one(o, 'god', 'god', w, 'бог'); one(o, 'battle', 'stance', w, 'в бою');
     });
     if (d.victory) { const w = { sec: 'campaign', id: null }; one(d.victory, 'player_country', 'country', w, 'страна игрока'); one(d.victory, 'original_capital', 'province', w, 'столица игрока'); many(d.victory, 'fortresses', 'province', w, 'крепости цели'); }
   }
@@ -692,6 +697,11 @@ const Core = (() => {
       for (const [b, a] of Object.entries(lord)) { if (a === b || lord[a]) add('diplomacy', null, `Вассал ${b}: господин сам вассал`); if (d.victory && b === d.victory.player_country) add('diplomacy', null, 'Страна игрока не может быть вассалом'); }
     }
     dup(d.ai_styles, 'styles', 'Стиль ИИ'); (d.ai_styles || []).forEach(s => num('style', s, 'styles', s.key));
+    if (d.ai_character) {
+      num('character', d.ai_character, 'characters', null); dup(d.ai_character.modes, 'characters', 'Выбор'); (d.ai_character.modes || []).forEach(m => num('character', m, 'characters', null));
+      if (d.characters && !(d.ai_character.modes || []).some(m => m.key === d.characters)) add('characters', null, `Нет такого выбора: ${d.characters}`);
+      if (!d.politics) add('characters', null, 'Характеры работают только вместе с политикой');
+    }
 
     const v = d.victory;
     if (!v) add('campaign', null, 'Не заданы условия победы');
@@ -954,11 +964,12 @@ function recheck() {
     try { found = Core.check(d); } catch (e) { found = [{ sec: 'raw', id: null, text: 'Данные устроены не так, как ждёт игра: ' + e.message }]; }
     found.forEach(x => out.push({ ...x, scn: n }));
     if (d.title_key) T(n, 'campaign', null, d.title_key, 'название');
-    (d.countries || []).forEach(c => { T(n, 'countries', c.key, c.name_key, 'название'); if (d.realm) T(n, 'countries', c.key, 'cl.pick.' + c.key, 'описание'); if (!S.docs.get('lua:colours')?.data[c.key]) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: 'Не задан цвет страны' }); if (S.assets.size && !S.assets.has(`ui/emblem_${c.key}.png`)) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: `Нет герба emblem_${c.key}.png, игра покажет общий` }); });
+    (d.countries || []).forEach(c => { T(n, 'countries', c.key, c.name_key, 'название'); if (d.realm && !c.minor) T(n, 'countries', c.key, 'cl.pick.' + c.key, 'описание'); if (!S.docs.get('lua:colours')?.data[c.key]) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: 'Не задан цвет страны' }); if (S.assets.size && !S.assets.has(`ui/emblem_${c.key}.png`)) out.push({ scn: n, sec: 'countries', id: c.key, warn: true, text: `Нет герба emblem_${c.key}.png, игра покажет общий` }); });
     (d.provinces || []).forEach(c => T(n, 'provinces', c.key, c.name_key, 'название'));
     (d.armies || []).forEach(c => c.name_key && T(n, 'armies', c.key, c.name_key, 'название'));
     Object.keys(d.unit_types || {}).forEach(k => { T(n, 'units', k, 'unit.' + tail(k), 'название'); if (d.realm) T(n, 'units', k, 'unit.' + tail(k) + '.text', 'описание'); });
     if (d.difficulty_levels) d.difficulty_levels.forEach(o => { T(n, 'difficulty', o.key, 'cl.diff.' + o.key, 'название'); T(n, 'difficulty', o.key, `cl.diff.${o.key}.text`, 'описание'); });
+    (d.ai_character?.modes || []).forEach(o => { T(n, 'characters', null, 'cl.temper.' + o.key, 'название'); T(n, 'characters', null, `cl.temper.${o.key}.text`, 'описание'); });
     (d.ai_styles || []).forEach(o => { T(n, 'styles', o.key, 'cl.style.' + o.key, 'название'); T(n, 'styles', o.key, `cl.style.${o.key}.desc`, 'описание'); });
     const simple = (list, sec, kind) => (list || []).forEach(o => T(n, sec, o.key, TEXTS[kind](o.key)[0], 'название'));
     if (d.realm) {
@@ -1216,6 +1227,17 @@ const swatch = c => h('span', { className: 'sw', style: `background:rgb(${c})` }
 const removable = (list, i, title, label) => btn('Удалить', () => edit(label, () => list.splice(i, 1), true), 'flat danger', title);
 const levelNo = i => ['I', 'II', 'III', 'IV', 'V'][i] || i + 1;
 
+// Какой правитель выбирает этот стиль: вес за очко навыка и за черту.
+function taste(o) {
+  touch(o, 'taste');
+  if (!o.taste) return btn('Задать, какой правитель так правит', () => edit('Вкус', () => { o.taste = { skills: [0, 0, 0, 0], traits: {} }; }, true));
+  const t = o.taste; touch(t, 'skills'); touch(t, 'traits');
+  const whole = i => Math.round(+i.value) || 0;
+  const sk = [1, 2, 3, 4].map(n => { const i = h('input', { type: 'number', value: t.skills?.[n - 1] ?? 0, onchange: () => edit('Навык', () => { t.skills ??= [0, 0, 0, 0]; t.skills[n - 1] = whole(i); }) }); return field(text('cl.skill.' + n), i); });
+  const tr = Object.keys(t.traits || {}).map(k => { const i = h('input', { type: 'number', value: t.traits[k], onchange: () => edit('Черта', () => { t.traits[k] = whole(i); }) }); const f = field(cap(nameOf('trait', k)), i); f.append(btn('Убрать', () => edit('Черта', () => { delete t.traits[k]; }, true), 'link')); return f; });
+  const add = h('select', { onchange: () => add.value && edit('Черта', () => { (t.traits ??= {})[add.value] = 10; }, true) }, h('option', { value: '' }, '+ добавить черту'), P().traits.filter(x => !(x.key in (t.traits || {}))).map(x => h('option', { value: x.key }, cap(nameOf('trait', x.key)))));
+  return group('Какой правитель так правит', hint('Больше нуля — тянет к этому стилю, меньше — отталкивает.'), grid(sk, pickOne(t, 'interest', 'Дом правителя', 'interest', { none: '— любой —' })), grid(tr), add, rest(t));
+}
 const SECTIONS = {
   campaign: { g: 'Кампания', t: 'Цели и правила', page: () => {
     const d = D(), v = d.victory || (d.victory = {}), cs = d.countries;
@@ -1230,7 +1252,7 @@ const SECTIONS = {
         flag(v, 'require_original_capital', 'Нельзя потерять столицу'), num(v, 'fortresses_needed', ['Сколько крепостей удержать', 0, 64, ''], ''), pickMany(v, 'fortresses', 'Крепости цели', 'province'))),
       v.glory ? (touch(v, 'glory'), group('Слава', grid(nums(v.glory, 'glory')), rest(v.glory))) : null,
       group('Общие правила', grid(nums(d, 'root'), flag(d, 'ai_develop', 'Соперники строят и развиваются'))),
-      ...['realm', 'politics', 'diplomacy', 'ai_styles', 'unit_types', 'countries', 'provinces', 'river_edges', 'armies', 'wars', 'war', 'relations', 'alliances', 'victory', 'difficulty_levels'].map(k => (touch(d, k), null)), rest(v), rest(d),
+      ...['realm', 'politics', 'diplomacy', 'ai_character', 'characters', 'ai_styles', 'unit_types', 'countries', 'provinces', 'river_edges', 'armies', 'wars', 'war', 'relations', 'alliances', 'victory', 'difficulty_levels'].map(k => (touch(d, k), null)), rest(v), rest(d),
     ];
   } },
   difficulty: { g: 'Кампания', t: 'Сложность', when: d => d.difficulty_levels, ...L(() => D().difficulty_levels, 'difficulty', usual(() => ({ player: {}, others: {} }), o => [
@@ -1250,7 +1272,7 @@ const SECTIONS = {
         text2(o.name_key, 'Название', { scoped: false }), D().realm ? text2('cl.pick.' + o.key, 'Описание при выборе страны', { big: true, scoped: false }) : null,
         D().realm ? null : text2('ui.tag.' + o.key, 'Сокращение', { scoped: false }),
         group('Главное', grid(pickOne(o, 'capital', 'Столица', D().provinces.filter(x => x.owner === o.key || x.key === o.capital).map(x => [x.key, nameOf('province', x.key)]), { link: 'provinces' }), pickOne(o, 'culture', 'Народ', 'culture', { tip: 'Определяет веру, имена и часть войск' }), pickOne(o, 'school', 'Военная школа', schools),
-          D().ai_styles ? pickOne(o, 'ai_style', 'Как правит ИИ', 'style', { link: 'styles' }) : null, col ? field('Цвет на карте', ci) : null, flag(o, 'minor', 'Малое государство: игроку не выбрать, славу не получает'), flag(o, 'sword_reserve_morale', 'Мечники в резерве держат мораль'), flag(o, 'hill_infantry_speed', 'Пехота быстрее на холмах'))),
+          D().ai_styles ? pickOne(o, 'ai_style', 'Как правит ИИ', 'style', { link: 'styles' }) : null, col ? field('Цвет на карте', ci) : null, flag(o, 'minor', 'Малое государство: игроку не выбрать', 'В споре за славу не участвует, пока не вырастет до великого'), flag(o, 'sword_reserve_morale', 'Мечники в резерве держат мораль'), flag(o, 'hill_infantry_speed', 'Пехота быстрее на холмах'))),
         group('Начальные запасы', grid(nums(o, 'country'))),
         p ? group('Правление и законы', grid(pickOne(o, 'government', 'Правление', 'government', { link: 'governments' }), p.laws.filter(l => !l.constitution).map(l => {
           const s = h('select', { onchange: () => edit('Закон страны', () => { o.laws ??= {}; if (s.value) o.laws[l.key] = s.value; else delete o.laws[l.key]; if (!Object.keys(o.laws).length) delete o.laws; }) }, h('option', { value: '' }, 'По обычаю'), l.options.slice(1).map(x => h('option', { value: x.key }, text(`pol.law.${l.key}.${x.key}`) || x.key)));
@@ -1317,7 +1339,14 @@ const SECTIONS = {
   diplomacy: { g: 'Мир', t: 'Дипломатия', when: d => d.diplomacy, page: () => {
     const o = D().diplomacy, part = re => grid(nums(o, 'diplomacy', Object.keys(Core.NUM.diplomacy).filter(k => re.test(k)))); touch(o, 'vassals');
     const v = o.vassals || [], sel = (row, k) => { const s = h('select', { onchange: () => edit('Вассал', () => { row[k] = s.value; }) }, D().countries.map(c => h('option', { value: c.key }, nameOf('country', c.key)))); s.value = row[k]; return s; };
-    return [group('Страх перед сильным', part(/^(threat|giant)/)), group('Коалиции', part(/^coalition/)), group('Договоры и гарантии', part(/^(pact|guarantee)/)), group('Подарки', part(/^gift/)), group('Вассалы', part(/^(vassal_|freedom)/), h('p', { className: 'lab' }, 'Вассалы с начала кампании'), v.map((r, i) => h('p', {}, sel(r, 1), ' подчиняется ', sel(r, 0), ' ', removable(v, i, '', 'Убрать вассала'))), btn('Добавить вассала', () => edit('Новый вассал', () => { (o.vassals ??= []).push(D().countries.slice(0, 2).map(c => c.key).reverse()); }, true))), group('Мир за золото', part(/^peace/)), rest(o)];
+    return [group('Страх перед сильным', part(/^(threat|giant)/)), group('Коалиции', part(/^coalition/)), group('Договоры и гарантии', part(/^(pact|guarantee)/)), group('Подарки', part(/^gift/)), group('Вассалы', part(/^(vassal_|freedom)/), h('p', { className: 'lab' }, 'Вассалы с начала кампании'), v.map((r, i) => h('p', {}, sel(r, 1), ' подчиняется ', sel(r, 0), ' ', removable(v, i, '', 'Убрать вассала'))), btn('Добавить вассала', () => edit('Новый вассал', () => { (o.vassals ??= []).push(D().countries.slice(0, 2).map(c => c.key).reverse()); }, true))), group('Мир за золото', part(/^peace/)), group('Родство', part(/^kin_/)), rest(o)];
+  } },
+  characters: { g: 'Мир', t: 'Характеры держав', when: d => d.ai_character, page: () => {
+    const o = D().ai_character, w = ['home', 'lot', 'ruler', 'settled']; touch(o, 'modes');
+    return [hint('При каждом новом правителе держава выбирает стиль. Чем больше вес, тем сильнее он влияет: история тянет к своему стилю, случай уравнивает все, правитель ведёт туда, куда зовут его навыки и черты. Вкусы стилей — в разделе «Стили ИИ».'),
+      group('По правителю — обычная игра', grid(nums(o, 'character', w))),
+      (o.modes || []).map(m => { touch(m, 'key'); return group(text('cl.temper.' + m.key) || m.key, text2('cl.temper.' + m.key, 'Название'), text2(`cl.temper.${m.key}.text`, 'Описание'), grid(nums(m, 'character', w)), rest(m)); }),
+      group('Малые государства', grid(nums(o, 'character', ['rise_cities', 'minor_ambition']))), rest(o)];
   } },
   styles: { g: 'Мир', t: 'Стили ИИ', when: d => d.ai_styles, ...L(() => D().ai_styles, 'style', {
     sub: o => D().countries.filter(c => c.ai_style === o.key).map(c => nameOf('country', c.key)).join(', ') || 'никто не играет',
@@ -1325,7 +1354,8 @@ const SECTIONS = {
     form: o => [text2('cl.style.' + o.key, 'Название'), text2(`cl.style.${o.key}.desc`, 'Описание'),
       group('Война', grid(nums(o, 'style', ['attack_ratio', 'war_ratio', 'war_relation', 'max_wars', 'war_exhaustion_limit', 'peace_exhaustion', 'opportunism', 'garrison', 'capital_value', 'weak_value', 'regiments_per_province']), pickOne(o, 'battle', 'В бою', 'stance'), flag(o, 'claims', 'Ищет повод к войне'), flag(o, 'careful', 'Боится коалиции'))),
       group('Мир', grid(nums(o, 'style', ['gold_reserve', 'trades', 'pacts', 'alliances']), flag(o, 'vassals', 'Делает вассалами'), flag(o, 'guarantees', 'Даёт гарантии слабым'), flag(o, 'embassies', 'Улучшает отношения'), flag(o, 'tall', 'Развивает города, а не захватывает'), D().realm ? pickOne(o, 'god', 'Любимый бог', 'god', { none: '—' }) : null)),
-      group('Предпочтения', hint('Порядок важен: сначала берётся то, что стоит раньше.'), pickMany(o, 'build', 'Что строит', 'building', { order: true }), pickMany(o, 'units', 'Кого набирает', 'unit', { order: 'repeat', tip: 'Войско можно указать несколько раз — тогда его будет больше' }), D().realm ? pickMany(o, 'reforms', 'Какие реформы принимает', 'reform', { order: true }) : null, P() ? pickMany(o, 'laws', 'Какие законы предлагает', 'lawopt', { order: true }) : null)] }) },
+      group('Предпочтения', hint('Порядок важен: сначала берётся то, что стоит раньше.'), pickMany(o, 'build', 'Что строит', 'building', { order: true }), pickMany(o, 'units', 'Кого набирает', 'unit', { order: 'repeat', tip: 'Войско можно указать несколько раз — тогда его будет больше' }), D().realm ? pickMany(o, 'reforms', 'Какие реформы принимает', 'reform', { order: true }) : null, P() ? pickMany(o, 'laws', 'Какие законы предлагает', 'lawopt', { order: true }) : null),
+      P() && D().ai_character ? taste(o) : null] }) },
 
   units: { g: 'Войско', t: 'Войска', kind: 'unit', list: () => Object.entries(D().unit_types || {}).map(([id, o]) => ({ id, o })), obj: () => D().unit_types,
     icon: (o, id) => mini(`ui/troop_${tail(id)}.png`), sub: o => o.needs?.via ? 'наёмники' : o.needs?.cultures ? o.needs.cultures.map(c => nameOf('culture', c)).join(', ') : `${o.cost_gold_milli / 1000} золота`,

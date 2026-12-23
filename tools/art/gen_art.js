@@ -1476,13 +1476,10 @@ function battleField(kind, winter) {
   }, winter ? [70, 84, 98] : [40, 50, 34]);
   return img;
 }
-// A soldier seen from above, facing up: a rimmed dot with a small weapon. Colours are baked in,
-// because the white rim must stay white.
-const SIDE_COLORS = { rome: '#c01f1a', samnium: '#0f4a72', etruria: '#6b3f94', lucania: '#3f7434', tarentum: '#c58416', senones: '#7c4a26',
-  athens: '#2a63a8', sparta: '#b3201c', thebes: '#357a48', argos: '#74429a', thessaly: '#c08418', macedon: '#157f82', epirus: '#7c4a26',
-  carthage: '#8a3a86', numidia: '#c9742c', celtiberia: '#b0563f', arverni: '#4f8a3c', britons: '#3a7fa0', suebi: '#6b7a3a', dacia: '#7a5aa8', scythia: '#b8902e', achaea: '#4a90c8', pontus: '#2f8f7a', egypt: '#d9b13a', seleucids: '#2c5aa0', armenia: '#c2453f', media: '#8c6a3f', parthia: '#5b4aa0', nabataea: '#c26a84',
-  other: '#4a4a78', routed: '#8d8a80' };
-function soldier(color, weapon) {
+// A soldier seen from above, facing up: a rimmed dot with a small weapon. One picture serves every state:
+// what is painted in this magenta takes the colour of the state in the game (clients/defold/main/soldier.fp).
+const MARK = [255, 0, 255];
+function soldier(weapon) {
   const img = new Img(20, 28);
   const ink = [34, 28, 22];
   if (weapon === 'spear') img.paint(cov1(S.union(S.line(13.5, 23, 13.5, 4, 1.5), S.poly([[13.5, 0.5], [15.6, 6], [11.4, 6]]))), ink);
@@ -1504,15 +1501,15 @@ function soldier(color, weapon) {
   if (weapon === 'dog') {
     img.paint(cov1((x, y) => S.union(S.ellipse(10, 16, 3, 7.4), S.ellipse(10, 6.6, 2.4, 3.6))(x, y) - 0.9), [250, 248, 240]);
     img.paint(cov1(S.union(S.ellipse(10, 16, 3, 7.4), S.ellipse(10, 6.6, 2.4, 3.6), S.line(10, 22, 12, 27, 1.2))), hex('#4e4034'));
-    img.paint(cov1(S.rect(10, 11, 2.6, 1.2)), hex(color));
+    img.paint(cov1(S.rect(10, 11, 2.6, 1.2)), MARK);
     return img;
   }
   img.paint(cov1(S.circle(10, 15.5, 6.4)), weapon === 'guard' ? [240, 190, 80] : [252, 250, 244]);
-  img.paint(cov1(S.circle(10, 15.5, 5)), (x, y) => mix(mix(hex(color), [255, 255, 255], 0.14), hex(color), y / 28));
+  img.paint(cov1(S.circle(10, 15.5, 5)), (x, y) => mix(mix(MARK, [255, 255, 255], 0.14), MARK, y / 28));
   return img;
 }
 // Elephants, chariots and engines: bigger than a man, seen from above, facing up.
-function beastOfWar(color, kind) {
+function beastOfWar(kind) {
   const img = new Img(40, 52);
   const rim = [250, 248, 240];
   const paint = (shape, c) => img.paint(cov1(shape), c);
@@ -1521,11 +1518,11 @@ function beastOfWar(color, kind) {
     rimmed(S.union(S.ellipse(20, 30, 11, 17), S.ellipse(20, 13, 7, 8), S.ellipse(11.5, 14, 5, 6), S.ellipse(28.5, 14, 5, 6), S.line(20, 6, 21, 1.5, 3)), hex('#85878c'));
     paint(S.union(S.line(15.5, 8, 14, 2, 1.8), S.line(24.5, 8, 26, 2, 1.8)), [252, 250, 240]);
     paint(S.rect(20, 30, 7, 8, 2), hex('#5a3a22'));
-    paint(S.circle(20, 30, 5), hex(color));
+    paint(S.circle(20, 30, 5), MARK);
   } else if (kind === 'chariot') {
     rimmed(S.union(S.ellipse(14, 14, 4, 11), S.ellipse(26, 14, 4, 11)), hex('#5b4330'));
     paint(S.line(20, 22, 20, 34, 2), hex('#3c2a1a'));
-    rimmed(S.rect(20, 39, 9, 7, 2), hex(color));
+    rimmed(S.rect(20, 39, 9, 7, 2), MARK);
     paint(S.union(S.rect(8.5, 39, 1.6, 7), S.rect(31.5, 39, 1.6, 7)), hex('#3c2a1a'));
     paint(S.circle(20, 38, 4), [240, 220, 180]);
   } else {
@@ -1533,8 +1530,8 @@ function beastOfWar(color, kind) {
     paint(S.arc(20, 26, 15, 3, -0.88 * Math.PI, -0.12 * Math.PI), hex('#4c3018'));
     paint(S.line(6, 20.5, 34, 20.5, 1), rim);
     paint(S.union(S.line(20, 34, 20, 6, 1.8), S.poly([[20, 1], [23, 8], [17, 8]])), [44, 36, 28]);
-    paint(S.circle(12, 42, 4), hex(color));
-    paint(S.circle(28, 42, 4), hex(color));
+    paint(S.circle(12, 42, 4), MARK);
+    paint(S.circle(28, 42, 4), MARK);
   }
   return img;
 }
@@ -1600,10 +1597,8 @@ function main() {
 
   const bDir = path.join(ASSETS, 'battle');
   const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), fallen: fallen() };
-  for (const [side, color] of Object.entries(SIDE_COLORS)) {
-    for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${side}_${weapon}`] = soldier(color, weapon);
-    for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${side}_${kind}`] = beastOfWar(color, kind);
-  }
+  for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${weapon}`] = soldier(weapon);
+  for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${kind}`] = beastOfWar(kind);
   for (const [name, img] of Object.entries(battle)) {
     img.save(path.join(bDir, `${name}.png`));
     out.battle.push(`/assets/battle/${name}.png`);

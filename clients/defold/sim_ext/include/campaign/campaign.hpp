@@ -105,11 +105,14 @@ struct CampaignCountryView {
     std::string name_key;
     std::string school;
     std::string culture;
-    std::string ai_style;                // ruling style of an AI country, "" when it has none
+    std::string ai_style;                // character of an AI country, "" when it has none
+    std::int32_t ambition = -1;          // of its ruler, 0..100; -1 when characters are fixed
+    std::int32_t kinship = 0;            // relations with the player by culture, faith and order
+    std::string faith;                   // tradition of its culture
     std::uint32_t original_capital = 0;  // province id
     std::uint32_t capital = 0;           // effective capital (reassigned when occupied)
     bool is_player = false;
-    bool minor = false;  // a small state: not for the player, outside the contest for glory
+    bool minor = false;  // a small state: not for the player, outside the contest for glory until it grows
     bool crisis = false;
     bool eliminated = false;
     std::int64_t gold_milli = 0;

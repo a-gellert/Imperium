@@ -2,7 +2,7 @@
 // counts Lua/JS errors and saves screenshots. The Playgama bridge runs in its "mock" platform.
 //
 // Usage:
-//   node tools/web_smoke.js <bundle_dir> <out_dir> [--size=960x540] [--secs=8] [--lang=en]
+//   node tools/web_smoke.js <bundle_dir> <out_dir> [--size=960x540] [--secs=8] [--lang=en] [--seed=54]
 //        [--cfg=potato_war.cheats=1,potato_war.skip_onboarding=1]
 //        [--touch=1 --dpr=2]   a phone: touch input, coarse pointer
 //        [--steps="wait:6;shot:menu;click:480,300;key:Escape;drag:300,300,200,350;hide;wait:1;show;js:window._isEngineLoopPaused"]
@@ -22,7 +22,7 @@ if (!BUNDLE || !OUT) {
   console.error('usage: node tools/web_smoke.js <bundle_dir> <out_dir> [--size=WxH] [--steps=...]');
   process.exit(2);
 }
-const opt = { touch: '', dpr: '1', size: '960x540', secs: '8', lang: '', steps: '', cfg: '', poki: '' };
+const opt = { touch: '', dpr: '1', size: '960x540', secs: '8', lang: '', seed: '', steps: '', cfg: '', poki: '' };
 for (const a of rest) {
   const m = a.match(/^--(\w+)=(.*)$/);
   if (m) opt[m[1]] = m[2];
@@ -130,6 +130,7 @@ function patchedIndex() {
     html = html.replace('<head>', `<head>\n<script>Object.defineProperty(navigator, 'language', { get: function () { return '${opt.lang}'; } });
 Object.defineProperty(navigator, 'languages', { get: function () { return ['${opt.lang}']; } });</script>`);
   }
+  if (opt.seed) html = html.replace('<head>', `<head>\n<script>window.IMPERIUM_SEED = '${Number(opt.seed)}';</script>`);
   return html;
 }
 

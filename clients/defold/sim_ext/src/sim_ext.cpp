@@ -239,6 +239,9 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_pushboolean(L, c.crisis ? 1 : 0);
         lua_setfield(L, -2, "crisis");
         push_string_field(L, "ai_style", c.ai_style);
+        push_int_field(L, "ambition", c.ambition);
+        push_int_field(L, "kinship", c.kinship);
+        push_string_field(L, "faith", c.faith);
         push_string_field(L, "reform", c.reform);
         push_int_field(L, "reform_points", c.reform_points);
         lua_newtable(L);
@@ -785,6 +788,9 @@ int l_open(lua_State* L) {
         lua_pop(L, 1);
         lua_getfield(L, 3, "difficulty");
         if (lua_type(L, -1) == LUA_TSTRING) spec.difficulty = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, 3, "characters");
+        if (lua_type(L, -1) == LUA_TSTRING) spec.characters = lua_tostring(L, -1);
         lua_pop(L, 1);
         // A seed is a number up to 2^53 or a decimal string (as query() returns it).
         lua_getfield(L, 3, "seed");

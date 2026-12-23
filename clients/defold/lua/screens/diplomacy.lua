@@ -20,6 +20,8 @@ local ACT_X = INFO_X + INFO_W + 22
 local ACT_W = W / 2 - 24 - ACT_X
 local TOP = H / 2 - 74
 local PER_PAGE = 7  -- powers on a page of the list
+local WITH_TABS = 6  -- the same under the tabs, which a long list has
+local TABS = { { "all", "All" }, { "near", "Neighbours" }, { "foes", "Enemies" }, { "friends", "Allies" }, { "big", "Largest" } }
 
 local function text(parent, x, y, w, str, o)
 	o = o or {}
@@ -174,8 +176,7 @@ local function actions(S, cv, c)
 	return list
 end
 
--- When there are too many powers for one page, those that matter come first: enemies, friends, neighbours.
-local function by_weight(cv, me, others)
+local function neighbours(cv, me)
 	local owner, near = {}, {}
 	for _, p in ipairs(cv.provinces or {}) do owner[p.id] = p.controller end
 	for _, p in ipairs(cv.provinces or {}) do
@@ -183,7 +184,12 @@ local function by_weight(cv, me, others)
 			for _, nb in ipairs(p.neighbors or {}) do near[owner[nb] or 0] = true end
 		end
 	end
-	local weight = {}
+	return near
+end
+
+-- When there are too many powers for one page, those that matter come first: enemies, friends, neighbours.
+local function by_weight(cv, me, others)
+	local near, weight = neighbours(cv, me), {}
 	for _, c in ipairs(others) do
 		weight[c.id] = c.eliminated and 5 or (api.at_war(cv, me, c.id) or c.coalition == me) and 1
 			or (api.allied(cv, me, c.id) or c.overlord == me) and 2 or near[c.id] and 3 or c.minor and 4.5 or 4
@@ -194,11 +200,67 @@ local function by_weight(cv, me, others)
 	end)
 end
 
-local function draw_list(S, cv, win, others, chosen)
+-- Cities and soldiers of every state: { [id] = { cities, men } }.
+local function sizes(cv)
+	local out = {}
+	for _, c in ipairs(cv.countries or {}) do out[c.id] = { 0, 0 } end
+	for _, p in ipairs(cv.provinces or {}) do
+		if out[p.controller] then out[p.controller][1] = out[p.controller][1] + 1 end
+	end
+	for _, a in ipairs(cv.armies or {}) do
+		if a.alive and out[a.country] then out[a.country][2] = out[a.country][2] + api.army_men(a) end
+	end
+	return out
+end
+
+-- The powers a tab shows, the strongest first ("all" goes by what matters to us).
+local function chosen_by(cv, me, others, tab, size)
+	if tab == "all" then
+		by_weight(cv, me, others)
+		return others
+	end
+	local near = tab == "near" and neighbours(cv, me) or nil
+	local mine = api.player(cv) or {}
+	local list = {}
+	for _, c in ipairs(others) do
+		local fits = tab == "big" or near and near[c.id]
+			or tab == "foes" and (api.at_war(cv, me, c.id) or c.coalition == me)
+			or tab == "friends" and (api.allied(cv, me, c.id) or c.overlord == me or mine.overlord == c.id)
+		if fits and not c.eliminated then list[#list + 1] = c end
+	end
+	table.sort(list, function(a, b)
+		local x, y = size[a.id], size[b.id]
+		if x[1] ~= y[1] then return x[1] > y[1] end
+		if x[2] ~= y[2] then return x[2] > y[2] end
+		return a.id < b.id
+	end)
+	return list
+end
+
+local function draw_list(S, cv, win, others, chosen, tab, size)
 	local me = cv.player_country
 	section(win, LIST_X, TOP, LIST_W, T("cl.diplo.known", "Known powers"))
 	local y = TOP - 46
-	local pages = math.ceil(#others / PER_PAGE)
+	if tab then
+		local x = LIST_X
+		for i, t in ipairs(TABS) do
+			local w = i <= 3 and LIST_W / 3 or LIST_W / 2
+			if i == 4 then x = LIST_X end
+			kit.button({ id = "tab_" .. t[1], parent = win, x = x + w / 2, y = TOP - (i <= 3 and 32 or 70), w = w - 4, h = 35, group = "modal", scale = 0.9,
+				text = T("cl.diplo.tab." .. t[1], t[2]), style = tab == t[1] and "active" or "dark", on_click = function()
+					S.diplo_tab, S.diplo_page = t[1], 1
+					M.open(S, chosen.id, true)
+				end })
+			x = x + w
+		end
+		y = TOP - 121
+		if #others == 0 then
+			text(win, LIST_X + 6, y + 14, LIST_W - 12, T("cl.diplo.none." .. tab, "Nobody"), { wrap = true, h = 60, color = theme.ink_faint })
+			return
+		end
+	end
+	local rows = tab and WITH_TABS or PER_PAGE
+	local pages = math.ceil(#others / rows)
 	local page = math.min(S.diplo_page or 1, pages)
 	if pages > 1 then
 		for _, d in ipairs({ { -1, "<", -1 }, { 1, ">", 1 } }) do
@@ -210,7 +272,7 @@ local function draw_list(S, cv, win, others, chosen)
 		end
 		text(win, LIST_X + LIST_W / 2, -H / 2 + 84, 80, string.format("%d / %d", page, pages), { pivot = gui.PIVOT_CENTER, color = theme.ink_soft })
 	end
-	for i = (page - 1) * PER_PAGE + 1, math.min(#others, page * PER_PAGE) do
+	for i = (page - 1) * rows + 1, math.min(#others, page * rows) do
 		local c = others[i]
 		local _, _, icon = status_of(cv, me, c)
 		local b = kit.button({ parent = win, x = LIST_X + LIST_W / 2, y = y, w = LIST_W, h = 58, text = "", group = "modal", style = c.id == chosen.id and "active" or "normal",
@@ -219,10 +281,10 @@ local function draw_list(S, cv, win, others, chosen)
 		kit.standard(b.node, { x = -LIST_W / 2 + 28, y = 0, w = 34, country = c })
 		text(b.node, -LIST_W / 2 + 52, 10, 134, fmt.country(c), { font = "label", scale = 1, color = dark and theme.rgb(44, 20, 6) or theme.ink })
 		local rel = api.relation(cv, me, c.id)
-		text(b.node, -LIST_W / 2 + 52, -12, 134, F("cl.diplo.rel_short", "relations %s", fmt.signed(rel)),
-			{ scale = 0.88, color = dark and theme.rgb(84, 48, 16) or (rel < 0 and theme.red_dark or theme.ink_soft) })
+		local line = tab == "big" and F("cl.diplo.size", "%d cities · %s men", size[c.id][1], fmt.int(size[c.id][2])) or F("cl.diplo.rel_short", "relations %s", fmt.signed(rel))
+		text(b.node, -LIST_W / 2 + 52, -12, 134, line, { scale = 0.88, color = dark and theme.rgb(84, 48, 16) or (rel < 0 and theme.red_dark or theme.ink_soft) })
 		kit.icon(b.node, LIST_W / 2 - 24, 0, 28, icon)
-		y = y - (pages > 1 and 62 or 66)
+		y = y - ((tab or pages > 1) and 62 or 66)
 	end
 end
 
@@ -235,14 +297,24 @@ local function draw_info(S, cv, win, c)
 	local gov = T("pol.gov." .. tostring(c.government), "")
 	if gov ~= "" then text(win, x + 80, y - 26, w - 80, gov, { color = theme.ink_soft }) end
 	local capital = api.province(cv, c.capital ~= 0 and c.capital or c.original_capital)
-	if capital then text(win, x + 80, y - 47, w - 80, F("cl.diplo.capital", "Capital: %s", fmt.province(capital)), { color = theme.ink_soft }) end
-	y = y - 80
-	if c.minor then
-		text(win, x, y, w, T("cl.diplo.minor", "A small state: defends its land and does not contend for glory."), { wrap = true, h = 40, scale = 0.96 })
-		y = y - 56
-	elseif (c.ai_style or "") ~= "" then
-		text(win, x, y, w, fmt.capitalize(T("cl.style." .. c.ai_style, c.ai_style)) .. ": " .. T("cl.style." .. c.ai_style .. ".desc", ""), { wrap = true, h = 40, scale = 0.96 })
-		y = y - 56
+	if capital then
+		text(win, x + 80, y - 47, w - 80, F("cl.diplo.capital", "Capital: %s", fmt.province(capital)) .. (c.minor and " · " .. T("cl.diplo.minor", "a small state") or ""), { color = theme.ink_soft })
+	end
+	y = y - 72
+	if (c.faith or "") ~= "" then
+		-- the people and its gods, and what that means for our relations
+		local kin = c.kinship or 0
+		text(win, x, y, w, F("cl.diplo.people", "Culture: %s · rites: %s", T("ui.culture." .. c.culture, c.culture), T("cl.diplo.faith." .. c.faith, c.faith))
+			.. (kin ~= 0 and " · " .. F("cl.diplo.fame", "%s to relations", fmt.signed(kin)) or ""), { color = kin > 0 and theme.good or (kin < 0 and theme.red_dark or theme.ink_soft), scale = 0.94 })
+		y = y - 22
+	end
+	if (c.ai_style or "") ~= "" then
+		local about = fmt.capitalize(T("cl.style." .. c.ai_style, c.ai_style)) .. ": " .. T("cl.style." .. c.ai_style .. ".desc", "")
+		local will = c.ambition or -1
+		if will >= 65 then about = about .. " " .. T("cl.diplo.will.high", "The ruler is ambitious.")
+		elseif will >= 0 and will <= 35 then about = about .. " " .. T("cl.diplo.will.low", "The ruler is cautious.") end
+		local n = text(win, x, y + 6, w, about, { wrap = true, h = 60, scale = 0.96 })
+		y = y - math.max(20, kit.text_height(n, w)) - 16
 	end
 
 	local caption, color, icon = status_of(cv, me, c)
@@ -383,10 +455,17 @@ function M.open(S, focus_id, same_page)
 		end
 	end
 	if not chosen then return end
-	if #others > PER_PAGE then by_weight(cv, me, others) end
+	local tab, size
+	if #others > PER_PAGE then
+		tab, size = S.diplo_tab or "all", sizes(cv)
+		if not same_page and focus_id then tab = "all" end  -- a power asked for is always in the list
+		S.diplo_tab = tab
+		others = chosen_by(cv, me, others, tab, size)
+	end
 	if not same_page then
+		S.diplo_page = 1
 		for i, c in ipairs(others) do
-			if c.id == chosen.id then S.diplo_page = math.ceil(i / PER_PAGE) end
+			if c.id == chosen.id then S.diplo_page = math.ceil(i / (tab and WITH_TABS or PER_PAGE)) end
 		end
 	end
 	local quiet = S.diplo_open == S.modal_node and S.modal_node ~= nil
@@ -401,7 +480,7 @@ function M.open(S, focus_id, same_page)
 	for _, x in ipairs({ INFO_X - 11, ACT_X - 11 }) do
 		kit.box({ parent = win, x = x, y = -6, w = 1, h = H - 130, image = "white", color = theme.rule })
 	end
-	draw_list(S, cv, win, others, chosen)
+	draw_list(S, cv, win, others, chosen, tab, size)
 	draw_info(S, cv, win, chosen)
 	draw_actions(S, cv, win, chosen)
 	kit.button({ id = "close", parent = win, x = LIST_X + LIST_W / 2, y = -H / 2 + 40, w = LIST_W, h = 44, text = T("cl.btn.close", "Close"), style = "dark", group = "modal", scale = 1.1,

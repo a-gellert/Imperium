@@ -3555,7 +3555,33 @@
     "peace_gold_cost": 15,
     "gift_pct": 15,
     "giant_pct": 140,
-    "giant_step": 2
+    "giant_step": 2,
+    "kin_culture": 6,
+    "kin_faith": 3,
+    "kin_strangers": -3,
+    "kin_government": 2
+  },
+  "ai_character": {
+    "home": 40,
+    "lot": 10,
+    "ruler": 100,
+    "settled": 30,
+    "rise_cities": 4,
+    "minor_ambition": 55,
+    "modes": [
+      {
+        "key": "history",
+        "home": 100,
+        "lot": 0,
+        "ruler": 30
+      },
+      {
+        "key": "random",
+        "home": 0,
+        "lot": 40,
+        "ruler": 60
+      }
+    ]
   },
   "ai_styles": [
     {
@@ -3612,7 +3638,26 @@
         "citizens:closed"
       ],
       "pacts": 1,
-      "vassals": true
+      "vassals": true,
+      "taste": {
+        "skills": [
+          6,
+          0,
+          0,
+          0
+        ],
+        "traits": {
+          "brave": 12,
+          "ambitious": 14,
+          "victor": 14,
+          "cruel": 6,
+          "tyrant": 6,
+          "lazy": -15,
+          "timid": -15,
+          "prudent": -8
+        },
+        "interest": "war"
+      }
     },
     {
       "key": "raider",
@@ -3665,7 +3710,24 @@
         "constitution:league"
       ],
       "pacts": 0,
-      "trades": 3
+      "trades": 3,
+      "taste": {
+        "skills": [
+          5,
+          -2,
+          0,
+          -1
+        ],
+        "traits": {
+          "cruel": 14,
+          "greedy": 10,
+          "horseman": 10,
+          "brave": 6,
+          "drunkard": 6,
+          "just": -10,
+          "learned": -8
+        }
+      }
     },
     {
       "key": "merchant",
@@ -3726,7 +3788,24 @@
       "pacts": 3,
       "guarantees": true,
       "vassals": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          -2,
+          5,
+          0,
+          2
+        ],
+        "traits": {
+          "greedy": 8,
+          "financier": 14,
+          "prudent": 6,
+          "lazy": 6,
+          "generous": 6,
+          "diplomat": 5
+        },
+        "interest": "trade"
+      }
     },
     {
       "key": "guardian",
@@ -3784,7 +3863,26 @@
       ],
       "pacts": 2,
       "guarantees": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          -1,
+          1,
+          5,
+          0
+        ],
+        "traits": {
+          "devout": 12,
+          "prudent": 10,
+          "timid": 14,
+          "builder": 10,
+          "just": 8,
+          "seer": 8,
+          "lazy": 6,
+          "ambitious": -12
+        },
+        "interest": "faith"
+      }
     },
     {
       "key": "schemer",
@@ -3844,7 +3942,22 @@
         "constitution:oligarchy"
       ],
       "pacts": 1,
-      "vassals": true
+      "vassals": true,
+      "taste": {
+        "skills": [
+          -1,
+          1,
+          0,
+          6
+        ],
+        "traits": {
+          "eloquent": 12,
+          "diplomat": 10,
+          "embezzler": 8,
+          "learned": 6,
+          "ambitious": 6
+        }
+      }
     },
     {
       "key": "consular",
@@ -3906,7 +4019,24 @@
       ],
       "pacts": 1,
       "vassals": true,
-      "careful": true
+      "careful": true,
+      "taste": {
+        "skills": [
+          3,
+          3,
+          0,
+          0
+        ],
+        "traits": {
+          "just": 8,
+          "statesman": 12,
+          "administrator": 8,
+          "drillmaster": 10,
+          "tactician": 8,
+          "learned": 6
+        },
+        "interest": "land"
+      }
     }
   ],
   "unit_types": {
@@ -4809,7 +4939,7 @@
       "culture": "ionian",
       "capital": "athenai",
       "player": true,
-      "gold": 110,
+      "gold": 80,
       "grain": 40,
       "recruits": 20,
       "influence": 10,
@@ -4961,7 +5091,7 @@
       "culture": "dorian",
       "capital": "argos",
       "player": false,
-      "gold": 190,
+      "gold": 140,
       "grain": 60,
       "recruits": 100,
       "influence": 8,
@@ -5156,7 +5286,7 @@
         "megara",
         "karystos"
       ],
-      "population": 34000,
+      "population": 32500,
       "loyalty": 82,
       "autonomy": 10,
       "buildings": [
@@ -5181,7 +5311,7 @@
         "athenai",
         "korinthos"
       ],
-      "population": 18000,
+      "population": 17000,
       "loyalty": 74,
       "autonomy": 22,
       "buildings": [
@@ -5204,7 +5334,7 @@
         "thebai",
         "opous"
       ],
-      "population": 23000,
+      "population": 22000,
       "loyalty": 75,
       "autonomy": 20,
       "buildings": [
@@ -5227,7 +5357,7 @@
         "athenai",
         "naxos"
       ],
-      "population": 16000,
+      "population": 15000,
       "loyalty": 75,
       "autonomy": 20,
       "buildings": [
@@ -5249,7 +5379,7 @@
         "epidauros",
         "gytheion"
       ],
-      "population": 17000,
+      "population": 16000,
       "loyalty": 75,
       "autonomy": 20,
       "buildings": [
@@ -5391,7 +5521,7 @@
         "megara",
         "chalkis"
       ],
-      "population": 32000,
+      "population": 33500,
       "loyalty": 82,
       "autonomy": 10,
       "buildings": [
@@ -5415,7 +5545,7 @@
         "delphoi",
         "thebai"
       ],
-      "population": 22000,
+      "population": 23000,
       "loyalty": 75,
       "autonomy": 20,
       "buildings": [
@@ -5438,7 +5568,7 @@
         "naupaktos",
         "orchomenos"
       ],
-      "population": 17000,
+      "population": 17500,
       "loyalty": 72,
       "autonomy": 26,
       "buildings": [
@@ -5462,7 +5592,7 @@
         "thebai",
         "chalkis"
       ],
-      "population": 17000,
+      "population": 17500,
       "loyalty": 75,
       "autonomy": 20,
       "buildings": [
@@ -5486,7 +5616,7 @@
         "delphoi",
         "patrai"
       ],
-      "population": 18000,
+      "population": 18500,
       "loyalty": 72,
       "autonomy": 24,
       "buildings": [
@@ -5867,7 +5997,7 @@
         "trikka",
         "ambrakia"
       ],
-      "population": 26000,
+      "population": 27500,
       "loyalty": 84,
       "autonomy": 12,
       "buildings": [
@@ -5891,7 +6021,7 @@
         "ambrakia",
         "kerkyra"
       ],
-      "population": 17000,
+      "population": 18000,
       "loyalty": 75,
       "autonomy": 20,
       "buildings": [
@@ -5912,7 +6042,7 @@
         "buthroton",
         "ambrakia"
       ],
-      "population": 22000,
+      "population": 23000,
       "loyalty": 72,
       "autonomy": 22,
       "buildings": [
@@ -5938,7 +6068,7 @@
         "stratos",
         "kerkyra"
       ],
-      "population": 24000,
+      "population": 25000,
       "loyalty": 74,
       "autonomy": 20,
       "buildings": [
@@ -5961,7 +6091,7 @@
         "naupaktos",
         "patrai"
       ],
-      "population": 18000,
+      "population": 19000,
       "loyalty": 72,
       "autonomy": 26,
       "buildings": [
@@ -6402,7 +6532,7 @@
     {
       "a": "athens",
       "b": "argos",
-      "value": 10
+      "value": 0
     },
     {
       "a": "athens",
@@ -6417,7 +6547,7 @@
     {
       "a": "athens",
       "b": "epirus",
-      "value": 10
+      "value": 20
     },
     {
       "a": "sparta",
@@ -6442,12 +6572,12 @@
     {
       "a": "sparta",
       "b": "epirus",
-      "value": 0
+      "value": 20
     },
     {
       "a": "thebes",
       "b": "argos",
-      "value": 20
+      "value": 5
     },
     {
       "a": "thebes",
@@ -6462,7 +6592,7 @@
     {
       "a": "thebes",
       "b": "epirus",
-      "value": 0
+      "value": 20
     },
     {
       "a": "argos",
@@ -6477,7 +6607,7 @@
     {
       "a": "argos",
       "b": "epirus",
-      "value": -5
+      "value": 10
     },
     {
       "a": "thessaly",
@@ -6487,12 +6617,12 @@
     {
       "a": "thessaly",
       "b": "epirus",
-      "value": -20
+      "value": 0
     },
     {
       "a": "macedon",
       "b": "epirus",
-      "value": 0
+      "value": 15
     }
   ],
   "victory": {

@@ -72,7 +72,23 @@ std::int32_t Campaign::Impl::relation_value(std::uint32_t a, std::uint32_t b) co
     const CampaignTradeState* tr = find_trade(lo, hi);
     if (tr && tr->active) v += 10;
     v += (ruler_fame(lo) + ruler_fame(hi)) / 2;
+    v += kinship(lo, hi);
     return std::max<std::int32_t>(-100, std::min<std::int32_t>(100, v));
+}
+
+// One people, one faith, one order bring states closer; foreign gods keep them apart.
+std::int32_t Campaign::Impl::kinship(std::uint32_t a, std::uint32_t b) const {
+    if (!diplomacy.enabled) return 0;
+    const CampaignCountryState& x = country(a);
+    const CampaignCountryState& y = country(b);
+    auto faith = [&](const CampaignCountryState& c) {
+        const auto it = realm.culture_tradition.find(c.culture);
+        return it != realm.culture_tradition.end() ? it->second : -1;
+    };
+    std::int32_t v = x.culture == y.culture ? diplomacy.kin_culture : 0;
+    v += faith(x) == faith(y) ? diplomacy.kin_faith : diplomacy.kin_strangers;
+    if (politics.enabled && x.government == y.government) v += diplomacy.kin_government;
+    return v;
 }
 
 void Campaign::Impl::add_relation_effect(std::uint32_t a, std::uint32_t b, std::int32_t value, const std::string& kind,

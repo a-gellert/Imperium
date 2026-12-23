@@ -164,6 +164,7 @@ void Campaign::Impl::setup_politics() {
             c.ruling_house = it->house;
             c.has_ruler = true;
             new_ruler_authority(c);
+            choose_character(c);
             if (const PolGovernment* gov = politics.government(c.government)) c.next_election = gov->term > 0 ? season + gov->term : 0;
         } else {
             choose_ruler(c, false);
@@ -270,7 +271,7 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death) {
         }
         c.ruling_house = chosen->house;
         c.has_ruler = true;
-        if (chosen->id != old_id) new_ruler_authority(c);
+        if (chosen->id != old_id) new_ruler_authority(c), choose_character(c);
         else change_authority(c.id, 6, "elected");
     }
     c.backed_house = -1;
@@ -416,7 +417,7 @@ void Campaign::Impl::apply_outcome(CampaignCountryState& c, const PolOutcome& o,
     c.piety = clamp32(c.piety + v(PolOut::Piety), 0, 100);
     c.recruits = std::max(0, c.recruits + v(PolOut::Recruits));
     c.reform_points = std::max(0, c.reform_points + v(PolOut::ReformPoints));
-    if (v(PolOut::Glory) > 0 && !c.minor) {
+    if (v(PolOut::Glory) > 0 && (!c.minor || characters.enabled)) {
         c.glory += v(PolOut::Glory);
         add_log("glory:" + c.key + ":" + std::to_string(v(PolOut::Glory)) + ":politics:" + province(c.original_capital).key);
     }

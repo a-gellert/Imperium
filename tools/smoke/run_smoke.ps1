@@ -145,6 +145,11 @@ $runs.command = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;w
     "click:1170,300;wait:0.4;click:515,480;wait:0.4;click:970,528;wait:0.4;click:515,598;wait:0.4;click:1084,566;wait:0.4;key:Escape;wait:0.3;click:1084,385;wait:0.4;shot:76_general_leads;key:Space;click:1124,620;wait:8;" +
     "$toMenu;click:$menuFirst;wait:2;click:1124,620;wait:14;shot:77_melee;key:Enter;wait:4;shot:78_command_report;key:Enter;wait:2"
 
+# With the usual seed 42 Samnium stays at home on the first turn; with 54 and 111 it comes to Capua, and after
+# that 111 has neither events nor new battles of the player for three turns.
+$flags.deploy = $flags.command = @("--size=1280x720", "--seed=54")
+$flags.living = @("--size=1280x720", "--seed=111")
+
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
 $runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;$toMenu;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
 
@@ -213,7 +218,7 @@ $runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;
 
 # Hellas: the first turn by the script of the CLI, a window with the Greek names, then all 60 turns.
 # The whole known world: a map larger than the screen, pages of the diplomacy list, a season and the full run.
-$runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:518,566;wait:0.6;shot:92_world_diplomacy;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,300;wait:1;shot:94_world_finished"
+$runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:325,597;wait:0.6;shot:92_world_diplomacy;click:303,183;wait:0.6;shot:92_world_largest;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,300;wait:1;shot:94_world_finished"
 $runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:$city;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
 
 if ($Only -ne "") { foreach ($name in @($runs.Keys)) { if ($Only.Split(",") -notcontains $name) { $runs.Remove($name) } } }

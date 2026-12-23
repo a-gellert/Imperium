@@ -275,6 +275,7 @@ struct CampaignDiplomacy {
     std::uint32_t guarantee_seasons = 8;
     std::int64_t gift_gold_milli = 20000, gift_from_milli = 150000;  // at least; the AI gives when it has this much
     std::int32_t gift_pct = 10, gift_relation = 15, gift_calm = 8;
+    std::int32_t kin_culture = 0, kin_faith = 0, kin_strangers = 0, kin_government = 0;  // relations by likeness
     std::int32_t vassal_cities = 3, vassal_cost = 70, vassal_tribute_pct = 15;
     std::int32_t vassal_influence = 10, vassal_relation = 50, vassal_ratio = 250;  // the peaceful way
     std::int32_t vassal_glory = 6, vassal_season_glory = 1, vassal_relation_bonus = 10;
@@ -333,7 +334,9 @@ struct CampaignCountryState {
     std::string name_key;
     std::string school;
     std::string culture;
-    std::string ai_style;  // key in the scenario's ai_styles; "" keeps the simple AI
+    std::string ai_style;  // character in force, a key of ai_styles; "" keeps the simple AI
+    std::string ai_home;   // the character history gave it (scenario ai_style)
+    bool character_known = false;  // not in the save: only the very first choice is silent
     bool sword_reserve_morale = false;
     bool hill_infantry_speed = false;
     std::uint32_t original_capital = 0;
@@ -341,7 +344,7 @@ struct CampaignCountryState {
     std::int32_t start_ruler = -1;  // from the scenario: name of the first ruler (index in the culture's list), -1 = by lot
     std::uint32_t start_ruler_house = 0;
     std::array<std::int32_t, 4> start_ruler_skills{};
-    bool minor = false;  // from the scenario: never attacks first, earns no glory, its capital is an ordinary city
+    bool minor = false;  // a small state: no contender, its capital is an ordinary city; it may rise (CampaignCharacters)
     std::int64_t scenario_gold_milli = 0;   // initial posting from the scenario
     std::int64_t scenario_grain_milli = 0;  // initial posting from the scenario
     strategy::AccountId gold_account = 0;
@@ -566,6 +569,22 @@ struct CampaignAiStyle {
     std::vector<std::string> reforms;  // realm layer: order of preference
     std::string god;                   // whose rites are held
     std::vector<std::pair<std::int32_t, std::int32_t>> laws;  // politics: wanted (law, option), most wanted first
+    // which rulers rule like this: points for skills above 3, for traits, for the interest of the house
+    std::array<std::int32_t, 4> taste_skills{};
+    std::vector<std::pair<std::string, std::int32_t>> taste_traits;
+    std::int32_t taste_interest = -1;
+};
+
+// Characters of the AI powers (scenario "ai_character"): drawn anew for every ruler, by weights. Without
+// the block every country keeps the style of the scenario for the whole game.
+struct CampaignCharacters {
+    bool enabled = false;
+    std::int32_t home = 40;          // weight of the historical style
+    std::int32_t lot = 10;           // weight of every style, whoever rules
+    std::int32_t ruler = 100;        // % of what the person of the ruler adds
+    std::int32_t settled = 30;       // the present style, where rulers are elected and power does not depend on one man
+    std::int32_t rise_cities = 4;    // a small state with so many cities is a great power
+    std::int32_t minor_ambition = 55;  // from this ambition of its ruler a small state starts wars
 };
 
 struct CampaignPendingEvent {
@@ -650,6 +669,7 @@ struct Campaign::Impl {
     std::uint32_t next_person_id = 1;
     std::map<std::string, std::uint32_t> merc_ready;  // "rome:base:cretan_archers" -> season from which the band serves this country again
     std::vector<CampaignAiStyle> ai_styles;
+    CampaignCharacters characters;
     std::uint32_t truce_seasons = 8;     // after a peace treaty (GDD §08); short scenarios may use less
     std::int64_t grain_price_milli = 0;  // gold per grain bought when the granary runs dry, 0 = no market
     bool autoplay = false;    // balance runs: the player's country is ruled by its ai_style too
@@ -724,6 +744,10 @@ struct Campaign::Impl {
     // --- ruling styles (campaign_ai.cpp) ---
     const CampaignAiStyle* style_of(std::uint32_t country_id) const;
     CampaignAiStyle tempered(const CampaignAiStyle& style, std::uint32_t country_id) const;
+    std::int32_t ambition(std::uint32_t country_id) const;  // of the ruler, 0..100
+    void choose_character(CampaignCountryState& c);
+    void raise_small_states();
+    std::int32_t kinship(std::uint32_t a, std::uint32_t b) const;
     std::int64_t country_strength(std::uint32_t country_id) const;
     std::int64_t gold_net_milli(std::uint32_t country_id) const;
     std::int64_t grain_net_milli(std::uint32_t country_id) const;
