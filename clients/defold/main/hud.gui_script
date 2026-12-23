@@ -1,6 +1,6 @@
 -- hud.gui_script — the client application: owns the gateway (the only user of the native
--- `sim` module), switches between the menu, campaign and battle screens, routes input and
--- keeps the save slot and settings. All rules live in the C++ core (sim_ext).
+-- `sim` module), switches between the menu, campaign and battle screens, routes input,
+-- saves and loads games (lua/saves.lua) and keeps the settings. All rules live in the C++ core (sim_ext).
 
 local gateway_mod = require("lua.gateway")
 local store_mod = require("lua.store")
@@ -9,6 +9,8 @@ local kit = require("lua.ui.kit")
 local menu = require("lua.screens.menu")
 local campaign = require("lua.screens.campaign")
 local battle = require("lua.screens.battle")
+local overlay = require("lua.screens.overlay")
+local saves = require("lua.saves")
 local guide = require("lua.guide")
 
 local SAVE_APP = "imperium_v1"
@@ -16,18 +18,9 @@ local SAVE_APP = "imperium_v1"
 local App = {}
 App.__index = App
 
-local function to_hex(s)
-	return (string.gsub(s, ".", function(c) return string.format("%02x", string.byte(c)) end))
-end
-
-local function from_hex(h)
-	return (string.gsub(h, "%x%x", function(x) return string.char(tonumber(x, 16)) end))
-end
-
 function App:settings_path() return sys.get_save_file(SAVE_APP, "settings") end
-function App:save_path() return sys.get_save_file(SAVE_APP, "campaign") end
 
--- { lang, seen = { windows the adviser has explained }, tutorial_done }
+-- { lang, seen = { windows the adviser has explained }, tutorial_done, hints, replay = false when switched off }
 function App:load_settings()
 	local ok, t = pcall(sys.load, self:settings_path())
 	self.settings = ok and type(t) == "table" and t or {}
@@ -60,6 +53,7 @@ function App:check_window()
 	campaign.place_window(self.campaign)
 	if self.screen == "menu" then menu.refresh(self.menu)
 	elseif self.screen == "campaign" then campaign.refresh(self.campaign) end
+	overlay.refresh(self.overlay)
 end
 
 function App:set_touch(on)
@@ -83,11 +77,27 @@ function App:fullscreen()
 end
 
 function App:show(name)
+	overlay.close(self.overlay)
 	self.screen = name
 	kit.clear_modals()
 	menu.show(self.menu, name == "menu")
 	campaign.show(self.campaign, name == "campaign")
 	battle.show(self.battle, name == "battle")
+end
+
+-- The windows over everything: "pause", "save", "load", "settings", "bye".
+function App:open_overlay(page)
+	self.pointer = nil
+	overlay.open(self.overlay, page)
+end
+
+-- Leaves the game: the running one is saved first. A tab may close only what a script has opened,
+-- so the player is told that nothing is lost.
+function App:exit()
+	self:autosave()
+	if not html5 then return sys.exit(0) end
+	js("window.close()")
+	self:open_overlay("bye")
 end
 
 function App:open_menu()
@@ -105,10 +115,10 @@ function App:start_campaign(scenario)
 end
 
 -- What the player starts from the menu: a fresh seed and the goal of the scenario first.
-function App:new_campaign(scenario, country)
+function App:new_campaign(scenario, country, difficulty)
 	self.guide:stop()
 	self:show("campaign")
-	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, guided = true })
+	campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, guided = true })
 end
 
 -- The tutorial is a real campaign of Rome with an adviser; afterwards it simply goes on.
@@ -137,6 +147,7 @@ function App:toggle_language()
 	if self.screen == "menu" then menu.refresh(self.menu)
 	elseif self.screen == "campaign" then campaign.refresh(self.campaign)
 	elseif self.screen == "battle" then battle.relabel(self.battle) end
+	overlay.refresh(self.overlay)
 end
 
 function App:unit_costs(scenario)
@@ -153,51 +164,58 @@ function App:unit_costs(scenario)
 	return self.costs[scenario]
 end
 
--- Saves the running campaign, also in the middle of a season or a campaign battle.
-function App:save_campaign()
+-- True while there is a campaign to save, also in the middle of a season or of one of its battles.
+function App:can_save()
 	local c = self.campaign
 	local in_battle = self.screen == "battle" and self.battle.ctx and self.battle.ctx.kind == "campaign"
-	if (self.screen ~= "campaign" and not in_battle) or not c.view or not c.view.is_campaign then return false end
+	return (self.screen == "campaign" or in_battle) and c.view ~= nil and c.view.is_campaign == true
+end
+
+-- Writes the running campaign into a slot of lua/saves.lua.
+function App:save_to(id)
+	if not self:can_save() then return false end
+	local c = self.campaign
+	local cv = c.view.campaign
 	local blob = self.gateway:save()
 	if not blob then return false end
-	local data = { scenario = c.scenario, season = c.view.campaign.season, blob = to_hex(blob), finished = c.view.campaign.finished,
-		before = c.prev_cv, routes = {}, guided = c.guided, tutorial = self.guide.step }
-	for id, r in pairs(c.routes or {}) do data.routes[#data.routes + 1] = { army = id, path = r.path, fight = r.fight } end
-	local ok, res = pcall(sys.save, self:save_path(), data)
-	ok = ok and res ~= false
-	print(string.format("SMOKE:SAVE ok=%s bytes=%d", tostring(ok), #data.blob))
-	return ok
+	local data = { scenario = c.scenario, season = cv.season, blob = blob, finished = cv.finished,
+		before = c.prev_cv, routes = {}, guided = c.guided, tutorial = self.guide.step, difficulty = c.difficulty }
+	for army, r in pairs(c.routes or {}) do data.routes[#data.routes + 1] = { army = army, path = r.path, fight = r.fight } end
+	local country
+	for _, k in ipairs(cv.countries or {}) do
+		if k.id == cv.player_country then country = k.key end
+	end
+	return saves.store(id, { scenario = c.scenario, season = cv.season, total = cv.seasons_total, finished = cv.finished,
+		country = country, difficulty = c.difficulty, time = os.time() }, data)
 end
 
-function App:autosave() self:save_campaign() end
+function App:autosave() self:save_to(saves.AUTO) end
 
-function App:saved_campaign_info()
-	local ok, t = pcall(sys.load, self:save_path())
-	if ok and type(t) == "table" and t.blob and t.scenario and not t.finished then return t end
-	return nil
-end
-
-function App:continue_campaign()
-	local t = self:saved_campaign_info()
-	if not t then return end
+-- Goes on with a saved game; false when it cannot be read (then everything stays as it was).
+function App:load_game(id)
+	local t = saves.load(id)
+	if not t then return false end
 	self.gateway:close()
 	-- The save keeps receipts of past requests, so every restored session needs its own id:
 	-- a repeated request id would be answered with the old receipt instead of being executed.
 	self.restores = (self.restores or 0) + 1
-	local view, err = self.gateway:restore(from_hex(t.blob), string.format("c%d-%d", os.time(), self.restores))
+	local view, err = self.gateway:restore(t.blob, string.format("c%d-%d", os.time(), self.restores))
+	self.guide:stop()
+	campaign.close_modals(self.campaign)
+	battle.close_modal(self.battle)
 	self:show("campaign")
 	if not view then
-		self.guide:stop()
 		campaign.open(self.campaign, t.scenario)
 		campaign.toast(self.campaign, tostring(err), true)
-		return
+		return true
 	end
 	view = self.gateway:query() or view
-	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season) .. " phase=" .. tostring(view.phase))
+	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season) .. " phase=" .. tostring(view.phase) .. " slot=" .. id)
 	local routes = {}
 	for _, r in ipairs(t.routes or {}) do routes[r.army] = { path = r.path, fight = r.fight } end
-	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes, guided = t.guided })
-	if t.tutorial then self.guide:start(t.tutorial) else self.guide:stop() end
+	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes, guided = t.guided, difficulty = t.difficulty })
+	if t.tutorial then self.guide:start(t.tutorial) end
+	return true
 end
 
 function init(self)
@@ -214,6 +232,7 @@ function init(self)
 	app.campaign = campaign.new(app)
 	app.battle = battle.new(app)
 	app.guide = guide.new(app)
+	app.overlay = overlay.new(app)
 	app:show("menu")
 	menu.refresh(app.menu)
 	print("SMOKE:READY native=" .. tostring(app.gateway:is_available()))
@@ -222,6 +241,7 @@ end
 function update(self, dt)
 	local app = self.app
 	app:check_window()
+	if overlay.is_open(app.overlay) then return end  -- the game waits behind the window
 	if app.screen == "battle" then battle.update(app.battle, dt)
 	elseif app.screen == "campaign" then campaign.update(app.campaign, dt) end
 	app:hold(dt)
@@ -246,7 +266,10 @@ local A = {
 	run_season = hash("run_season"),
 	slice_campaign = hash("slice_campaign"),
 	italy_campaign = hash("italy_campaign"),
+	greece_campaign = hash("greece_campaign"),
 	finish_campaign = hash("finish_campaign"),
+	left = hash("left"),
+	right = hash("right"),
 	language = hash("language"),
 }
 
@@ -268,7 +291,7 @@ function App:press(x, y)
 	local b = kit.find_button(x, y)
 	local over = kit.over_guide(x, y)
 	self.pointer = { x = x, y = y, x0 = x, y0 = y, t = 0, button = b, over = over,
-		field = not b and not over and self.screen == "battle" and battle.press(self.battle, x, y),
+		field = not b and not over and self.screen == "battle" and not overlay.is_open(self.overlay) and battle.press(self.battle, x, y),
 		map = not b and not over and self:on_map() and not campaign.over_ui(c, x, y) }
 	if b then kit.press(b) end
 end
@@ -292,6 +315,8 @@ function App:release(x, y)
 		-- a panel redrawn meanwhile has new buttons in the old places
 		if b and (b == p.button or (not kit.alive(p.button) and not p.moved)) and b.on_click then b.on_click(b) end
 		if self.touch then kit.unhover() end
+	elseif self.screen == "menu" then
+		if not kit.modal_open() then menu.release(self.menu, x, y, p) end
 	elseif p.field then
 		if self.screen == "battle" then battle.release(self.battle, x, y, p.moved) end
 	elseif self.touch and not p.moved and self.screen == "campaign" and campaign.tip_at(self.campaign, x, y) then
@@ -376,21 +401,30 @@ function on_input(self, action_id, action)
 	end
 	-- keyboard shortcuts (also used by the headless smoke test)
 	if action_id == A.language then app:toggle_language() return true end
-	if action_id == A.campaign then app:open_skirmish() return true end
-	if action_id == A.italy_campaign then app:start_campaign("italy") return true end
-	if action_id == A.slice_campaign then app:start_campaign("italy_slice") return true end
+	if overlay.is_open(app.overlay) then
+		if action_id == A.back then overlay.back(app.overlay) end
+		return true
+	end
+	if app.screen == "menu" then
+		local key = action_id == A.back and "back" or action_id == A.primary and "enter" or action_id == A.left and "left" or action_id == A.right and "right"
+		if key then menu.key(app.menu, key) return true end
+	end
+	if app.screen == "menu" then  -- nowhere else: a stray key must not throw a running game away
+		if action_id == A.campaign then app:open_skirmish()
+		elseif action_id == A.italy_campaign then app:start_campaign("italy")
+		elseif action_id == A.slice_campaign then app:start_campaign("italy_slice")
+		elseif action_id == A.greece_campaign then app:start_campaign("greece") end
+		return true
+	end
 	if action_id == A.back then
-		if app.screen == "menu" and app.menu.picking then
-			app.menu.picking = nil
-			menu.refresh(app.menu)
-		elseif app.screen == "campaign" and kit.modal_open() then
+		if app.screen == "campaign" and kit.modal_open() then
 			campaign.modal_key(app.campaign, false)
 		elseif app.screen == "campaign" and campaign.escape(app.campaign) then
 			return true
 		elseif app.screen == "battle" and battle.escape(app.battle) then
 			return true
-		elseif app.screen ~= "menu" then
-			app:open_menu()
+		else
+			app:open_overlay("pause")
 		end
 		return true
 	end
@@ -402,7 +436,6 @@ function on_input(self, action_id, action)
 		end
 		if action_id == A.run_season then campaign.scripted_season(c) return true end
 		if action_id == A.finish_campaign then campaign.scripted_finish(c) return true end
-		if action_id == A.restart then app:start_campaign(c.scenario or "italy") return true end
 		if action_id == A.primary then
 			if kit.modal_open() then campaign.modal_key(c, true)
 			elseif c.march then campaign.confirm_march(c)

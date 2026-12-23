@@ -968,6 +968,21 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     SIM_CHECK_EQ(sums[0], 0xbda6f52d77f27bbaULL);
 }
 
+SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/greece/greece.json");
+    SIM_CHECK(!text.empty());
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    Campaign& c = created.value();
+    CampaignView v = c.view();
+    SIM_CHECK(v.countries.size() == 7U && v.provinces.size() == 35U && v.armies.size() == 14U);
+    int guard = 0;
+    while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
+    SIM_CHECK(c.finished());
+    // Pinned for every compiler; changes only together with the rules or the scenario data.
+    SIM_CHECK_EQ(c.view().checksum, 0xe086c3481d7fa4e4ULL);
+}
+
 SIM_TEST(stage5_build_queue_slots_duration_and_walls) {
     std::vector<std::string> res(8, resource_line(1000, 50, 0, ""));
     res[0] = resource_line(5000, 75, 0, "\"farm\"");
@@ -3390,6 +3405,49 @@ SIM_TEST(any_country_can_be_played) {
     bad.player = "carthage";
     auto unknown = Session::create_campaign(bad, kNoEvents);
     SIM_CHECK(!unknown.ok() && unknown.error().key == "unknown_country");
+}
+
+SIM_TEST(difficulty_helps_or_hinders_and_is_part_of_the_save) {
+    const std::string text = read_text(std::string(IMPERIUM_CONTENT_DIR) + "/scenarios/greece/greece.json");
+    static const std::vector<EventDef> kNoEvents;
+    std::map<std::string, CampaignView> views;
+    for (const std::string level : {"", "easy", "hard", "legend"}) {
+        StartSpec spec;
+        spec.session_id = "level";
+        spec.scenario = "greece";
+        spec.scenario_json = text;
+        spec.player = "sparta";
+        spec.difficulty = level;
+        auto created = Session::create_campaign(spec, kNoEvents);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        const View v = created.value()->query().value();
+        views[level] = v.campaign;
+        auto snap = created.value()->snapshot();
+        SIM_CHECK(snap.ok());
+        auto restored = Session::restore_campaign(snap.value(), "level2", kNoEvents);
+        SIM_CHECK(restored.ok());
+        if (!restored.ok()) return;
+        const CampaignView again = restored.value()->query().value().campaign;
+        for (std::size_t i = 0; i < again.countries.size(); ++i) {
+            SIM_CHECK_EQ(again.countries[i].budget.taxes, v.campaign.countries[i].budget.taxes);
+        }
+    }
+    const std::size_t me = views[""].player_country - 1, other = me == 0 ? 1 : 0;
+    SIM_CHECK_EQ(views[""].countries[me].key, std::string("sparta"));
+    SIM_CHECK_EQ(views["easy"].countries[me].gold_milli, views[""].countries[me].gold_milli + 60000);
+    SIM_CHECK(views["easy"].countries[me].budget.taxes > views[""].countries[me].budget.taxes);
+    SIM_CHECK_EQ(views["easy"].countries[other].budget.taxes, views[""].countries[other].budget.taxes);
+    SIM_CHECK(views["hard"].countries[other].budget.taxes > views[""].countries[other].budget.taxes);
+    SIM_CHECK_EQ(views["hard"].countries[me].budget.taxes, views[""].countries[me].budget.taxes);
+    SIM_CHECK(views["legend"].countries[other].budget.taxes > views["hard"].countries[other].budget.taxes);
+    SIM_CHECK(views["legend"].countries[me].budget.taxes < views[""].countries[me].budget.taxes);
+    StartSpec bad;
+    bad.scenario = "greece";
+    bad.scenario_json = text;
+    bad.difficulty = "nightmare";
+    auto unknown = Session::create_campaign(bad, kNoEvents);
+    SIM_CHECK(!unknown.ok() && unknown.error().key == "unknown_difficulty");
 }
 
 SIM_TEST(session_result_does_not_depend_on_portions_of_work) {

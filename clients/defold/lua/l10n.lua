@@ -1,6 +1,7 @@
 -- l10n.lua — client localization loaded from the package locale JSONs bundled
 -- under /data/locales/<lang>.json (copied from content/base/locales by staging).
--- Falls back to English, then to the key itself. Pure Lua 5.1, UTF-8 aware truncation.
+-- Falls back to English, then to the key itself. A key "<key>@<scenario>" replaces <key> while that
+-- scenario is open (set_scope): the Greeks pray to Zeus, not to Jupiter. Pure Lua 5.1, UTF-8 aware truncation.
 
 local M = {}
 
@@ -8,6 +9,7 @@ local LOCALES = { "en", "ru" }
 local tables = {}
 local available = {}
 local current = "en"
+local scoped = {}  -- by language: texts of the open scenario
 
 local function skip_ws(s, i)
 	local _, j = string.find(s, "^[ \t\r\n]*", i)
@@ -194,6 +196,18 @@ function M.set_lang(lang)
 	if available[lang] then current = lang end
 end
 
+function M.set_scope(scope)
+	scoped = {}
+	for lang, t in pairs(tables) do
+		local own = {}
+		for k, v in pairs(t) do
+			local base, name = string.match(k, "^(.-)@(.+)$")
+			if name == scope then own[base] = v end
+		end
+		scoped[lang] = own
+	end
+end
+
 function M.lang() return current end
 
 function M.available(lang) return available[lang] == true end
@@ -214,6 +228,8 @@ function M.toggle()
 end
 
 function M.text(key, fallback)
+	local own = scoped[current]
+	if own and own[key] then return own[key] end
 	local t = tables[current]
 	if t and t[key] ~= nil then return t[key] end
 	local en = tables.en

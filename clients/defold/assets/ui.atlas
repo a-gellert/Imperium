@@ -116,6 +116,27 @@ images {
   image: "/assets/ui/emblem_senones.png"
 }
 images {
+  image: "/assets/ui/emblem_athens.png"
+}
+images {
+  image: "/assets/ui/emblem_sparta.png"
+}
+images {
+  image: "/assets/ui/emblem_thebes.png"
+}
+images {
+  image: "/assets/ui/emblem_argos.png"
+}
+images {
+  image: "/assets/ui/emblem_thessaly.png"
+}
+images {
+  image: "/assets/ui/emblem_macedon.png"
+}
+images {
+  image: "/assets/ui/emblem_epirus.png"
+}
+images {
   image: "/assets/ui/emblem_other.png"
 }
 images {
@@ -216,6 +237,33 @@ images {
 }
 images {
   image: "/assets/ui/troop_scythian_archers.png"
+}
+images {
+  image: "/assets/ui/troop_spartiates.png"
+}
+images {
+  image: "/assets/ui/troop_sacred_band.png"
+}
+images {
+  image: "/assets/ui/troop_argive_thousand.png"
+}
+images {
+  image: "/assets/ui/troop_marines.png"
+}
+images {
+  image: "/assets/ui/troop_thessalian_cavalry.png"
+}
+images {
+  image: "/assets/ui/troop_companions.png"
+}
+images {
+  image: "/assets/ui/troop_phalangites.png"
+}
+images {
+  image: "/assets/ui/troop_rhodian_slingers.png"
+}
+images {
+  image: "/assets/ui/troop_thracian_peltasts.png"
 }
 images {
   image: "/assets/ui/coin_1.png"
@@ -486,6 +534,33 @@ images {
 }
 images {
   image: "/assets/ui/icon_scythian_archers.png"
+}
+images {
+  image: "/assets/ui/icon_spartiates.png"
+}
+images {
+  image: "/assets/ui/icon_sacred_band.png"
+}
+images {
+  image: "/assets/ui/icon_argive_thousand.png"
+}
+images {
+  image: "/assets/ui/icon_marines.png"
+}
+images {
+  image: "/assets/ui/icon_thessalian_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_companions.png"
+}
+images {
+  image: "/assets/ui/icon_phalangites.png"
+}
+images {
+  image: "/assets/ui/icon_rhodian_slingers.png"
+}
+images {
+  image: "/assets/ui/icon_thracian_peltasts.png"
 }
 images {
   image: "/assets/ui/icon_check.png"

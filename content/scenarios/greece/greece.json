@@ -1,0 +1,6519 @@
+{
+  "format": "imperium_campaign/1",
+  "name": "greece",
+  "title_key": "scenario.greece.title",
+  "start_season": 1,
+  "ai_develop": true,
+  "truce_seasons": 6,
+  "grain_price_milli": 2500,
+  "difficulty_levels": [
+    {
+      "key": "easy",
+      "gold": 60,
+      "caution": 140,
+      "player": {
+        "tax_pct": 15,
+        "loyalty": 1,
+        "upkeep_discount": 10,
+        "morale": 4
+      }
+    },
+    {
+      "key": "hard",
+      "caution": 85,
+      "others": {
+        "tax_pct": 15,
+        "recruits_pct": 15,
+        "upkeep_discount": 10
+      }
+    },
+    {
+      "key": "legend",
+      "caution": 70,
+      "player": {
+        "tax_pct": -5
+      },
+      "others": {
+        "tax_pct": 30,
+        "recruits_pct": 30,
+        "upkeep_discount": 15,
+        "morale": 5,
+        "recruit_xp": 10
+      }
+    }
+  ],
+  "realm": {
+    "research_base": 5,
+    "trade_base": 2,
+    "trade_cap": 6,
+    "piety_start": 30,
+    "piety_decay": 1,
+    "piety_gain_cap": 8,
+    "piety_high": 60,
+    "piety_low": 10,
+    "rite_piety": 20,
+    "rite_gold": 25,
+    "rite_seasons": 4,
+    "slots": [
+      [
+        0,
+        4
+      ],
+      [
+        18000,
+        5
+      ],
+      [
+        25000,
+        6
+      ],
+      [
+        32000,
+        7
+      ]
+    ],
+    "traditions": [
+      {
+        "key": "hellenic",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "laconian",
+          "boeotian",
+          "thessalian"
+        ]
+      },
+      {
+        "key": "northern",
+        "cultures": [
+          "macedonian",
+          "epirote"
+        ]
+      }
+    ],
+    "goods": [
+      {
+        "key": "timber",
+        "effects": {
+          "build_discount": 5
+        },
+        "price": 6,
+        "war": 5
+      },
+      {
+        "key": "marble",
+        "effects": {
+          "prosperity": 4
+        },
+        "price": 10,
+        "war": -5
+      },
+      {
+        "key": "salt",
+        "effects": {
+          "growth": 1
+        },
+        "price": 11,
+        "war": 0
+      },
+      {
+        "key": "wine",
+        "effects": {
+          "loyalty": 1
+        },
+        "price": 8,
+        "war": -3
+      },
+      {
+        "key": "olives",
+        "effects": {
+          "prosperity": 4
+        },
+        "price": 7,
+        "war": 0
+      },
+      {
+        "key": "wool",
+        "effects": {
+          "tax_pct": 4
+        },
+        "price": 6,
+        "war": 3
+      },
+      {
+        "key": "silver",
+        "effects": {
+          "tax_pct": 6
+        },
+        "price": 16,
+        "war": 0
+      },
+      {
+        "key": "iron",
+        "effects": {
+          "recruit_xp": 5
+        },
+        "price": 12,
+        "war": 10
+      },
+      {
+        "key": "horses",
+        "effects": {},
+        "price": 9,
+        "war": 8
+      },
+      {
+        "key": "grain",
+        "effects": {
+          "growth": 1
+        },
+        "price": 5,
+        "war": 5
+      }
+    ],
+    "reforms": [
+      {
+        "key": "crop_rotation",
+        "branch": "economy",
+        "cost": 12,
+        "requires": [],
+        "effects": {
+          "grain": 1
+        }
+      },
+      {
+        "key": "coinage",
+        "branch": "economy",
+        "cost": 16,
+        "requires": [],
+        "effects": {
+          "tax_pct": 5
+        }
+      },
+      {
+        "key": "engineering",
+        "branch": "economy",
+        "cost": 20,
+        "requires": [
+          "crop_rotation"
+        ],
+        "effects": {
+          "build_discount": 10
+        }
+      },
+      {
+        "key": "navigation",
+        "branch": "economy",
+        "cost": 22,
+        "requires": [
+          "coinage"
+        ],
+        "effects": {
+          "trade": 2
+        }
+      },
+      {
+        "key": "land_survey",
+        "branch": "economy",
+        "cost": 32,
+        "requires": [
+          "engineering",
+          "coinage"
+        ],
+        "effects": {
+          "tax_pct": 10,
+          "prosperity": 5
+        }
+      },
+      {
+        "key": "drill",
+        "branch": "war",
+        "cost": 12,
+        "requires": [],
+        "effects": {
+          "morale": 3
+        }
+      },
+      {
+        "key": "military_roads",
+        "branch": "war",
+        "cost": 16,
+        "requires": [],
+        "effects": {
+          "upkeep_discount": 8
+        }
+      },
+      {
+        "key": "siegecraft",
+        "branch": "war",
+        "cost": 22,
+        "requires": [
+          "drill"
+        ],
+        "effects": {
+          "defence": 1
+        }
+      },
+      {
+        "key": "professional_army",
+        "branch": "war",
+        "cost": 26,
+        "requires": [
+          "drill",
+          "military_roads"
+        ],
+        "effects": {
+          "recruit_xp": 15,
+          "recruit_discount": 10
+        }
+      },
+      {
+        "key": "veterans",
+        "branch": "war",
+        "cost": 34,
+        "requires": [
+          "professional_army"
+        ],
+        "effects": {
+          "morale": 5,
+          "loyalty": 1
+        }
+      },
+      {
+        "key": "census",
+        "branch": "state",
+        "cost": 12,
+        "requires": [],
+        "effects": {
+          "recruits_pct": 10
+        }
+      },
+      {
+        "key": "priesthood",
+        "branch": "state",
+        "cost": 16,
+        "requires": [],
+        "effects": {
+          "piety": 1,
+          "faith": 2
+        }
+      },
+      {
+        "key": "citizenship",
+        "branch": "state",
+        "cost": 24,
+        "requires": [
+          "census"
+        ],
+        "effects": {
+          "loyalty": 1,
+          "recruits_pct": 10
+        }
+      },
+      {
+        "key": "tolerance",
+        "branch": "state",
+        "cost": 22,
+        "requires": [
+          "priesthood"
+        ],
+        "effects": {
+          "tolerance": 50
+        }
+      },
+      {
+        "key": "public_games",
+        "branch": "state",
+        "cost": 30,
+        "requires": [
+          "citizenship"
+        ],
+        "effects": {
+          "loyalty": 1,
+          "influence": 1,
+          "prosperity": 5
+        }
+      }
+    ],
+    "buildings": [
+      {
+        "key": "farm",
+        "levels": [
+          {
+            "gold": 24,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "grain": 4
+            }
+          },
+          {
+            "gold": 40,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "grain": 7,
+              "growth": 1
+            }
+          },
+          {
+            "gold": 65,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 18000,
+            "reform": "crop_rotation",
+            "effects": {
+              "grain": 11,
+              "growth": 2,
+              "prosperity": 5
+            }
+          }
+        ]
+      },
+      {
+        "key": "market",
+        "levels": [
+          {
+            "gold": 30,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "gold": 3,
+              "prosperity": 5
+            }
+          },
+          {
+            "gold": 50,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 16000,
+            "effects": {
+              "gold": 6,
+              "prosperity": 10,
+              "trade": 1
+            }
+          },
+          {
+            "gold": 85,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "coinage",
+            "effects": {
+              "gold": 10,
+              "prosperity": 15,
+              "trade": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "workshop",
+        "levels": [
+          {
+            "gold": 32,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "gold": 4
+            }
+          },
+          {
+            "gold": 58,
+            "seasons": 2,
+            "upkeep": 2,
+            "population": 18000,
+            "effects": {
+              "gold": 8,
+              "prosperity": 5
+            }
+          },
+          {
+            "gold": 90,
+            "seasons": 3,
+            "upkeep": 3,
+            "reform": "engineering",
+            "goods": "iron",
+            "effects": {
+              "gold": 12,
+              "prosperity": 5,
+              "recruit_xp": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "port",
+        "coast": true,
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 3,
+            "upkeep": 1,
+            "effects": {
+              "gold": 4,
+              "trade": 1
+            }
+          },
+          {
+            "gold": 75,
+            "seasons": 3,
+            "upkeep": 2,
+            "reform": "navigation",
+            "goods": "timber",
+            "effects": {
+              "gold": 9,
+              "trade": 2,
+              "prosperity": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "roads",
+        "levels": [
+          {
+            "gold": 30,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "tax_pct": 10,
+              "prosperity": 5
+            }
+          },
+          {
+            "gold": 60,
+            "seasons": 2,
+            "upkeep": 1,
+            "reform": "military_roads",
+            "effects": {
+              "tax_pct": 20,
+              "prosperity": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "aqueduct",
+        "levels": [
+          {
+            "gold": 45,
+            "seasons": 3,
+            "upkeep": 1,
+            "effects": {
+              "growth": 2,
+              "loyalty": 1
+            }
+          },
+          {
+            "gold": 85,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 20000,
+            "reform": "engineering",
+            "effects": {
+              "growth": 4,
+              "loyalty": 2,
+              "prosperity": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "theatre",
+        "levels": [
+          {
+            "gold": 36,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "loyalty": 2
+            }
+          },
+          {
+            "gold": 75,
+            "seasons": 3,
+            "upkeep": 3,
+            "population": 20000,
+            "effects": {
+              "loyalty": 4,
+              "influence": 1
+            }
+          }
+        ]
+      },
+      {
+        "key": "academy",
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "research": 2
+            }
+          },
+          {
+            "gold": 80,
+            "seasons": 3,
+            "upkeep": 3,
+            "population": 20000,
+            "effects": {
+              "research": 5,
+              "influence": 1
+            }
+          }
+        ]
+      },
+      {
+        "key": "barracks",
+        "levels": [
+          {
+            "gold": 36,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {}
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "recruit_xp": 25
+            }
+          },
+          {
+            "gold": 90,
+            "seasons": 3,
+            "upkeep": 3,
+            "reform": "professional_army",
+            "effects": {
+              "recruit_xp": 50,
+              "recruit_discount": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "walls",
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 3,
+            "upkeep": 1,
+            "effects": {
+              "defence": 2
+            }
+          },
+          {
+            "gold": 75,
+            "seasons": 3,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "defence": 4
+            }
+          },
+          {
+            "gold": 120,
+            "seasons": 4,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "siegecraft",
+            "effects": {
+              "defence": 6,
+              "loyalty": 1
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_jupiter",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 2,
+              "piety": 1,
+              "faith": 2
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 3,
+              "piety": 2,
+              "faith": 4,
+              "influence": 1
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 4,
+              "piety": 3,
+              "faith": 7,
+              "influence": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_mars",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "recruit_xp": 10
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "recruit_xp": 20
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "recruit_xp": 35
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_ceres",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "grain": 2
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "grain": 4,
+              "growth": 1
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "grain": 6,
+              "growth": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_mercury",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "gold": 2
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "gold": 4,
+              "trade": 1
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "gold": 7,
+              "trade": 2
+            }
+          }
+        ]
+      },
+      {
+        "key": "temple_minerva",
+        "group": "temple",
+        "levels": [
+          {
+            "gold": 28,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {
+              "loyalty": 1,
+              "piety": 1,
+              "faith": 2,
+              "research": 1
+            }
+          },
+          {
+            "gold": 55,
+            "seasons": 2,
+            "upkeep": 1,
+            "population": 18000,
+            "effects": {
+              "loyalty": 2,
+              "piety": 2,
+              "faith": 4,
+              "research": 2
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 2,
+            "population": 24000,
+            "reform": "priesthood",
+            "goods": "marble",
+            "effects": {
+              "loyalty": 3,
+              "piety": 3,
+              "faith": 7,
+              "research": 4
+            }
+          }
+        ]
+      }
+    ],
+    "gods": [
+      {
+        "key": "jupiter",
+        "temple": "temple_jupiter",
+        "rite": {
+          "loyalty": 3
+        }
+      },
+      {
+        "key": "mars",
+        "temple": "temple_mars",
+        "rite": {
+          "morale": 8,
+          "recruit_discount": 15
+        }
+      },
+      {
+        "key": "ceres",
+        "temple": "temple_ceres",
+        "rite": {
+          "grain": 2,
+          "growth": 3
+        }
+      },
+      {
+        "key": "mercury",
+        "temple": "temple_mercury",
+        "rite": {
+          "trade": 3,
+          "tax_pct": 10
+        }
+      },
+      {
+        "key": "minerva",
+        "temple": "temple_minerva",
+        "rite": {
+          "research": 4,
+          "build_discount": 15
+        }
+      }
+    ],
+    "hoard_from": 200,
+    "hoard_loss_pct": 20,
+    "granary_from": 60,
+    "granary_loss_pct": 25,
+    "reform_step_pct": 50,
+    "expectation_step": 7,
+    "market": {
+      "step": 10,
+      "monopoly_share": 50,
+      "monopoly_pct": 50,
+      "export": 10,
+      "shock_seasons": 6,
+      "shock_pct": 40
+    }
+  },
+  "politics": {
+    "concord_start": 55,
+    "event_chance": 45,
+    "event_cooldown": 14,
+    "demand_seasons": 6,
+    "ambition_count": 3,
+    "interests": [
+      {
+        "key": "land",
+        "effects": {
+          "tax_pct": 3,
+          "growth": 1
+        }
+      },
+      {
+        "key": "war",
+        "effects": {
+          "morale": 2,
+          "recruits_pct": 5
+        }
+      },
+      {
+        "key": "trade",
+        "effects": {
+          "trade": 1,
+          "tax_pct": 2
+        }
+      },
+      {
+        "key": "faith",
+        "effects": {
+          "piety": 1,
+          "loyalty": 1
+        }
+      }
+    ],
+    "governments": [
+      {
+        "key": "league",
+        "term": 8,
+        "effects": {
+          "recruits_pct": 10
+        },
+        "ruler_voice": 130,
+        "people_voice": 0
+      },
+      {
+        "key": "oligarchy",
+        "term": 12,
+        "effects": {
+          "tax_pct": 5
+        },
+        "ruler_voice": 100,
+        "people_voice": 0
+      },
+      {
+        "key": "democracy",
+        "term": 4,
+        "effects": {
+          "trade": 1,
+          "loyalty": 1
+        },
+        "ruler_voice": 80,
+        "people_voice": 35
+      },
+      {
+        "key": "kingdom",
+        "term": 0,
+        "hereditary": true,
+        "effects": {
+          "morale": 3
+        },
+        "ruler_voice": 250,
+        "people_voice": 0
+      }
+    ],
+    "traits": [
+      {
+        "key": "brave",
+        "skills": [
+          2,
+          0,
+          0,
+          0
+        ],
+        "effects": {
+          "morale": 1
+        },
+        "war": {
+          "charge": 15,
+          "morale": 2
+        },
+        "boldness": 8,
+        "authority": 2
+      },
+      {
+        "key": "prudent",
+        "skills": [
+          0,
+          2,
+          0,
+          0
+        ],
+        "effects": {
+          "upkeep_discount": 2
+        },
+        "war": {
+          "supply": 15,
+          "defence": 4
+        },
+        "boldness": -6
+      },
+      {
+        "key": "devout",
+        "skills": [
+          0,
+          0,
+          2,
+          0
+        ],
+        "effects": {
+          "piety": 1
+        },
+        "war": {
+          "morale": 3
+        },
+        "authority": 2
+      },
+      {
+        "key": "eloquent",
+        "skills": [
+          0,
+          0,
+          0,
+          2
+        ],
+        "effects": {
+          "influence": 1
+        },
+        "war": {
+          "morale": 4
+        },
+        "relations": 3,
+        "authority": 4
+      },
+      {
+        "key": "greedy",
+        "skills": [
+          0,
+          1,
+          0,
+          -1
+        ],
+        "effects": {
+          "tax_pct": 4,
+          "loyalty": -1
+        },
+        "war": {
+          "supply": -10
+        },
+        "relations": -3,
+        "authority": -3
+      },
+      {
+        "key": "just",
+        "skills": [
+          0,
+          1,
+          0,
+          1
+        ],
+        "effects": {
+          "loyalty": 1
+        },
+        "war": {
+          "losses": 10
+        },
+        "relations": 4,
+        "authority": 4
+      },
+      {
+        "key": "cruel",
+        "skills": [
+          1,
+          0,
+          0,
+          -1
+        ],
+        "effects": {
+          "morale": 2,
+          "loyalty": -1
+        },
+        "war": {
+          "infantry": 6
+        },
+        "relations": -6,
+        "authority": 2,
+        "boldness": 5
+      },
+      {
+        "key": "learned",
+        "skills": [
+          -1,
+          1,
+          1,
+          0
+        ],
+        "effects": {
+          "research": 1
+        },
+        "war": {
+          "siege": 1,
+          "missiles": 6
+        }
+      },
+      {
+        "key": "lazy",
+        "skills": [
+          -1,
+          -1,
+          0,
+          1
+        ],
+        "effects": {},
+        "war": {
+          "march": -1
+        },
+        "authority": -5,
+        "boldness": -8
+      },
+      {
+        "key": "ambitious",
+        "skills": [
+          1,
+          1,
+          0,
+          0
+        ],
+        "effects": {
+          "influence": -1
+        },
+        "war": {
+          "experience": 3
+        },
+        "relations": -2,
+        "boldness": 6
+      },
+      {
+        "key": "generous",
+        "skills": [
+          0,
+          -1,
+          1,
+          1
+        ],
+        "effects": {
+          "tax_pct": -3,
+          "loyalty": 1
+        },
+        "war": {
+          "losses": 15
+        },
+        "relations": 3,
+        "authority": 3
+      },
+      {
+        "key": "builder",
+        "skills": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "effects": {
+          "build_discount": 8
+        },
+        "war": {
+          "siege": 1,
+          "stamina": 5
+        }
+      },
+      {
+        "key": "victor",
+        "on": "victory",
+        "chance": 25,
+        "war": {
+          "infantry": 5,
+          "morale": 3
+        },
+        "authority": 6,
+        "boldness": 5,
+        "bars": [
+          "timid"
+        ]
+      },
+      {
+        "key": "tactician",
+        "on": "outnumbered",
+        "chance": 50,
+        "war": {
+          "defence": 8,
+          "infantry": 5
+        },
+        "authority": 5
+      },
+      {
+        "key": "horseman",
+        "on": "cavalry",
+        "chance": 35,
+        "war": {
+          "cavalry": 15,
+          "charge": 15
+        }
+      },
+      {
+        "key": "highlander",
+        "on": "rough",
+        "chance": 35,
+        "war": {
+          "rough": 12,
+          "speed": 5
+        }
+      },
+      {
+        "key": "scarred",
+        "on": "defeat",
+        "chance": 25,
+        "war": {
+          "losses": 20,
+          "defence": 4
+        }
+      },
+      {
+        "key": "timid",
+        "on": "defeat",
+        "chance": 25,
+        "war": {
+          "morale": -5
+        },
+        "authority": -6,
+        "boldness": -12,
+        "bars": [
+          "brave",
+          "victor",
+          "tactician"
+        ]
+      },
+      {
+        "key": "stormer",
+        "on": "storm",
+        "chance": 35,
+        "war": {
+          "siege": 2
+        }
+      },
+      {
+        "key": "hardy",
+        "on": "hunger",
+        "chance": 25,
+        "war": {
+          "supply": 30,
+          "stamina": 15
+        }
+      },
+      {
+        "key": "drillmaster",
+        "on": "camp",
+        "chance": 5,
+        "war": {
+          "discipline": 10,
+          "experience": 5
+        },
+        "bars": [
+          "drunkard"
+        ]
+      },
+      {
+        "key": "marcher",
+        "on": "camp",
+        "chance": 4,
+        "war": {
+          "march": 1,
+          "stamina": 10
+        },
+        "bars": [
+          "lazy"
+        ]
+      },
+      {
+        "key": "drunkard",
+        "on": "camp",
+        "chance": 2,
+        "skills": [
+          -1,
+          0,
+          0,
+          0
+        ],
+        "war": {
+          "discipline": -10,
+          "morale": -2
+        },
+        "authority": -4,
+        "bars": [
+          "drillmaster",
+          "devout"
+        ]
+      },
+      {
+        "key": "statesman",
+        "on": "ruler",
+        "chance": 4,
+        "skills": [
+          0,
+          1,
+          0,
+          1
+        ],
+        "effects": {
+          "tax_pct": 3
+        },
+        "authority": 8,
+        "bars": [
+          "lazy"
+        ]
+      },
+      {
+        "key": "tyrant",
+        "on": "ruler",
+        "chance": 3,
+        "effects": {
+          "morale": 2,
+          "loyalty": -1
+        },
+        "authority": 5,
+        "relations": -6,
+        "bars": [
+          "just",
+          "generous"
+        ]
+      },
+      {
+        "key": "financier",
+        "on": "treasurer",
+        "chance": 5,
+        "skills": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "effects": {
+          "tax_pct": 4
+        },
+        "bars": [
+          "embezzler"
+        ]
+      },
+      {
+        "key": "embezzler",
+        "on": "treasurer",
+        "chance": 3,
+        "effects": {
+          "tax_pct": -6
+        },
+        "authority": -4,
+        "bars": [
+          "just",
+          "financier"
+        ]
+      },
+      {
+        "key": "seer",
+        "on": "priest",
+        "chance": 5,
+        "skills": [
+          0,
+          0,
+          1,
+          0
+        ],
+        "effects": {
+          "piety": 1
+        }
+      },
+      {
+        "key": "diplomat",
+        "on": "envoy",
+        "chance": 5,
+        "skills": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "effects": {
+          "influence": 1
+        },
+        "relations": 5
+      },
+      {
+        "key": "administrator",
+        "on": "governor",
+        "chance": 5,
+        "skills": [
+          0,
+          1,
+          0,
+          0
+        ],
+        "effects": {
+          "build_discount": 4
+        }
+      }
+    ],
+    "privileges": [
+      {
+        "key": "land_grants",
+        "influence": 8,
+        "favour": 14,
+        "effects": {
+          "tax_pct": -6,
+          "recruits_pct": 12
+        }
+      },
+      {
+        "key": "tax_farming",
+        "influence": 10,
+        "favour": 14,
+        "effects": {
+          "tax_pct": 8,
+          "loyalty": -1
+        }
+      },
+      {
+        "key": "right_of_command",
+        "influence": 12,
+        "favour": 16,
+        "effects": {
+          "morale": 3,
+          "influence": -1
+        }
+      },
+      {
+        "key": "trade_charter",
+        "influence": 8,
+        "favour": 14,
+        "effects": {
+          "trade": 2,
+          "prosperity": -4
+        }
+      },
+      {
+        "key": "temple_custody",
+        "influence": 8,
+        "favour": 14,
+        "effects": {
+          "piety": 1,
+          "research": -1
+        }
+      },
+      {
+        "key": "law_courts",
+        "influence": 10,
+        "favour": 12,
+        "effects": {
+          "influence": 1,
+          "loyalty": -1
+        }
+      },
+      {
+        "key": "clients",
+        "influence": 9,
+        "favour": 12,
+        "effects": {
+          "loyalty": 1,
+          "tax_pct": -4
+        }
+      },
+      {
+        "key": "mines",
+        "influence": 9,
+        "favour": 14,
+        "effects": {
+          "tax_pct": -3,
+          "build_discount": 8
+        }
+      }
+    ],
+    "laws": [
+      {
+        "key": "land",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "land_limit",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {
+              "recruits_pct": 12,
+              "loyalty": 1,
+              "tax_pct": -5
+            }
+          },
+          {
+            "key": "great_estates",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "war"
+            ],
+            "effects": {
+              "tax_pct": 10,
+              "loyalty": -1,
+              "recruits_pct": -8
+            }
+          }
+        ]
+      },
+      {
+        "key": "army",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "levy",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "recruits_pct": 20,
+              "upkeep_discount": 6,
+              "prosperity": -6
+            }
+          },
+          {
+            "key": "paid",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {
+              "morale": 4,
+              "recruit_xp": 10,
+              "upkeep_discount": -10
+            }
+          }
+        ]
+      },
+      {
+        "key": "trade",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "free_ports",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {
+              "trade": 2,
+              "prosperity": 4,
+              "tax_pct": -4
+            }
+          },
+          {
+            "key": "tolls",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "tax_pct": 8,
+              "trade": -2
+            }
+          }
+        ]
+      },
+      {
+        "key": "citizens",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "allies",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {
+              "tolerance": 30,
+              "loyalty": 1,
+              "influence": -1
+            }
+          },
+          {
+            "key": "closed",
+            "likes": [
+              "faith"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "influence": 1,
+              "morale": 2,
+              "tolerance": -20
+            }
+          }
+        ]
+      },
+      {
+        "key": "courts",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "debt_relief",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "loyalty": 2,
+              "tax_pct": -7
+            }
+          },
+          {
+            "key": "written",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {
+              "research": 1,
+              "influence": 1,
+              "tax_pct": -3
+            }
+          }
+        ]
+      },
+      {
+        "key": "faith",
+        "options": [
+          {
+            "key": "custom",
+            "likes": [],
+            "dislikes": [],
+            "effects": {}
+          },
+          {
+            "key": "state_cult",
+            "likes": [
+              "faith"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {
+              "faith": 2,
+              "piety": 1,
+              "tolerance": -15
+            }
+          },
+          {
+            "key": "free_worship",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {
+              "tolerance": 30,
+              "research": 1,
+              "piety": -1
+            }
+          }
+        ]
+      },
+      {
+        "key": "constitution",
+        "constitution": true,
+        "influence": 8,
+        "majority": 60,
+        "options": [
+          {
+            "key": "league",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "faith"
+            ],
+            "effects": {}
+          },
+          {
+            "key": "oligarchy",
+            "likes": [
+              "land"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {}
+          },
+          {
+            "key": "democracy",
+            "likes": [
+              "trade"
+            ],
+            "dislikes": [
+              "land"
+            ],
+            "effects": {}
+          },
+          {
+            "key": "kingdom",
+            "likes": [
+              "war"
+            ],
+            "dislikes": [
+              "trade"
+            ],
+            "effects": {}
+          }
+        ]
+      }
+    ],
+    "law_cooldown": 10,
+    "law_lost_cooldown": 4,
+    "gift_gold": 10,
+    "pressure_influence": 3,
+    "loans": {
+      "base": 25,
+      "per_city": 8,
+      "interest": 25,
+      "seasons": 8,
+      "favour": 35
+    },
+    "demands": [
+      {
+        "key": "more_farms",
+        "interest": "land",
+        "type": "build",
+        "param": "farm",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "good_roads",
+        "interest": "land",
+        "type": "build",
+        "param": "roads",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "lower_taxes",
+        "interest": "land",
+        "type": "low_tax",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "new_land",
+        "interest": "land",
+        "type": "cities",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3,
+          "glory": 2
+        }
+      },
+      {
+        "key": "march_to_war",
+        "interest": "war",
+        "type": "war",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "victory",
+        "interest": "war",
+        "type": "victories",
+        "relative": true,
+        "count": 2,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3,
+          "glory": 2
+        }
+      },
+      {
+        "key": "barracks",
+        "interest": "war",
+        "type": "build",
+        "param": "barracks",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "walls",
+        "interest": "war",
+        "type": "build",
+        "param": "walls",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "markets",
+        "interest": "trade",
+        "type": "build",
+        "param": "market",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "partners",
+        "interest": "trade",
+        "type": "trades",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "quiet_seas",
+        "interest": "trade",
+        "type": "peace",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "workshops",
+        "interest": "trade",
+        "type": "build",
+        "param": "workshop",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "reverence",
+        "interest": "faith",
+        "type": "piety",
+        "relative": true,
+        "count": 10,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "theatre",
+        "interest": "faith",
+        "type": "build",
+        "param": "theatre",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "academy",
+        "interest": "faith",
+        "type": "build",
+        "param": "academy",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "seat_land",
+        "interest": "land",
+        "type": "council",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "seat_war",
+        "interest": "war",
+        "type": "council",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "seat_trade",
+        "interest": "trade",
+        "type": "council",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "seat_faith",
+        "interest": "faith",
+        "type": "council",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_estates",
+        "interest": "land",
+        "type": "law",
+        "param": "land:great_estates",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_soldiers_land",
+        "interest": "war",
+        "type": "law",
+        "param": "land:land_limit",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_pay",
+        "interest": "war",
+        "type": "law",
+        "param": "army:paid",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_ports",
+        "interest": "trade",
+        "type": "law",
+        "param": "trade:free_ports",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_written",
+        "interest": "trade",
+        "type": "law",
+        "param": "courts:written",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "law_cult",
+        "interest": "faith",
+        "type": "law",
+        "param": "faith:state_cult",
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      }
+    ],
+    "ambitions": [
+      {
+        "key": "athens_north",
+        "countries": [
+          "athens"
+        ],
+        "type": "own",
+        "list": [
+          "amphipolis",
+          "olynthos"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "gold": 100
+        }
+      },
+      {
+        "key": "athens_boeotia",
+        "countries": [
+          "athens"
+        ],
+        "type": "own",
+        "list": [
+          "thebai",
+          "orchomenos"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "concord": 10
+        }
+      },
+      {
+        "key": "athens_school",
+        "countries": [
+          "athens"
+        ],
+        "type": "reforms",
+        "count": 9,
+        "reward": {
+          "glory": 12,
+          "concord": 15
+        }
+      },
+      {
+        "key": "athens_piraeus",
+        "countries": [
+          "athens"
+        ],
+        "type": "trades",
+        "count": 5,
+        "reward": {
+          "glory": 12,
+          "gold": 60
+        }
+      },
+      {
+        "key": "sparta_hegemony",
+        "countries": [
+          "sparta"
+        ],
+        "type": "own",
+        "list": [
+          "argos",
+          "korinthos"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "sparta_isthmus",
+        "countries": [
+          "sparta"
+        ],
+        "type": "own",
+        "list": [
+          "megara",
+          "athenai"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 16,
+          "concord": 10
+        }
+      },
+      {
+        "key": "sparta_shield",
+        "countries": [
+          "sparta"
+        ],
+        "type": "victories",
+        "count": 18,
+        "reward": {
+          "glory": 12,
+          "concord": 10
+        }
+      },
+      {
+        "key": "sparta_lycurgus",
+        "countries": [
+          "sparta"
+        ],
+        "type": "piety",
+        "count": 85,
+        "reward": {
+          "glory": 10,
+          "influence": 10
+        }
+      },
+      {
+        "key": "thebes_attica",
+        "countries": [
+          "thebes"
+        ],
+        "type": "own",
+        "list": [
+          "megara",
+          "athenai"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "gold": 80
+        }
+      },
+      {
+        "key": "thebes_amphictyony",
+        "countries": [
+          "thebes"
+        ],
+        "type": "own",
+        "list": [
+          "lamia",
+          "pharsalos"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "influence": 10
+        }
+      },
+      {
+        "key": "thebes_peloponnese",
+        "countries": [
+          "thebes"
+        ],
+        "type": "own",
+        "list": [
+          "patrai",
+          "sikyon"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "thebes_leuctra",
+        "countries": [
+          "thebes"
+        ],
+        "type": "victories",
+        "count": 18,
+        "reward": {
+          "glory": 12,
+          "concord": 10
+        }
+      },
+      {
+        "key": "argos_feud",
+        "countries": [
+          "argos"
+        ],
+        "type": "own",
+        "list": [
+          "tegea",
+          "sparte"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 16,
+          "concord": 10
+        }
+      },
+      {
+        "key": "argos_west",
+        "countries": [
+          "argos"
+        ],
+        "type": "own",
+        "list": [
+          "olympia",
+          "messene"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "argos_gulf",
+        "countries": [
+          "argos"
+        ],
+        "type": "own",
+        "list": [
+          "naupaktos",
+          "delphoi"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "gold": 80
+        }
+      },
+      {
+        "key": "argos_gold",
+        "countries": [
+          "argos"
+        ],
+        "type": "treasury",
+        "count": 600,
+        "reward": {
+          "glory": 12,
+          "influence": 10
+        }
+      },
+      {
+        "key": "thessaly_north",
+        "countries": [
+          "thessaly"
+        ],
+        "type": "own",
+        "list": [
+          "aigai",
+          "pella"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "gold": 80
+        }
+      },
+      {
+        "key": "thessaly_gates",
+        "countries": [
+          "thessaly"
+        ],
+        "type": "own",
+        "list": [
+          "opous",
+          "delphoi"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "concord": 10
+        }
+      },
+      {
+        "key": "thessaly_west",
+        "countries": [
+          "thessaly"
+        ],
+        "type": "own",
+        "list": [
+          "ambrakia",
+          "dodone"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "thessaly_plain",
+        "countries": [
+          "thessaly"
+        ],
+        "type": "flourishing",
+        "count": 6,
+        "reward": {
+          "glory": 12,
+          "influence": 8
+        }
+      },
+      {
+        "key": "macedon_horses",
+        "countries": [
+          "macedon"
+        ],
+        "type": "own",
+        "list": [
+          "larissa",
+          "pherai"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "macedon_west",
+        "countries": [
+          "macedon"
+        ],
+        "type": "own",
+        "list": [
+          "dodone",
+          "buthroton"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "gold": 60
+        }
+      },
+      {
+        "key": "macedon_delphi",
+        "countries": [
+          "macedon"
+        ],
+        "type": "own",
+        "list": [
+          "lamia",
+          "delphoi"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 14,
+          "concord": 10
+        }
+      },
+      {
+        "key": "macedon_army",
+        "countries": [
+          "macedon"
+        ],
+        "type": "reforms",
+        "count": 9,
+        "reward": {
+          "glory": 12,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "epirus_pindus",
+        "countries": [
+          "epirus"
+        ],
+        "type": "own",
+        "list": [
+          "trikka",
+          "larissa"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "recruits": 200
+        }
+      },
+      {
+        "key": "epirus_gulf",
+        "countries": [
+          "epirus"
+        ],
+        "type": "own",
+        "list": [
+          "naupaktos",
+          "patrai"
+        ],
+        "count": 2,
+        "reward": {
+          "glory": 12,
+          "gold": 80
+        }
+      },
+      {
+        "key": "epirus_oracle",
+        "countries": [
+          "epirus"
+        ],
+        "type": "piety",
+        "count": 85,
+        "reward": {
+          "glory": 10,
+          "concord": 12
+        }
+      },
+      {
+        "key": "epirus_towns",
+        "countries": [
+          "epirus"
+        ],
+        "type": "great_works",
+        "count": 4,
+        "reward": {
+          "glory": 12,
+          "influence": 10
+        }
+      },
+      {
+        "key": "land_8",
+        "type": "cities",
+        "count": 8,
+        "reward": {
+          "glory": 10,
+          "influence": 10
+        }
+      },
+      {
+        "key": "land_12",
+        "type": "cities",
+        "count": 12,
+        "reward": {
+          "glory": 16,
+          "influence": 15
+        }
+      },
+      {
+        "key": "capitals_3",
+        "type": "capitals",
+        "count": 3,
+        "reward": {
+          "glory": 14,
+          "concord": 10
+        }
+      },
+      {
+        "key": "reforms_7",
+        "type": "reforms",
+        "count": 7,
+        "reward": {
+          "glory": 10,
+          "influence": 8
+        }
+      },
+      {
+        "key": "great_works_4",
+        "type": "great_works",
+        "count": 4,
+        "reward": {
+          "glory": 10,
+          "concord": 8
+        }
+      },
+      {
+        "key": "flourishing_5",
+        "type": "flourishing",
+        "count": 5,
+        "reward": {
+          "glory": 10,
+          "gold": 60
+        }
+      },
+      {
+        "key": "trades_4",
+        "type": "trades",
+        "count": 4,
+        "reward": {
+          "glory": 8,
+          "gold": 60
+        }
+      },
+      {
+        "key": "alliances_2",
+        "type": "alliances",
+        "count": 2,
+        "reward": {
+          "glory": 8,
+          "influence": 10
+        }
+      },
+      {
+        "key": "concord_85",
+        "type": "concord",
+        "count": 85,
+        "reward": {
+          "glory": 10,
+          "influence": 10
+        }
+      },
+      {
+        "key": "victories_12",
+        "type": "victories",
+        "count": 12,
+        "reward": {
+          "glory": 8,
+          "recruits": 150
+        }
+      },
+      {
+        "key": "treasury_400",
+        "type": "treasury",
+        "count": 400,
+        "reward": {
+          "glory": 8,
+          "reform_points": 15
+        }
+      }
+    ],
+    "events": [
+      {
+        "key": "scandal",
+        "person": true,
+        "choices": [
+          {
+            "favour": -12,
+            "concord": 6,
+            "rivals": 3
+          },
+          {
+            "favour": 10,
+            "concord": -7,
+            "gold": -15
+          },
+          {
+            "favour": -20,
+            "gold": 45,
+            "rivals": -2
+          }
+        ]
+      },
+      {
+        "key": "feast",
+        "choices": [
+          {
+            "favour": 8,
+            "house_influence": 8,
+            "city_loyalty": 12,
+            "rivals": -3
+          },
+          {
+            "gold": -25,
+            "concord": 5,
+            "city_loyalty": 10
+          },
+          {
+            "favour": -8,
+            "influence": 3
+          }
+        ]
+      },
+      {
+        "key": "duel",
+        "person": true,
+        "favour_max": 60,
+        "choices": [
+          {
+            "favour": -10,
+            "rivals": 6,
+            "concord": 3
+          },
+          {
+            "gold": -30,
+            "concord": 7
+          },
+          {
+            "concord": -10,
+            "house_influence": 4
+          }
+        ]
+      },
+      {
+        "key": "omen",
+        "choices": [
+          {
+            "gold": -30,
+            "piety": 15
+          },
+          {
+            "piety": -10,
+            "reform_points": 5
+          },
+          {
+            "favour": -15,
+            "rivals": 4,
+            "piety": 4
+          }
+        ]
+      },
+      {
+        "key": "harvest",
+        "choices": [
+          {
+            "grain": 25
+          },
+          {
+            "gold": 35
+          },
+          {
+            "loyalty": 4,
+            "concord": 3
+          }
+        ]
+      },
+      {
+        "key": "bad_harvest",
+        "choices": [
+          {
+            "gold": -35,
+            "loyalty": 1
+          },
+          {
+            "grain": -10,
+            "loyalty": -4
+          },
+          {
+            "favour": -14,
+            "loyalty": 3
+          }
+        ]
+      },
+      {
+        "key": "young_talent",
+        "person": true,
+        "choices": [
+          {
+            "gold": -20,
+            "command": 1,
+            "favour": 5
+          },
+          {
+            "command": 1,
+            "favour": -4
+          },
+          {
+            "favour": -8
+          }
+        ]
+      },
+      {
+        "key": "veterans",
+        "war": 0,
+        "min_season": 6,
+        "choices": [
+          {
+            "gold": -30,
+            "recruits": 80,
+            "city_loyalty": 10
+          },
+          {
+            "favour": -16,
+            "recruits": 80,
+            "concord": 2
+          },
+          {
+            "concord": -8
+          }
+        ]
+      },
+      {
+        "key": "foreign_envoys",
+        "choices": [
+          {
+            "gold": 25,
+            "city_prosperity": 12,
+            "piety": -5
+          },
+          {
+            "gold": 45,
+            "city_prosperity": 3
+          },
+          {
+            "concord": 4,
+            "city_prosperity": -4
+          }
+        ]
+      },
+      {
+        "key": "war_weariness",
+        "war": 1,
+        "min_season": 5,
+        "choices": [
+          {
+            "gold": -35,
+            "loyalty": 3,
+            "concord": 4
+          },
+          {
+            "influence": -4,
+            "concord": 3
+          },
+          {
+            "loyalty": -5,
+            "concord": -4,
+            "recruits": 40
+          }
+        ]
+      },
+      {
+        "key": "war_loot",
+        "war": 1,
+        "choices": [
+          {
+            "gold": 40,
+            "favour": -10
+          },
+          {
+            "favour": 14,
+            "house_influence": 4,
+            "rivals": -4
+          },
+          {
+            "recruits": 70,
+            "concord": 4
+          }
+        ]
+      },
+      {
+        "key": "debt",
+        "min_season": 6,
+        "choices": [
+          {
+            "favour": -20,
+            "loyalty": 6,
+            "concord": 4
+          },
+          {
+            "gold": -45,
+            "loyalty": 4,
+            "favour": 6
+          },
+          {
+            "favour": 8,
+            "loyalty": -5
+          }
+        ]
+      },
+      {
+        "key": "philosopher",
+        "min_season": 4,
+        "choices": [
+          {
+            "reform_points": 15,
+            "piety": -8
+          },
+          {
+            "reform_points": 6
+          },
+          {
+            "piety": 10,
+            "reform_points": -3
+          }
+        ]
+      },
+      {
+        "key": "plague",
+        "min_season": 8,
+        "weight": 5,
+        "choices": [
+          {
+            "city_prosperity": -25,
+            "city_loyalty": -8
+          },
+          {
+            "gold": -45,
+            "city_prosperity": -8,
+            "concord": 3
+          },
+          {
+            "piety": 8,
+            "prosperity": -8
+          }
+        ]
+      },
+      {
+        "key": "dowry",
+        "favour_min": 40,
+        "choices": [
+          {
+            "concord": 9,
+            "house_influence": 7
+          },
+          {
+            "gold": 30,
+            "favour": -4
+          },
+          {
+            "favour": -12,
+            "concord": -4,
+            "influence": 4
+          }
+        ]
+      },
+      {
+        "key": "assassins",
+        "person": true,
+        "favour_max": 35,
+        "min_season": 6,
+        "weight": 6,
+        "choices": [
+          {
+            "death": 1,
+            "favour": -15,
+            "concord": -8,
+            "house_influence": -12
+          },
+          {
+            "influence": -5,
+            "favour": -8,
+            "house_influence": -8
+          },
+          {
+            "favour": 12,
+            "concord": -2
+          }
+        ]
+      },
+      {
+        "key": "games",
+        "min_season": 3,
+        "choices": [
+          {
+            "gold": -40,
+            "concord": 8,
+            "loyalty": 3
+          },
+          {
+            "gold": -15,
+            "city_loyalty": 8
+          },
+          {
+            "city_loyalty": -5
+          }
+        ]
+      },
+      {
+        "key": "mercenaries",
+        "war": 1,
+        "choices": [
+          {
+            "gold": -40,
+            "recruits": 160
+          },
+          {
+            "recruits": 110,
+            "house_influence": 10
+          },
+          {}
+        ]
+      },
+      {
+        "key": "border_quarrel",
+        "war": 2,
+        "choices": [
+          {
+            "influence": 4,
+            "favour": -6
+          },
+          {
+            "recruits": 60,
+            "favour": 8,
+            "city_prosperity": -6
+          },
+          {
+            "gold": -20,
+            "concord": 4
+          }
+        ]
+      },
+      {
+        "key": "reformer",
+        "concord_min": 55,
+        "min_season": 5,
+        "choices": [
+          {
+            "reform_points": 20,
+            "concord": -5
+          },
+          {
+            "influence": 8
+          },
+          {
+            "concord": 4
+          }
+        ]
+      },
+      {
+        "key": "discord",
+        "concord_max": 40,
+        "choices": [
+          {
+            "concord": 10,
+            "favour": 12,
+            "house_influence": 8,
+            "rivals": -4
+          },
+          {
+            "gold": -60,
+            "concord": 12,
+            "rivals": 4,
+            "favour": 4
+          },
+          {
+            "concord": -5,
+            "influence": 8,
+            "rivals": -6,
+            "favour": -6
+          }
+        ]
+      },
+      {
+        "key": "treasure",
+        "weight": 6,
+        "choices": [
+          {
+            "gold": 60
+          },
+          {
+            "piety": 20
+          },
+          {
+            "gold": 20,
+            "loyalty": 4
+          }
+        ]
+      },
+      {
+        "key": "chief_challenge",
+        "governments": [
+          "kingdom",
+          "league"
+        ],
+        "person": true,
+        "choices": [
+          {
+            "concord": 6,
+            "favour": -10,
+            "glory": 1
+          },
+          {
+            "favour": 14,
+            "house_influence": 10
+          },
+          {
+            "concord": -7,
+            "favour": -5
+          }
+        ]
+      },
+      {
+        "key": "tribunes",
+        "governments": [
+          "democracy"
+        ],
+        "choices": [
+          {
+            "loyalty": 6,
+            "rivals": -5,
+            "favour": -5
+          },
+          {
+            "influence": -5,
+            "loyalty": 3
+          },
+          {
+            "loyalty": -7,
+            "rivals": 4,
+            "favour": 4
+          }
+        ]
+      },
+      {
+        "key": "grain_ring",
+        "min_season": 4,
+        "choices": [
+          {
+            "gold": 30,
+            "loyalty": -3,
+            "next": "grain_riot",
+            "after": 2
+          },
+          {
+            "gold": -25,
+            "loyalty": 2
+          },
+          {
+            "favour": -12,
+            "concord": 3,
+            "next": "grain_trial",
+            "after": 2
+          }
+        ]
+      },
+      {
+        "key": "grain_riot",
+        "weight": 0,
+        "choices": [
+          {
+            "gold": -30,
+            "city_loyalty": 8
+          },
+          {
+            "city_loyalty": -15,
+            "concord": -5,
+            "influence": 3
+          },
+          {
+            "favour": -18,
+            "loyalty": 4,
+            "house_influence": -6
+          }
+        ]
+      },
+      {
+        "key": "grain_trial",
+        "weight": 0,
+        "person": true,
+        "choices": [
+          {
+            "favour": -10,
+            "loyalty": 4,
+            "house_influence": -8
+          },
+          {
+            "gold": 45,
+            "concord": -4,
+            "favour": 4
+          }
+        ]
+      },
+      {
+        "key": "prophet",
+        "min_season": 3,
+        "choices": [
+          {
+            "piety": 8,
+            "reform_points": -3,
+            "next": "prophet_power",
+            "after": 3
+          },
+          {
+            "city_loyalty": -6,
+            "concord": 2
+          },
+          {
+            "influence": -4,
+            "piety": 4,
+            "next": "prophet_temple",
+            "after": 3
+          }
+        ]
+      },
+      {
+        "key": "prophet_power",
+        "weight": 0,
+        "choices": [
+          {
+            "loyalty": 5,
+            "rivals": -5,
+            "favour": -5
+          },
+          {
+            "concord": -6,
+            "influence": 4
+          },
+          {
+            "gold": -25,
+            "piety": 12
+          }
+        ]
+      },
+      {
+        "key": "prophet_temple",
+        "weight": 0,
+        "choices": [
+          {
+            "piety": 12,
+            "city_prosperity": 6
+          },
+          {
+            "reform_points": 8,
+            "piety": -4
+          }
+        ]
+      },
+      {
+        "key": "hostage",
+        "person": true,
+        "min_season": 3,
+        "choices": [
+          {
+            "gold": -30,
+            "favour": 10,
+            "next": "hostage_return",
+            "after": 2
+          },
+          {
+            "favour": -15
+          },
+          {
+            "recruits": -40,
+            "next": "pirate_raid",
+            "after": 2
+          }
+        ]
+      },
+      {
+        "key": "hostage_return",
+        "weight": 0,
+        "person": true,
+        "choices": [
+          {
+            "command": 2,
+            "favour": 6,
+            "gold": -15
+          },
+          {
+            "favour": -6,
+            "concord": 3
+          },
+          {
+            "house_influence": 6,
+            "influence": 2
+          }
+        ]
+      },
+      {
+        "key": "pirate_raid",
+        "weight": 0,
+        "person": true,
+        "choices": [
+          {
+            "glory": 2,
+            "gold": 35
+          },
+          {
+            "favour": 12,
+            "command": 1
+          },
+          {
+            "city_prosperity": 12
+          }
+        ]
+      },
+      {
+        "key": "canal",
+        "min_season": 5,
+        "choices": [
+          {
+            "gold": -40,
+            "next": "canal_done",
+            "after": 6
+          },
+          {
+            "house_influence": 8,
+            "favour": 6,
+            "next": "canal_private",
+            "after": 6
+          },
+          {
+            "favour": -4
+          }
+        ]
+      },
+      {
+        "key": "canal_done",
+        "weight": 0,
+        "choices": [
+          {
+            "city_prosperity": 30,
+            "loyalty": 2
+          },
+          {
+            "city_prosperity": 20,
+            "gold": 50
+          }
+        ]
+      },
+      {
+        "key": "canal_private",
+        "weight": 0,
+        "choices": [
+          {
+            "city_prosperity": 15,
+            "house_influence": 8
+          },
+          {
+            "gold": -30,
+            "city_prosperity": 25
+          },
+          {
+            "favour": -20,
+            "city_prosperity": 20,
+            "concord": -3
+          }
+        ]
+      },
+      {
+        "key": "bad_coin",
+        "min_season": 5,
+        "choices": [
+          {
+            "gold": 60,
+            "next": "coin_crisis",
+            "after": 4
+          },
+          {
+            "favour": -4,
+            "concord": 2
+          }
+        ]
+      },
+      {
+        "key": "coin_crisis",
+        "weight": 0,
+        "choices": [
+          {
+            "gold": -50,
+            "prosperity": 4
+          },
+          {
+            "prosperity": -10,
+            "loyalty": -3
+          },
+          {
+            "favour": -14,
+            "gold": -20,
+            "prosperity": -3
+          }
+        ]
+      }
+    ],
+    "names": {
+      "ionian": {
+        "en": [
+          "Kallistratos",
+          "Timotheos",
+          "Chabrias",
+          "Iphikrates",
+          "Konon",
+          "Xenokles",
+          "Demosthenes",
+          "Lysias",
+          "Phokion",
+          "Kephalos",
+          "Androtion",
+          "Leosthenes"
+        ],
+        "ru": [
+          "Каллистрат",
+          "Тимофей",
+          "Хабрий",
+          "Ификрат",
+          "Конон",
+          "Ксенокл",
+          "Демосфен",
+          "Лисий",
+          "Фокион",
+          "Кефал",
+          "Андротион",
+          "Леосфен"
+        ]
+      },
+      "dorian": {
+        "en": [
+          "Nikostratos",
+          "Aristomachos",
+          "Pythion",
+          "Damokles",
+          "Timophanes",
+          "Timoleon",
+          "Phaeax",
+          "Kypselos",
+          "Arkhias",
+          "Eudamos",
+          "Perillos",
+          "Sosikles"
+        ],
+        "ru": [
+          "Никострат",
+          "Аристомах",
+          "Пифион",
+          "Дамокл",
+          "Тимофан",
+          "Тимолеонт",
+          "Феак",
+          "Кипсел",
+          "Архий",
+          "Эвдам",
+          "Перилл",
+          "Сосикл"
+        ]
+      },
+      "laconian": {
+        "en": [
+          "Agesilaos",
+          "Archidamos",
+          "Antalkidas",
+          "Kleombrotos",
+          "Kleomenes",
+          "Lysandros",
+          "Brasidas",
+          "Phoibidas",
+          "Sphodrias",
+          "Etymokles",
+          "Gylippos",
+          "Klearchos"
+        ],
+        "ru": [
+          "Агесилай",
+          "Архидам",
+          "Анталкид",
+          "Клеомброт",
+          "Клеомен",
+          "Лисандр",
+          "Брасид",
+          "Фебид",
+          "Сфодрий",
+          "Этимокл",
+          "Гилипп",
+          "Клеарх"
+        ]
+      },
+      "boeotian": {
+        "en": [
+          "Epameinondas",
+          "Pelopidas",
+          "Gorgidas",
+          "Pammenes",
+          "Daiphantos",
+          "Iolaidas",
+          "Ismenias",
+          "Melon",
+          "Charon",
+          "Damokleidas",
+          "Theopompos",
+          "Kaphisias"
+        ],
+        "ru": [
+          "Эпаминонд",
+          "Пелопид",
+          "Горгид",
+          "Паммен",
+          "Даифант",
+          "Иолаид",
+          "Исмений",
+          "Мелон",
+          "Харон",
+          "Дамоклид",
+          "Феопомп",
+          "Кафисий"
+        ]
+      },
+      "thessalian": {
+        "en": [
+          "Iason",
+          "Alexandros",
+          "Polydoros",
+          "Polyphron",
+          "Aleuas",
+          "Medios",
+          "Eurylochos",
+          "Daochos",
+          "Echekrates",
+          "Skopas",
+          "Thrasydaios",
+          "Simos"
+        ],
+        "ru": [
+          "Ясон",
+          "Александр",
+          "Полидор",
+          "Полифрон",
+          "Алев",
+          "Медий",
+          "Эврилох",
+          "Даох",
+          "Эхекрат",
+          "Скопас",
+          "Фрасидей",
+          "Сим"
+        ]
+      },
+      "macedonian": {
+        "en": [
+          "Philippos",
+          "Perdikkas",
+          "Amyntas",
+          "Alexandros",
+          "Parmenion",
+          "Antipatros",
+          "Attalos",
+          "Krateros",
+          "Ptolemaios",
+          "Koinos",
+          "Kleitos",
+          "Philotas"
+        ],
+        "ru": [
+          "Филипп",
+          "Пердикка",
+          "Аминта",
+          "Александр",
+          "Парменион",
+          "Антипатр",
+          "Аттал",
+          "Кратер",
+          "Птолемей",
+          "Кен",
+          "Клит",
+          "Филота"
+        ]
+      },
+      "epirote": {
+        "en": [
+          "Neoptolemos",
+          "Arybbas",
+          "Alketas",
+          "Tharyps",
+          "Pyrrhos",
+          "Aiakides",
+          "Molossos",
+          "Helenos",
+          "Admetos",
+          "Leonnatos",
+          "Glaukias",
+          "Sabylinthos"
+        ],
+        "ru": [
+          "Неоптолем",
+          "Арибба",
+          "Алкета",
+          "Фарип",
+          "Пирр",
+          "Эакид",
+          "Молосс",
+          "Гелен",
+          "Адмет",
+          "Леоннат",
+          "Главкий",
+          "Сабилинф"
+        ]
+      }
+    },
+    "leaders": {
+      "authority_base": 25,
+      "authority_start": 30,
+      "ruler_morale": 4
+    }
+  },
+  "diplomacy": {
+    "threat_city": 15,
+    "threat_capital": 10,
+    "threat_unjust_war": 15,
+    "threat_vassal": 15,
+    "threat_decay": 2,
+    "threat_decay_war": 0,
+    "coalition_from": 32,
+    "coalition_until": 18,
+    "coalition_min": 2,
+    "coalition_ratio": 100,
+    "pact_influence": 3,
+    "pact_relation": 0,
+    "pact_seasons": 8,
+    "guarantee_influence": 4,
+    "guarantee_seasons": 8,
+    "gift_gold": 20,
+    "gift_from": 150,
+    "gift_relation": 12,
+    "gift_calm": 8,
+    "vassal_cities": 4,
+    "vassal_cost": 30,
+    "vassal_tribute_pct": 15,
+    "vassal_influence": 10,
+    "vassal_relation": 50,
+    "vassal_ratio": 250,
+    "vassal_glory": 6,
+    "vassal_season_glory": 1,
+    "vassal_relation_bonus": 10,
+    "freedom_relation": 0,
+    "peace_gold": 30,
+    "peace_gold_pct": 20,
+    "peace_gold_cost": 15,
+    "gift_pct": 15,
+    "giant_pct": 140,
+    "giant_step": 2
+  },
+  "ai_styles": [
+    {
+      "key": "conqueror",
+      "attack_ratio": 118,
+      "war_ratio": 135,
+      "war_relation": 25,
+      "max_wars": 2,
+      "war_exhaustion_limit": 3,
+      "peace_exhaustion": 4,
+      "garrison": 0,
+      "capital_value": 30,
+      "weak_value": 4,
+      "regiments_per_province": 210,
+      "gold_reserve": 8,
+      "trades": 1,
+      "claims": false,
+      "battle": "flank",
+      "build": [
+        "farm",
+        "barracks",
+        "market",
+        "roads",
+        "temple_mars",
+        "workshop",
+        "walls"
+      ],
+      "units": [
+        "base:swordsmen",
+        "base:spearmen",
+        "base:spartiates",
+        "base:companions",
+        "base:light_cavalry",
+        "base:light_infantry",
+        "base:javelineers",
+        "base:swordsmen",
+        "base:heavy_infantry",
+        "base:spearmen",
+        "base:slingers"
+      ],
+      "god": "mars",
+      "reforms": [
+        "drill",
+        "military_roads",
+        "professional_army",
+        "census",
+        "veterans",
+        "coinage",
+        "siegecraft"
+      ],
+      "laws": [
+        "army:paid",
+        "land:land_limit",
+        "citizens:closed"
+      ],
+      "pacts": 1,
+      "vassals": true
+    },
+    {
+      "key": "raider",
+      "attack_ratio": 112,
+      "war_ratio": 98,
+      "war_relation": 40,
+      "max_wars": 1,
+      "war_exhaustion_limit": 4,
+      "opportunism": 20,
+      "peace_exhaustion": 5,
+      "garrison": 20,
+      "capital_value": 10,
+      "weak_value": 16,
+      "regiments_per_province": 235,
+      "gold_reserve": 4,
+      "battle": "attack",
+      "build": [
+        "farm",
+        "market",
+        "barracks",
+        "workshop",
+        "temple_jupiter",
+        "roads",
+        "theatre"
+      ],
+      "units": [
+        "base:peltasts",
+        "base:swordsmen",
+        "base:thessalian_cavalry",
+        "base:shock_cavalry",
+        "base:light_cavalry",
+        "base:peltasts",
+        "base:shock_cavalry",
+        "base:javelineers",
+        "base:militia"
+      ],
+      "god": "jupiter",
+      "reforms": [
+        "drill",
+        "census",
+        "military_roads",
+        "professional_army",
+        "veterans",
+        "crop_rotation",
+        "coinage"
+      ],
+      "laws": [
+        "army:levy",
+        "land:land_limit",
+        "constitution:league"
+      ],
+      "pacts": 0,
+      "trades": 3
+    },
+    {
+      "key": "merchant",
+      "attack_ratio": 125,
+      "war_ratio": 140,
+      "war_relation": 10,
+      "max_wars": 1,
+      "war_exhaustion_limit": 1,
+      "peace_exhaustion": 4,
+      "garrison": 30,
+      "capital_value": 30,
+      "weak_value": 0,
+      "regiments_per_province": 180,
+      "gold_reserve": 12,
+      "trades": 2,
+      "alliances": 1,
+      "embassies": true,
+      "battle": "flank",
+      "build": [
+        "market",
+        "port",
+        "workshop",
+        "temple_mercury",
+        "roads",
+        "farm",
+        "academy",
+        "theatre",
+        "walls"
+      ],
+      "units": [
+        "base:spearmen",
+        "base:light_cavalry",
+        "base:javelineers",
+        "base:pikemen",
+        "base:spearmen",
+        "base:shock_cavalry",
+        "base:archers"
+      ],
+      "god": "mercury",
+      "reforms": [
+        "coinage",
+        "navigation",
+        "crop_rotation",
+        "engineering",
+        "land_survey",
+        "priesthood",
+        "census",
+        "citizenship",
+        "public_games"
+      ],
+      "tall": true,
+      "laws": [
+        "trade:free_ports",
+        "courts:written",
+        "faith:free_worship",
+        "citizens:allies"
+      ],
+      "pacts": 3,
+      "guarantees": true,
+      "vassals": true,
+      "careful": true
+    },
+    {
+      "key": "guardian",
+      "attack_ratio": 160,
+      "war_ratio": 130,
+      "war_relation": 0,
+      "max_wars": 1,
+      "war_exhaustion_limit": 1,
+      "peace_exhaustion": 4,
+      "garrison": 45,
+      "capital_value": 15,
+      "weak_value": 0,
+      "regiments_per_province": 160,
+      "gold_reserve": 15,
+      "trades": 1,
+      "alliances": 2,
+      "battle": "standard",
+      "build": [
+        "walls",
+        "temple_minerva",
+        "farm",
+        "aqueduct",
+        "market",
+        "theatre",
+        "academy",
+        "barracks",
+        "roads"
+      ],
+      "units": [
+        "base:spearmen",
+        "base:archers",
+        "base:heavy_infantry",
+        "base:spearmen",
+        "base:slingers",
+        "base:war_dogs",
+        "base:javelineers"
+      ],
+      "god": "minerva",
+      "reforms": [
+        "crop_rotation",
+        "priesthood",
+        "engineering",
+        "census",
+        "citizenship",
+        "tolerance",
+        "public_games",
+        "drill",
+        "siegecraft"
+      ],
+      "tall": true,
+      "laws": [
+        "faith:state_cult",
+        "land:great_estates",
+        "courts:written"
+      ],
+      "pacts": 2,
+      "guarantees": true,
+      "careful": true
+    },
+    {
+      "key": "schemer",
+      "attack_ratio": 120,
+      "war_ratio": 95,
+      "war_relation": 35,
+      "max_wars": 2,
+      "war_exhaustion_limit": 3,
+      "opportunism": 45,
+      "peace_exhaustion": 5,
+      "garrison": 20,
+      "capital_value": 25,
+      "weak_value": 8,
+      "regiments_per_province": 230,
+      "gold_reserve": 8,
+      "trades": 2,
+      "alliances": 2,
+      "embassies": true,
+      "claims": true,
+      "battle": "flank",
+      "build": [
+        "market",
+        "temple_ceres",
+        "farm",
+        "barracks",
+        "roads",
+        "academy",
+        "theatre",
+        "workshop",
+        "walls"
+      ],
+      "units": [
+        "base:swordsmen",
+        "base:light_infantry",
+        "base:argive_thousand",
+        "base:light_cavalry",
+        "base:spearmen",
+        "base:javelineers",
+        "base:militia"
+      ],
+      "god": "ceres",
+      "reforms": [
+        "census",
+        "coinage",
+        "priesthood",
+        "drill",
+        "citizenship",
+        "public_games",
+        "tolerance",
+        "military_roads",
+        "professional_army"
+      ],
+      "laws": [
+        "courts:debt_relief",
+        "trade:tolls",
+        "citizens:allies",
+        "constitution:oligarchy"
+      ],
+      "pacts": 1,
+      "vassals": true
+    },
+    {
+      "key": "consular",
+      "attack_ratio": 125,
+      "war_ratio": 135,
+      "war_relation": 10,
+      "max_wars": 1,
+      "war_exhaustion_limit": 3,
+      "peace_exhaustion": 5,
+      "garrison": 25,
+      "capital_value": 30,
+      "weak_value": 4,
+      "regiments_per_province": 190,
+      "gold_reserve": 12,
+      "trades": 2,
+      "claims": true,
+      "battle": "flank",
+      "build": [
+        "farm",
+        "barracks",
+        "roads",
+        "market",
+        "temple_jupiter",
+        "walls",
+        "workshop",
+        "theatre",
+        "academy"
+      ],
+      "units": [
+        "base:swordsmen",
+        "base:heavy_infantry",
+        "base:sacred_band",
+        "base:spearmen",
+        "base:javelineers",
+        "base:light_cavalry",
+        "base:heavy_infantry",
+        "base:swordsmen",
+        "base:slingers"
+      ],
+      "god": "jupiter",
+      "reforms": [
+        "drill",
+        "census",
+        "crop_rotation",
+        "coinage",
+        "citizenship",
+        "military_roads",
+        "professional_army",
+        "engineering",
+        "land_survey"
+      ],
+      "alliances": 1,
+      "embassies": true,
+      "laws": [
+        "land:land_limit",
+        "courts:written",
+        "citizens:allies",
+        "army:paid"
+      ],
+      "pacts": 1,
+      "vassals": true,
+      "careful": true
+    }
+  ],
+  "unit_types": {
+    "base:militia": {
+      "men": 100,
+      "attack_milli": 6000,
+      "defense_milli": 5000,
+      "start_morale_milli": 45000,
+      "speed_mm_per_tick": 70,
+      "traits": [],
+      "tactics_role": "",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 60,
+      "discipline": 25,
+      "stamina": 90,
+      "agility": 100,
+      "cost_gold_milli": 18000,
+      "upkeep_gold_milli": 1000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {}
+    },
+    "base:light_infantry": {
+      "men": 100,
+      "attack_milli": 8000,
+      "defense_milli": 7000,
+      "start_morale_milli": 58000,
+      "speed_mm_per_tick": 90,
+      "traits": [],
+      "tactics_role": "light_infantry",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 15,
+      "mass": 70,
+      "discipline": 50,
+      "stamina": 130,
+      "agility": 130,
+      "rough_pct": 20,
+      "cost_gold_milli": 28000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:swordsmen": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 7000,
+      "start_morale_milli": 65000,
+      "speed_mm_per_tick": 75,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 2000,
+      "pierce_milli": 2000,
+      "charge_pct": 10,
+      "mass": 90,
+      "discipline": 60,
+      "stamina": 110,
+      "agility": 100,
+      "cost_gold_milli": 40000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:spearmen": {
+      "men": 100,
+      "attack_milli": 8000,
+      "defense_milli": 9000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 65,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 1000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 100,
+      "discipline": 60,
+      "stamina": 100,
+      "agility": 90,
+      "cost_gold_milli": 32000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:heavy_infantry": {
+      "men": 100,
+      "attack_milli": 13000,
+      "defense_milli": 9000,
+      "start_morale_milli": 75000,
+      "speed_mm_per_tick": 55,
+      "traits": [],
+      "tactics_role": "heavy_infantry",
+      "armour_milli": 5000,
+      "pierce_milli": 3000,
+      "charge_pct": 0,
+      "mass": 130,
+      "discipline": 75,
+      "stamina": 85,
+      "agility": 80,
+      "cost_gold_milli": 60000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "workshop",
+        "goods": "iron"
+      }
+    },
+    "base:pikemen": {
+      "men": 100,
+      "attack_milli": 10000,
+      "defense_milli": 9000,
+      "start_morale_milli": 68000,
+      "speed_mm_per_tick": 50,
+      "traits": [
+        "pike"
+      ],
+      "tactics_role": "pikemen",
+      "armour_milli": 2000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 150,
+      "discipline": 70,
+      "stamina": 85,
+      "agility": 60,
+      "cost_gold_milli": 52000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "reform": "drill"
+      }
+    },
+    "base:slingers": {
+      "men": 80,
+      "attack_milli": 5000,
+      "defense_milli": 4000,
+      "start_morale_milli": 45000,
+      "speed_mm_per_tick": 85,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "slingers",
+      "volley": {
+        "range_mm": 70000,
+        "power_milli": 7000,
+        "volleys": 10,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 40,
+      "discipline": 35,
+      "stamina": 100,
+      "agility": 110,
+      "cost_gold_milli": 24000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {}
+    },
+    "base:archers": {
+      "men": 80,
+      "attack_milli": 6000,
+      "defense_milli": 5000,
+      "start_morale_milli": 50000,
+      "speed_mm_per_tick": 80,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "archers",
+      "volley": {
+        "range_mm": 100000,
+        "power_milli": 8000,
+        "volleys": 12,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 1000,
+      "charge_pct": 0,
+      "mass": 45,
+      "discipline": 45,
+      "stamina": 100,
+      "agility": 100,
+      "cost_gold_milli": 36000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:javelineers": {
+      "men": 80,
+      "attack_milli": 7000,
+      "defense_milli": 5000,
+      "start_morale_milli": 52000,
+      "speed_mm_per_tick": 92,
+      "traits": [
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "javelins",
+      "volley": {
+        "range_mm": 45000,
+        "power_milli": 13000,
+        "volleys": 5,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 5000,
+      "charge_pct": 0,
+      "mass": 50,
+      "discipline": 45,
+      "stamina": 120,
+      "agility": 130,
+      "cost_gold_milli": 30000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks"
+      }
+    },
+    "base:light_cavalry": {
+      "men": 60,
+      "attack_milli": 10000,
+      "defense_milli": 7000,
+      "start_morale_milli": 62000,
+      "speed_mm_per_tick": 160,
+      "traits": [
+        "cavalry"
+      ],
+      "tactics_role": "light_cavalry",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 60,
+      "mass": 90,
+      "discipline": 50,
+      "stamina": 120,
+      "agility": 130,
+      "cost_gold_milli": 48000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "goods": "horses"
+      }
+    },
+    "base:shock_cavalry": {
+      "men": 60,
+      "attack_milli": 17000,
+      "defense_milli": 8000,
+      "start_morale_milli": 74000,
+      "speed_mm_per_tick": 135,
+      "traits": [
+        "cavalry",
+        "shock_cavalry"
+      ],
+      "tactics_role": "heavy_cavalry",
+      "armour_milli": 2000,
+      "pierce_milli": 3000,
+      "charge_pct": 120,
+      "mass": 150,
+      "discipline": 65,
+      "stamina": 90,
+      "agility": 80,
+      "cost_gold_milli": 70000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "goods": "horses"
+      }
+    },
+    "base:horse_archers": {
+      "men": 60,
+      "attack_milli": 6000,
+      "defense_milli": 4000,
+      "start_morale_milli": 55000,
+      "speed_mm_per_tick": 165,
+      "traits": [
+        "cavalry",
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "horse_archers",
+      "volley": {
+        "range_mm": 75000,
+        "power_milli": 9000,
+        "volleys": 14,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 80,
+      "discipline": 45,
+      "stamina": 130,
+      "agility": 150,
+      "cost_gold_milli": 60000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 3,
+        "goods": "horses"
+      }
+    },
+    "base:war_elephants": {
+      "men": 30,
+      "attack_milli": 40000,
+      "defense_milli": 24000,
+      "start_morale_milli": 65000,
+      "speed_mm_per_tick": 85,
+      "traits": [
+        "elephant"
+      ],
+      "tactics_role": "elephants",
+      "armour_milli": 6000,
+      "pierce_milli": 6000,
+      "charge_pct": 60,
+      "mass": 500,
+      "discipline": 30,
+      "stamina": 90,
+      "agility": 50,
+      "cost_gold_milli": 120000,
+      "upkeep_gold_milli": 9000,
+      "grain_milli": 5000,
+      "seasons": 2,
+      "experience": 20,
+      "mercenary": true,
+      "needs": {
+        "via": "ionian"
+      }
+    },
+    "base:war_dogs": {
+      "men": 60,
+      "attack_milli": 12000,
+      "defense_milli": 5000,
+      "start_morale_milli": 62000,
+      "speed_mm_per_tick": 140,
+      "traits": [
+        "dogs"
+      ],
+      "tactics_role": "dogs",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 90,
+      "mass": 50,
+      "discipline": 20,
+      "stamina": 110,
+      "agility": 150,
+      "cost_gold_milli": 28000,
+      "upkeep_gold_milli": 1000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "epirote"
+        ]
+      }
+    },
+    "base:bodyguard": {
+      "men": 60,
+      "attack_milli": 18000,
+      "defense_milli": 13000,
+      "start_morale_milli": 92000,
+      "speed_mm_per_tick": 70,
+      "traits": [
+        "guard"
+      ],
+      "tactics_role": "guard",
+      "armour_milli": 5000,
+      "pierce_milli": 4000,
+      "charge_pct": 20,
+      "mass": 120,
+      "discipline": 95,
+      "stamina": 110,
+      "agility": 90,
+      "cost_gold_milli": 80000,
+      "upkeep_gold_milli": 7000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "experience": 25,
+      "needs": {
+        "building": "barracks",
+        "level": 3
+      }
+    },
+    "base:engineers": {
+      "men": 50,
+      "attack_milli": 5000,
+      "defense_milli": 5000,
+      "start_morale_milli": 50000,
+      "speed_mm_per_tick": 60,
+      "traits": [],
+      "tactics_role": "engineers",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 50,
+      "discipline": 50,
+      "stamina": 100,
+      "agility": 80,
+      "siege": 2,
+      "cost_gold_milli": 45000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "workshop",
+        "reform": "siegecraft"
+      }
+    },
+    "base:ballista": {
+      "men": 30,
+      "attack_milli": 2000,
+      "defense_milli": 3000,
+      "start_morale_milli": 50000,
+      "speed_mm_per_tick": 30,
+      "traits": [
+        "ranged",
+        "artillery"
+      ],
+      "tactics_role": "ballista",
+      "volley": {
+        "range_mm": 130000,
+        "power_milli": 38000,
+        "volleys": 15,
+        "interval_ticks": 160
+      },
+      "armour_milli": 0,
+      "pierce_milli": 8000,
+      "charge_pct": 0,
+      "mass": 60,
+      "discipline": 50,
+      "stamina": 100,
+      "agility": 50,
+      "siege": 1,
+      "cost_gold_milli": 75000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 1000,
+      "seasons": 2,
+      "needs": {
+        "building": "workshop",
+        "level": 2,
+        "reform": "siegecraft"
+      }
+    },
+    "base:hoplites": {
+      "men": 100,
+      "attack_milli": 9000,
+      "defense_milli": 9000,
+      "start_morale_milli": 64000,
+      "speed_mm_per_tick": 62,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 3000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 120,
+      "discipline": 70,
+      "stamina": 95,
+      "agility": 80,
+      "cost_gold_milli": 37000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:spearmen",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "laconian",
+          "boeotian",
+          "thessalian",
+          "macedonian",
+          "epirote"
+        ]
+      }
+    },
+    "base:peltasts": {
+      "men": 80,
+      "attack_milli": 8000,
+      "defense_milli": 6000,
+      "start_morale_milli": 56000,
+      "speed_mm_per_tick": 92,
+      "traits": [
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "javelins",
+      "volley": {
+        "range_mm": 48000,
+        "power_milli": 13000,
+        "volleys": 6,
+        "interval_ticks": 100
+      },
+      "armour_milli": 1000,
+      "pierce_milli": 5000,
+      "charge_pct": 0,
+      "mass": 55,
+      "discipline": 50,
+      "stamina": 120,
+      "agility": 130,
+      "cost_gold_milli": 32000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:javelineers",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "laconian",
+          "boeotian",
+          "thessalian",
+          "macedonian",
+          "epirote"
+        ]
+      }
+    },
+    "base:cretan_archers": {
+      "men": 80,
+      "attack_milli": 6000,
+      "defense_milli": 5000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 82,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "archers",
+      "volley": {
+        "range_mm": 115000,
+        "power_milli": 9000,
+        "volleys": 13,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 2000,
+      "charge_pct": 0,
+      "mass": 45,
+      "discipline": 60,
+      "stamina": 110,
+      "agility": 110,
+      "cost_gold_milli": 55000,
+      "upkeep_gold_milli": 5000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "experience": 40,
+      "mercenary": true,
+      "needs": {
+        "via": "ionian"
+      }
+    },
+    "base:scythian_archers": {
+      "men": 60,
+      "attack_milli": 7000,
+      "defense_milli": 4000,
+      "start_morale_milli": 60000,
+      "speed_mm_per_tick": 170,
+      "traits": [
+        "cavalry",
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "horse_archers",
+      "volley": {
+        "range_mm": 85000,
+        "power_milli": 10000,
+        "volleys": 16,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 1000,
+      "charge_pct": 0,
+      "mass": 80,
+      "discipline": 55,
+      "stamina": 135,
+      "agility": 160,
+      "cost_gold_milli": 70000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 1,
+      "experience": 40,
+      "mercenary": true,
+      "needs": {
+        "via": "ionian"
+      }
+    },
+    "base:spartiates": {
+      "men": 100,
+      "attack_milli": 12000,
+      "defense_milli": 12000,
+      "start_morale_milli": 92000,
+      "speed_mm_per_tick": 55,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 5000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 130,
+      "discipline": 95,
+      "stamina": 90,
+      "agility": 75,
+      "cost_gold_milli": 66000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "experience": 25,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "cultures": [
+          "laconian"
+        ]
+      }
+    },
+    "base:sacred_band": {
+      "men": 100,
+      "attack_milli": 13000,
+      "defense_milli": 11000,
+      "start_morale_milli": 90000,
+      "speed_mm_per_tick": 55,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 5000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 130,
+      "discipline": 90,
+      "stamina": 90,
+      "agility": 75,
+      "cost_gold_milli": 72000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "experience": 25,
+      "needs": {
+        "building": "barracks",
+        "level": 3,
+        "cultures": [
+          "boeotian"
+        ]
+      }
+    },
+    "base:argive_thousand": {
+      "men": 100,
+      "attack_milli": 10000,
+      "defense_milli": 10000,
+      "start_morale_milli": 74000,
+      "speed_mm_per_tick": 62,
+      "traits": [
+        "spearmen"
+      ],
+      "tactics_role": "spearmen",
+      "armour_milli": 3000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 120,
+      "discipline": 80,
+      "stamina": 95,
+      "agility": 80,
+      "cost_gold_milli": 50000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "cultures": [
+          "dorian"
+        ]
+      },
+      "experience": 20
+    },
+    "base:marines": {
+      "men": 100,
+      "attack_milli": 9500,
+      "defense_milli": 7500,
+      "start_morale_milli": 61000,
+      "speed_mm_per_tick": 92,
+      "traits": [],
+      "tactics_role": "light_infantry",
+      "armour_milli": 0,
+      "pierce_milli": 0,
+      "charge_pct": 20,
+      "mass": 70,
+      "discipline": 55,
+      "stamina": 135,
+      "agility": 130,
+      "rough_pct": 30,
+      "cost_gold_milli": 32000,
+      "upkeep_gold_milli": 2000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:light_infantry",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "ionian"
+        ]
+      }
+    },
+    "base:thessalian_cavalry": {
+      "men": 60,
+      "attack_milli": 18000,
+      "defense_milli": 8000,
+      "start_morale_milli": 78000,
+      "speed_mm_per_tick": 140,
+      "traits": [
+        "cavalry",
+        "shock_cavalry"
+      ],
+      "tactics_role": "heavy_cavalry",
+      "armour_milli": 2000,
+      "pierce_milli": 3000,
+      "charge_pct": 140,
+      "mass": 150,
+      "discipline": 55,
+      "stamina": 95,
+      "agility": 85,
+      "cost_gold_milli": 68000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "replaces": "base:shock_cavalry",
+      "needs": {
+        "building": "barracks",
+        "goods": "horses",
+        "cultures": [
+          "thessalian"
+        ]
+      }
+    },
+    "base:companions": {
+      "men": 60,
+      "attack_milli": 19000,
+      "defense_milli": 9000,
+      "start_morale_milli": 84000,
+      "speed_mm_per_tick": 140,
+      "traits": [
+        "cavalry",
+        "shock_cavalry"
+      ],
+      "tactics_role": "heavy_cavalry",
+      "armour_milli": 2000,
+      "pierce_milli": 3000,
+      "charge_pct": 145,
+      "mass": 150,
+      "discipline": 75,
+      "stamina": 95,
+      "agility": 85,
+      "cost_gold_milli": 76000,
+      "upkeep_gold_milli": 6000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "replaces": "base:shock_cavalry",
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "goods": "horses",
+        "cultures": [
+          "macedonian"
+        ]
+      }
+    },
+    "base:phalangites": {
+      "men": 100,
+      "attack_milli": 11000,
+      "defense_milli": 9000,
+      "start_morale_milli": 72000,
+      "speed_mm_per_tick": 50,
+      "traits": [
+        "pike"
+      ],
+      "tactics_role": "pikemen",
+      "armour_milli": 2000,
+      "pierce_milli": 0,
+      "charge_pct": 0,
+      "mass": 150,
+      "discipline": 78,
+      "stamina": 85,
+      "agility": 60,
+      "cost_gold_milli": 50000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 2,
+      "needs": {
+        "building": "barracks",
+        "level": 2,
+        "cultures": [
+          "macedonian"
+        ]
+      },
+      "replaces": "base:pikemen"
+    },
+    "base:rhodian_slingers": {
+      "men": 80,
+      "attack_milli": 5000,
+      "defense_milli": 4000,
+      "start_morale_milli": 56000,
+      "speed_mm_per_tick": 88,
+      "traits": [
+        "ranged"
+      ],
+      "tactics_role": "slingers",
+      "volley": {
+        "range_mm": 88000,
+        "power_milli": 9000,
+        "volleys": 12,
+        "interval_ticks": 100
+      },
+      "armour_milli": 0,
+      "pierce_milli": 2000,
+      "charge_pct": 0,
+      "mass": 40,
+      "discipline": 50,
+      "stamina": 115,
+      "agility": 120,
+      "cost_gold_milli": 42000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "experience": 35,
+      "mercenary": true,
+      "needs": {
+        "via": "ionian"
+      }
+    },
+    "base:thracian_peltasts": {
+      "men": 80,
+      "attack_milli": 9500,
+      "defense_milli": 6000,
+      "start_morale_milli": 58000,
+      "speed_mm_per_tick": 92,
+      "traits": [
+        "ranged",
+        "skirmisher"
+      ],
+      "tactics_role": "javelins",
+      "volley": {
+        "range_mm": 48000,
+        "power_milli": 13000,
+        "volleys": 6,
+        "interval_ticks": 100
+      },
+      "armour_milli": 1000,
+      "pierce_milli": 5000,
+      "charge_pct": 0,
+      "mass": 55,
+      "discipline": 50,
+      "stamina": 120,
+      "agility": 130,
+      "cost_gold_milli": 46000,
+      "upkeep_gold_milli": 4000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "needs": {
+        "via": "macedonian"
+      },
+      "experience": 35,
+      "mercenary": true
+    }
+  },
+  "countries": [
+    {
+      "key": "athens",
+      "name_key": "country.athens",
+      "school": "base:greek",
+      "culture": "ionian",
+      "capital": "athenai",
+      "player": true,
+      "gold": 110,
+      "grain": 40,
+      "recruits": 20,
+      "influence": 10,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "merchant",
+      "government": "democracy",
+      "houses": [
+        {
+          "key": "alcmaeonids",
+          "interest": "trade",
+          "name": {
+            "en": "Alcmaeonids",
+            "ru": "Алкмеониды"
+          }
+        },
+        {
+          "key": "philaids",
+          "interest": "war",
+          "name": {
+            "en": "Philaids",
+            "ru": "Филаиды"
+          }
+        },
+        {
+          "key": "eteobutads",
+          "interest": "land",
+          "name": {
+            "en": "Eteobutads",
+            "ru": "Этеобутады"
+          }
+        },
+        {
+          "key": "eumolpids",
+          "interest": "faith",
+          "name": {
+            "en": "Eumolpids",
+            "ru": "Эвмолпиды"
+          }
+        }
+      ],
+      "laws": {
+        "trade": "free_ports"
+      }
+    },
+    {
+      "key": "sparta",
+      "name_key": "country.sparta",
+      "school": "base:greek",
+      "culture": "laconian",
+      "capital": "sparte",
+      "player": false,
+      "gold": 120,
+      "grain": 45,
+      "recruits": 60,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "conqueror",
+      "government": "oligarchy",
+      "houses": [
+        {
+          "key": "agiads",
+          "interest": "war",
+          "name": {
+            "en": "Agiads",
+            "ru": "Агиады"
+          }
+        },
+        {
+          "key": "eurypontids",
+          "interest": "land",
+          "name": {
+            "en": "Eurypontids",
+            "ru": "Эврипонтиды"
+          }
+        },
+        {
+          "key": "talthybiads",
+          "interest": "faith",
+          "name": {
+            "en": "Talthybiads",
+            "ru": "Талфибиады"
+          }
+        }
+      ],
+      "laws": {
+        "citizens": "closed",
+        "army": "levy"
+      }
+    },
+    {
+      "key": "thebes",
+      "name_key": "country.thebes",
+      "school": "base:greek",
+      "culture": "boeotian",
+      "capital": "thebai",
+      "player": false,
+      "gold": 130,
+      "grain": 45,
+      "recruits": 70,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "consular",
+      "government": "league",
+      "houses": [
+        {
+          "key": "cadmeids",
+          "interest": "war",
+          "name": {
+            "en": "Cadmeids",
+            "ru": "Кадмеиды"
+          }
+        },
+        {
+          "key": "ismeniads",
+          "interest": "trade",
+          "name": {
+            "en": "Ismeniads",
+            "ru": "Исмениады"
+          }
+        },
+        {
+          "key": "leontiads",
+          "interest": "land",
+          "name": {
+            "en": "Leontiads",
+            "ru": "Леонтиады"
+          }
+        },
+        {
+          "key": "aegeids",
+          "interest": "faith",
+          "name": {
+            "en": "Aegeids",
+            "ru": "Эгиды"
+          }
+        }
+      ]
+    },
+    {
+      "key": "argos",
+      "name_key": "country.argos",
+      "school": "base:greek",
+      "culture": "dorian",
+      "capital": "argos",
+      "player": false,
+      "gold": 190,
+      "grain": 60,
+      "recruits": 100,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "schemer",
+      "government": "democracy",
+      "houses": [
+        {
+          "key": "temenids",
+          "interest": "war",
+          "name": {
+            "en": "Temenids",
+            "ru": "Темениды"
+          }
+        },
+        {
+          "key": "bacchiads",
+          "interest": "trade",
+          "name": {
+            "en": "Bacchiads",
+            "ru": "Бакхиады"
+          }
+        },
+        {
+          "key": "oligaethids",
+          "interest": "land",
+          "name": {
+            "en": "Oligaethids",
+            "ru": "Олигефиды"
+          }
+        },
+        {
+          "key": "phoronids",
+          "interest": "faith",
+          "name": {
+            "en": "Phoronids",
+            "ru": "Форониды"
+          }
+        }
+      ]
+    },
+    {
+      "key": "thessaly",
+      "name_key": "country.thessaly",
+      "school": "base:greek",
+      "culture": "thessalian",
+      "capital": "pherai",
+      "player": false,
+      "gold": 200,
+      "grain": 70,
+      "recruits": 130,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "raider",
+      "government": "league",
+      "houses": [
+        {
+          "key": "iasonids",
+          "interest": "war",
+          "name": {
+            "en": "House of Jason",
+            "ru": "Дом Ясона"
+          }
+        },
+        {
+          "key": "aleuads",
+          "interest": "land",
+          "name": {
+            "en": "Aleuads",
+            "ru": "Алевады"
+          }
+        },
+        {
+          "key": "scopads",
+          "interest": "trade",
+          "name": {
+            "en": "Scopads",
+            "ru": "Скопады"
+          }
+        }
+      ]
+    },
+    {
+      "key": "macedon",
+      "name_key": "country.macedon",
+      "school": "base:greek",
+      "culture": "macedonian",
+      "capital": "pella",
+      "player": false,
+      "gold": 140,
+      "grain": 50,
+      "recruits": 80,
+      "influence": 7,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": false,
+      "ai_style": "schemer",
+      "government": "kingdom",
+      "houses": [
+        {
+          "key": "argeads",
+          "interest": "war",
+          "name": {
+            "en": "Argeads",
+            "ru": "Аргеады"
+          }
+        },
+        {
+          "key": "lyncestids",
+          "interest": "land",
+          "name": {
+            "en": "Lyncestids",
+            "ru": "Линкестиды"
+          }
+        },
+        {
+          "key": "antipatrids",
+          "interest": "trade",
+          "name": {
+            "en": "Antipatrids",
+            "ru": "Антипатриды"
+          }
+        },
+        {
+          "key": "orestids",
+          "interest": "faith",
+          "name": {
+            "en": "Orestids",
+            "ru": "Орестиды"
+          }
+        }
+      ]
+    },
+    {
+      "key": "epirus",
+      "name_key": "country.epirus",
+      "school": "base:greek",
+      "culture": "epirote",
+      "capital": "dodone",
+      "player": false,
+      "gold": 200,
+      "grain": 60,
+      "recruits": 110,
+      "influence": 8,
+      "tax_rate_bp": 10000,
+      "sword_reserve_morale": false,
+      "hill_infantry_speed": true,
+      "ai_style": "raider",
+      "government": "kingdom",
+      "houses": [
+        {
+          "key": "aeacids",
+          "interest": "war",
+          "name": {
+            "en": "Aeacids",
+            "ru": "Эакиды"
+          }
+        },
+        {
+          "key": "chaonids",
+          "interest": "land",
+          "name": {
+            "en": "Chaonids",
+            "ru": "Хаониды"
+          }
+        },
+        {
+          "key": "selloi",
+          "interest": "faith",
+          "name": {
+            "en": "Selloi",
+            "ru": "Селлы"
+          }
+        }
+      ]
+    }
+  ],
+  "provinces": [
+    {
+      "key": "athenai",
+      "name_key": "province.athenai",
+      "terrain": "plains",
+      "culture": "ionian",
+      "owner": "athens",
+      "controller": "athens",
+      "neighbors": [
+        "thebai",
+        "megara",
+        "karystos"
+      ],
+      "population": 34000,
+      "loyalty": 82,
+      "autonomy": 10,
+      "buildings": [
+        "market",
+        "temple_minerva",
+        "port",
+        "walls"
+      ],
+      "goods": "silver",
+      "fortress": true,
+      "coast": true
+    },
+    {
+      "key": "megara",
+      "name_key": "province.megara",
+      "terrain": "hills",
+      "culture": "dorian",
+      "owner": "athens",
+      "controller": "athens",
+      "neighbors": [
+        "thebai",
+        "athenai",
+        "korinthos"
+      ],
+      "population": 18000,
+      "loyalty": 74,
+      "autonomy": 22,
+      "buildings": [
+        "farm",
+        "walls"
+      ],
+      "goods": "wool",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "chalkis",
+      "name_key": "province.chalkis",
+      "terrain": "plains",
+      "culture": "ionian",
+      "owner": "athens",
+      "controller": "athens",
+      "neighbors": [
+        "karystos",
+        "thebai",
+        "opous"
+      ],
+      "population": 23000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "iron",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "karystos",
+      "name_key": "province.karystos",
+      "terrain": "hills",
+      "culture": "ionian",
+      "owner": "athens",
+      "controller": "athens",
+      "neighbors": [
+        "chalkis",
+        "athenai",
+        "naxos"
+      ],
+      "population": 16000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm"
+      ],
+      "goods": "marble",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "naxos",
+      "name_key": "province.naxos",
+      "terrain": "hills",
+      "culture": "ionian",
+      "owner": "athens",
+      "controller": "athens",
+      "neighbors": [
+        "karystos",
+        "epidauros",
+        "gytheion"
+      ],
+      "population": 17000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "port"
+      ],
+      "goods": "wine",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "sparte",
+      "name_key": "province.sparte",
+      "terrain": "hills",
+      "culture": "laconian",
+      "owner": "sparta",
+      "controller": "sparta",
+      "neighbors": [
+        "argos",
+        "tegea",
+        "messene",
+        "gytheion"
+      ],
+      "population": 31000,
+      "loyalty": 84,
+      "autonomy": 10,
+      "buildings": [
+        "market",
+        "temple_mars",
+        "barracks"
+      ],
+      "goods": "iron",
+      "fortress": true
+    },
+    {
+      "key": "gytheion",
+      "name_key": "province.gytheion",
+      "terrain": "plains",
+      "culture": "laconian",
+      "owner": "sparta",
+      "controller": "sparta",
+      "neighbors": [
+        "argos",
+        "sparte",
+        "naxos"
+      ],
+      "population": 18000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "port"
+      ],
+      "goods": "salt",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "messene",
+      "name_key": "province.messene",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "sparta",
+      "controller": "sparta",
+      "neighbors": [
+        "olympia",
+        "tegea",
+        "sparte"
+      ],
+      "population": 26000,
+      "loyalty": 68,
+      "autonomy": 25,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "grain",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "tegea",
+      "name_key": "province.tegea",
+      "terrain": "mountains",
+      "culture": "dorian",
+      "owner": "sparta",
+      "controller": "sparta",
+      "neighbors": [
+        "sikyon",
+        "olympia",
+        "argos",
+        "messene",
+        "sparte"
+      ],
+      "population": 20000,
+      "loyalty": 70,
+      "autonomy": 26,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "wool",
+      "fortress": false
+    },
+    {
+      "key": "olympia",
+      "name_key": "province.olympia",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "sparta",
+      "controller": "sparta",
+      "neighbors": [
+        "patrai",
+        "tegea",
+        "messene"
+      ],
+      "population": 22000,
+      "loyalty": 72,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "temple_jupiter"
+      ],
+      "goods": "horses",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "thebai",
+      "name_key": "province.thebai",
+      "terrain": "plains",
+      "culture": "boeotian",
+      "owner": "thebes",
+      "controller": "thebes",
+      "neighbors": [
+        "opous",
+        "orchomenos",
+        "athenai",
+        "megara",
+        "chalkis"
+      ],
+      "population": 32000,
+      "loyalty": 82,
+      "autonomy": 10,
+      "buildings": [
+        "market",
+        "temple_jupiter",
+        "barracks",
+        "walls"
+      ],
+      "goods": "grain",
+      "fortress": true
+    },
+    {
+      "key": "orchomenos",
+      "name_key": "province.orchomenos",
+      "terrain": "plains",
+      "culture": "boeotian",
+      "owner": "thebes",
+      "controller": "thebes",
+      "neighbors": [
+        "opous",
+        "delphoi",
+        "thebai"
+      ],
+      "population": 22000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "horses",
+      "fortress": false
+    },
+    {
+      "key": "delphoi",
+      "name_key": "province.delphoi",
+      "terrain": "mountains",
+      "culture": "boeotian",
+      "owner": "thebes",
+      "controller": "thebes",
+      "neighbors": [
+        "lamia",
+        "opous",
+        "naupaktos",
+        "orchomenos"
+      ],
+      "population": 17000,
+      "loyalty": 72,
+      "autonomy": 26,
+      "buildings": [
+        "temple_minerva",
+        "farm"
+      ],
+      "goods": "marble",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "opous",
+      "name_key": "province.opous",
+      "terrain": "hills",
+      "culture": "boeotian",
+      "owner": "thebes",
+      "controller": "thebes",
+      "neighbors": [
+        "delphoi",
+        "orchomenos",
+        "thebai",
+        "chalkis"
+      ],
+      "population": 17000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm"
+      ],
+      "goods": "olives",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "naupaktos",
+      "name_key": "province.naupaktos",
+      "terrain": "hills",
+      "culture": "dorian",
+      "owner": "thebes",
+      "controller": "thebes",
+      "neighbors": [
+        "pharsalos",
+        "stratos",
+        "lamia",
+        "delphoi",
+        "patrai"
+      ],
+      "population": 18000,
+      "loyalty": 72,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "timber",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "argos",
+      "name_key": "province.argos",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "argos",
+      "controller": "argos",
+      "neighbors": [
+        "korinthos",
+        "sikyon",
+        "tegea",
+        "epidauros",
+        "sparte",
+        "gytheion"
+      ],
+      "population": 29000,
+      "loyalty": 82,
+      "autonomy": 12,
+      "buildings": [
+        "market",
+        "temple_jupiter",
+        "barracks",
+        "walls"
+      ],
+      "goods": "horses",
+      "fortress": true,
+      "coast": true
+    },
+    {
+      "key": "korinthos",
+      "name_key": "province.korinthos",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "argos",
+      "controller": "argos",
+      "neighbors": [
+        "megara",
+        "sikyon",
+        "epidauros",
+        "argos"
+      ],
+      "population": 29000,
+      "loyalty": 74,
+      "autonomy": 20,
+      "buildings": [
+        "market",
+        "port",
+        "walls"
+      ],
+      "goods": "wine",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "sikyon",
+      "name_key": "province.sikyon",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "argos",
+      "controller": "argos",
+      "neighbors": [
+        "patrai",
+        "korinthos",
+        "tegea",
+        "argos"
+      ],
+      "population": 18000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "olives",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "epidauros",
+      "name_key": "province.epidauros",
+      "terrain": "hills",
+      "culture": "dorian",
+      "owner": "argos",
+      "controller": "argos",
+      "neighbors": [
+        "korinthos",
+        "argos",
+        "naxos"
+      ],
+      "population": 16000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "timber",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "patrai",
+      "name_key": "province.patrai",
+      "terrain": "hills",
+      "culture": "dorian",
+      "owner": "argos",
+      "controller": "argos",
+      "neighbors": [
+        "sikyon",
+        "olympia",
+        "naupaktos",
+        "stratos"
+      ],
+      "population": 19000,
+      "loyalty": 72,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "wool",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "pherai",
+      "name_key": "province.pherai",
+      "terrain": "plains",
+      "culture": "thessalian",
+      "owner": "thessaly",
+      "controller": "thessaly",
+      "neighbors": [
+        "larissa",
+        "lamia"
+      ],
+      "population": 29000,
+      "loyalty": 80,
+      "autonomy": 14,
+      "buildings": [
+        "market",
+        "temple_ceres",
+        "barracks",
+        "walls"
+      ],
+      "goods": "grain",
+      "fortress": true,
+      "coast": true
+    },
+    {
+      "key": "larissa",
+      "name_key": "province.larissa",
+      "terrain": "plains",
+      "culture": "thessalian",
+      "owner": "thessaly",
+      "controller": "thessaly",
+      "neighbors": [
+        "aigai",
+        "pella",
+        "pherai",
+        "pharsalos"
+      ],
+      "population": 27000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "horses",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "pharsalos",
+      "name_key": "province.pharsalos",
+      "terrain": "plains",
+      "culture": "thessalian",
+      "owner": "thessaly",
+      "controller": "thessaly",
+      "neighbors": [
+        "trikka",
+        "larissa",
+        "lamia",
+        "naupaktos"
+      ],
+      "population": 21000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "wool",
+      "fortress": false
+    },
+    {
+      "key": "trikka",
+      "name_key": "province.trikka",
+      "terrain": "hills",
+      "culture": "thessalian",
+      "owner": "thessaly",
+      "controller": "thessaly",
+      "neighbors": [
+        "lynkos",
+        "aigai",
+        "dodone",
+        "pharsalos",
+        "ambrakia"
+      ],
+      "population": 19000,
+      "loyalty": 74,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "timber",
+      "fortress": false
+    },
+    {
+      "key": "lamia",
+      "name_key": "province.lamia",
+      "terrain": "mountains",
+      "culture": "thessalian",
+      "owner": "thessaly",
+      "controller": "thessaly",
+      "neighbors": [
+        "pharsalos",
+        "pherai",
+        "naupaktos",
+        "delphoi"
+      ],
+      "population": 17000,
+      "loyalty": 72,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "walls"
+      ],
+      "goods": "salt",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "pella",
+      "name_key": "province.pella",
+      "terrain": "plains",
+      "culture": "macedonian",
+      "owner": "macedon",
+      "controller": "macedon",
+      "neighbors": [
+        "olynthos",
+        "aigai",
+        "larissa"
+      ],
+      "population": 30000,
+      "loyalty": 82,
+      "autonomy": 12,
+      "buildings": [
+        "market",
+        "temple_jupiter",
+        "barracks",
+        "walls"
+      ],
+      "goods": "timber",
+      "fortress": true,
+      "coast": true
+    },
+    {
+      "key": "aigai",
+      "name_key": "province.aigai",
+      "terrain": "hills",
+      "culture": "macedonian",
+      "owner": "macedon",
+      "controller": "macedon",
+      "neighbors": [
+        "lynkos",
+        "pella",
+        "larissa",
+        "trikka"
+      ],
+      "population": 22000,
+      "loyalty": 80,
+      "autonomy": 16,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "horses",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "lynkos",
+      "name_key": "province.lynkos",
+      "terrain": "mountains",
+      "culture": "macedonian",
+      "owner": "macedon",
+      "controller": "macedon",
+      "neighbors": [
+        "aigai",
+        "dodone",
+        "trikka"
+      ],
+      "population": 18000,
+      "loyalty": 68,
+      "autonomy": 30,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "iron",
+      "fortress": false
+    },
+    {
+      "key": "olynthos",
+      "name_key": "province.olynthos",
+      "terrain": "plains",
+      "culture": "ionian",
+      "owner": "macedon",
+      "controller": "macedon",
+      "neighbors": [
+        "amphipolis",
+        "pella"
+      ],
+      "population": 26000,
+      "loyalty": 70,
+      "autonomy": 24,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "grain",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "amphipolis",
+      "name_key": "province.amphipolis",
+      "terrain": "hills",
+      "culture": "ionian",
+      "owner": "macedon",
+      "controller": "macedon",
+      "neighbors": [
+        "olynthos"
+      ],
+      "population": 22000,
+      "loyalty": 68,
+      "autonomy": 26,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "silver",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "dodone",
+      "name_key": "province.dodone",
+      "terrain": "mountains",
+      "culture": "epirote",
+      "owner": "epirus",
+      "controller": "epirus",
+      "neighbors": [
+        "lynkos",
+        "buthroton",
+        "trikka",
+        "ambrakia"
+      ],
+      "population": 26000,
+      "loyalty": 84,
+      "autonomy": 12,
+      "buildings": [
+        "market",
+        "temple_jupiter",
+        "barracks",
+        "walls"
+      ],
+      "goods": "wool",
+      "fortress": true
+    },
+    {
+      "key": "buthroton",
+      "name_key": "province.buthroton",
+      "terrain": "hills",
+      "culture": "epirote",
+      "owner": "epirus",
+      "controller": "epirus",
+      "neighbors": [
+        "dodone",
+        "ambrakia",
+        "kerkyra"
+      ],
+      "population": 17000,
+      "loyalty": 75,
+      "autonomy": 20,
+      "buildings": [
+        "farm"
+      ],
+      "goods": "timber",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "kerkyra",
+      "name_key": "province.kerkyra",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "epirus",
+      "controller": "epirus",
+      "neighbors": [
+        "buthroton",
+        "ambrakia"
+      ],
+      "population": 22000,
+      "loyalty": 72,
+      "autonomy": 22,
+      "buildings": [
+        "farm",
+        "market",
+        "port"
+      ],
+      "goods": "wine",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "ambrakia",
+      "name_key": "province.ambrakia",
+      "terrain": "plains",
+      "culture": "dorian",
+      "owner": "epirus",
+      "controller": "epirus",
+      "neighbors": [
+        "dodone",
+        "trikka",
+        "buthroton",
+        "stratos",
+        "kerkyra"
+      ],
+      "population": 24000,
+      "loyalty": 74,
+      "autonomy": 20,
+      "buildings": [
+        "farm",
+        "market"
+      ],
+      "goods": "horses",
+      "fortress": false,
+      "coast": true
+    },
+    {
+      "key": "stratos",
+      "name_key": "province.stratos",
+      "terrain": "hills",
+      "culture": "epirote",
+      "owner": "epirus",
+      "controller": "epirus",
+      "neighbors": [
+        "ambrakia",
+        "naupaktos",
+        "patrai"
+      ],
+      "population": 18000,
+      "loyalty": 72,
+      "autonomy": 26,
+      "buildings": [
+        "farm",
+        "barracks"
+      ],
+      "goods": "salt",
+      "fortress": false,
+      "coast": true
+    }
+  ],
+  "river_edges": [],
+  "armies": [
+    {
+      "key": "athens_i",
+      "name_key": "army.athens.legion_i",
+      "country": "athens",
+      "province": "megara",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 1,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 2,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 3,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "athens_ii",
+      "name_key": "army.athens.legion_ii",
+      "country": "athens",
+      "province": "athenai",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 4,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 5,
+          "unit": "base:peltasts",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 6,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "sparta_i",
+      "name_key": "army.sparta.legion_i",
+      "country": "sparta",
+      "province": "sparte",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 7,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 8,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 9,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "sparta_ii",
+      "name_key": "army.sparta.legion_ii",
+      "country": "sparta",
+      "province": "tegea",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 10,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 11,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 12,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "thebes_i",
+      "name_key": "army.thebes.legion_i",
+      "country": "thebes",
+      "province": "thebai",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 13,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 14,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 15,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "thebes_ii",
+      "name_key": "army.thebes.legion_ii",
+      "country": "thebes",
+      "province": "orchomenos",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 16,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 17,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 18,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "argos_i",
+      "name_key": "army.argos.legion_i",
+      "country": "argos",
+      "province": "argos",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 19,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 20,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 21,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "argos_ii",
+      "name_key": "army.argos.legion_ii",
+      "country": "argos",
+      "province": "korinthos",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 22,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 23,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 24,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "thessaly_i",
+      "name_key": "army.thessaly.legion_i",
+      "country": "thessaly",
+      "province": "pherai",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 25,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 26,
+          "unit": "base:peltasts",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 27,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "thessaly_ii",
+      "name_key": "army.thessaly.legion_ii",
+      "country": "thessaly",
+      "province": "larissa",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 28,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 29,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 30,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "macedon_i",
+      "name_key": "army.macedon.legion_i",
+      "country": "macedon",
+      "province": "pella",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 31,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 32,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 33,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "macedon_ii",
+      "name_key": "army.macedon.legion_ii",
+      "country": "macedon",
+      "province": "aigai",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 34,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 35,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 36,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "epirus_i",
+      "name_key": "army.epirus.legion_i",
+      "country": "epirus",
+      "province": "dodone",
+      "supplied": true,
+      "baggage_grain": 6,
+      "regiments": [
+        {
+          "id": 37,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 38,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 39,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        }
+      ]
+    },
+    {
+      "key": "epirus_ii",
+      "name_key": "army.epirus.legion_ii",
+      "country": "epirus",
+      "province": "ambrakia",
+      "supplied": true,
+      "baggage_grain": 8,
+      "regiments": [
+        {
+          "id": 40,
+          "unit": "base:hoplites",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 41,
+          "unit": "base:slingers",
+          "men": 80,
+          "experience": 0
+        },
+        {
+          "id": 42,
+          "unit": "base:light_cavalry",
+          "men": 60,
+          "experience": 0
+        }
+      ]
+    }
+  ],
+  "wars": [
+    {
+      "a": "athens",
+      "b": "thebes",
+      "active": true,
+      "started_season": 1
+    },
+    {
+      "a": "sparta",
+      "b": "argos",
+      "active": true,
+      "started_season": 1
+    },
+    {
+      "a": "thessaly",
+      "b": "macedon",
+      "active": true,
+      "started_season": 1
+    }
+  ],
+  "relations": [
+    {
+      "a": "athens",
+      "b": "sparta",
+      "value": 15
+    },
+    {
+      "a": "athens",
+      "b": "thebes",
+      "value": -35
+    },
+    {
+      "a": "athens",
+      "b": "argos",
+      "value": 10
+    },
+    {
+      "a": "athens",
+      "b": "thessaly",
+      "value": 0
+    },
+    {
+      "a": "athens",
+      "b": "macedon",
+      "value": -10
+    },
+    {
+      "a": "athens",
+      "b": "epirus",
+      "value": 10
+    },
+    {
+      "a": "sparta",
+      "b": "thebes",
+      "value": -40
+    },
+    {
+      "a": "sparta",
+      "b": "argos",
+      "value": -40
+    },
+    {
+      "a": "sparta",
+      "b": "thessaly",
+      "value": -5
+    },
+    {
+      "a": "sparta",
+      "b": "macedon",
+      "value": 0
+    },
+    {
+      "a": "sparta",
+      "b": "epirus",
+      "value": 0
+    },
+    {
+      "a": "thebes",
+      "b": "argos",
+      "value": 20
+    },
+    {
+      "a": "thebes",
+      "b": "thessaly",
+      "value": -10
+    },
+    {
+      "a": "thebes",
+      "b": "macedon",
+      "value": 5
+    },
+    {
+      "a": "thebes",
+      "b": "epirus",
+      "value": 0
+    },
+    {
+      "a": "argos",
+      "b": "thessaly",
+      "value": 0
+    },
+    {
+      "a": "argos",
+      "b": "macedon",
+      "value": 0
+    },
+    {
+      "a": "argos",
+      "b": "epirus",
+      "value": -5
+    },
+    {
+      "a": "thessaly",
+      "b": "macedon",
+      "value": -35
+    },
+    {
+      "a": "thessaly",
+      "b": "epirus",
+      "value": -20
+    },
+    {
+      "a": "macedon",
+      "b": "epirus",
+      "value": 0
+    }
+  ],
+  "victory": {
+    "mode": "glory",
+    "player_country": "athens",
+    "seasons": 60,
+    "original_capital": "athenai",
+    "fortresses": [],
+    "fortresses_needed": 0,
+    "require_original_capital": false,
+    "glory": {
+      "battle": 2,
+      "outnumbered": 2,
+      "battle_min_men": 150,
+      "city": 4,
+      "capital": 8,
+      "annexed_city": 8,
+      "annexed_capital": 16,
+      "great_work": 2,
+      "flourishing_max": 3,
+      "flourishing_from": 115
+    }
+  }
+}

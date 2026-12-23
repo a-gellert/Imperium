@@ -452,11 +452,10 @@ int main(int argc, char** argv) {
     std::string scenario_json;
     if (!load_set) {
         if (scenario_file.empty()) {
-            if (scenario == "italy") scenario_file = IMPERIUM_CONTENT_DIR "/scenarios/italy/italy.json";
-            else if (scenario == "italy_slice") scenario_file = IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json";
+            const bool name = !scenario.empty() && scenario.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos;
+            if (name) scenario_file = IMPERIUM_CONTENT_DIR "/scenarios/" + scenario + "/" + scenario + ".json";
             else {
-                std::fprintf(stderr, "simulator: scenario '%s' is not implemented (use italy, italy_slice or --scenario-file)\n",
-                             scenario.c_str());
+                std::fprintf(stderr, "simulator: '%s' is not a name of a scenario\n", scenario.c_str());
                 return 2;
             }
         }

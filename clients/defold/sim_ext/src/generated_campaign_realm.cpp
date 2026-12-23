@@ -135,6 +135,7 @@ RealmEffects Campaign::Impl::country_effects(u32 country_id) const {
             if (country_wide(static_cast<RealmEffect>(i))) sum[i] += local[i];
         }
     }
+    sum += country_id == player_country ? realm.difficulty.player : realm.difficulty.others;
     return sum;
 }
 

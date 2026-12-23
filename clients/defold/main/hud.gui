@@ -35,6 +35,10 @@ textures {
   name: "map_italy_slice"
   texture: "/assets/map_italy_slice.atlas"
 }
+textures {
+  name: "map_greece"
+  texture: "/assets/map_greece.atlas"
+}
 adjust_reference: ADJUST_REFERENCE_PARENT
 material: "/builtins/materials/gui.material"
 max_nodes: 6144

@@ -158,7 +158,7 @@ function G:layout() self.shown = nil end
 function G:current()
 	local app = self.app
 	local C = app.campaign
-	if app.screen == "menu" or not C.view or C.replay then return nil end
+	if app.screen == "menu" or not C.view or C.replay or (app.overlay and app.overlay.page) then return nil end
 	local phase = app.screen == "battle" and app.battle.view and app.battle.view.phase
 	if app.screen == "battle" and not (app.battle.ctx and app.battle.ctx.kind == "campaign") then return nil end
 	if self.step then
@@ -186,7 +186,7 @@ function G:current()
 	local open = phase == "deployment" and "battle_plan" or (app.screen == "campaign" and C.window) or nil
 	if open ~= self.open then
 		self.open, self.note = open, nil
-		if open and NOTES[open] and C.guided and not app.settings.seen[open] then self.note = open end
+		if open and NOTES[open] and C.guided and app.settings.hints ~= false and not app.settings.seen[open] then self.note = open end
 	end
 	if self.note then return { key = self.note .. ".note", name = self.note, info = true, note = true } end
 	return nil
@@ -292,7 +292,7 @@ end
 -- "?" in the corner of a window calls the adviser back.
 function G:draw_help()
 	local C = self.app.campaign
-	local name = not self.step and not self.note and self.app.screen == "campaign" and C.modal_win and NOTES[C.window] and C.window or nil
+	local name = not self.step and not self.note and not self.app.overlay.page and self.app.screen == "campaign" and C.modal_win and NOTES[C.window] and C.window or nil
 	if name == self.help and (not name or self.help_win == C.modal_win) then return end
 	kit.delete(self.help_node)
 	self.help, self.help_win, self.help_node = name, C.modal_win, nil

@@ -41,6 +41,7 @@ struct StartSpec {
     std::string variant;        // initial plan variant; empty = first declared variant
     std::uint64_t seed = 42;
     std::string player{};       // campaign: country key to play instead of the scenario's own choice
+    std::string difficulty{};   // campaign: key of one of the scenario's difficulty_levels; empty = ordinary
 };
 
 struct View {

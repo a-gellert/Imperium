@@ -109,7 +109,7 @@ function M.new(app)
 	S.lang_btn = kit.button({ parent = S.g_right, x = 1068, y = top_y, w = 64, h = 40, text = "EN", style = "dark",
 		on_click = function() app:toggle_language() end })
 	S.menu_btn = kit.button({ parent = S.g_right, x = 1184, y = top_y, w = 160, h = 40, icon = "menu", text = T("cl.btn.menu", "Menu"), style = "dark",
-		on_click = function() app:open_menu() end })
+		on_click = function() app:open_overlay("pause") end })
 
 	local px = PX + PW / 2
 	S.primary = kit.button({ id = "battle_go", parent = S.g_side, x = px, y = PY + 34, w = PW - 28, h = 50, style = "primary", scale = 1.2,

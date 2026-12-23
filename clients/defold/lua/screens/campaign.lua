@@ -215,8 +215,8 @@ function M.new(app)
 		return b
 	end
 	S.top.lang = top_button(52, nil, "EN", function() app:toggle_language() end)
-	S.top.menu = top_button(98, "menu", T("cl.btn.menu", "Menu"), function() app:open_menu() end)
-	S.top.save = top_button(48, "save", "", function() M.save(S) end)
+	S.top.menu = top_button(98, "menu", T("cl.btn.menu", "Menu"), function() app:open_overlay("pause") end)
+	S.top.save = top_button(48, "save", "", function() app:open_overlay("save") end)
 	S.top.diplo = top_button(152, "diplomacy", T("cl.btn.diplomacy", "Diplomacy"), function() M.open_diplomacy(S) end, "diplomacy")
 	S.top.realm = top_button(132, "realm", T("cl.btn.realm", "Realm"), function() realm_ui.open(S) end, "realm")
 
@@ -454,10 +454,12 @@ function M.show(S, on)
 end
 
 -- Opens a new session for `scenario` (or adopts an already restored view).
--- o = { seed, intro = show the goal first, before = snapshot from the save }.
+-- o = { seed, player, difficulty, intro = show the goal first, before = snapshot from the save }.
 function M.open(S, scenario, restored_view, o)
 	o = o or {}
 	S.scenario = scenario
+	S.difficulty = o.difficulty  -- remembered for the list of saves and for "play again"
+	l10n.set_scope(scenario)
 	S.sel_army, S.sel_prov = nil, nil
 	S.reach, S.reach_key = nil, nil
 	S.supply, S.march, S.hover_army = nil, nil, nil
@@ -487,7 +489,7 @@ function M.open(S, scenario, restored_view, o)
 			return false
 		end
 		local err
-		view, err = g:open(scenario, { scenario_json = data, seed = o.seed or 42, session_id = "s1", player = o.player })
+		view, err = g:open(scenario, { scenario_json = data, seed = o.seed or 42, session_id = "s1", player = o.player, difficulty = o.difficulty })
 		if not view then
 			M.toast(S, F("ui.msg.open_failed", "open failed %s", tostring(err)), true)
 			return false
@@ -2354,7 +2356,7 @@ function M.open_game_over(S)
 	modal_button(win, 125, -h / 2 + 40, 220, T("cl.btn.play_again", "Play again"), "primary", function()
 		M.close_modals(S)
 		local me = player(cv_of(S))
-		S.app:new_campaign(S.scenario, me and me.key)
+		S.app:new_campaign(S.scenario, me and me.key, S.difficulty)
 	end)
 end
 
@@ -2365,7 +2367,7 @@ function M.show_turn(S, done, battle_at)
 	local cv = cv_of(S)
 	local from = S.turn_from
 	S.turn_from = living.look(cv)
-	S.replay = from and not S.batch and living.plan(S, cv, from, battle_at, not battle_at and S.fought or nil) or nil
+	S.replay = from and not S.batch and S.app.settings.replay ~= false and living.plan(S, cv, from, battle_at, not battle_at and S.fought or nil) or nil
 	M.refresh(S)
 	if S.replay then
 		print("SMOKE:REPLAY captured=" .. #S.replay.captured .. " battles=" .. #S.replay.battles)
@@ -2587,14 +2589,6 @@ function M.scripted_finish(S)
 		print(string.format("SMOKE:CAMPAIGN_FINISHED=%d", cv.finished and 1 or 0))
 		M.close_modals(S)
 		if cv.finished then M.open_game_over(S) end
-	end
-end
-
-function M.save(S)
-	if S.app:save_campaign() then
-		M.toast(S, T("cl.msg.saved", "Game saved"))
-	else
-		M.toast(S, T("cl.msg.save_failed", "Could not save the game"), true)
 	end
 end
 

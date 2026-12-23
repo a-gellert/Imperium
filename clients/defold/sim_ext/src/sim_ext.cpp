@@ -781,6 +781,9 @@ int l_open(lua_State* L) {
         lua_getfield(L, 3, "player");
         if (lua_type(L, -1) == LUA_TSTRING) spec.player = lua_tostring(L, -1);
         lua_pop(L, 1);
+        lua_getfield(L, 3, "difficulty");
+        if (lua_type(L, -1) == LUA_TSTRING) spec.difficulty = lua_tostring(L, -1);
+        lua_pop(L, 1);
         // A seed is a number up to 2^53 or a decimal string (as query() returns it).
         lua_getfield(L, 3, "seed");
         const int seed_type = lua_type(L, -1);

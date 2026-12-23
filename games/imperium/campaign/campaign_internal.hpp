@@ -88,8 +88,15 @@ struct RealmGod {
     std::string temple;  // building chain
     RealmEffects rite{};
 };
+// How hard the game is for the player: lasting effects on his country and on all the others.
+struct RealmDifficulty {
+    RealmEffects player{}, others{};
+    std::int32_t caution = 100;    // % of the usual superiority a neighbour wants before it attacks the player
+    std::int64_t gold_milli = 0;   // added to the player's treasury at the start
+};
 struct CampaignRealm {
     bool enabled = false;
+    RealmDifficulty difficulty;
     std::vector<RealmChain> chains;
     std::vector<RealmReform> reforms;
     std::vector<RealmGod> gods;

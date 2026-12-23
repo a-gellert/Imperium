@@ -637,6 +637,13 @@ Result<std::unique_ptr<Session>> Session::create_campaign(const StartSpec& spec,
         root.set("victory", std::move(victory));
         scenario_json = root.dump();
     }
+    if (!spec.difficulty.empty()) {
+        auto parsed = content::Json::parse(scenario_json);
+        if (!parsed.ok()) return parsed.error();
+        content::Json root = std::move(parsed.value());
+        root.set("difficulty", content::Json(spec.difficulty));
+        scenario_json = root.dump();
+    }
     auto created = Campaign::create(scenario_json, spec.seed, events);
     if (!created.ok()) return created.error();
     auto impl = std::make_unique<Impl>();

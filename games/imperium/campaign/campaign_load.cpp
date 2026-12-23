@@ -199,6 +199,23 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             if (o.contains(name) && !read_int(o, name, lo, hi, out)) return err(ptr + "/" + name, "out_of_range", "");
             return Error{};
         };
+        if (j.contains("difficulty")) {
+            const Json& levels = j["difficulty_levels"];
+            bool found = false;
+            for (std::size_t i = 0; i < levels.size(); ++i) {
+                if (levels[i]["key"].as_string() != j["difficulty"].as_string()) continue;
+                const std::string ptr = "/difficulty_levels/" + std::to_string(i);
+                std::int64_t v = 0;
+                found = true;
+                if (Error e = read_effects(levels[i]["player"], ptr + "/player", realm.difficulty.player); failed(e)) return e;
+                if (Error e = read_effects(levels[i]["others"], ptr + "/others", realm.difficulty.others); failed(e)) return e;
+                if (Error e = int_field(levels[i], "caution", 10, 1000, 100, ptr, v); failed(e)) return e;
+                realm.difficulty.caution = static_cast<std::int32_t>(v);
+                if (Error e = int_field(levels[i], "gold", 0, 100000, 0, ptr, v); failed(e)) return e;
+                realm.difficulty.gold_milli = v * strategy::kMoneyUnit;
+            }
+            if (!found) return err("/difficulty", "unknown_difficulty", j["difficulty"].as_string());
+        }
         const Json& tj = rj["traditions"];
         for (std::size_t i = 0; i < tj.size(); ++i) {
             realm.traditions.push_back(tj[i]["key"].as_string());
@@ -589,7 +606,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             }
         }
         if (!read_int(cj, "gold", 0, 100000000, v)) return err(ptr + "/gold", "out_of_range", "");
-        c.scenario_gold_milli = v * strategy::kMoneyUnit;
+        c.scenario_gold_milli = v * strategy::kMoneyUnit + (c.is_player ? impl->realm.difficulty.gold_milli : 0);
         if (!read_int(cj, "grain", 0, 100000000, v)) return err(ptr + "/grain", "out_of_range", "");
         c.scenario_grain_milli = v * strategy::kMoneyUnit;
         country_by_key[c.key] = c.id;

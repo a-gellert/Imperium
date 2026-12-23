@@ -260,6 +260,29 @@ const EMBLEM = {
   tarentum: () => S.union(S.sub(S.circle(30, 40, 25), S.circle(33, 50, 24)), S.ellipse(50, 32, 9, 7), S.poly([[55, 32], [63, 38], [54, 38]]), S.poly([[26, 18], [34, 6], [38, 20]]), S.poly([[4, 40], [0, 56], [10, 50], [18, 58], [14, 40]]), S.poly([[40, 34], [44, 46], [34, 38]])),
   // Senones: a boar with raised bristles
   senones: () => beast({ body: 11, hump: 5, head: 8, headY: 30, legs: 11, snout: 9, extra: [...[0, 1, 2, 3, 4, 5, 6].map((i) => S.poly([[18 + i * 5, 21 - i * 0.6], [20 + i * 5, 8 - (i > 2 ? 1 : 0)], [23 + i * 5, 20 - i * 0.6]])), S.poly([[56, 32], [62, 23], [60, 34]])] }),
+  // Athens: an owl
+  athens: () => S.union(
+    S.sub(S.union(S.ellipse(32, 39, 16, 19), S.ellipse(32, 19, 17, 13), S.poly([[15, 16], [14, 2], [28, 9]]), S.poly([[49, 16], [50, 2], [36, 9]])),
+      S.union(S.circle(24, 19, 6.4), S.circle(40, 19, 6.4), S.poly([[29, 24], [35, 24], [32, 32]]), S.line(25, 40, 25, 50, 2), S.line(32, 38, 32, 52, 2), S.line(39, 40, 39, 50, 2))),
+    S.circle(24, 19, 2.8), S.circle(40, 19, 2.8), S.line(26, 56, 24, 62, 3), S.line(38, 56, 40, 62, 3)),
+  // Sparta: the lambda of the shields
+  sparta: () => S.union(S.poly([[27, 4], [37, 4], [60, 58], [47, 58], [32, 21], [17, 58], [4, 58]])),
+  // Thebes: a Boeotian shield with the club of Heracles
+  thebes: () => S.sub(S.ellipse(32, 32, 25, 29), S.union(S.circle(3, 32, 10), S.circle(61, 32, 10), S.poly([[29, 54], [35, 54], [39, 18], [36, 10], [28, 10], [25, 18]]))),
+  // Argos: a wolf's head
+  argos: () => S.sub(S.poly([[6, 60], [9, 38], [16, 24], [15, 4], [27, 15], [34, 6], [38, 20], [60, 33], [58, 40], [42, 42], [50, 50], [36, 49], [34, 60]]), S.union(S.circle(36, 27, 2.6), S.line(16, 44, 24, 56, 2))),
+  // Thessaly: a horse at a gallop
+  thessaly: () => beast({ body: 8, head: 5.5, headY: 15, legs: 17, snout: 10, extra: [S.poly([[36, 26], [46, 9], [56, 16], [48, 36]]), S.poly([[47, 11], [48, 3], [53, 10]]), S.poly([[14, 28], [3, 34], [2, 50], [8, 42], [17, 36]])] }),
+  // Macedon: a star of sixteen rays
+  macedon: () => S.union(S.circle(32, 32, 9), ...Array.from({ length: 16 }, (_, i) => {
+    const a = (i * Math.PI) / 8, r = i % 2 ? 22 : 30, c = Math.cos(a), s = Math.sin(a);
+    return S.poly([[32 + c * r, 32 + s * r], [32 + c * 9 - s * 3, 32 + s * 9 + c * 3], [32 + c * 9 + s * 3, 32 + s * 9 - c * 3]]);
+  })),
+  // Epirus: the thunderbolt of Zeus of Dodona
+  epirus: () => {
+    const half = S.union(S.poly([[32, 1], [37, 22], [32, 30], [27, 22]]), S.arc(20, 22, 11, 4, -0.5 * Math.PI, 0.35 * Math.PI), S.arc(44, 22, 11, 4, 0.65 * Math.PI, 1.5 * Math.PI), S.poly([[22, 5], [22, 17], [13, 9]]), S.poly([[42, 5], [42, 17], [51, 9]]));
+    return S.union(half, (x, y) => half(x, 64 - y), S.ellipse(32, 32, 9, 6));
+  },
   // anybody else
   other: () => S.union(S.ring(32, 32, 20, 5), S.circle(32, 32, 7)),
 };
@@ -315,6 +338,15 @@ Object.assign(TROOPS, {
   numidian_cavalry: () => S.union(TROOP_HORSE(), spear(2, 40, 26, 4)),
   iberian_swordsmen: () => S.union(S.poly([[34, 2], [50, 12], [56, 28], [52, 44], [44, 44], [46, 30], [38, 16]]), S.line(48, 46, 44, 60, 6), S.circle(20, 42, 13)),
   scythian_archers: () => TROOPS.horse_archers(),
+  spartiates: () => S.union(S.sub(S.circle(27, 34, 23), S.poly([[24, 18], [30, 18], [43, 50], [35, 50], [27, 29], [19, 50], [11, 50]])), spear(56, 62, 56, 2)),
+  sacred_band: () => S.union(S.sub(S.circle(20, 38, 17), S.circle(20, 38, 7)), S.sub(S.circle(42, 26, 17), S.circle(42, 26, 7)), spear(8, 14, 8, 1), spear(57, 62, 57, 4)),
+  argive_thousand: () => S.union(S.sub(S.circle(24, 36, 21), S.circle(24, 36, 9)), spear(49, 62, 49, 2), spear(58, 62, 58, 2)),
+  marines: () => TROOPS.light_infantry(),
+  thessalian_cavalry: () => TROOPS.shock_cavalry(),
+  companions: () => TROOPS.shock_cavalry(),
+  phalangites: () => TROOPS.pikemen(),
+  rhodian_slingers: () => TROOPS.slingers(),
+  thracian_peltasts: () => TROOPS.peltasts(),
 });
 for (const [key, shape] of Object.entries(TROOPS)) UI['troop_' + key] = () => mark(64, shape());
 
@@ -372,7 +404,7 @@ UI.title_bg = () => {
     const n = fbm(x * 0.01, y * 0.02, 9, 4);
     return mix(sky, hex('#f8d9a0'), n * 0.18 * (1 - t));
   });
-  img.paint(cov1(S.circle(470, 150, 46)), [255, 236, 190], 0.85);
+  img.paint(cov1(S.circle(92, 140, 46)), [255, 236, 190], 0.85);
   const hill = (seed, base, amp, col) =>
     img.paint((x, y) => clamp(y - (base - amp * fbm(x * 0.006, 0, seed, 3)), 0, 1), hex(col));
   hill(3, 250, 90, '#8a4a2a');
@@ -394,7 +426,8 @@ UI.title_bg = () => {
 // ------------------------------------------------------------------ campaign maps
 const MAP_W = 1280, MAP_H = 664;
 const FRAME_W = 880, FRAME_H = 648; // where the provinces live, see LAYOUTS
-// Coastlines as [longitude, latitude], traced coarsely by hand; only the first one is playable land.
+// Coastlines as [longitude, latitude], traced coarsely by hand; which of them are playable land is
+// said by the layout (`land`, the mainland by default).
 const COAST = {
   mainland: [
     [-3, 39.6], [2.2, 41.3], [3.2, 41.9], [3.1, 42.5], [3.1, 43.1], [3.9, 43.5], [4.8, 43.35], [5.5, 43.2], [6.6, 43.1], [7.5, 43.78], [8.0, 43.88], [8.45, 44.28], [8.9, 44.41], [9.4, 44.25], [9.83, 44.05], [10.2, 43.92], [10.28, 43.55],
@@ -415,6 +448,42 @@ const COAST = {
   corsica: [[9.42, 43.0], [9.55, 42.2], [9.35, 41.6], [9.15, 41.4], [8.8, 41.6], [8.6, 42.1], [8.7, 42.55], [9.3, 42.7]],
   corfu: [[19.65, 39.8], [19.95, 39.75], [20.05, 39.4], [19.85, 39.45]],
   elba: [[10.12, 42.82], [10.42, 42.87], [10.4, 42.72], [10.15, 42.72]],
+};
+const COAST_GREECE = {
+  mainland: [
+    [10, 48], [10, 45.5], [18.5, 42.4], [19.4, 42.0], [19.5, 41.6], [19.45, 41.3], [19.35, 40.9], [19.3, 40.45], [19.75, 40.1], [20.05, 39.8], [20.2, 39.55], [20.5, 39.25], [20.72, 39.0],
+    [21.05, 39.03], [21.1, 38.9], [20.8, 38.85], [20.75, 38.72], [21.0, 38.6], [21.12, 38.33], [21.5, 38.36], [21.85, 38.42], [22.1, 38.42], [22.4, 38.38], [22.7, 38.33],
+    [22.98, 38.22], [23.12, 38.12], [22.96, 37.99], [22.85, 37.96], [22.6, 38.05], [22.25, 38.16], [21.95, 38.26], [21.7, 38.2], [21.4, 38.2], [21.12, 37.9], [21.3, 37.65],
+    [21.55, 37.48], [21.65, 37.25], [21.6, 36.95], [21.75, 36.75], [21.98, 36.78], [22.1, 37.02], [22.28, 36.75], [22.45, 36.4], [22.52, 36.6], [22.6, 36.8], [22.8, 36.78], [23.0, 36.58],
+    [23.15, 36.43], [23.08, 36.75], [22.95, 37.1], [22.8, 37.4], [22.82, 37.55], [23.0, 37.45], [23.2, 37.27], [23.52, 37.4], [23.4, 37.6], [23.2, 37.68], [23.12, 37.8],
+    [23.03, 37.9], [23.25, 37.96], [23.55, 38.0], [23.66, 37.9], [23.9, 37.7], [24.06, 37.62], [24.1, 37.9], [24.02, 38.15], [23.72, 38.33], [23.45, 38.42], [23.2, 38.64], [22.92, 38.78],
+    [22.62, 38.84], [22.55, 38.9], [22.8, 38.92], [22.98, 39.0], [22.92, 39.2], [22.95, 39.33], [23.05, 39.28], [23.15, 39.12], [23.38, 39.15], [23.2, 39.45], [22.95, 39.75], [22.72, 40.0],
+    [22.62, 40.3], [22.68, 40.48], [22.88, 40.58], [22.9, 40.42], [23.15, 40.28], [23.38, 40.2], [23.36, 39.98], [23.7, 39.9], [23.62, 40.12], [23.58, 40.26], [23.82, 40.14], [24.0, 39.92],
+    [23.98, 40.2], [23.9, 40.36], [24.1, 40.3], [24.38, 40.12], [24.15, 40.42], [23.85, 40.6], [23.9, 40.76], [24.15, 40.72], [24.4, 40.9], [24.8, 40.83], [25.2, 40.93], [25.8, 40.84],
+    [26.1, 40.73], [26.7, 40.5], [26.2, 40.06], [26.45, 40.2], [26.95, 40.45], [27.4, 40.65], [28, 40.95], [32, 41.2], [32, 48],
+  ],
+  // the strait is drawn wider than it is, or Euboea would grow together with Boeotia
+  euboea: [[22.98, 38.93], [23.2, 39.02], [23.55, 39.05], [23.85, 38.78], [24.2, 38.7], [24.4, 38.4], [24.75, 38.2], [24.72, 37.97], [24.4, 38.0], [24.18, 38.28], [23.9, 38.45], [23.66, 38.55], [23.4, 38.74]],
+  // islands that carry a province are drawn larger
+  kerkyra: [[19.02, 39.95], [19.4, 40.02], [19.62, 39.75], [19.8, 39.4], [19.68, 39.22], [19.35, 39.35], [19.1, 39.65]],
+  naxos: [[25.08, 37.42], [25.5, 37.5], [25.82, 37.25], [25.75, 36.9], [25.4, 36.75], [25.05, 36.95], [24.95, 37.2]],
+  asia: [[26.15, 39.95], [26.1, 39.5], [26.6, 39.52], [26.9, 39.3], [26.75, 38.95], [26.95, 38.7], [26.45, 38.65], [26.3, 38.25], [26.8, 38.15], [27.2, 37.95], [27.1, 37.65], [27.25, 37.35], [27.4, 37.0], [27.3, 36.7], [28.2, 36.6], [32, 36], [32, 41], [29, 40.4], [27.5, 40.32], [26.75, 40.32]],
+  italy: [[14, 41.6], [16.8, 41.15], [17.3, 40.97], [18.0, 40.65], [18.5, 40.13], [18.36, 39.8], [18.02, 39.95], [17.85, 40.27], [17.22, 40.47], [16.88, 40.38], [16.62, 40.0], [16.55, 39.7], [16.95, 39.5], [17.17, 39.3], [17.1, 38.92], [16.6, 38.78], [16.5, 38.4], [16.0, 37.93], [14, 37.9]],
+  kephallenia: [[20.3, 38.32], [20.55, 38.48], [20.78, 38.2], [20.62, 38.05], [20.35, 38.1]],
+  zakynthos: [[20.62, 37.9], [20.92, 37.85], [20.95, 37.65], [20.75, 37.68]],
+  kythera: [[22.88, 36.33], [23.08, 36.28], [23.0, 36.1]],
+  aigina: [[23.42, 37.79], [23.58, 37.77], [23.5, 37.65]],
+  andros: [[24.72, 37.85], [25.05, 37.68], [24.88, 37.62]],
+  delos: [[25.2, 37.68], [25.4, 37.68], [25.32, 37.58]],
+  thera: [[25.35, 36.48], [25.52, 36.45], [25.42, 36.33]],
+  melos: [[24.3, 36.78], [24.55, 36.75], [24.45, 36.64]],
+  lesbos: [[25.8, 39.25], [26.25, 39.4], [26.5, 39.1], [26.15, 38.97], [25.88, 39.08]],
+  chios: [[25.85, 38.58], [26.08, 38.5], [26.05, 38.2], [25.9, 38.25]],
+  samos: [[26.5, 37.8], [26.95, 37.76], [26.7, 37.65]],
+  lemnos: [[25.02, 39.98], [25.4, 40.0], [25.38, 39.8], [25.08, 39.8]],
+  thasos: [[24.58, 40.72], [24.82, 40.68], [24.75, 40.55], [24.6, 40.58]],
+  skyros: [[24.5, 39.0], [24.68, 38.88], [24.58, 38.78]],
+  skiathos: [[23.6, 39.25], [23.85, 39.2], [23.7, 39.13]],
 };
 const lerpKnots = (knots, v) => {
   let i = 1;
@@ -457,6 +526,42 @@ const LAYOUTS = {
       aesernia: [14.1, 41.95], bovianum: [14.9, 42.0], luceria: [15.6, 41.55], beneventum: [14.75, 41.25], caudium: [14.5, 40.6],
       paestum: [15.2, 40.35], volcei: [15.6, 40.75], potentia: [16.1, 40.95], grumentum: [16.1, 40.35], consilinum: [16.0, 39.6],
       metapontum: [16.8, 40.6], tarentum: [17.35, 40.65], brundisium: [17.9, 40.55], hydruntum: [18.25, 40.1], thourioi: [16.5, 38.9],
+    },
+  },
+  // Hellas from Laconia to Macedonia; the crowded south is stretched
+  greece: {
+    lon: [[18.4, 0], [21, 215], [22.2, 372], [24.1, 685], [26, 880]],
+    lat: [[36.3, 648], [37.9, 422], [39.0, 236], [40.1, 110], [41.4, 0]],
+    ox: 200, oy: 8,
+    coast: COAST_GREECE, land: ['mainland', 'euboea', 'kerkyra', 'naxos'], rough: 17, grain: 0.085,
+    // roads over the water: provinces that ships join
+    ferries: [['chalkis', 'thebai'], ['chalkis', 'opous'], ['karystos', 'athenai'], ['naxos', 'karystos'], ['naxos', 'epidauros'], ['naxos', 'gytheion'],
+      ['kerkyra', 'buthroton'], ['kerkyra', 'ambrakia'], ['patrai', 'naupaktos'], ['patrai', 'stratos']],
+    rivers: [
+      [[21.3, 39.75], [21.75, 39.55], [22.2, 39.6], [22.55, 39.85], [22.72, 39.98]],
+      [[21.4, 39.6], [21.45, 39.2], [21.35, 38.8], [21.15, 38.4]],
+      [[21.2, 40.4], [21.75, 40.15], [22.1, 40.3], [22.62, 40.45]],
+      [[22.5, 41.4], [22.55, 41.0], [22.75, 40.6]],
+      [[23.3, 41.4], [23.45, 41.05], [23.88, 40.75]],
+      [[22.15, 37.35], [21.85, 37.5], [21.45, 37.6]],
+      [[22.3, 37.3], [22.5, 37.0], [22.72, 36.8]],
+    ],
+    fat: 2, relax: 6, ui: 0.78,
+    lanes: [
+      [[130, 420], [240, 450], [330, 540], [260, 625], [120, 610]],
+      [[880, 175], [945, 185], [1000, 250], [1030, 330], [1055, 430], [1000, 420], [985, 330], [975, 240]],
+      [[770, 640], [830, 545], [880, 545], [890, 640]],
+    ],
+    nudge: {},
+    playable: (lon, lat) => Math.min((41.22 - lat) * 100, (40.15 + clamp((lon - 20.5) * 0.9, 0, 1.2) - lat) * 85, lat > 40.5 ? (24.42 - lon) * 125 : 99),
+    sites: {
+      athenai: [23.85, 38.02], megara: [23.4, 38.08], chalkis: [23.75, 38.72], karystos: [24.45, 38.2], naxos: [25.4, 37.15],
+      sparte: [22.4, 37.0], gytheion: [22.85, 36.85], messene: [21.9, 37.1], tegea: [22.35, 37.45], olympia: [21.6, 37.75],
+      thebai: [23.35, 38.36], orchomenos: [22.9, 38.42], delphoi: [22.45, 38.55], opous: [22.95, 38.7], naupaktos: [21.95, 38.6],
+      argos: [22.75, 37.6], korinthos: [22.85, 37.85], sikyon: [22.4, 37.95], epidauros: [23.2, 37.5], patrai: [21.8, 38.05],
+      pherai: [22.75, 39.35], larissa: [22.5, 39.7], pharsalos: [22.3, 39.25], trikka: [21.75, 39.6], lamia: [22.3, 38.95],
+      pella: [22.45, 40.85], aigai: [22.35, 40.3], lynkos: [21.6, 40.8], olynthos: [23.4, 40.45], amphipolis: [23.8, 40.9],
+      dodone: [20.85, 39.65], buthroton: [20.25, 39.9], kerkyra: [19.42, 39.65], ambrakia: [21.1, 39.2], stratos: [21.35, 38.7],
     },
   },
   // the short campaign: Latium, Campania and Samnium between the two seas
@@ -553,17 +658,20 @@ function buildMap(name, scenario) {
   const project = ([lon, lat]) => [lerpKnots(L.lon, lon) + L.ox, lerpKnots(L.lat, lat) + L.oy];
   const invert = (knots) => knots.map(([v, p]) => [p, v]).sort((p, q) => p[0] - q[0]);
   const lonOf = invert(L.lon), latOf = invert(L.lat);
-  const polys = Object.values(COAST).map((c) => c.map(project));
+  const coast = L.coast || COAST, playableLand = L.land || ['mainland'];
+  const polys = Object.entries(coast).map(([key, c]) => [playableLand.includes(key), c.map(project)]).sort((p, q) => q[0] - p[0]);
+  const mains = polys.filter((p) => p[0]).length;
   // land = signed distance to any coast; play = signed distance to the part divided into provinces
   const land = new Float32Array(W * H), play = new Float32Array(W * H);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const k = y * W + x;
       const fx = x - L.ox, fy = y - L.oy;
-      const rough = (fbm(fx * 0.045, fy * 0.045, 77, 4) - 0.5) * 16 + L.fat;
-      const main = polyDist(polys[0], x + 0.5, y + 0.5) + rough;
+      const rough = (fbm(fx * (L.grain || 0.045), fy * (L.grain || 0.045), 77, 4) - 0.5) * (L.rough || 16) + L.fat;
+      let main = -Infinity;
+      for (let i = 0; i < mains; i++) main = Math.max(main, polyDist(polys[i][1], x + 0.5, y + 0.5) + rough);
       let any = main;
-      for (let i = 1; i < polys.length; i++) any = Math.max(any, polyDist(polys[i], x + 0.5, y + 0.5) + rough - L.fat);
+      for (let i = mains; i < polys.length; i++) any = Math.max(any, polyDist(polys[i][1], x + 0.5, y + 0.5) + rough - L.fat);
       land[k] = any;
       const wobble = (fbm(fx * 0.03, fy * 0.03, 78, 3) - 0.5) * 36;
       const inFrame = fx >= 0 && fy >= 0 && fx < FRAME_W && fy < FRAME_H;
@@ -646,6 +754,11 @@ function buildMap(name, scenario) {
   for (const [key, len] of shared) {
     if (len < 18) continue; // corner contacts are not a road
     const [i, j] = key.split(':').map(Number);
+    adjacency[i].push(provs[j].key); adjacency[j].push(provs[i].key);
+  }
+  const ferries = (L.ferries || []).map((f) => f.map((key) => key2id.get(key)));
+  for (const [i, j] of ferries) {
+    if (shared.has(pairKey(i, j))) throw new Error(`${name}: a ferry between neighbours ${provs[i].key} and ${provs[j].key}`);
     adjacency[i].push(provs[j].key); adjacency[j].push(provs[i].key);
   }
   const img = new Img(W, H);
@@ -824,7 +937,7 @@ function buildMap(name, scenario) {
   for (let i = 0; i < n; i++) {
     for (const nb of provs[i].neighbors || []) {
       const j = key2id.get(nb);
-      if (j === undefined || j < i) continue;
+      if (j === undefined || j < i || ferries.some((f) => f.includes(i) && f.includes(j))) continue;
       edges.push([i, j]);
     }
   }
@@ -857,6 +970,16 @@ function buildMap(name, scenario) {
         const sd = cov1(S.line(px, py, qx, qy, w));
         img.paint((x, y) => (land[Math.floor(y) * W + Math.floor(x)] > 1 ? sd(x, y) : 0), hex(col), a, Math.min(px, qx) - 3, Math.min(py, qy) - 3, Math.max(px, qx) + 3, Math.max(py, qy) + 3);
       }
+    }
+  }
+  // crossings: a dashed line over the water
+  for (const [i, j] of ferries) {
+    const [ax, ay] = centers[i], [bx2, by2] = centers[j];
+    const len = Math.hypot(bx2 - ax, by2 - ay);
+    for (let t = 0; t < len; t += 9) {
+      const [px, py, qx, qy] = [t, t + 4.5].flatMap((d) => [ax + ((bx2 - ax) * d) / len, ay + ((by2 - ay) * d) / len]);
+      const sd = cov1(S.line(px, py, qx, qy, 1.8));
+      img.paint((x, y) => (land[Math.floor(y) * W + Math.floor(x)] > -1 ? 0 : sd(x, y)), hex('#f1dcae'), 0.85, Math.min(px, qx) - 3, Math.min(py, qy) - 3, Math.max(px, qx) + 3, Math.max(py, qy) + 3);
     }
   }
   for (const [kind, x, y, size] of relief) (kind === 'peak' ? peak : tree)(x, y, size);
@@ -1175,7 +1298,8 @@ function battleField(kind, winter) {
 }
 // A soldier seen from above, facing up: a rimmed dot with a small weapon. Colours are baked in,
 // because the white rim must stay white.
-const SIDE_COLORS = { rome: '#c01f1a', samnium: '#0f4a72', etruria: '#6b3f94', lucania: '#3f7434', tarentum: '#c58416', senones: '#7c4a26', other: '#4a4a78', routed: '#8d8a80' };
+const SIDE_COLORS = { rome: '#c01f1a', samnium: '#0f4a72', etruria: '#6b3f94', lucania: '#3f7434', tarentum: '#c58416', senones: '#7c4a26',
+  athens: '#2a63a8', sparta: '#b3201c', thebes: '#357a48', argos: '#74429a', thessaly: '#c08418', macedon: '#157f82', epirus: '#7c4a26', other: '#4a4a78', routed: '#8d8a80' };
 function soldier(color, weapon) {
   const img = new Img(20, 28);
   const ink = [34, 28, 22];
@@ -1268,6 +1392,7 @@ function atlasText(images) {
 }
 
 function main() {
+  if (flag('--map', '')) return maps();
   const out = { ui: [], battle: [] };
   const preview = [];
   const uiDir = path.join(ASSETS, 'ui');
@@ -1315,10 +1440,18 @@ function main() {
   }
   fs.writeFileSync(path.join(ASSETS, 'fields.atlas'), atlasText(fields));
 
+  const mapPreviews = maps();
+
+  contactSheet(preview, mapPreviews);
+  console.log(`art: ${out.ui.length} ui images, ${out.battle.length} battle images, ${mapPreviews.length} maps; preview ${PREVIEW}`);
+}
+
+// The maps of the campaigns, all or one (--map <scenario>).
+function maps() {
   const mapsData = path.join(CLIENT, 'data', 'maps');
   fs.mkdirSync(mapsData, { recursive: true });
   const mapPreviews = [];
-  for (const name of ['italy', 'italy_slice']) {
+  for (const name of flag('--map', '') ? [flag('--map', '')] : Object.keys(LAYOUTS)) {
     const scenario = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'scenarios', name, `${name}.json`), 'utf8'));
     let built = buildMap(name, scenario);
     if (flag('--neighbors', '') === name) {
@@ -1352,8 +1485,11 @@ function main() {
     fs.writeFileSync(path.join(mapsData, `${name}.json`), JSON.stringify(layout, null, 1) + '\n');
     mapPreviews.push(img);
   }
+  return mapPreviews;
+}
 
-  // contact sheet: UI + icons on a neutral background, then the maps
+// contact sheet: UI + icons on a neutral background, then the maps
+function contactSheet(preview, mapPreviews) {
   const cols = 12, cellPx = 72;
   const rows = Math.ceil(preview.length / cols);
   const sheetW = Math.max(cols * cellPx, MAP_W), sheetH = rows * cellPx + mapPreviews.length * (MAP_H + 8);
@@ -1381,9 +1517,7 @@ function main() {
     blit(img, (i % cols) * cellPx + 4, Math.floor(i / cols) * cellPx + 4);
   });
   mapPreviews.forEach((img, i) => blit(img, 0, rows * cellPx + i * (MAP_H + 8)));
-  const prevPath = path.resolve(ROOT, PREVIEW);
-  sheet.save(prevPath);
-  console.log(`art: ${out.ui.length} ui images, ${out.battle.length} battle images, 2 maps; preview ${path.relative(ROOT, prevPath)}`);
+  sheet.save(path.resolve(ROOT, PREVIEW));
 }
 
 if (isMainThread) main();

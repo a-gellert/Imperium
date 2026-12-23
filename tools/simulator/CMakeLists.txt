@@ -19,3 +19,11 @@ add_test(NAME simulator_italy_slice_save_restore
                  -DBASE=${CMAKE_SOURCE_DIR}/content/base
                  -DSCENARIO=italy_slice
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/check_save_restore.cmake)
+add_test(NAME simulator_validate_greece COMMAND simulator --scenario greece --validate)
+add_test(NAME simulator_greece_save_restore
+         COMMAND ${CMAKE_COMMAND}
+                 -DSIMULATOR=$<TARGET_FILE:simulator>
+                 -DWORK=${CMAKE_CURRENT_BINARY_DIR}
+                 -DBASE=${CMAKE_SOURCE_DIR}/content/base
+                 -DSCENARIO=greece
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/check_save_restore.cmake)

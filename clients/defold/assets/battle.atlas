@@ -233,6 +233,258 @@ images {
   image: "/assets/battle/soldier_senones_ballista.png"
 }
 images {
+  image: "/assets/battle/soldier_athens_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_athens_ballista.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_sparta_ballista.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_thebes_ballista.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_argos_ballista.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_thessaly_ballista.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_macedon_ballista.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_spear.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_bow.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_pike.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_javelin.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_dog.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_elephant.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_chariot.png"
+}
+images {
+  image: "/assets/battle/soldier_epirus_ballista.png"
+}
+images {
   image: "/assets/battle/soldier_other_spear.png"
 }
 images {

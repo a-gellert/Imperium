@@ -505,7 +505,7 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
             if (!at_war(cid, ally) && !truce_active(ally, cid)) against += country_strength(ally) / (e.overlord == ally ? 1 : 2);
         }
         const i64 ratio = std::min<i64>(400, own * 100 / std::max<i64>(against, 1));
-        if (ratio < style.war_ratio) continue;
+        if (ratio < static_cast<i64>(style.war_ratio) * (e.id == player_country ? realm.difficulty.caution : 100) / 100) continue;
         const i64 score = ratio - rel + static_cast<i64>((roll + e.id * 337) % 150);
         if (score > best) {
             best = score;

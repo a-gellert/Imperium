@@ -1,10 +1,12 @@
 # Headless smoke test of the Defold web bundle with the native sim_ext session.
 # Requires: node + Edge/Chrome (see web_smoke.js), bundle built by clients/defold/build_web.ps1.
-# Usage: powershell -ExecutionPolicy Bypass -File tools/smoke/run_smoke.ps1   (one browser at a time; -Parallel N for more)
+# Usage: powershell -ExecutionPolicy Bypass -File tools/smoke/run_smoke.ps1   (one browser at a time; -Parallel N for more;
+# -Only "slots,greece" runs just these scenarios)
 param(
     [string]$Bundle = "",
     [string]$Out = "out\smoke",
-    [int]$Parallel = 1
+    [int]$Parallel = 1,
+    [string]$Only = ""
 )
 $ErrorActionPreference = "Continue"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
@@ -58,7 +60,14 @@ function Spot([string]$scenario, [string]$key, [int]$tokens = 0) {
 }
 $layouts = @{}
 
+# The same province on the small map of the "New game" screen.
+function Spot2([string]$scenario, [string]$key) {
+    $x, $y = (Spot $scenario $key).Split(",")
+    return "{0},{1}" -f [int](14 + $x / 2), [int](138 + ($y - 56) / 2)
+}
+
 function Expect([object[]]$log, [string]$pattern, [int]$count, [string]$label) {
+    if ($null -eq $log) { return }   # left out by -Only
     $n = ($log | Select-String -Pattern $pattern).Count
     if ($n -ne $count) {
         Write-Host "$label FAILED: '$pattern' seen $n times, expected $count"
@@ -75,6 +84,7 @@ function Check-Errors([object[]]$log, [string]$name) {
 }
 
 function Check-Parity([object[]]$log, [string]$pattern, [string]$cliArgs, [string]$label) {
+    if ($null -eq $log) { return $true }
     $m = [regex]::Match(($log -join "`n"), $pattern)
     $client = if ($m.Success) { $m.Groups[1].Value } else { "" }
     if ($client -eq "") {
@@ -102,8 +112,10 @@ function Check-Parity([object[]]$log, [string]$pattern, [string]$cliArgs, [strin
 # Screen coordinates below are page pixels of the 1280x720 viewport, which the canvas fills:
 # page = game_x, 720 - game_y.
 
-$menuFirst = "300,280"   # first menu button: Continue when there is a save, otherwise the tutorial
-$menuNew = "300,346"     # the big campaign when there is no save
+$menuFirst = "306,258"   # "Continue" of the main menu
+$menuNew = "306,336"     # "New game"
+$start = "972,618"       # "Start a new game"
+$toMenu = "key:Escape;wait:0.6;click:640,517;wait:1"   # the pause menu, its last button
 $endSeason = "1135,677"   # big button in the bottom right corner
 $city = "98,395"; $recruit = "251,395"   # buttons of Rome's card
 $runs = [ordered]@{}
@@ -118,8 +130,8 @@ $runs.italy = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;shot:7_campaign;key:
 # Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua. Esc must not
 # dismiss the question; the battle is left for the menu and continued twice: before and during the fight.
 $runs.stance = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;click:$endSeason;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
-    "key:Escape;wait:1;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:998,337;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
-    "key:Escape;wait:1;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Enter;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
+    "$toMenu;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:998,337;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
+    "$toMenu;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Enter;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
 
 # Drawing up the army: Samnium attacks Capua in the slice. One regiment is dragged to the wing and sent round it
 # in wide ranks, one waits in deep ranks until its neighbour wavers; then the fight and its statistics.
@@ -131,30 +143,30 @@ $runs.deploy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;clic
 # general's visit and his command; a save in the middle and the end of the fight.
 $runs.command = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;wait:3;key:Enter;wait:2.5;click:1101,677;wait:1.5;key:Space;wait:0.4;click:515,598;wait:0.4;click:510,225;wait:0.4;shot:75_order_attack;" +
     "click:1170,300;wait:0.4;click:515,480;wait:0.4;click:970,528;wait:0.4;click:515,598;wait:0.4;click:1084,566;wait:0.4;key:Escape;wait:0.3;click:1084,385;wait:0.4;shot:76_general_leads;key:Space;click:1124,620;wait:8;" +
-    "key:Escape;wait:1;click:$menuFirst;wait:2;click:1124,620;wait:14;shot:77_melee;key:Enter;wait:4;shot:78_command_report;key:Enter;wait:2"
+    "$toMenu;click:$menuFirst;wait:2;click:1124,620;wait:14;shot:77_melee;key:Enter;wait:4;shot:78_command_report;key:Enter;wait:2"
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
-$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:1;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
+$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;$toMenu;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
 
 # 30-province Italy: all 60 seasons.
 $runs.full = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:14_slice_finished"
 
 # New campaign from the menu: the goal window, reachable provinces, tooltip; then an order after each of
 # two Continues (every restored session must execute its orders, not answer with old receipts).
-$runs.orders = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:1;shot:15a_pick_country;click:226,342;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
-    "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice beneventum);wait:0.8;shot:16b_march_question;key:Enter;wait:0.6;shot:17_order;" +
-    "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice tibur);wait:0.8;shot:18_order_after_continue"
+$runs.orders = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:0.8;key:ArrowRight;wait:0.8;shot:15a_new_game;click:$start;wait:1.5;shot:15_goal;key:Enter;wait:0.8;click:$(Spot italy_slice capua 1);wait:0.6;move:$(Spot italy_slice beneventum);wait:0.6;shot:16_reach;" +
+    "key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice beneventum);wait:0.8;shot:16b_march_question;key:Enter;wait:0.6;shot:17_order;" +
+    "key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:$(Spot italy_slice capua 1);wait:0.5;rclick:$(Spot italy_slice tibur);wait:0.8;shot:18_order_after_continue"
 
 # A march of two seasons with a waypoint: Tab picks an army, Shift adds the second province; the rest of the
 # route survives Menu and Continue and is ordered by itself when the next season begins.
 $runs.routes = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;key:Tab;wait:0.4;rclick:$(Spot italy_slice tibur);wait:0.6;keydown:ShiftLeft;rclick:$(Spot italy_slice veii);wait:0.4;keyup:ShiftLeft;shot:19_long_march;" +
-    "key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;key:E;wait:4;shot:19b_second_leg"
+    "key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;key:E;wait:4;shot:19b_second_leg"
 
 # The realm: choose a reform, raise the tax, hold a rite, found roads in Rome, look at the map of faiths;
 # everything must survive Menu and Continue, then the season is played.
 $runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:389,492;wait:0.6;shot:20_realm_economy;click:588,76;wait:0.5;click:283,314;wait:0.6;shot:21_realm_reforms;" +
     "click:708,76;wait:0.5;click:215,544;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:688,288;wait:0.6;shot:23_city;click:1068,570;wait:0.8;shot:24_city_building;" +
-    "key:Escape;wait:0.4;click:156,690;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
+    "key:Escape;wait:0.4;click:156,690;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
 
 # Politics: a privilege, games, a new treasurer; then a few seasons to meet events and reports.
 $runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:30_houses;click:1068,166;wait:0.6;click:183,418;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;" +
@@ -168,7 +180,7 @@ $runs.leaders = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;cli
 # The market and the laws: borrow from a house, propose a law, win two houses over by a gift and by pressure; the bill
 # survives Menu and Continue and is voted on at the end of the second season.
 $runs.laws = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:468,76;wait:0.6;click:996,274;wait:0.6;shot:50_market;click:828,76;wait:0.6;click:1077,269;wait:0.6;click:219,561;wait:0.6;click:430,594;wait:0.6;shot:51_bill;" +
-    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;key:Escape;wait:1;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,424;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:828,76;wait:0.6;shot:56_law_in_force"
+    "click:237,404;wait:0.6;shot:52_constitution;key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:53_creditor;key:Escape;wait:0.3;key:E;wait:4;shot:54_season2;key:E;wait:4;shot:55_season3;click:640,424;wait:1;shot:55b_after_event;click:864,28;wait:0.8;click:828,76;wait:0.6;shot:56_law_in_force"
 
 # Diplomacy: choose Tarentum in the list, send an embassy, marry into their houses; one click on "Declare war" only asks;
 # then make peace with Samnium.
@@ -176,22 +188,33 @@ $runs.diplomacy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;c
 
 # The turn played out on the map: marches, battles, captured cities, camps before the besieged ones; then what the
 # treasury and the loyalty of a city are made of.
-$runs.living = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;key:E;wait:2;key:E;wait:2;key:E;wait:7;shot:57_winter_sieges;click:$endSeason;wait:1.4;shot:57b_marches;until:SMOKE:BATTLE_PROMPT,20;wait:1;shot:58_prompt;" +
-    "click:640,530;wait:1.6;shot:58b_captured;wait:3;key:Enter;wait:1.2;click:640,490;wait:1.5;wait:0.8;move:300,28;wait:0.6;shot:59_treasury;click:$(Spot italy_slice roma);wait:0.8;move:150,264;wait:0.6;shot:59b_loyalty"
+$runs.living = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:$endSeason;until:SMOKE:BATTLE_PROMPT,20;wait:1;shot:58_prompt;click:640,530;wait:5;key:Enter;wait:1.2;" +
+    "move:300,28;wait:0.6;shot:59_treasury;click:$(Spot italy_slice roma);wait:0.8;move:150,264;wait:0.6;shot:59b_loyalty;" +
+    "key:E;wait:3;key:E;wait:7;shot:57_winter_sieges;click:$endSeason;wait:1.4;shot:57b_marches;wait:6;shot:58b_captured"
 
 # The tutorial from the menu to its last step: the driver presses what the adviser points at.
-$runs.tutorial = "until:SMOKE:READY,60;wait:1;click:$menuFirst;follow:4;shot:60_tutorial_march;follow:4;shot:61_tutorial_city;follow:3;wait:1;shot:62_tutorial_battle;follow:all;wait:0.5;shot:63_tutorial_done"
+$runs.tutorial = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.8;key:Enter;follow:4;shot:60_tutorial_march;follow:4;shot:61_tutorial_city;follow:3;wait:1;shot:62_tutorial_battle;follow:all;wait:0.5;shot:63_tutorial_done"
 
 # A phone held sideways: the first steps of the tutorial by touch.
 $flags.phone = @("--size=844x390", "--touch=1", "--dpr=2")
-$runs.phone = "until:SMOKE:READY,60;wait:1;tap:200,140;follow:6;wait:0.5;shot:64_phone_order;follow:3;wait:0.5;shot:65_phone_city"
+$runs.phone = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;tap:640,360;follow:6;wait:0.5;shot:64_phone_order;follow:3;wait:0.5;shot:65_phone_city"
 
 # Fingers without the tutorial: long press, a route with a second point, the adviser's note at the first look into a
 # window, then zoom and drag. The press is long because the game draws few frames per second here.
 $flags.fingers = $flags.phone
-$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:200,195;wait:0.8;tap:150,190;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
+$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,160;wait:0.8;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
     "pinch:440,260,120,220;wait:0.4;swipe:560,260,440,200;wait:0.4;shot:68_phone_zoom;tap:590,20;wait:1;shot:69_phone_note"
 
+# "New game": the arrows, Hellas, a power chosen on the map, a difficulty; saved into a slot, from the menu loaded
+# from it again (both ask once more), then the slot is deleted.
+$runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;wait:0.6;click:951,72;wait:0.6;click:$(Spot2 greece larissa);wait:0.4;click:1041,550;wait:0.6;shot:80_hellas;click:$start;wait:1.5;key:Enter;wait:0.6;" +
+    "click:1101,28;wait:0.6;click:640,267;wait:0.8;shot:81_saved;click:614,267;wait:0.4;shot:82_overwrite;key:Escape;wait:0.4;$toMenu;shot:83_menu;click:306,492;wait:0.8;shot:84_load;click:614,267;wait:1.5;shot:85_loaded;" +
+    "key:Escape;wait:0.6;click:640,385;wait:0.8;click:754,267;wait:0.4;click:749,267;wait:0.6;shot:86_deleted;key:Escape;wait:0.4;key:Escape;wait:0.6;shot:87_settings_back"
+
+# Hellas: the first turn by the script of the CLI, a window with the Greek names, then all 60 turns.
+$runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:$city;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:948,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
+
+if ($Only -ne "") { foreach ($name in @($runs.Keys)) { if ($Only.Split(",") -notcontains $name) { $runs.Remove($name) } } }
 $logs = Run-All $runs
 foreach ($name in $runs.Keys) {
     if (-not (Check-Errors $logs[$name] $name.ToUpper())) { $failed = $true }
@@ -232,13 +255,18 @@ Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"
 Expect $logs.routes 'SMOKE:ORDER set_order ok' 2 "WAYPOINT"
 Expect $logs.routes 'SMOKE:ROUTE_LEG army=2 steps=1 of 1' 1 "SECOND LEG OF A LONG MARCH"
 
-Expect $logs.living 'SMOKE:REPLAY captured=\d+ battles=\d+' 2 "TURN SHOWN ON THE MAP"
+Expect $logs.living 'SMOKE:REPLAY captured=\d+ battles=\d+' 3 "TURN SHOWN ON THE MAP"
 Expect $logs.living 'SMOKE:TIP rows=[1-9]' 2 "NUMBERS EXPLAINED"
 Expect $logs.tutorial 'SMOKE:TUTORIAL done' 1 "TUTORIAL TO THE END"
 Expect $logs.tutorial 'the adviser is silent' 0 "TUTORIAL NEVER STUCK"
 Expect $logs.phone 'SMOKE:ORDER (set_order|build) ok' 2 "ORDERS BY TOUCH"
 Expect $logs.fingers 'SMOKE:ORDER set_order ok' 1 "ROUTE BY TOUCH"
 Expect $logs.fingers 'SMOKE:NOTE economy' 1 "NOTE OF THE ADVISER"
+
+Expect $logs.slots 'SMOKE:SAVE ok=true slot=slot1' 1 "SAVED INTO A SLOT, OVERWRITING ASKS FIRST"
+Expect $logs.slots 'SMOKE:CONTINUE season=1 phase=planning slot=slot1' 1 "LOADED FROM A SLOT"
+if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario greece --seasons 1" "HELLAS SEASON 1")) { $failed = $true }
+if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario greece --seasons 60" "HELLAS FULL")) { $failed = $true }
 
 if (-not $failed) {
     Write-Host "SMOKE OK"

@@ -1,0 +1,393 @@
+images {
+  image: "/assets/maps/greece_base.png"
+}
+images {
+  image: "/assets/maps/greece_snow.png"
+}
+images {
+  image: "/assets/maps/greece_p1.png"
+}
+images {
+  image: "/assets/maps/greece_p2.png"
+}
+images {
+  image: "/assets/maps/greece_p3.png"
+}
+images {
+  image: "/assets/maps/greece_p4.png"
+}
+images {
+  image: "/assets/maps/greece_p5.png"
+}
+images {
+  image: "/assets/maps/greece_p6.png"
+}
+images {
+  image: "/assets/maps/greece_p7.png"
+}
+images {
+  image: "/assets/maps/greece_p8.png"
+}
+images {
+  image: "/assets/maps/greece_p9.png"
+}
+images {
+  image: "/assets/maps/greece_p10.png"
+}
+images {
+  image: "/assets/maps/greece_p11.png"
+}
+images {
+  image: "/assets/maps/greece_p12.png"
+}
+images {
+  image: "/assets/maps/greece_p13.png"
+}
+images {
+  image: "/assets/maps/greece_p14.png"
+}
+images {
+  image: "/assets/maps/greece_p15.png"
+}
+images {
+  image: "/assets/maps/greece_p16.png"
+}
+images {
+  image: "/assets/maps/greece_p17.png"
+}
+images {
+  image: "/assets/maps/greece_p18.png"
+}
+images {
+  image: "/assets/maps/greece_p19.png"
+}
+images {
+  image: "/assets/maps/greece_p20.png"
+}
+images {
+  image: "/assets/maps/greece_p21.png"
+}
+images {
+  image: "/assets/maps/greece_p22.png"
+}
+images {
+  image: "/assets/maps/greece_p23.png"
+}
+images {
+  image: "/assets/maps/greece_p24.png"
+}
+images {
+  image: "/assets/maps/greece_p25.png"
+}
+images {
+  image: "/assets/maps/greece_p26.png"
+}
+images {
+  image: "/assets/maps/greece_p27.png"
+}
+images {
+  image: "/assets/maps/greece_p28.png"
+}
+images {
+  image: "/assets/maps/greece_p29.png"
+}
+images {
+  image: "/assets/maps/greece_p30.png"
+}
+images {
+  image: "/assets/maps/greece_p31.png"
+}
+images {
+  image: "/assets/maps/greece_p32.png"
+}
+images {
+  image: "/assets/maps/greece_p33.png"
+}
+images {
+  image: "/assets/maps/greece_p34.png"
+}
+images {
+  image: "/assets/maps/greece_p35.png"
+}
+images {
+  image: "/assets/maps/greece_b1_2.png"
+}
+images {
+  image: "/assets/maps/greece_b1_11.png"
+}
+images {
+  image: "/assets/maps/greece_b11_12.png"
+}
+images {
+  image: "/assets/maps/greece_b11_14.png"
+}
+images {
+  image: "/assets/maps/greece_b12_13.png"
+}
+images {
+  image: "/assets/maps/greece_b12_14.png"
+}
+images {
+  image: "/assets/maps/greece_b13_14.png"
+}
+images {
+  image: "/assets/maps/greece_b13_15.png"
+}
+images {
+  image: "/assets/maps/greece_b13_25.png"
+}
+images {
+  image: "/assets/maps/greece_b15_23.png"
+}
+images {
+  image: "/assets/maps/greece_b15_24.png"
+}
+images {
+  image: "/assets/maps/greece_b15_25.png"
+}
+images {
+  image: "/assets/maps/greece_b15_34.png"
+}
+images {
+  image: "/assets/maps/greece_b15_35.png"
+}
+images {
+  image: "/assets/maps/greece_b16_17.png"
+}
+images {
+  image: "/assets/maps/greece_b16_18.png"
+}
+images {
+  image: "/assets/maps/greece_b16_19.png"
+}
+images {
+  image: "/assets/maps/greece_b17_18.png"
+}
+images {
+  image: "/assets/maps/greece_b17_19.png"
+}
+images {
+  image: "/assets/maps/greece_b18_20.png"
+}
+images {
+  image: "/assets/maps/greece_b2_11.png"
+}
+images {
+  image: "/assets/maps/greece_b2_12.png"
+}
+images {
+  image: "/assets/maps/greece_b2_17.png"
+}
+images {
+  image: "/assets/maps/greece_b21_22.png"
+}
+images {
+  image: "/assets/maps/greece_b21_23.png"
+}
+images {
+  image: "/assets/maps/greece_b21_25.png"
+}
+images {
+  image: "/assets/maps/greece_b22_23.png"
+}
+images {
+  image: "/assets/maps/greece_b22_24.png"
+}
+images {
+  image: "/assets/maps/greece_b22_26.png"
+}
+images {
+  image: "/assets/maps/greece_b22_27.png"
+}
+images {
+  image: "/assets/maps/greece_b23_24.png"
+}
+images {
+  image: "/assets/maps/greece_b23_25.png"
+}
+images {
+  image: "/assets/maps/greece_b24_27.png"
+}
+images {
+  image: "/assets/maps/greece_b24_28.png"
+}
+images {
+  image: "/assets/maps/greece_b24_31.png"
+}
+images {
+  image: "/assets/maps/greece_b24_34.png"
+}
+images {
+  image: "/assets/maps/greece_b26_27.png"
+}
+images {
+  image: "/assets/maps/greece_b26_29.png"
+}
+images {
+  image: "/assets/maps/greece_b27_28.png"
+}
+images {
+  image: "/assets/maps/greece_b28_31.png"
+}
+images {
+  image: "/assets/maps/greece_b29_30.png"
+}
+images {
+  image: "/assets/maps/greece_b3_4.png"
+}
+images {
+  image: "/assets/maps/greece_b31_32.png"
+}
+images {
+  image: "/assets/maps/greece_b31_34.png"
+}
+images {
+  image: "/assets/maps/greece_b32_34.png"
+}
+images {
+  image: "/assets/maps/greece_b34_35.png"
+}
+images {
+  image: "/assets/maps/greece_b6_16.png"
+}
+images {
+  image: "/assets/maps/greece_b6_7.png"
+}
+images {
+  image: "/assets/maps/greece_b6_8.png"
+}
+images {
+  image: "/assets/maps/greece_b6_9.png"
+}
+images {
+  image: "/assets/maps/greece_b7_16.png"
+}
+images {
+  image: "/assets/maps/greece_b8_9.png"
+}
+images {
+  image: "/assets/maps/greece_b8_10.png"
+}
+images {
+  image: "/assets/maps/greece_b9_16.png"
+}
+images {
+  image: "/assets/maps/greece_b9_18.png"
+}
+images {
+  image: "/assets/maps/greece_b9_20.png"
+}
+images {
+  image: "/assets/maps/greece_b9_10.png"
+}
+images {
+  image: "/assets/maps/greece_b10_20.png"
+}
+images {
+  image: "/assets/maps/greece_o1.png"
+}
+images {
+  image: "/assets/maps/greece_o2.png"
+}
+images {
+  image: "/assets/maps/greece_o3.png"
+}
+images {
+  image: "/assets/maps/greece_o4.png"
+}
+images {
+  image: "/assets/maps/greece_o5.png"
+}
+images {
+  image: "/assets/maps/greece_o6.png"
+}
+images {
+  image: "/assets/maps/greece_o7.png"
+}
+images {
+  image: "/assets/maps/greece_o8.png"
+}
+images {
+  image: "/assets/maps/greece_o9.png"
+}
+images {
+  image: "/assets/maps/greece_o10.png"
+}
+images {
+  image: "/assets/maps/greece_o11.png"
+}
+images {
+  image: "/assets/maps/greece_o12.png"
+}
+images {
+  image: "/assets/maps/greece_o13.png"
+}
+images {
+  image: "/assets/maps/greece_o14.png"
+}
+images {
+  image: "/assets/maps/greece_o15.png"
+}
+images {
+  image: "/assets/maps/greece_o16.png"
+}
+images {
+  image: "/assets/maps/greece_o17.png"
+}
+images {
+  image: "/assets/maps/greece_o18.png"
+}
+images {
+  image: "/assets/maps/greece_o19.png"
+}
+images {
+  image: "/assets/maps/greece_o20.png"
+}
+images {
+  image: "/assets/maps/greece_o21.png"
+}
+images {
+  image: "/assets/maps/greece_o22.png"
+}
+images {
+  image: "/assets/maps/greece_o23.png"
+}
+images {
+  image: "/assets/maps/greece_o24.png"
+}
+images {
+  image: "/assets/maps/greece_o25.png"
+}
+images {
+  image: "/assets/maps/greece_o26.png"
+}
+images {
+  image: "/assets/maps/greece_o27.png"
+}
+images {
+  image: "/assets/maps/greece_o28.png"
+}
+images {
+  image: "/assets/maps/greece_o29.png"
+}
+images {
+  image: "/assets/maps/greece_o30.png"
+}
+images {
+  image: "/assets/maps/greece_o31.png"
+}
+images {
+  image: "/assets/maps/greece_o32.png"
+}
+images {
+  image: "/assets/maps/greece_o33.png"
+}
+images {
+  image: "/assets/maps/greece_o34.png"
+}
+images {
+  image: "/assets/maps/greece_o35.png"
+}
+margin: 2
+extrude_borders: 2
+inner_padding: 0

@@ -6,6 +6,42 @@
   "ai_develop": true,
   "truce_seasons": 6,
   "grain_price_milli": 2500,
+  "difficulty_levels": [
+    {
+      "key": "easy",
+      "gold": 60,
+      "caution": 140,
+      "player": {
+        "tax_pct": 15,
+        "loyalty": 1,
+        "upkeep_discount": 10,
+        "morale": 4
+      }
+    },
+    {
+      "key": "hard",
+      "caution": 85,
+      "others": {
+        "tax_pct": 15,
+        "recruits_pct": 15,
+        "upkeep_discount": 10
+      }
+    },
+    {
+      "key": "legend",
+      "caution": 70,
+      "player": {
+        "tax_pct": -5
+      },
+      "others": {
+        "tax_pct": 30,
+        "recruits_pct": 30,
+        "upkeep_discount": 15,
+        "morale": 5,
+        "recruit_xp": 10
+      }
+    }
+  ],
   "realm": {
     "research_base": 5,
     "trade_base": 2,

@@ -5,7 +5,7 @@
 //   node tools/balance/balance.js [--seeds 24] [--rome passive|<ai_style>] [--scenario italy_slice]
 //
 // "passive" is the simulator's script (one march in season 1, then no orders); with a style the
-// AI rules Rome too, which shows whether the starting positions are fair.
+// AI rules Rome too (in another scenario: its default player), which shows whether the starting positions are fair.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -79,7 +79,7 @@ const play = (seed) => new Promise((resolve, reject) => {
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(6, os.cpus().length - 4)) }, worker));
-  console.log(`${name}, ${seeds} seeds, Rome: ${rome}; ends: ${JSON.stringify(reasons)}; ties for the first place: ${ties}`);
+  console.log(`${name}, ${seeds} seeds, player: ${rome}; ends: ${JSON.stringify(reasons)}; ties for the first place: ${ties}`);
   console.log('country      wins  glory  best  land  gold  levels  reforms  prosperity  concord  ambitions  eliminated');
   for (const k of keys) {
     const s = stat[k];
