@@ -340,6 +340,12 @@ struct CampaignAssault {
     std::int64_t gate_work = 600, gate_step = 120;      // thousands of blows, and more for every level of the walls
     std::int64_t wall_work = 8000, wall_step = 2000;    // weight of shot
     std::int64_t tower_power_milli = 4000, tower_step_milli = 800;
+    std::int32_t city_ammo = 3;                    // marksmen of a besieged city have so many times the missiles
+    std::int32_t ai_sally = 70;                    // % of the besiegers' strength at which a city of the AI makes a sally against the player, 0 = never
+    // plunder of a captured city
+    std::int64_t sack_gold_milli = 5000;           // for 1000 inhabitants of ordinary wealth, 0 = nobody plunders
+    std::int32_t sack_people = 15, sack_prosperity = 30, sack_loyalty = 20;  // % of the people, points, points
+    std::int32_t sack_fear = 8, sack_relation = -25;  // of the robbed; of their kinsmen half as much
 };
 struct CampaignPact {
     std::uint32_t a = 0, b = 0, until_season = 0;  // a < b
@@ -512,6 +518,9 @@ struct CampaignProvinceState {
     std::int32_t garrison_pct = 100;
     bool storm = false;              // the player storms it this turn
     bool stormed = false;            // done for this turn
+    bool sally = false;              // the player's garrison goes out this turn
+    bool sallied = false;
+    std::uint32_t spoils = 0;        // the player who has just taken it may plunder it
 };
 
 struct CampaignRegimentState {
@@ -637,6 +646,7 @@ struct CampaignAiStyle {
     bool careful = false;                       // starts no wars while the neighbours are afraid
     bool embassies = false;
     bool claims = false;
+    bool sacks = false;                         // plunders the cities it takes
     bool tall = false;                          // raise great buildings before spreading small ones
     std::uint8_t battle = 0;                    // tactic, same codes as battle_stance
     std::vector<std::string> build;
@@ -1007,6 +1017,15 @@ struct Campaign::Impl {
     bool may_storm(std::uint32_t cid, const CampaignProvinceState& p, std::vector<std::uint32_t>* who = nullptr) const;
     bool ai_storms(std::uint32_t cid, const CampaignProvinceState& p, const std::vector<std::uint32_t>& who) const;
     bool begin_assault();
+    // Side A of a sally are the besiegers too: the request differs in its mark only.
+    bool is_sally(const strategy::EncounterRequest& req) const;
+    bool may_sally(std::uint32_t cid, const CampaignProvinceState& p, std::vector<std::uint32_t>* whom = nullptr) const;
+    bool ai_sallies(const CampaignProvinceState& p, const std::vector<std::uint32_t>& whom) const;
+    bool begin_sally();
+    void set_the_camp(const strategy::EncounterRequest& req, CampaignBattle& battle) const;
+    void push_siege_battle(const CampaignProvinceState& p, std::uint32_t besieger, std::vector<std::uint32_t> armies_of, bool sally);
+    std::int64_t sack_gold(const CampaignProvinceState& p) const;
+    void sack(CampaignProvinceState& p, std::uint32_t by);
     void set_the_walls(const strategy::EncounterRequest& req, CampaignBattle& battle) const;
     void finish_assault(const strategy::EncounterRequest& req, const std::vector<std::uint32_t>& attackers, const sim::tactics::BattleResult& result);
     void build_siege_works(CampaignProvinceState& p, std::uint32_t besieger);

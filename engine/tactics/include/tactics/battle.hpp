@@ -95,6 +95,9 @@ constexpr int kWallSections = 5;
 constexpr int kGateSection = 2;
 constexpr std::int64_t kGateHalfMm = 13000;      // a column of 16 m passes
 constexpr std::int32_t kSquareTicks = 600;       // the square held for 30 s: the city is taken
+constexpr std::int32_t kFireTicks = 300;         // a sally: 15 s of a regiment that nobody disturbs burn the engines
+constexpr std::int32_t kSallyTicks = 4800;       // 240 s: then the whole camp is under arms
+constexpr std::int64_t kSallyFromMm = 105000;    // side B may stand this far out when a sally begins
 struct WallSpec {
     bool enabled = false;
     std::int64_t y_mm = 160000;
@@ -105,6 +108,10 @@ struct WallSpec {
     bool ladders = false;
     std::int64_t tower_power_milli = 0;          // archers in the towers of the city
     std::int64_t square_y_mm = 208000;
+    // A sally: side B comes out to burn the engines of the besiegers, who can neither climb nor break the gate.
+    // It wins with the fire set; side A when the time is over or everybody is back behind the wall.
+    bool sally = false;
+    std::int64_t camp_y_mm = 50000;
 };
 
 struct FieldSpec {
@@ -143,6 +150,7 @@ struct RegimentSpec {
     std::int32_t discipline = 50;     // 0..100: how well it bears flank attacks, pushing and routs nearby
     std::int32_t stamina = 100;       // %: 200 tires half as fast
     std::int32_t agility = 100;       // % of the usual turning speed
+    std::int32_t wakes_at_ticks = 0;  // surprised in its camp: until then it only defends itself
     bool siege_tower = false;         // storms a wall from a tower on wheels: slow on the way, a whole front on the wall
 };
 
@@ -286,6 +294,8 @@ enum class BattleEndReason : std::uint8_t {
     TimeoutMeeting = 4,    // time expired in a meeting engagement
     TimeoutAttacker = 5,   // extended rules: time expired, but the attacker has half as many men again in line
     CityTaken = 6,         // the attacker has held the square of the city
+    EnginesBurnt = 7,      // a sally: the besiegers have lost their engines
+    SallyOver = 8,         // a sally: everybody is back in the city and nothing is burnt
 };
 
 struct BattleEvent {
@@ -331,7 +341,8 @@ struct FrameItem {
 struct WallFrame {
     bool enabled = false;
     std::int32_t sections[kWallSections] = {100, 100, 100, 100, 100};
-    std::int32_t square = 0;  // how much of the time needed the attacker has held the square
+    std::int32_t square = 0;  // how much of the time needed the attacker has held the square; in a sally: how far the fire has got
+    bool sally = false;
 };
 
 struct Frame {

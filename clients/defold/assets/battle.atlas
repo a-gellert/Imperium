@@ -97,6 +97,12 @@ images {
 images {
   image: "/assets/battle/city_square.png"
 }
+images {
+  image: "/assets/battle/camp_tent.png"
+}
+images {
+  image: "/assets/battle/camp_fire.png"
+}
 margin: 2
 extrude_borders: 2
 inner_padding: 0

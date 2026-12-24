@@ -1819,6 +1819,24 @@ function engineOfSiege(kind) {
   }
   return p.img;
 }
+// The camp of the besiegers: a tent of hides from above, and a flame.
+function campTent() {
+  const p = large(40, 34);
+  p.paint(S.rect(21, 19, 17, 13, 2), [36, 32, 22], 0.35);
+  p.paint(S.rect(20, 17, 17, 13, 1.4), hex('#3c2614'));
+  p.paint(S.rect(20, 10.8, 16, 5.8, 0.6), (x, y) => mix(hex('#eadbb6'), hex('#c4ac7c'), fbm(x * 0.2, y * 0.2, 81, 2)));
+  p.paint(S.rect(20, 23.2, 16, 5.8, 0.6), (x, y) => mix(hex('#c9b184'), hex('#9a8156'), fbm(x * 0.2, y * 0.2, 82, 2)));
+  p.paint(S.line(3, 17, 37, 17, 1.4), hex('#8b2f22'));
+  for (const x of [11, 20, 29]) p.paint(S.line(x, 5.4, x, 28.6, 0.5), hex('#8d7347'), 0.7);
+  p.paint(S.poly([[2.6, 17], [8, 12.6], [8, 21.4]]), hex('#4a2f1c'));
+  return p.img;
+}
+function campFire() {
+  const p = large(18, 26);
+  p.paint(S.poly([[3, 23], [1.6, 15], [5, 10], [6, 4], [9.6, 1], [10, 8], [13, 7], [16.4, 15], [14.6, 23], [9, 25]]), (x, y) => mix(hex('#ffb347'), hex('#c8321a'), y / 26), 0.95);
+  p.paint(S.poly([[5.6, 23], [6, 16], [9, 11], [12, 16], [12, 23], [9, 24.6]]), hex('#ffe9a0'));
+  return p.img;
+}
 const dustPuff = () => new Img(64, 64).fill((x, y) => {
   const d = Math.hypot(x - 32, y - 32) / 32;
   const n = fbm(x * 0.09, y * 0.09, 23, 4);
@@ -1864,7 +1882,7 @@ function battlePictures() {
   for (const kind of ['whole', 'gate', 'open', 'breach']) battle[`wall_${kind}`] = wallPart(kind);
   for (const kind of ['long', 'small', 'court', 'temple']) battle[`house_${kind}`] = house(kind);
   for (const kind of ['ram', 'tower', 'ladder']) battle[`siege_${kind}`] = engineOfSiege(kind);
-  Object.assign(battle, { wall_tower: wallTower(), city_ground: cityGround(), city_square: citySquare() });
+  Object.assign(battle, { wall_tower: wallTower(), city_ground: cityGround(), city_square: citySquare(), camp_tent: campTent(), camp_fire: campFire() });
   for (const [name, img] of Object.entries(battle)) {
     img.save(path.join(bDir, `${name}.png`));
     files.push(`/assets/battle/${name}.png`);

@@ -156,10 +156,14 @@ $runs.touch_battle = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.5;key:Enter;wai
 $nextTurn = "click:$endSeason;wait:3.5;key:Escape;wait:0.5"
 $runs.storm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;rclick:824,322;wait:0.5;key:Enter;wait:0.4;$nextTurn;key:Tab;wait:0.4;shot:79e_siege_card;click:174,346;wait:0.4;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;shot:79f_storm_prompt;" +
     "key:Enter;wait:1.5;click:341,534;wait:0.4;shot:79g_storm_deploy;click:1090,677;wait:1;key:Space;wait:0.3;click:341,522;wait:0.4;rclick:200,262;wait:0.4;shot:79h_to_the_wall;key:Escape;key:Space;click:1124,620;wait:6;$toMenu;click:$menuFirst;wait:2;" +
-    "click:1124,620;until:SMOKE:SIEGE wall_open,40;wait:3;shot:79i_gate_broken;key:Enter;wait:4;shot:79j_storm_report;key:Enter;wait:2"
+    "click:1124,620;until:SMOKE:SIEGE wall_open,40;wait:3;shot:79i_gate_broken;key:Enter;wait:4;shot:79j_storm_report;key:Enter;wait:5;key:Escape;until:SMOKE:SPOILS,8;wait:0.6;shot:79q_spoils;click:489,508;until:SMOKE:SACK,5;wait:0.8;shot:79r_plundered"
 # With seed 221 Samnium storms Tibur on the fourth turn: a regiment leaves the wall for the gate and goes back.
 $runs.city = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;$nextTurn;$nextTurn;$nextTurn;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;key:Enter;wait:1.5;click:337,443;wait:0.4;shot:79k_city_deploy;drag:337,443,445,510;wait:0.5;shot:79l_behind_the_gate;" +
     "drag:445,510,250,443;wait:0.5;shot:79m_on_the_wall;click:1090,677;wait:1;key:Space;wait:0.3;click:250,443;wait:0.4;rclick:445,520;wait:0.4;shot:79n_city_order;key:Space;click:1124,620;wait:14;shot:79o_city_fight;key:Enter;wait:4;shot:79p_city_report;key:Enter;wait:2"
+# With seed 10 Samnium beats the legion at Capua and besieges the city: the garrison goes out by night and burns the ram.
+$runs.sally = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;key:Escape;wait:0.6;click:$(Spot italy_slice capua);wait:0.6;shot:79s_besieged_card;click:173,451;wait:0.6;" +
+    "click:$endSeason;wait:1;click:634,552;wait:1;click:$endSeason;until:SMOKE:BATTLE_PROMPT season=2,10;wait:0.6;shot:79t_sally_prompt;key:Enter;wait:1.6;shot:79u_sally_deploy;click:1090,677;wait:1;click:1124,620;until:SMOKE:SIEGE fire,40;wait:0.5;shot:79v_engines_burn;key:Enter;wait:4;shot:79w_sally_report;key:Enter;wait:2"
+$flags.sally = @("--size=1280x720", "--seed=10")
 $flags.storm = @("--size=1280x720", "--seed=6")
 $flags.city = @("--size=1280x720", "--seed=221")
 
@@ -285,9 +289,15 @@ Expect $logs.storm 'SMOKE:ORDER storm x1' 1 "ORDER TO CLIMB"
 Expect $logs.storm 'SMOKE:CONTINUE season=2 phase=fighting' 1 "CONTINUE IN A STORM"
 Expect $logs.storm 'SMOKE:SIEGE wall_open' 1 "GATE BROKEN"
 Expect $logs.storm 'SMOKE:AFTERMATH' 1 "END OF THE STORM"
+Expect $logs.storm 'SMOKE:SPOILS aesernia' 1 "THE TAKEN CITY"
+Expect $logs.storm 'SMOKE:SACK aesernia' 1 "PLUNDER"
+Expect $logs.sally 'SMOKE:ORDER sally_city ok' 1 "ORDER TO SALLY"
+Expect $logs.sally 'SMOKE:PLAN regiments=3 side=1 enemy=camp' 1 "PLAN OF THE SALLY"
+Expect $logs.sally 'SMOKE:SIEGE fire' 1 "ENGINES ON FIRE"
+Expect $logs.sally 'SMOKE:AFTERMATH' 1 "END OF THE SALLY"
 Expect $logs.city 'SMOKE:PLAN regiments=2 side=1 enemy=storm' 1 "PLAN OF THE CITY"
 Expect $logs.city 'SMOKE:AFTERMATH' 1 "END OF THE DEFENCE"
-foreach ($name in 'storm', 'city') { Expect $logs[$name] 'refused' 0 "NO ORDER REFUSED AT THE WALL ($name)" }
+foreach ($name in 'storm', 'city', 'sally') { Expect $logs[$name] 'refused' 0 "NO ORDER REFUSED AT THE WALL ($name)" }
 Expect $logs.touch_battle 'SMOKE:FRAME 3' 2 "FRAME WITH A FINGER"
 Expect $logs.touch_battle 'SMOKE:FALL_IN 3' 1 "FRONT LINE WITH A FINGER"
 Expect $logs.touch_battle 'SMOKE:ORDER (attack|move) x3' 1 "ORDER BY A TAP"

@@ -245,6 +245,7 @@ struct Unit {
     std::int64_t recoil_mm = 0;
     Vec2 recoil_dir{0, 0};
 
+    std::int32_t wakes_at = 0;  // a camp attacked by night: until then it only defends itself
     // At a wall.
     Place place = Place::Outside;
     Formation drawn = Formation::Line;  // the formation it returns to behind the gate
@@ -324,7 +325,7 @@ struct Battle::Impl {
         return g.mm <= limit;
     }
     bool effective(int i) const { return units[i].status == UnitOutcome::Active && units[i].men > 0; }
-    bool order_running(int i) const { return tick > units[i].order.delay_ticks; }
+    bool order_running(int i) const { return tick > units[i].order.delay_ticks && tick >= units[i].wakes_at; }
 
     bool any_enemy_in_contact(int i) const;
     bool los_clear(int shooter, int target) const;
@@ -381,6 +382,12 @@ struct Battle::Impl {
     void hold_square();
     void lead_defence(Side side);
     void lead_storm(Side side);
+    // --- a sally ---
+    bool sally() const { return walled() && wall().sally; }
+    Vec2 engines() const { return Vec2{spec.field.width_mm / 2, wall().camp_y_mm}; }
+    void set_fire();
+    void lead_sally(Side side);
+    void lead_camp(Side side);
 
     // --- steps ---
     // Marksmen shoot when they stand; by the extended rules an advance halts to shoot as well.
@@ -768,6 +775,13 @@ void Battle::Impl::move_toward_enemy(int i, int target) {
 void Battle::Impl::move_routed(int i) {
     Unit& u = units[i];
     const bool to_south = u.side == Side::A;
+    if (walled() && !to_south && u.rect.center.y < outer_face() && u.rect.center.y > outer_face() - 16000 && std::llabs(u.rect.center.x - section_x(kGateSection)) > 5000) {
+        const bool east = u.rect.center.x < section_x(kGateSection);  // along the wall to the gate
+        u.rect.center.x += east ? u.speed_mm : -u.speed_mm;
+        u.rect.heading_mdeg = east ? 0 : 180000;
+        u.moved = true;
+        return;
+    }
     if (walled() && to_south && u.rect.center.y > inner_face()) {  // out of the city the way it came in
         int out = kNoWay;
         for (int k = 0; k < kWallSections; ++k) {
@@ -1100,7 +1114,7 @@ int Battle::Impl::choose_target(int i) const {
     for (int j = 0; j < static_cast<int>(units.size()); ++j) {
         const Unit& t = units[j];
         if (t.side == u.side || !effective(j)) continue;
-        if (u.side == Side::B && sheltered(i, j)) continue;  // nobody leaves the city without a word
+        if (u.side == (sally() ? Side::A : Side::B) && sheltered(i, j)) continue;  // nobody leaves the city without a word; in a sally nobody runs against the wall
         std::int64_t len = 0;
         (void)unit_dir(t.rect.center - u.rect.center, len);
         std::int64_t cost = len;
@@ -1380,7 +1394,10 @@ void Battle::Impl::act(int i) {
         return;
     }
     if (!order_running(i)) {
-        if (contact) fight(i, false);
+        if (contact) {
+            u.wakes_at = 0;  // no need of a trumpet any more
+            fight(i, false);
+        }
         return;
     }
     if (walled()) {
@@ -1532,7 +1549,7 @@ void Battle::Impl::choose_way(int i, Vec2 to) {
         if (!passable(k, u.side)) continue;
         offer(k, far * std::llabs(x - section_x(k)) + 12000 * queue[k], 0);
     }
-    if (inwards && u.side == Side::A) {
+    if (inwards && u.side == Side::A && !sally()) {
         const bool strong = foot || (u.traits & kTraitElephant) != 0;
         if (!broken(kGateSection) && strong && !u.siege_tower && (!party || to_gate)) {
             offer(kGateSection, far * std::llabs(x - section_x(kGateSection)) + (wall().ram || (u.traits & kTraitElephant) ? 15000 : 90000) - (to_gate ? 200000 : 0), 0);
@@ -1884,6 +1901,107 @@ void Battle::Impl::lead_storm(Side side) {
     }
 }
 
+// ---- a sally ----
+
+// The engines burn while a regiment of the city stands among them and has no enemy at its throat.
+void Battle::Impl::set_fire() {
+    const Vec2 at = engines();
+    bool torches = false;
+    for (int i = 0; i < static_cast<int>(units.size()) && !torches; ++i) {
+        const Unit& u = units[i];
+        torches = u.side == Side::B && effective(i) && u.place == Place::Outside && std::llabs(u.rect.center.x - at.x) <= 30000 &&
+                  std::llabs(u.rect.center.y - at.y) <= 16000 && !any_enemy_in_contact(i);
+    }
+    if (torches) {
+        if (square_ticks == 0) events.push_back(BattleEvent{tick, 0, "fire", "", 0});
+        square_entered = true;
+        ++square_ticks;
+    } else {
+        square_entered = false;
+        if (tick % 2 == 0) square_ticks = std::max(0, square_ticks - 1);
+    }
+}
+
+// The leader of a sally: two regiments for the engines, the others against whoever stands in the way. When too
+// many have fallen, or the camp is awake and the fire is far, everybody goes home.
+void Battle::Impl::lead_sally(Side side) {
+    const int n = static_cast<int>(units.size());
+    const Vec2 at = engines();
+    std::int32_t men = 0, left = 0;
+    int torches = 0;
+    for (int i = 0; i < n; ++i) {
+        const Unit& u = units[i];
+        if (u.side != side) continue;
+        men += u.initial_men;
+        if (!effective(i)) continue;
+        left += u.men;
+        const OrderSpec& o = u.has_pending ? u.pending : u.order;
+        if (o.type == OrderType::Move && !o.waypoints.empty() && center_dist2(o.waypoints.back(), at) < 25000LL * 25000LL) ++torches;
+    }
+    const bool home = square_ticks * 3 < kFireTicks && (left * 100 < men * 50 || tick > kSallyTicks * 3 / 4);
+    for (int i = 0; i < n; ++i) {
+        const Unit& u = units[i];
+        if (u.side != side || !effective(i) || u.place != Place::Outside || u.has_pending || !order_running(i)) continue;
+        const Vec2 gate{section_x(kGateSection), inner_face() + 20000};
+        if (home) {
+            if (u.order.type == OrderType::Move && !u.order.waypoints.empty() && u.order.waypoints.back().y > outer_face()) continue;
+            OrderSpec o;
+            o.type = OrderType::Move;
+            o.waypoints = {gate};
+            o.run = true;
+            o.face_mdeg = 270000;
+            send(i, o);
+            continue;
+        }
+        if (any_enemy_in_contact(i) || torches >= 2 || (u.traits & kTraitRanged)) continue;
+        if (u.order.type == OrderType::Move || (attacks(u) && u.target_index >= 0 && effective(u.target_index) && center_dist2(units[u.target_index].rect.center, at) < 45000LL * 45000LL)) continue;
+        OrderSpec o;
+        o.type = OrderType::Move;
+        o.waypoints = {at};
+        o.face_mdeg = 270000;
+        send(i, o);
+        ++torches;
+    }
+}
+
+// The camp: whoever is awake meets the enemies nearest to the engines, but does not follow them under the towers.
+void Battle::Impl::lead_camp(Side side) {
+    const int n = static_cast<int>(units.size());
+    const Vec2 at = engines();
+    for (int i = 0; i < n; ++i) {
+        const Unit& u = units[i];
+        if (u.side != side || !effective(i) || u.has_pending || !order_running(i) || any_enemy_in_contact(i) || (u.traits & kTraitRanged)) continue;
+        int best = -1;
+        std::int64_t least = LLONG_MAX;
+        for (int j = 0; j < n; ++j) {
+            const Unit& e = units[j];
+            if (e.side == side || !effective(j) || e.place != Place::Outside || e.rect.center.y > wall().y_mm - 45000) continue;
+            int on_him = 0;
+            for (int k = 0; k < n; ++k) {
+                if (k == i || units[k].side != side || !effective(k)) continue;
+                const std::uint64_t aim = units[k].has_pending ? units[k].pending.focus_token : units[k].order.focus_token;
+                if (aim == e.token || within(k, j, reach())) ++on_him;
+            }
+            const std::int64_t cost = static_cast<std::int64_t>(sim::math::isqrt_u64(static_cast<std::uint64_t>(center_dist2(u.rect.center, e.rect.center)))) +
+                                      static_cast<std::int64_t>(sim::math::isqrt_u64(static_cast<std::uint64_t>(center_dist2(at, e.rect.center)))) + 45000LL * on_him;
+            if (cost < least) least = cost, best = j;
+        }
+        OrderSpec o;
+        if (best >= 0) {
+            if (attacks(u) && u.order.focus_token == units[best].token) continue;
+            if (attacks(u) && u.focus_index >= 0 && effective(u.focus_index) && units[u.focus_index].place == Place::Outside && tick % 100 != 0) continue;
+            o.type = OrderType::Advance;
+            o.focus_token = units[best].token;
+        } else {
+            if (u.order.type != OrderType::Advance || u.rect.center.y < at.y + 30000) continue;
+            o.type = OrderType::Move;
+            o.waypoints = {Vec2{u.rect.center.x, at.y + 8000}};
+            o.face_mdeg = 90000;
+        }
+        send(i, o);
+    }
+}
+
 // --------------------------------------------------------------------------- orders during the battle
 
 Status Battle::Impl::check(const BattleCommand& c) const {
@@ -2025,7 +2143,10 @@ void Battle::Impl::lead(Side side) {
     };
 
     // Shot at from afar without an answer: no use standing any longer.
-    if (walled()) {
+    if (sally()) {
+        if (side == Side::A) lead_camp(side);
+        else lead_sally(side);
+    } else if (walled()) {
         if (side == Side::A) lead_storm(side);
         else lead_defence(side);
     } else if (!sallied[static_cast<int>(side)]) {
@@ -2618,6 +2739,16 @@ void Battle::Impl::check_end() {
         }
         return;
     }
+    if (sally()) {
+        bool out = tick <= 600;
+        for (int i = 0; i < static_cast<int>(units.size()); ++i) out = out || (units[i].side == Side::B && effective(i) && (units[i].place == Place::Outside || units[i].place == Place::Gateway));
+        if (square_ticks >= kFireTicks || !out || tick >= spec.max_ticks) {
+            finished = true;
+            winner = square_ticks >= kFireTicks ? 1 : 0;
+            end_reason = winner == 1 ? BattleEndReason::EnginesBurnt : BattleEndReason::SallyOver;
+        }
+        return;
+    }
     if (square_ticks >= kSquareTicks) {
         finished = true;
         winner = 0;
@@ -2741,7 +2872,8 @@ void Battle::Impl::step() {
     if (walled()) {
         if (tick % 100 == 50) shoot_from_towers();
         settle_places();
-        hold_square();
+        if (sally()) set_fire();
+        else hold_square();
     }
     update_fatigue();
     if (tick % kTicksPerSecond == 0) {
@@ -2801,7 +2933,8 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
     if (wall.enabled && (!spec.extended || spec.defender_side != 1 || !spec.field.rivers.empty() || wall.half_thickness_mm < 3000 || wall.half_thickness_mm > 10000 ||
                          wall.y_mm - 40000 < spec.field.deployment_depth_mm || wall.square_y_mm < wall.y_mm + 20000 || wall.square_y_mm > spec.field.height_mm - 10000 ||
                          wall.gate_hp <= 0 || wall.gate_hp > 100000000 || wall.section_hp <= 0 || wall.section_hp > 100000000 ||
-                         wall.tower_power_milli < 0 || wall.tower_power_milli > kMaxStatMilli)) {
+                         wall.tower_power_milli < 0 || wall.tower_power_milli > kMaxStatMilli ||
+                         (wall.sally && (wall.ram || wall.ladders || wall.camp_y_mm < 20000 || wall.camp_y_mm > spec.field.deployment_depth_mm)))) {
         return fail(ErrorCode::ValidationFailed, "/field/wall", "invalid_wall", "");
     }
     if (spec.max_ticks <= 0 || spec.max_ticks > (wall.enabled ? kMaxAssaultTicks : kMaxTicks)) {
@@ -3004,8 +3137,9 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
             if (y1 > spec.field.deployment_depth_mm) {
                 return fail(ErrorCode::ValidationFailed, ptr, "outside_deployment_zone", std::to_string(rs.token));
             }
-        } else if (wall.enabled) {  // the whole city, and the wall itself for those who can climb it
-            if (rect.center.y < (climbs(rs.traits) ? wall.y_mm : wall.y_mm + wall.half_thickness_mm + ey)) {
+        } else if (wall.enabled) {  // the whole city, and the wall itself for those who can climb it; in a sally the ground before it
+            const bool before = wall.sally && y0 >= kSallyFromMm && y1 <= wall.y_mm - wall.half_thickness_mm - 500;
+            if (!before && rect.center.y < (climbs(rs.traits) ? wall.y_mm : wall.y_mm + wall.half_thickness_mm + ey)) {
                 return fail(ErrorCode::ValidationFailed, ptr, "outside_deployment_zone", std::to_string(rs.token));
             }
         } else {
@@ -3048,7 +3182,8 @@ Result<Battle> Battle::create(const BattleSpec& spec, const BattlePlan& plan_a, 
         u.rect = rect;
         u.order = rp.order;
         u.siege_tower = wall.enabled && rs.siege_tower && rs.side == Side::A && climbs(rs.traits);
-        if (wall.enabled && rs.side == Side::B) u.place = rect.center.y <= wall.y_mm + wall.half_thickness_mm ? Place::OnWall : Place::Inside;
+        if (wall.enabled && rs.side == Side::B) u.place = y1 < wall.y_mm - wall.half_thickness_mm ? Place::Outside : rect.center.y <= wall.y_mm + wall.half_thickness_mm ? Place::OnWall : Place::Inside;
+        u.wakes_at = rs.wakes_at_ticks;
         impl->aim_engines(u);
         u.morale_milli = clamp_i64(rs.start_morale_milli, 25000, 100000);  // clamp 25..100 only once at init
         u.fatigue_milli = 0;
@@ -3180,7 +3315,8 @@ void Battle::write_frame(Frame& out) const {
             const std::int64_t all = k == kGateSection ? w.gate_hp : w.section_hp;
             out.wall.sections[k] = left <= 0 ? 0 : static_cast<std::int32_t>(std::max<std::int64_t>(1, left * 100 / all));
         }
-        out.wall.square = impl_->square_ticks * 100 / kSquareTicks;
+        out.wall.square = impl_->square_ticks * 100 / (w.sally ? kFireTicks : kSquareTicks);
+        out.wall.sally = w.sally;
     }
 }
 
@@ -3227,6 +3363,8 @@ const char* to_string(BattleEndReason reason) {
         case BattleEndReason::TimeoutMeeting: return "timeout_meeting";
         case BattleEndReason::TimeoutAttacker: return "timeout_attacker";
         case BattleEndReason::CityTaken: return "city_taken";
+        case BattleEndReason::EnginesBurnt: return "engines_burnt";
+        case BattleEndReason::SallyOver: return "sally_over";
     }
     return "?";
 }

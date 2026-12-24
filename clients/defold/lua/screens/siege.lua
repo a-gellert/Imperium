@@ -20,6 +20,7 @@ local FIELD_W, FIELD_H = 360000, 240000
 local WALL_Y, HALF, REACH = 160000, 4000, 25000
 local SECTIONS, GATE, PART = 5, 2, 72000
 local SQUARE_Y = 208000
+local CAMP_Y = 44000  -- the engines of the besiegers in a sally
 local TOWER_RANGE = 90000
 M.WALL_Y = WALL_Y
 
@@ -32,7 +33,16 @@ local function middle(k) return PART * k + PART / 2 end
 
 function M.on(S) return S.siege ~= nil end
 -- Does the player storm the city (he stands outside)?
-function M.storms(S) return S.siege ~= nil and not S.flip end
+function M.storms(S) return S.siege ~= nil and not S.flip and not S.siege.sally end
+-- The garrison has come out to burn the engines; the player leads it or stands in the camp.
+function M.sally(S) return S.siege ~= nil and S.siege.sally == true end
+function M.sallies(S) return M.sally(S) and S.flip == true end
+-- Where a regiment goes to burn the engines, and the way home.
+function M.engines(S, token)
+	local u = S.units[token]
+	return math.floor(FIELD_W / 2 + math.max(-14000, math.min(14000, ((u and u.mx or 0) - FIELD_W / 2) * 0.25))), CAMP_Y
+end
+function M.home() return FIELD_W / 2, WALL_Y + 26000 end
 
 local function climbs(arm) return arm == "foot" or arm == "shot" end
 
@@ -150,6 +160,19 @@ local function build(S)
 		if k > 0 and k < SECTIONS then g.towers[#g.towers + 1] = { x = x, y = y, at = PART * k, wait = rnd() * 2 } end
 	end
 	g.shown = {}
+	if g.sally then
+		g.flames = {}
+		local ex, ey = S.to_px(FIELD_W / 2, CAMP_Y)
+		put(S, "siege_ram", ex, ey, 30, 62, GROUND + 0.02, { nw = 30 * SHARP, nh = 62 * SHARP })
+		local dir = S.flip and -1 or 1
+		for i = 2, g.works or 1 do put(S, "siege_tower", ex + (i == 2 and -52 or 52), ey + dir * 4, 46, 50, GROUND + 0.02, { nw = 46 * SHARP, nh = 50 * SHARP }) end
+		for i = 0, 17 do
+			local x, y = S.to_px(14000 + i * 20000 + (i * 7919 % 9) * 1000, 5000 + (i * 104729 % 3) * 9500)
+			put(S, "camp_tent", x, y, 40, 34, GROUND + 0.01, { nw = 40 * SHARP, nh = 34 * SHARP, rot = (S.flip and math.pi or 0) + ((i * 31 % 7) - 3) * 0.09 })
+		end
+		g.night = kit.box({ parent = S.plan_root, x = 448, y = 332, w = 4000, h = 4000, image = "white", color = theme.rgb(8, 16, 58, 0.6) })
+		gui.move_below(g.night, nil)
+	end
 end
 
 -- The numbers of the core at the end of a frame: strength of the five parts and the hold on the square, per cent.
@@ -169,6 +192,7 @@ function M.read(S, flat, idx)
 		g.sections[k] = now
 	end
 	g.square = flat[idx + SECTIONS]
+	g.sally = flat[idx + SECTIONS + 1] == 1
 end
 
 function M.flags(u, flags)
@@ -178,7 +202,11 @@ end
 
 -- Everything is wiped with the units; it is built again on the next frame.
 function M.wipe(S)
-	if S.siege then S.siege.built = false end
+	if S.siege then
+		S.siege.built = false
+		kit.delete(S.siege.night)
+		S.siege.night = nil
+	end
 	kit.delete(S.siege_marks)
 	S.siege_marks = nil
 end
@@ -224,7 +252,12 @@ local function news(S)
 		end
 	end
 	local held = g.square > 0
-	if held and not g.held then
+	if g.sally then
+		if held and not g.held then
+			S.alert(S.flip and T("cl.siege.fire_ours", "The engines are on fire: hold on!") or T("cl.siege.fire_foe", "They burn our engines! Drive them out!"), nil, S.flip == true)
+			print("SMOKE:SIEGE fire")
+		end
+	elseif held and not g.held then
 		S.alert(mine and T("cl.siege.square", "The square is ours: hold it!") or T("cl.siege.foe_square", "The enemy holds the square! Drive him out!"), nil, mine)
 		print("SMOKE:SIEGE square")
 	end
@@ -256,7 +289,35 @@ local function marks(S)
 			gauge(x, y + dir * 40, left / 100, left > 40 and theme.gold or theme.red, k - 1 == GATE and F("cl.siege.gate", "Gate %d%%", left) or F("cl.siege.wall", "Wall %d%%", left))
 		end
 	end
-	if g.square > 0 then gauge(g.square_at[1], g.square_at[2] + dir * 52, g.square / 100, M.storms(S) and theme.green or theme.red, F("cl.siege.square_held", "Square %d%%", g.square)) end
+	if g.sally then
+		local x, y = S.to_px(FIELD_W / 2, CAMP_Y)
+		if g.square > 0 then gauge(x, y - dir * 48, g.square / 100, S.flip and theme.green or theme.red, F("cl.siege.fire", "Fire %d%%", g.square)) end
+	elseif g.square > 0 then gauge(g.square_at[1], g.square_at[2] + dir * 52, g.square / 100, M.storms(S) and theme.green or theme.red, F("cl.siege.square_held", "Square %d%%", g.square)) end
+end
+
+-- The engines burn: the more, the longer the torches have been at work.
+local function burn(S, dt, active)
+	local g = S.siege
+	local want = g.square > 0 and 2 + math.floor(g.square / 9) or 0
+	local ex, ey = S.to_px(FIELD_W / 2, CAMP_Y)
+	while #g.flames < want do
+		local n, wide = #g.flames, (g.works or 1) > 1 and 66 or 13
+		local x, y = ex + ((n * 7 % 11) / 10 * 2 - 1) * wide, ey + ((n * 5 % 7) / 6 * 2 - 1) * 24
+		g.flames[n + 1] = put(S, "camp_fire", x, y, 15, 22, sprites.Z.dust - 0.01, { nw = 18 * SHARP, nh = 26 * SHARP, rot = 0, seed = n * 1.7 })
+	end
+	while #g.flames > want do sprites.kill(table.remove(g.flames)) end
+	for _, f in ipairs(g.flames) do
+		local k = 1 + 0.16 * math.sin(S.time * 11 + f.seed * 3) + 0.1 * math.sin(S.time * 17 + f.seed)
+		f.w, f.h = 15 * (0.9 + g.square / 260) * (2 - k), 22 * (0.9 + g.square / 200) * k
+	end
+	if want > 0 and active then
+		g.crackle = (g.crackle or 0) - dt
+		if g.crackle <= 0 then
+			g.crackle = 1.7
+			S.hear("blaze", { x = ex }, 0.5 + g.square / 200, 0.08)
+		end
+		if rnd() < dt * 7 then S.puff(ex + (rnd() * 2 - 1) * 40, ey + 14, 30 + rnd(30), 0.5, 1.6) end
+	end
 end
 
 -- The ram goes before a regiment at the gate; it is the same ram for everybody.
@@ -385,7 +446,7 @@ function M.animate(S, dt, active)
 	news(S)
 	marks(S)
 	for _, u in ipairs(S.order) do siege_gear(S, u) end
-	drive_ram(S, dt, active)
+	if g.sally then burn(S, dt, active) else drive_ram(S, dt, active) end
 	if active then
 		towers_shoot(S, dt)
 		stones(S)

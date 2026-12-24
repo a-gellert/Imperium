@@ -196,3 +196,12 @@ embedded_components {
   "gain: 1.0\n"
   ""
 }
+embedded_components {
+  id: "blaze"
+  type: "sound"
+  data: "sound: \"/assets/sounds/blaze.ogg\"\n"
+  "looping: 0\n"
+  "group: \"effects\"\n"
+  "gain: 1.0\n"
+  ""
+}

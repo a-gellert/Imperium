@@ -232,9 +232,16 @@ const SOUNDS = {
     for (let i = 0; i < 44; i++) { const t = Math.pow(rnd(), 1.5) * 1.9; mixIn(x, gain(thump(90 + rnd() * 260, 45 + rnd() * 60, 0.02 + rnd() * 0.05), 1), t, (1 - t * 0.42) * (0.25 + rnd() * 0.6)); }
     return space(x, 0.35, 0.45);
   },
+  // the engines burn: a deep breath of the flame and cracking beams
+  blaze: () => {
+    const x = buf(2.4);
+    mixIn(x, shape(filter(hiss(2.2), 'low', (t) => 520 + 160 * Math.sin(t * 5)), hit(0.25, 0.8)), 0, 1.1);
+    for (let i = 0; i < 34; i++) { const t = rnd() * 1.9; mixIn(x, gain(thump(700 + rnd() * 1900, 300 + rnd() * 300, 0.004 + rnd() * 0.012), 1), t, 0.15 + rnd() * 0.5); }
+    return space(x, 0.2, 0.25);
+  },
 };
 const LOOPS = new Set(['wind', 'march', 'hooves', 'melee']);
-const LEVEL = { click: 0.35, pick: 0.35, order: 0.5, refuse: 0.5, wind: 0.3, march: 0.55, hooves: 0.5, melee: 0.6, impact: 0.9, volley: 0.5, arrows_hit: 0.5, ram: 0.85, crash: 0.95 };
+const LEVEL = { click: 0.35, pick: 0.35, order: 0.5, refuse: 0.5, wind: 0.3, march: 0.55, hooves: 0.5, melee: 0.6, impact: 0.9, volley: 0.5, arrows_hit: 0.5, ram: 0.85, crash: 0.95, blaze: 0.5 };
 
 function wav(x) {
   const b = Buffer.alloc(44 + x.length * 2);

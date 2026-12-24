@@ -32,7 +32,7 @@ local ORDERS = {
 }
 local ORDER_ICON = { advance = "march", hold = "walls", reserve = "hourglass", screen = "alliance", charge = "battle", brace = "spearmen", skirmish = "archers", raid = "light_cavalry", move = "roads", withdraw = "peace" }
 local AIMED = { advance = true, charge = true, raid = true, skirmish = true }  -- orders with an enemy to go for
-local ROUTED = { advance = true, raid = true }                                  -- orders with a way to follow
+local ROUTED = { advance = true, raid = true, move = true }                      -- orders with a way to follow
 M.ORDER_ICON = ORDER_ICON
 function M.arm(unit_type) return ARM[unit_type] or "foot" end
 drill.know(M.arm)
@@ -153,6 +153,7 @@ end
 -- The lower and the upper edge of the player's zone: a strip of the field, or the whole city.
 function M.zone(p)
 	if p.player_side == 0 then return 0, p.depth end
+	if p.sally_y then return p.sally_y, p.height end
 	if p.wall_y then return p.wall_y - 4000, p.height end
 	return p.height - p.depth, p.height
 end
@@ -166,6 +167,9 @@ local function clamp_place(S, r, x, y)
 	local low, high = M.zone(p)
 	local function snap(v, low, high)
 		return math.max(math.ceil(low / GRID) * GRID, math.min(math.floor(high / GRID) * GRID, math.floor(v / GRID + 0.5) * GRID))
+	end
+	if p.sally_y and p.player_side == 1 and y < p.wall_y - 8000 then  -- before the gate
+		return snap(x, hw, p.width - hw), snap(y, p.sally_y + hd, p.wall_y - 5000 - hd)
 	end
 	if p.wall_y and p.player_side == 1 then
 		-- the city: on the wall or behind it
@@ -457,7 +461,7 @@ M.arrow, M.outline = arrow, outline
 
 local function near_target(S)
 	if siege.storms(S) then return T("cl.deploy.target.wall", "Target: the way into the city ahead") end
-	return T("cl.deploy.target.near", "Target: the nearest enemy")
+	return T("cl.deploy.target.near", "Target: the nearest enemy")  -- "move" of a sally: see siege.engines
 end
 
 local function nearest_enemy(S, x, y)
@@ -496,7 +500,7 @@ function M.draw(S)
 		if u then
 			local chosen = S.picked[r.token] == true
 			local color = theme.with_alpha(chosen and theme.gold_soft or theme.cream, chosen and 1 or 0.55)
-			if AIMED[r.order] then
+			if AIMED[r.order] or r.order == "move" then
 				local pts = { { u.x, u.y } }
 				for i = 1, #r.waypoints, 2 do
 					local x, y = S.to_px(r.waypoints[i], r.waypoints[i + 1])
@@ -587,6 +591,7 @@ local PLACES = {
 }
 function M.wall_row(S, list, tell, done)
 	local out = {}
+	if siege.sally(S) then return nil end
 	for _, k in ipairs(PLACES) do
 		local what, able, on = k[1], {}, true
 		for _, r in ipairs(list) do
@@ -604,6 +609,24 @@ function M.wall_row(S, list, tell, done)
 		end
 	end
 	return #out > 0 and out or nil
+end
+
+-- In a sally: to the engines with torches. `tell(token, x, y)` for everybody who can go, then `done()`.
+function M.burn_row(S, list, tell, done)
+	if not siege.sallies(S) then return nil end
+	local able, on = {}, true
+	for _, r in ipairs(list) do
+		local arm = M.arm(S.ctx.types[r.token])
+		if arm ~= "shot" and arm ~= "engine" then
+			able[#able + 1] = r
+			on = on and r.order == "move" and #r.waypoints > 0 and r.waypoints[#r.waypoints] < 80000
+		end
+	end
+	if #able == 0 then return nil end
+	return { { T("cl.siege.burn", "Burn the engines"), on, function()
+		for _, r in ipairs(able) do tell(r.token, siege.engines(S, r.token)) end
+		if done then done() end
+	end } }
 end
 
 -- Several are picked: what they can all be told together.
@@ -641,6 +664,11 @@ local function company_card(S, P, x, y, w)
 		end
 	end
 	y = row(P, x, y, w, buttons, 3)
+	local to = {}
+	local burn = M.burn_row(S, list, function(token, ex, ey) to[token] = { ex, ey } end, function()
+		edit(S, function(own) for token, at in pairs(to) do own[token].order, own[token].focus, own[token].waypoints = "move", 0, at end end)
+	end)
+	if burn then y = row(P, x, y, w, burn) end
 	y = row(P, x, y, w, {
 		{ T("cl.order.turn_left", "Turn left"), false, function() M.turn(S, 30000) end },
 		{ T("cl.order.turn_right", "Turn right"), false, function() M.turn(S, -30000) end },
@@ -707,6 +735,10 @@ local function regiment_card(S, P, r, x, y, w)
 		end } end
 	end
 	y = row(P, x, y, w, list, 3)
+	local burn = M.burn_row(S, { r }, function(_, ex, ey)
+		edit(S, function(own) own[token].order, own[token].focus, own[token].waypoints = "move", 0, { ex, ey } end)
+	end)
+	if burn then y = row(P, x, y, w, burn) end
 	if r.order == "reserve" then
 		y = caption(P, x, y - 2, T("cl.deploy.when", "Goes in when"))
 		list = {}
@@ -727,6 +759,8 @@ local function regiment_card(S, P, r, x, y, w)
 	if AIMED[r.order] and not ROUTED[r.order] then
 		y = paragraph(P, x, y + 10, w, T("cl.order." .. r.order .. ".desc", ""), nil, 0.88) - 16
 		y = paragraph(P, x, y, w, r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or near_target(S), theme.ink, 0.95) - 16
+	elseif r.order == "move" then
+		y = paragraph(P, x, y + 10, w, T("cl.siege.burn.desc", "Runs to the engines; they burn while nobody stands in the way."), theme.ink, 0.92) - 16
 	elseif ROUTED[r.order] then
 		local target = r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or near_target(S)
 		local side = function(to_right)
@@ -796,11 +830,14 @@ function M.panel(S, P, x, y, w)
 	y = row(P, x, y, w, list, 2)
 	local about = T("cl.stance." .. S.stance .. ".desc", "")
 	if S.siege and S.stance == "standard" then
-		about = siege.storms(S) and T("cl.siege.plan_storm", "Marksmen ahead, the best regiment with the ram, the others with ladders.") or T("cl.siege.plan_city", "Marksmen and half of the foot on the wall, the others behind the gate.")
+		about = siege.sallies(S) and T("cl.siege.plan_sally", "Two regiments run for the engines, the others hold the camp off, marksmen cover them from the wall.")
+			or siege.sally(S) and T("cl.siege.plan_camp", "The guard is up. The others need 20 to 30 seconds to find their arms.")
+			or siege.storms(S) and T("cl.siege.plan_storm", "Marksmen ahead, the best regiment with the ram, the others with ladders.") or T("cl.siege.plan_city", "Marksmen and half of the foot on the wall, the others behind the gate.")
 	end
 	y = paragraph(P, x, y + 10, w, S.own_plan and T("cl.stance.own", "Your own plan. A tactic above would replace it.") or about, nil, 0.88) - 16
 	if S.siege and not foe then
-		y = paragraph(P, x, y, w, siege.storms(S) and T("cl.siege.goal_storm", "Hold the square for 30 seconds and the city is yours.") or T("cl.siege.goal_city", "Do not let the enemy hold the square for 30 seconds."), theme.ink, 0.92) - 16
+		y = paragraph(P, x, y, w, siege.sallies(S) and T("cl.siege.goal_sally", "Stand among the engines for 15 seconds. All back in the city: the sally is over.")
+			or siege.sally(S) and T("cl.siege.goal_camp", "Do not let them stand among the engines for 15 seconds.") or siege.storms(S) and T("cl.siege.goal_storm", "Hold the square for 30 seconds and the city is yours.") or T("cl.siege.goal_city", "Do not let the enemy hold the square for 30 seconds."), theme.ink, 0.92) - 16
 	end
 	if not foe then paragraph(P, x, y, w, fmt.by_hand("cl.deploy.hint", "Drag a regiment to move it. Click it to give it its own order."), theme.gold_soft, 0.92) end
 end

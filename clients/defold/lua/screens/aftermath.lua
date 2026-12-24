@@ -129,6 +129,9 @@ local function moments(S, report)
 		local o = by[e.token]
 		if e.kind == "gate_broken" then add(1, e, "cl.siege.gate_broken", "The gate is broken!")
 		elseif e.kind == "breach" then add(1, e, "cl.siege.breach", "A breach in the wall!")
+		elseif e.kind == "fire" and not seen.fire then
+			seen.fire = true
+			add(1, e, "cl.after.ev.fire", "The engines of the besiegers are on fire")
 		elseif e.kind == "square" and not seen.square then
 			seen.square = true
 			add(1, e, "cl.after.ev.square", "The attackers have reached the square")

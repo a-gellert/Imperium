@@ -500,15 +500,16 @@ function M.open_campaign(S, cv, on_done)
 		end
 	end
 	if city then
-		S.ctx.title = F("cl.siege.title", "%s storm %s", S.ctx.sides[0].name, fmt.province(city)) .. " · " .. S.ctx.sides[1].name
+		if cv.battle_sally then S.ctx.title = F("cl.siege.title_sally", "Sally from %s", fmt.province(city)) .. " · " .. S.ctx.sides[0].name
+		else S.ctx.title = F("cl.siege.title", "%s storm %s", S.ctx.sides[0].name, fmt.province(city)) .. " · " .. S.ctx.sides[1].name end
 	elseif where then
 		S.ctx.title = S.ctx.title .. " · " .. fmt.province(where) .. ", " .. fmt.terrain(where.terrain)
 	end
 	set_landscape(S, where, cv.season_name)
 	S.refresh()
 	if S.siege and city then
-		S.siege.seed = city.id
-		print("SMOKE:SIEGE walls")
+		S.siege.seed, S.siege.works = city.id, city.works
+		print("SMOKE:SIEGE " .. (S.siege.sally and "sally" or "walls"))
 	end
 	if S.plan then print(string.format("SMOKE:PLAN regiments=%d side=%d enemy=%s", #S.plan.regiments, S.plan.player_side, S.plan.enemy_array)) end
 	if S.view and S.view.phase == "report" then M.open_report(S) end
@@ -1348,7 +1349,7 @@ function M.refresh_panel(S)
 	if v then
 		if v.phase == "planning" then caption, icon = T("cl.battle.confirm_plan", "Confirm the plan"), "check"
 		elseif v.phase == "resolving" then caption, style = T("cl.battle.marching", "Marching..."), "disabled"
-		elseif v.phase == "deployment" then caption = siege.on(S) and not siege.storms(S) and T("cl.siege.begin", "To the walls!") or T("cl.battle.attack", "Attack!")
+		elseif v.phase == "deployment" then caption = siege.sallies(S) and T("cl.siege.begin_sally", "Open the gate!") or siege.sally(S) and T("cl.siege.begin_camp", "To arms!") or siege.on(S) and not siege.storms(S) and T("cl.siege.begin", "To the walls!") or T("cl.battle.attack", "Attack!")
 		elseif v.phase == "fighting" then caption, style, icon = T("cl.battle.to_result", "To the result"), "normal", "hourglass"
 		elseif v.phase == "report" then caption, icon = T("cl.battle.results", "Results"), "glory"
 		elseif v.phase == "finished" then caption, icon = T("cl.battle.again", "Fight again"), "battle"

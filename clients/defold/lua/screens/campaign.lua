@@ -675,6 +675,7 @@ scenario_info = function(S, cv)
 		info.realm = t.realm
 		info.diplomacy = t.diplomacy
 		info.politics = t.politics
+		info.assault = t.assault
 		info.countries = t.countries
 		info.reserve = {}  -- flags that wait for a revolt
 		for _, c in ipairs(t.countries or {}) do info.reserve[c.key] = c.reserve == true end
@@ -1309,6 +1310,29 @@ local function storm_block(S, cv, P, p, y)
 	return y - 46
 end
 
+-- Our city is under siege: the garrison may go out by night and burn what has been built.
+local function sally_block(S, cv, P, p, y)
+	if not p.besieged or (p.works or 0) < 1 or not (p.can_sally or p.sally) then return y end
+	kit.icon(P, LEFT + 10, y, 22, "siege")
+	local t = kit.text({ parent = P, x = LEFT + 28, y = y, w = PW - 60, h = 18, text = p.works == 1 and T("cl.siege.foe1", "The enemy has a ram and ladders") or p.works == 2 and T("cl.siege.foe2", "The enemy has a ram and a tower") or T("cl.siege.foe3", "The enemy has a ram and two towers"), color = theme.red })
+	kit.fit_text(t, PW - 62, 1, 0.6)
+	tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.sally(p) end)
+	y = y - 32
+	kit.button({ id = "sally", parent = P, x = PX + PW / 2, y = y, w = PW - 36, h = 36, icon = "battle", style = p.sally and "active" or "primary",
+		text = p.sally and T("cl.siege.sally_on", "The sally is ordered (cancel)") or T("cl.siege.sally", "Sally this turn"), enabled = planning(S),
+		on_click = function()
+			M.command(S, "sally_city", { province = tostring(p.id), on = p.sally and "0" or "1" },
+				p.sally and F("cl.siege.msg_stay", "%s: the garrison stays behind the walls", fmt.province(p)) or F("cl.siege.msg_sally", "%s: the garrison goes out when you end the turn", fmt.province(p)))
+		end })
+	return y - 46
+end
+
+local function plunder(S, p)
+	local ok = M.command(S, "sack_city", { province = tostring(p.id) }, F("cl.sack.msg", "%s is plundered: +%d gold", fmt.province(p), p.sack_gold))
+	if ok then print("SMOKE:SACK " .. tostring(p.key)) end
+	return ok
+end
+
 local function province_panel(S, cv, P)
 	local p = province(cv, S.sel_prov)
 	if not p then return end
@@ -1325,6 +1349,7 @@ local function province_panel(S, cv, P)
 	local mine = p.owner == me and p.controller == me
 	if mine then
 		local can = planning(S)
+		y = sally_block(S, cv, P, p, y)
 		kit.button({ id = "city", parent = P, x = BX1, y = y, w = HALF, h = 36, icon = scenario_info(S, cv).realm and "capital" or "farm",
 			text = scenario_info(S, cv).realm and T("cl.btn.city", "City") or T("cl.btn.build", "Build"), enabled = can or scenario_info(S, cv).realm ~= nil,
 			on_click = function() M.open_build(S, p.id) end })
@@ -1334,6 +1359,12 @@ local function province_panel(S, cv, P)
 	elseif owner and owner.id ~= me then
 		local can = planning(S)
 		y = storm_block(S, cv, P, p, y)
+		if p.controller == me then y = sally_block(S, cv, P, p, y) end
+		if (p.sack_gold or 0) > 0 then
+			kit.button({ id = "sack", parent = P, x = PX + PW / 2, y = y, w = PW - 36, h = 36, icon = "gold", text = F("cl.sack.btn", "Plunder: +%d gold", p.sack_gold), enabled = can,
+				on_click = function() M.open_spoils(S, p.id) end })
+			y = y - 46
+		end
 		if p.controller == me and at_war(cv, me, p.owner) then
 			-- occupied by us: end the war and keep it
 			kit.button({ parent = P, x = BX1, y = y, w = HALF, h = 36, icon = "peace", style = "good", text = T("cl.btn.demand", "Demand it"), enabled = can,
@@ -2342,9 +2373,48 @@ function M.after_report(S)
 	local cv = cv_of(S)
 	if cv and (cv.finished or S.view.phase == "finished") then
 		M.open_game_over(S)
-	else
+	elseif not M.open_spoils(S) then
 		M.check_event(S)
 	end
+end
+
+-- A city has just been taken: plunder it or leave it alone. Without an id: the first one not asked about yet.
+function M.open_spoils(S, id)
+	local cv = cv_of(S)
+	if not cv or not planning(S) then return false end
+	S.asked = S.asked and S.asked.season == cv.season and S.asked or { season = cv.season }
+	local p
+	for _, q in ipairs(cv.provinces or {}) do
+		if (q.sack_gold or 0) > 0 and (id == q.id or not id and not S.asked[q.id]) then p = q break end
+	end
+	if not p then return false end
+	S.asked[p.id] = true
+	local win = modal(S, 640, 400, F("cl.sack.title", "%s is taken", fmt.province(p)), "siege")
+	S.window = "spoils"
+	kit.text({ parent = win, x = -270, y = 96, w = 540, h = 60, wrap = true, text = T("cl.sack.ask", "The soldiers wait for your word: is the city theirs?"), color = theme.ink })
+	local rules = scenario_info(S, cv).assault or {}
+	local rows = {
+		{ "gold", F("cl.sack.gold", "+%d gold at once, experience for the army", p.sack_gold), theme.good },
+		{ "farm", F("cl.sack.city", "The city: people -%d%%, prosperity -%d, loyalty -%d", rules.sack_people or 15, rules.sack_prosperity or 30, rules.sack_loyalty or 20), theme.red_dark },
+		{ "embassy", T("cl.sack.world", "Its people will hate us, and the neighbours will fear us and draw together"), theme.red_dark },
+	}
+	for i, r in ipairs(rows) do
+		kit.icon(win, -258, 30 - i * 32 + 24, 24, r[1])
+		local t = kit.text({ parent = win, x = -236, y = 30 - i * 32 + 24, w = 500, h = 20, text = r[2], color = r[3] })
+		kit.fit_text(t, 500, 1, 0.65)
+	end
+	local function go_on()
+		M.close_modals(S)
+		if not id then M.after_report(S) end
+	end
+	modal_button(win, -145, -148, 270, T("cl.sack.yes", "Plunder"), "dark", function()
+		plunder(S, p)
+		go_on()
+	end, "gold", nil, "sack_yes")
+	modal_button(win, 145, -148, 270, T("cl.sack.no", "Spare the city"), "primary", go_on, "peace", nil, "sack_no")
+	S.modal_enter, S.modal_escape = go_on, go_on
+	print("SMOKE:SPOILS " .. tostring(p.key))
+	return true
 end
 
 function M.check_event(S)
@@ -2630,7 +2700,8 @@ function M.open_battle_prompt(S)
 	end
 	local where = sides[1].army and province(cv, sides[1].army.province)
 	local storm = (cv.battle_city or 0) > 0
-	local title = where and (storm and F("cl.siege.at", "Assault: %s", fmt.province(where)) or F("cl.battle.at", "Battle at %s", fmt.province(where))) or T("cl.battle.title", "Battle!")
+	local sally = storm and cv.battle_sally == true
+	local title = where and (sally and F("cl.siege.at_sally", "Sally: %s", fmt.province(where)) or storm and F("cl.siege.at", "Assault: %s", fmt.province(where)) or F("cl.battle.at", "Battle at %s", fmt.province(where))) or T("cl.battle.title", "Battle!")
 	local win = modal(S, 640, 450, title, storm and "siege" or "battle")
 	S.window = "battle_prompt"
 	vase(win, 82, "battle", 584)
@@ -2640,11 +2711,13 @@ function M.open_battle_prompt(S)
 		local y = -18 - side * 40
 		kit.standard(win, { x = -262, y = y, w = 24, country = c })
 		kit.text({ parent = win, x = -242, y = y, w = 300, h = 22, scale = 1.15,
-			text = string.format("%s · %s", side_name(sd), side == 0 and T("cl.battle.attacker", "Attacker") or T("cl.battle.defender", "Defender")) })
+			text = string.format("%s · %s", side_name(sd), sally and (side == 0 and T("cl.siege.besiegers", "Besiegers") or T("cl.siege.garrison", "Garrison"))
+				or side == 0 and T("cl.battle.attacker", "Attacker") or T("cl.battle.defender", "Defender")) })
 		kit.text({ parent = win, x = 270, y = y, w = 160, h = 22, pivot = gui.PIVOT_E, scale = 1.15, text = F("cl.army.men", "%s men", fmt.int(sd.men)) })
 	end
 	kit.text({ parent = win, x = -270, y = -106, w = 540, h = 40, wrap = true, color = theme.ink_soft,
-		text = storm and (sides[0].army and sides[0].army.country == cv.player_country and T("cl.siege.prompt_storm", "Whoever holds the square of the city wins. Command the assault yourself or let the generals decide?")
+		text = sally and (sides[0].army and sides[0].army.country == cv.player_country and T("cl.siege.prompt_camp", "By night the garrison has come out to burn our engines, half of the camp is asleep. Command it yourself or let the generals decide?")
+			or T("cl.siege.prompt_sally", "The gate opens by night. Burn the engines before the camp awakes. Command it yourself or let the generals decide?")) or storm and (sides[0].army and sides[0].army.country == cv.player_country and T("cl.siege.prompt_storm", "Whoever holds the square of the city wins. Command the assault yourself or let the generals decide?")
 			or T("cl.siege.prompt_city", "The enemy storms the walls. Command the defence yourself or let the generals decide?")) or T("cl.battle.prompt", "Command the battle yourself or let the generals decide?") })
 	local function command()
 		M.close_modals(S)

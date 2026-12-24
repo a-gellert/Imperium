@@ -440,6 +440,11 @@ const Core = (() => {
       gate_work: ['Прочность ворот', 1, 10000, '600 — отряд из 100 человек с тараном ломает их за 30 секунд'], gate_step: ['Ворота: за уровень стен', 0, 5000, ''],
       wall_work: ['Прочность участка стены', 1, 1000000, 'Её пробивают баллисты'], wall_step: ['Стена: за уровень', 0, 1000000, ''],
       tower_power_milli: ['Стрельба с башен', 0, 50000, 'Сила залпа; без стен башни молчат', 1000], tower_step_milli: ['Башни: за уровень стен', 0, 20000, '', 1000],
+      city_ammo: ['Боезапас осаждённых, раз', 1, 10, 'Во сколько раз больше залпов у стрелков города: и на стене, и на вылазке'],
+      ai_sally: ['ИИ идёт на вылазку при силе, %', 0, 1000, 'Сила гарнизона к силе осаждающих. 0 — города соперников на вылазку не выходят'],
+      sack_gold_milli: ['Добыча с каждой тысячи жителей', 0, 100000, 'Золото; умножается на процветание города'], sack_people: ['Гибнет и бежит жителей, %', 0, 90, ''],
+      sack_prosperity: ['Процветание падает на', 0, 100, ''], sack_loyalty: ['Верность падает на', 0, 100, ''], sack_fear: ['Страх соседей растёт на', 0, 100, ''],
+      sack_relation: ['Отношения с прежним хозяином', -100, 0, 'У держав той же культуры — вдвое слабее; забывается через 12 ходов'],
     },
     level: { gold: ['Цена', 1, 100000, ''], seasons: ['Ходов', 1, 40, ''], upkeep: ['Содержание', 0, 1000, ''], population: ['Нужно жителей', 0, 10000000, ''] },
     root: { start_season: ['Начальный ход', 1, 1000, ''], truce_seasons: ['Перемирие, ходов', 1, 100, ''], grain_price_milli: ['Цена зерна', 0, 100000, 'Золота за единицу', 1000] },
@@ -1448,11 +1453,12 @@ const SECTIONS = {
       group('Проливы и морские пути', hint('По ним войска переправляются. Вражеский флот с перевесом закрывает путь. Оба города должны быть у моря и соседями.'), lanes.map((l, i) => h('p', {}, l.map((k, n) => [n ? ' — ' : null, btn(name(k), () => go('provinces', k), 'link')]), ' ', removable(lanes, i, '', 'Убрать пролив'))), add), rest(o)];
   } },
   assault: { g: 'Мир', t: 'Штурм городов', when: d => d.politics && d.politics.leaders, page: () => {
-    const d = D(), o = d.assault; if (!o) return [hint('В этой кампании города берут только измором.'), btn('Добавить штурм', () => edit('Штурм', () => { d.assault = { foot: 'base:militia', missiles: 'base:slingers', base: 2, people: 15000, most: 6, ai_ratio: 220, gate_work: 600, gate_step: 120, wall_work: 8000, wall_step: 2000, tower_power_milli: 4000, tower_step_milli: 800 }; }, true))];
+    const d = D(), o = d.assault; if (!o) return [hint('В этой кампании города берут только измором.'), btn('Добавить штурм', () => edit('Штурм', () => { d.assault = { foot: 'base:militia', missiles: 'base:slingers', base: 2, people: 15000, most: 6, ai_ratio: 220, gate_work: 600, gate_step: 120, wall_work: 8000, wall_step: 2000, tower_power_milli: 4000, tower_step_milli: 800, city_ammo: 3, ai_sally: 70, sack_gold_milli: 5000, sack_people: 15, sack_prosperity: 30, sack_loyalty: 20, sack_fear: 8, sack_relation: -25 }; }, true))];
     const part = k => grid(nums(o, 'assault', k));
     return [hint('Под стенами войско само строит лестницы, таран и башни. Когда идти на приступ, решает игрок; его города может штурмовать и ИИ.'),
-      group('Гарнизон из жителей', grid(pickOne(o, 'foot', 'Пехота', 'unit'), pickOne(o, 'missiles', 'Стрелки', 'unit')), part(['base', 'people', 'most'])),
-      group('Ворота и стены', part(['gate_work', 'gate_step', 'wall_work', 'wall_step', 'tower_power_milli', 'tower_step_milli'])), group('Соперники', part(['ai_ratio'])),
+      group('Гарнизон из жителей', grid(pickOne(o, 'foot', 'Пехота', 'unit'), pickOne(o, 'missiles', 'Стрелки', 'unit')), part(['base', 'people', 'most', 'city_ammo'])),
+      group('Ворота и стены', part(['gate_work', 'gate_step', 'wall_work', 'wall_step', 'tower_power_milli', 'tower_step_milli'])), group('Соперники', part(['ai_ratio', 'ai_sally'])),
+      group('Разграбление', hint('Взятый с боя город игрок может отдать войску — только в следующий ход. ИИ грабит, если это отмечено в его стиле.'), part(['sack_gold_milli', 'sack_people', 'sack_prosperity', 'sack_loyalty', 'sack_fear', 'sack_relation'])),
       btn('Убрать штурм', () => edit('Штурм', () => { delete d.assault; }, true), 'link'), rest(o)];
   } },
   characters: { g: 'Мир', t: 'Характеры держав', when: d => d.ai_character, page: () => {
@@ -1466,7 +1472,7 @@ const SECTIONS = {
     sub: o => D().countries.filter(c => c.ai_style === o.key).map(c => nameOf('country', c.key)).join(', ') || 'никто не играет',
     fresh: () => ({ ...Core.clone(D().ai_styles[0]), key: undefined }),
     form: o => [text2('cl.style.' + o.key, 'Название'), text2(`cl.style.${o.key}.desc`, 'Описание'),
-      group('Война', grid(nums(o, 'style', ['attack_ratio', 'war_ratio', 'war_relation', 'max_wars', 'war_exhaustion_limit', 'peace_exhaustion', 'opportunism', 'garrison', 'capital_value', 'weak_value', 'regiments_per_province']), pickOne(o, 'battle', 'В бою', 'stance'), D().naval ? num(o, 'fleet', Core.NUM.style.fleet, 0) : null, D().naval ? flag(o, 'fleet_raids', 'Флот ходит в набеги') : null, flag(o, 'claims', 'Ищет повод к войне'), flag(o, 'careful', 'Боится коалиции'))),
+      group('Война', grid(nums(o, 'style', ['attack_ratio', 'war_ratio', 'war_relation', 'max_wars', 'war_exhaustion_limit', 'peace_exhaustion', 'opportunism', 'garrison', 'capital_value', 'weak_value', 'regiments_per_province']), pickOne(o, 'battle', 'В бою', 'stance'), D().naval ? num(o, 'fleet', Core.NUM.style.fleet, 0) : null, D().naval ? flag(o, 'fleet_raids', 'Флот ходит в набеги') : null, D().assault ? flag(o, 'sacks', 'Грабит взятые города') : null, flag(o, 'claims', 'Ищет повод к войне'), flag(o, 'careful', 'Боится коалиции'))),
       group('Мир', grid(nums(o, 'style', ['gold_reserve', 'trades', 'pacts', 'alliances']), flag(o, 'vassals', 'Делает вассалами'), flag(o, 'guarantees', 'Даёт гарантии слабым'), flag(o, 'embassies', 'Улучшает отношения'), flag(o, 'tall', 'Развивает города, а не захватывает'), D().realm ? pickOne(o, 'god', 'Любимый бог', 'god', { none: '—' }) : null)),
       group('Предпочтения', hint('Порядок важен: сначала берётся то, что стоит раньше.'), pickMany(o, 'build', 'Что строит', 'building', { order: true }), pickMany(o, 'units', 'Кого набирает', 'unit', { order: 'repeat', tip: 'Войско можно указать несколько раз — тогда его будет больше' }), D().realm ? pickMany(o, 'reforms', 'Какие реформы принимает', 'reform', { order: true }) : null, P() ? pickMany(o, 'laws', 'Какие законы предлагает', 'lawopt', { order: true }) : null),
       P() && D().ai_character ? taste(o) : null] }) },

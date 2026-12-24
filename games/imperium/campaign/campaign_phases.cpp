@@ -52,7 +52,8 @@ void Campaign::Impl::capture_city(CampaignProvinceState& p, std::uint32_t besieg
     p.besieged = false;
     p.works = 0;
     p.works_by = 0;
-    p.storm = false;
+    p.storm = p.sally = false;
+    p.spoils = 0;
     add_log("capture:" + p.key + ":" + country(besieger).key);
     change_authority(besieger, 3, "city");
     change_authority(old_ctrl, p.id == country(old_ctrl).original_capital ? -10 : -4, "lost_city");
@@ -63,6 +64,11 @@ void Campaign::Impl::capture_city(CampaignProvinceState& p, std::uint32_t besieg
         }
     }
     if (p.owner == besieger) return;
+    if (assault.enabled && assault.sack_gold_milli > 0 && at_war(besieger, p.owner)) {
+        const CampaignAiStyle* style = style_of(besieger);
+        if (!style) p.spoils = besieger;  // the player decides when the turn is over
+        else if (style->sacks) sack(p, besieger);
+    }
     const bool capital = !country(p.owner).minor && p.id == country(p.owner).original_capital;
     const std::int32_t pts = capital ? 25 : 10;
     award_glory(besieger, (capital ? glory.capital : glory.city) * (100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0)) / 100, capital ? "capital" : "city", p.id);
@@ -79,6 +85,8 @@ void Campaign::Impl::run_siege() {
     for (CampaignProvinceState& p : provinces) {
         const bool stormed = p.stormed;
         p.stormed = false;
+        const bool burnt = p.sallied && p.works == 0;
+        p.sallied = p.sally = false;
         p.besieged = false;
         const std::uint32_t ctrl = p.controller;
         if (ctrl == 0 || ctrl > countries.size()) continue;
@@ -133,7 +141,7 @@ void Campaign::Impl::run_siege() {
                 qualifying += strength_of[other];
             }
         }
-        if (stormed) continue;  // the assault was the deed of this turn
+        if (stormed || burnt) continue;  // the assault was the deed of this turn; or there is everything to be built again
         build_siege_works(p, besieger);
         // A harbour that nobody blockades feeds the city.
         if (naval.enabled && p.coast && country(ctrl).blockaded_by == 0 && sea_power(ctrl) > sea_power(besieger)) qualifying = qualifying * naval.siege_pct / 100;

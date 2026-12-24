@@ -4272,7 +4272,15 @@
     "wall_work": 8000,
     "wall_step": 2000,
     "tower_power_milli": 4000,
-    "tower_step_milli": 800
+    "tower_step_milli": 800,
+    "city_ammo": 3,
+    "ai_sally": 70,
+    "sack_gold_milli": 5000,
+    "sack_people": 15,
+    "sack_prosperity": 30,
+    "sack_loyalty": 20,
+    "sack_fear": 8,
+    "sack_relation": -25
   },
   "naval": {
     "lanes": [
@@ -4511,7 +4519,8 @@
         }
       },
       "fleet": 45,
-      "fleet_raids": true
+      "fleet_raids": true,
+      "sacks": true
     },
     {
       "key": "merchant",

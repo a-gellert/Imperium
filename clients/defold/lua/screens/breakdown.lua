@@ -89,6 +89,11 @@ function M.garrison(p)
 		note = T("cl.siege.garrison.note", "Citizens who take up arms when the city is stormed. A great city and great walls have more of them; losses are made good in peace. An army in the city fights in the field first.") }
 end
 
+function M.sally(p)
+	return { title = T("cl.siege.sally.title", "Sally"),
+		note = T("cl.siege.sally.note", "The garrison goes out by night and tries to burn the ram and the towers. If it succeeds, the enemy begins from nothing and the city gains 1 defence. If not, there are fewer men left for the wall.") }
+end
+
 function M.works(p)
 	return { title = T("cl.siege.works", "Siege works"),
 		note = T("cl.siege.works.note", "Every turn of the siege adds something: first a ram and ladders, then a tower, then a second one. Engineers and ballistae work twice as fast. You can storm at once, wait for the towers or starve the city out. A failed assault costs the towers and gives the city 1 defence.") }

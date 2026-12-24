@@ -95,14 +95,15 @@ bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) 
         rp.order.delay_ticks = static_cast<std::int32_t>(delay) * kTicksPerSecond;
         if (!read_points(f[8], 6, rp.order.waypoints)) return false;
         const std::string& when = f[6];
-        if (!read_order(f[4], rp.order.type) || rp.order.type == OrderType::Move || rp.order.type == OrderType::Withdraw) return false;
+        if (!read_order(f[4], rp.order.type) || rp.order.type == OrderType::Withdraw || (rp.order.type == OrderType::Move && rp.order.waypoints.empty())) return false;
+        rp.order.run = rp.order.type == OrderType::Move;
         if (rp.order.type == OrderType::Advance && !rp.order.waypoints.empty()) rp.order.type = OrderType::Flank;
         const OrderType type = rp.order.type;
         if (type == OrderType::Hold || type == OrderType::Brace) rp.order.face_mdeg = rp.heading_mdeg;
         if (type == OrderType::Advance || type == OrderType::Flank || type == OrderType::Raid || type == OrderType::Charge || type == OrderType::Skirmish) rp.order.focus_token = static_cast<std::uint64_t>(focus);
         else if (rp.order.type == OrderType::Screen) rp.order.screen_token = static_cast<std::uint64_t>(focus);
         else if (focus != 0) return false;
-        if (type != OrderType::Flank && type != OrderType::Raid && !rp.order.waypoints.empty()) return false;
+        if (type != OrderType::Flank && type != OrderType::Raid && type != OrderType::Move && !rp.order.waypoints.empty()) return false;
         if (rp.order.type == OrderType::Reserve) {
             ReserveSpec& r = rp.order.reserve;
             std::int64_t n = 0;

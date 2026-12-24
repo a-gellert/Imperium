@@ -504,6 +504,23 @@ function M.panel(S, P, x, y, w)
 		submit(S, { orders = table.concat(out, ";") }, "storm x" .. #out)
 	end)
 	if places then y = deploy.row(P, x, y, w, places) - 2 end
+	local burn = deploy.burn_row(S, list, function(token, ex, ey)
+		out[#out + 1] = record(token, "move", 0, nil, spot(ex, ey), nil, true)
+	end, function()
+		submit(S, { orders = table.concat(out, ";") }, "burn x" .. #out)
+	end)
+	if siege.sallies(S) then
+		burn = burn or {}
+		burn[#burn + 1] = { T("cl.siege.home", "Back to the city"), false, function()
+			out = {}
+			for _, r in ipairs(list) do
+				local hx, hy = siege.home()
+				out[#out + 1] = record(r.token, "move", 0, nil, spot(hx, hy), nil, true)
+			end
+			submit(S, { orders = table.concat(out, ";") }, "home x" .. #out)
+		end }
+		y = deploy.row(P, x, y, w, burn) - 2
+	end
 	y = deploy.row(P, x, y, w, {
 		{ T("cl.order.turn_left", "Turn left"), false, function() M.turn(S, 30000) end },
 		{ T("cl.order.run", "At a run"), S.haste, function() M.set_haste(S, not S.haste) end },

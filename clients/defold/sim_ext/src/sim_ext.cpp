@@ -185,6 +185,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_pushboolean(L, cv.assaults ? 1 : 0);
     lua_setfield(L, -2, "assaults");
     push_int_field(L, "battle_city", cv.battle_city);
+    lua_pushboolean(L, cv.battle_sally ? 1 : 0);
+    lua_setfield(L, -2, "battle_sally");
     lua_pushboolean(L, cv.battle_orders ? 1 : 0);
     lua_setfield(L, -2, "battle_orders");
     lua_pushinteger(L, static_cast<lua_Integer>(cv.season));
@@ -500,6 +502,11 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             lua_setfield(L, -2, "can_storm");
             lua_pushboolean(L, p.storm ? 1 : 0);
             lua_setfield(L, -2, "storm");
+            lua_pushboolean(L, p.can_sally ? 1 : 0);
+            lua_setfield(L, -2, "can_sally");
+            lua_pushboolean(L, p.sally ? 1 : 0);
+            lua_setfield(L, -2, "sally");
+            push_int_field(L, "sack_gold", p.sack_gold);
         }
         lua_newtable(L);
         for (std::size_t n = 0; n < p.neighbors.size(); ++n) {
@@ -1045,8 +1052,8 @@ int l_advance(lua_State* L) {
 
 // Returns a flat array: { tick, finished, count, token, x_mm, y_mm, heading_mdeg,
 //   formation + 4 * ranks, side, status, men, morale_milli, flags, ... } with 10 values per item. A storm of a
-// city adds six more: what is left of the wall in per cent (five sections, the gate is the third) and of the
-// time the square has been held.
+// city adds seven more: what is left of the wall in per cent (five sections, the gate is the third), of the
+// time the square has been held (in a sally: how far the engines have burnt), and 1 for a sally.
 int l_write_frame(lua_State* L) {
     sim::imperium::Session* s = get_session(L, 1);
     if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
@@ -1090,6 +1097,8 @@ int l_write_frame(lua_State* L) {
         }
         lua_pushinteger(L, frame.wall.square);
         lua_rawseti(L, -2, n++);
+        lua_pushinteger(L, frame.wall.sally ? 1 : 0);
+        lua_rawseti(L, -2, n++);
     }
     return 1;
 }
@@ -1111,6 +1120,7 @@ int l_battle_plan(lua_State* L) {
     push_int_field(L, "depth", v.field.deployment_depth_mm);
     if (v.field.wall.enabled) {
         push_int_field(L, "wall_y", v.field.wall.y_mm);
+        if (v.field.wall.sally) push_int_field(L, "sally_y", sim::tactics::kSallyFromMm);
         push_int_field(L, "square_y", v.field.wall.square_y_mm);
         lua_newtable(L);
         for (std::size_t k = 0; k < v.siege_towers.size(); ++k) {

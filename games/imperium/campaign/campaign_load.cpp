@@ -1021,13 +1021,16 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         }
         std::int64_t v = 0;
         for (const auto& [name, value, lo, hi] : {std::tuple<const char*, std::int32_t*, std::int64_t, std::int64_t>{"base", &a.base, 0, 11}, {"people", &a.people, 1000, 10000000},
-                 {"most", &a.most, 1, 11}, {"ai_ratio", &a.ai_ratio, 0, 10000}}) {
+                 {"most", &a.most, 1, 11}, {"ai_ratio", &a.ai_ratio, 0, 10000}, {"city_ammo", &a.city_ammo, 1, 10}, {"ai_sally", &a.ai_sally, 0, 10000},
+                 {"sack_people", &a.sack_people, 0, 90}, {"sack_prosperity", &a.sack_prosperity, 0, 200}, {"sack_loyalty", &a.sack_loyalty, 0, 100},
+                 {"sack_fear", &a.sack_fear, 0, 100}, {"sack_relation", &a.sack_relation, -100, 0}}) {
             if (!aj.contains(name)) continue;
             if (!read_int(aj, name, lo, hi, v)) return err(std::string("/assault/") + name, "out_of_range", "");
             *value = static_cast<std::int32_t>(v);
         }
         for (const auto& [name, value, lo, hi] : {std::tuple<const char*, std::int64_t*, std::int64_t, std::int64_t>{"gate_work", &a.gate_work, 1, 10000}, {"gate_step", &a.gate_step, 0, 5000},
-                 {"wall_work", &a.wall_work, 1, 1000000}, {"wall_step", &a.wall_step, 0, 1000000}, {"tower_power_milli", &a.tower_power_milli, 0, 50000}, {"tower_step_milli", &a.tower_step_milli, 0, 20000}}) {
+                 {"wall_work", &a.wall_work, 1, 1000000}, {"wall_step", &a.wall_step, 0, 1000000}, {"tower_power_milli", &a.tower_power_milli, 0, 50000}, {"tower_step_milli", &a.tower_step_milli, 0, 20000},
+                 {"sack_gold_milli", &a.sack_gold_milli, 0, 100000}}) {
             if (!aj.contains(name)) continue;
             if (!read_int(aj, name, lo, hi, v)) return err(std::string("/assault/") + name, "out_of_range", "");
             *value = v;
@@ -1074,6 +1077,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             st.careful = sj["careful"].as_bool(false);
             st.embassies = sj["embassies"].as_bool(false);
             st.claims = sj["claims"].as_bool(false);
+            st.sacks = sj["sacks"].as_bool(false);
             st.tall = sj["tall"].as_bool(false);
             st.fleet_raids = sj["fleet_raids"].as_bool(false);
             if (sj.contains("battle")) {

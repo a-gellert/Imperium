@@ -224,6 +224,9 @@ struct CampaignProvinceView {
     std::uint32_t works_by = 0;
     bool can_storm = false;            // the player may order it now
     bool storm = false;                // and has ordered it
+    bool can_sally = false;            // the garrison of the player's city may go out against the besiegers
+    bool sally = false;
+    std::int32_t sack_gold = 0;        // the player has just taken the city and may plunder it for so much gold
 };
 
 // Pure P6 population rules (GDD §05), shared by the campaign and its acceptance tests:
@@ -360,6 +363,7 @@ struct CampaignView {
     bool battle_orders = false;  // the player has given orders of his own on top of the tactic
     bool assaults = false;            // cities can be stormed
     std::uint32_t battle_city = 0;    // the pending battle is a storm of this city, 0 = a battle in the field
+    bool battle_sally = false;        // or rather a sally out of it
     std::uint64_t checksum = 0;
     std::vector<std::string> log;  // recent journal entries, oldest first
 };
@@ -407,6 +411,10 @@ public:
     foundation::Status choose_event(std::size_t choice);
     // Storm the besieged city at the end of the turn, or go on waiting.
     foundation::Status storm_city(std::uint32_t province_id, bool on);
+    // The garrison of a besieged city goes out at the end of the turn to burn the siege works.
+    foundation::Status sally_city(std::uint32_t province_id, bool on);
+    // Plunder a city taken last turn: gold now, a ruined and hostile city, frightened neighbours. At once.
+    foundation::Status sack_city(std::uint32_t province_id);
     // Freezes orders, generates the AI movement orders and opens P2 (stage becomes Diplomacy).
     foundation::Status commit_orders();
     // Queues a peace offer with the AI; its effects (and refusal check) apply at P2. A refusal

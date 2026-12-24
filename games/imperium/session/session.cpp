@@ -155,14 +155,21 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         }
         Status st = ctx.campaign.set_order(army_id, path, siege, priority);
         if (!st.ok()) return st;
-    } else if (env.kind == "storm_city") {
+    } else if (env.kind == "sack_city") {
+        if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
+        const std::string* p_city = payload_of("province");
+        std::uint32_t city = 0;
+        if (!p_city || !parse_u32_text(*p_city, city)) return Status::err(make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", ""));
+        Status st = ctx.campaign.sack_city(city);
+        if (!st.ok()) return st;
+    } else if (env.kind == "storm_city" || env.kind == "sally_city") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         const std::string* p_city = payload_of("province");
         const std::string* p_on = payload_of("on");
         std::uint32_t city = 0;
         if (!p_city || !parse_u32_text(*p_city, city)) return Status::err(make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", ""));
         if (!p_on || (*p_on != "0" && *p_on != "1")) return Status::err(make_err(ErrorCode::InvalidArgument, "on", "expected_bool", p_on ? *p_on : ""));
-        Status st = ctx.campaign.storm_city(city, *p_on == "1");
+        Status st = env.kind == "storm_city" ? ctx.campaign.storm_city(city, *p_on == "1") : ctx.campaign.sally_city(city, *p_on == "1");
         if (!st.ok()) return st;
     } else if (env.kind == "choose_event") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());

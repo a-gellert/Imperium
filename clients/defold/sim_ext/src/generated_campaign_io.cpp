@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 15;
+constexpr std::uint32_t kStateVersion = 16;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -492,6 +492,13 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         w.i32(p.garrison_pct);
         w.b(p.storm);
         w.b(p.stormed);
+    }
+    // Version 16: sallies and plunder.
+    for (const CampaignProvinceState& p : provinces) {
+        if (!assault.enabled) break;
+        w.b(p.sally);
+        w.b(p.sallied);
+        w.u32(p.spoils);
     }
 
     foundation::Fnv1a64 h;
@@ -1307,6 +1314,14 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             p.storm = r.b();
             p.stormed = r.b();
             if (!r.ok || p.works < 0 || p.works > 3 || p.works_by > s.countries.size() || p.garrison_pct < 1 || p.garrison_pct > 100) return io_error("invalid_siege_works", p.key);
+        }
+    }
+    if (version >= 16 && s.assault.enabled) {  // sallies and plunder
+        for (CampaignProvinceState& p : s.provinces) {
+            p.sally = r.b();
+            p.sallied = r.b();
+            p.spoils = r.u32();
+            if (!r.ok || p.spoils > s.countries.size()) return io_error("invalid_spoils", p.key);
         }
     }
     for (const strategy::EncounterRequest& req : s.pending_encounters) {

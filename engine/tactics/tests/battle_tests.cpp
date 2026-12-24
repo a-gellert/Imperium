@@ -1033,6 +1033,66 @@ SIM_TEST(storm_led_by_generals_is_the_same_every_time) {
     SIM_CHECK_EQ(few.result().winner, 1);
 }
 
+namespace {
+Duel sally() {
+    Duel d = city();
+    WallSpec& w = d.spec.field.wall;
+    w.sally = true;
+    w.ram = w.ladders = false;
+    d.spec.max_ticks = kSallyTicks;
+    return d;
+}
+OrderSpec to_the_engines() {
+    OrderSpec o = order_of(OrderType::Move, {{180 * kM, 44 * kM}});
+    o.run = true;
+    return o;
+}
+}  // namespace
+
+SIM_TEST(a_sally_burns_the_engines_of_a_sleeping_camp) {
+    auto fight = [](std::int32_t asleep) {
+        Duel d = sally();
+        for (int x : {130, 230}) arm(d.add(Side::A, 1, {x * kM, 30 * kM}, advance_order()), 's').wakes_at_ticks = asleep;
+        arm(d.add(Side::B, 0, {180 * kM, 115 * kM}, to_the_engines()), 'p');
+        Battle b = d.start();
+        b.run();
+        return b;
+    };
+    const Battle surprised = fight(2000), ready = fight(0);
+    SIM_CHECK_EQ(surprised.result().winner, 1);
+    SIM_CHECK(surprised.result().reason == BattleEndReason::EnginesBurnt);
+    SIM_CHECK_EQ(count_events(surprised, "fire", 0), 1);
+    SIM_CHECK_EQ(ready.result().winner, 0);
+}
+
+SIM_TEST(a_sally_ends_when_everybody_is_back) {
+    Duel d = sally();
+    arm(d.add(Side::A, 1, {60 * kM, 30 * kM}, hold_order()), 's');
+    OrderSpec home = order_of(OrderType::Move, {{180 * kM, 190 * kM}});
+    arm(d.add(Side::B, 0, {150 * kM, 120 * kM}, home), 'p');
+    Battle b = d.start();
+    b.run();
+    SIM_CHECK_EQ(b.result().winner, 0);
+    SIM_CHECK(b.result().reason == BattleEndReason::SallyOver);
+    SIM_CHECK(b.tick() < kSallyTicks);
+    SIM_CHECK(b.unit_view(1).y_mm > 164 * kM);  // in by the gate, which does not let the enemy in
+    SIM_CHECK(b.unit_view(0).y_mm < 156 * kM);
+}
+
+SIM_TEST(the_besiegers_do_not_run_against_the_wall_in_a_sally) {
+    Duel d = sally();
+    arm(d.add(Side::A, 1, {180 * kM, 50 * kM}, advance_order()), 's');
+    arm(d.add(Side::B, 0, {180 * kM, 190 * kM}, hold_order()), 'p');
+    Battle b = d.start();
+    b.run();
+    SIM_CHECK(b.unit_view(0).y_mm < 100 * kM);
+    Frame f;
+    b.write_frame(f);
+    SIM_CHECK(f.wall.sally && f.wall.sections[kGateSection] == 100);
+    d.spec.field.wall.ladders = true;
+    SIM_CHECK_EQ(Battle::create(d.spec, d.a, d.b).error().key, std::string("invalid_wall"));
+}
+
 SIM_TEST(a_wall_needs_the_extended_rules) {
     Duel d = city();
     arm(d.add(Side::A, 1, {180 * kM, 50 * kM}, advance_order()), 's');

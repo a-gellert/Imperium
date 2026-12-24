@@ -856,6 +856,7 @@ Status Campaign::advance_work() {
         case SeasonStage::Diplomacy: {
             // P2 (GDD §03): chosen event effects, then the player's queued diplomacy/orders,
             // then AI development, before movement opens in March.
+            for (CampaignProvinceState& p : s.provinces) p.spoils = 0;  // too late for plunder
             Status st = s.apply_pending_event();
             if (!st.ok()) return st;
             if (s.politics.enabled && !s.style_of(s.player_country) && s.country(s.player_country).event.chosen >= 0) {
@@ -871,7 +872,7 @@ Status Campaign::advance_work() {
         case SeasonStage::March:
             return s.step_march();
         case SeasonStage::Siege:
-            if (s.begin_assault()) return Status::success();  // one storm after another, then the count of the sieges
+            if (s.begin_sally() || s.begin_assault()) return Status::success();  // one battle after another, then the count of the sieges
             s.run_siege();
             s.stage = SeasonStage::Budget;
             return Status::success();
@@ -940,6 +941,7 @@ CampaignView Campaign::Impl::build_view() const {
     v.battle_orders = !battle_plan.empty();
     v.assaults = assault.enabled;
     v.battle_city = !pending_encounters.empty() && is_assault(pending_encounters.front()) ? pending_encounters.front().area + 1 : 0;
+    v.battle_sally = v.battle_city != 0 && is_sally(pending_encounters.front());
     v.season = season;
     v.seasons_total = seasons_total;
     {
@@ -1182,6 +1184,9 @@ CampaignView Campaign::Impl::build_view() const {
             pv.works_by = p.works_by;
             pv.can_storm = may_storm(player_country, p);
             pv.storm = p.storm;
+            pv.can_sally = may_sally(player_country, p);
+            pv.sally = p.sally;
+            pv.sack_gold = p.spoils == player_country ? static_cast<std::int32_t>(std::max<std::int64_t>(1, sack_gold(p) / 1000)) : 0;
         }
         v.provinces.push_back(std::move(pv));
     }
@@ -1522,6 +1527,9 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             i32(p.garrison_pct);
             boolean(p.storm);
             boolean(p.stormed);
+            boolean(p.sally);
+            boolean(p.sallied);
+            u32(p.spoils);
         }
     }
     if (realm.enabled) {

@@ -98,6 +98,13 @@ function M.season_lines(cv, opts)
 			if city and by_country[winner] and city.controller == by_country[winner].id and not (log[i + 1] or ""):find("^capture:") then
 				add("siege", ours and "good" or city.works_by == me and "bad" or "info", fmt.f("cl.chr.assault_failed", "%s: the assault has failed", pname(prov)))
 			end
+		elseif kind == "sally" then
+			local winner, city = p[3], by_province[p[4]]
+			local burnt = city and by_country[winner] and city.controller == by_country[winner].id
+			local ours = city and city.controller == me
+			add("siege", burnt == ours and "good" or "bad", burnt and fmt.f("cl.chr.sally_won", "%s: the garrison has burnt the siege works", pname(p[4])) or fmt.f("cl.chr.sally_lost", "%s: the sally has failed", pname(p[4])))
+		elseif kind == "sack" then
+			add("gold", p[3] == my_key and "good" or mine_prov(p[2]) and "bad" or "info", fmt.f("cl.chr.sack", "%s plundered %s: %s gold", cname(p[3]), pname(p[2]), tostring(p[4])))
 		elseif kind == "capture" then
 			local prov, who = p[2], p[3]
 			local tone = who == my_key and "good" or (mine_prov(prov) and "bad" or "info")
@@ -293,6 +300,7 @@ function M.season_lines(cv, opts)
 		end
 	end
 	for _, p in ipairs(cv.provinces or {}) do
+		if p.can_sally and not p.sally then add("siege", "bad", fmt.f("cl.chr.can_sally", "%s is besieged: the garrison can make a sally", fmt.province(p))) end
 		if p.can_storm and not p.storm then add("siege", "good", fmt.f("cl.chr.can_storm", "%s: ladders are ready, the city can be stormed", fmt.province(p))) end
 	end
 	-- what concerns the player goes first, news about the others after it

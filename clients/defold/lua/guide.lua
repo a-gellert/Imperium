@@ -19,7 +19,7 @@ local T, F = fmt.t, fmt.f
 -- Windows the adviser explains when they are opened for the first time, and on "?".
 local NOTES = {
 	city = true, economy = true, market = true, reforms = true, religion = true, fleet = true, laws = true, houses = true, people = true,
-	diplomacy = true, recruit = true, battle_plan = true, storm = true,
+	diplomacy = true, recruit = true, battle_plan = true, storm = true, sally = true,
 }
 local REALM = { economy = true, market = true, reforms = true, religion = true, fleet = true, laws = true, houses = true, people = true }
 
@@ -184,7 +184,7 @@ function G:current()
 		end
 		return { key = st.key, info = st.info, step = self.step, target = st.target and st.target(C) }
 	end
-	local open = phase == "deployment" and (app.battle.siege and "storm" or "battle_plan") or (app.screen == "campaign" and C.window) or nil
+	local open = phase == "deployment" and (app.battle.siege and (app.battle.siege.sally and "sally" or "storm") or "battle_plan") or (app.screen == "campaign" and C.window) or nil
 	if open ~= self.open then
 		self.open, self.note = open, nil
 		if open and NOTES[open] and C.guided and app.settings.hints ~= false and not app.settings.seen[open] then self.note = open end
