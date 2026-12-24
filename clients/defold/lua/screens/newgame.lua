@@ -55,7 +55,7 @@ local function scenario_of(entry)
 		for _, p in ipairs(t.provinces or {}) do
 			d.owner[p.key], d.name_key[p.key] = p.owner, p.name_key
 		end
-		d.map = not entry.battle and parsed("/data/maps/" .. name .. ".json") or nil
+		d.map = parsed("/data/maps/" .. name .. ".json")
 		data[name] = d
 	end
 	return data[name]
@@ -84,7 +84,6 @@ function M.start(S)
 	local e, app = entry_of(S), S.app
 	if e.locked then return end
 	if e.tutorial then return app:start_tutorial() end
-	if e.battle then return app:open_skirmish() end
 	local level = S.new.level ~= "" and #scenario_of(e).levels > 0 and S.new.level or nil
 	local temper = scenario_of(e).tempers and S.new.temper ~= "" and S.new.temper or nil
 	app:new_campaign(e.scenario, e.start and country_of(S) or nil, level, temper)
@@ -98,13 +97,6 @@ local function draw_map(S, G, e, d, chosen)
 	local w, h = d.map and d.map.width or 1280, d.map and d.map.height or 664
 	local up = w / 1280  -- signs keep their size on a larger map
 	gui.set_scale(g, vmath.vector3(MAP_W / w, MAP_H / h, 1))
-	if e.battle then
-		kit.box({ parent = g, x = 640, y = 332, w = 1280, h = 664, image = "field_meadow", texture = "fields" })
-		for i, key in ipairs({ "rome", "samnium" }) do
-			for k = -1, 1 do kit.standard(g, { x = 640 + k * 210, y = i == 1 and 150 or 520, w = 84, country = { key = key } }) end
-		end
-		return
-	end
 	local L, tex = d.map, "map_" .. e.scenario
 	if not L or not L.provinces then return end
 	local function put(m, color)
@@ -174,7 +166,6 @@ end
 local function goal_text(e, d)
 	local v = d.victory
 	if e.tutorial then return T("cl.camp.goal_learn", "Learn to march, besiege, build and negotiate.") end
-	if e.battle then return T("cl.camp.goal_battle", "Break the enemy army.") end
 	if v.mode == "glory" then
 		local n = #d.countries
 		return F("cl.camp.goal_glory", "The most glory when turn %d ends, or earlier: hold %d of the %d capitals for 8 turns in a row.", v.seasons or 0, math.ceil(2 * n / 3), n)
@@ -221,7 +212,7 @@ end
 
 local function draw_goals(G, e, d, chosen, y)
 	heading(G, y - 16, T("cl.camp.goals", "Goals"))
-	kit.icon(G, RX + 32, y - 48, 26, e.battle and "battle" or "glory")
+	kit.icon(G, RX + 32, y - 48, 26, "glory")
 	local t = kit.text({ parent = G, x = RX + 52, y = y - 34, w = 522, h = 60, wrap = true, scale = 1, text = goal_text(e, d) })
 	gui.set_pivot(t, gui.PIVOT_NW)
 	if e.tutorial then return end
@@ -310,15 +301,11 @@ function M.draw(S, G)
 		kit.text({ parent = G, x = RX + RW / 2, y = middle - 2, w = 540, h = 30, pivot = gui.PIVOT_CENTER, scale = 1.2, text = T("cl.camp.locked", "This campaign is not open yet") })
 		return
 	end
-	local y = TOP
-	if not e.battle then
-		draw_powers(S, G, e, d, chosen, y)
-		y = TOP - 226
-	end
-	draw_goals(G, e, d, chosen, y)
+	draw_powers(S, G, e, d, chosen, TOP)
+	draw_goals(G, e, d, chosen, TOP - 226)
 	if #d.levels > 0 and e.start then draw_levels(S, G, d, RY + 114) end
-	kit.button({ id = "start", parent = G, x = RX + RW / 2, y = RY + 38, w = RW - 40, h = 50, style = "primary", scale = 1.25, icon = e.battle and "battle" or "glory",
-		text = e.tutorial and T("cl.camp.start_tutorial", "Start the tutorial") or (e.battle and T("cl.camp.start_battle", "To the battle") or T("cl.camp.start", "Start a new game")),
+	kit.button({ id = "start", parent = G, x = RX + RW / 2, y = RY + 38, w = RW - 40, h = 50, style = "primary", scale = 1.25, icon = "glory",
+		text = e.tutorial and T("cl.camp.start_tutorial", "Start the tutorial") or T("cl.camp.start", "Start a new game"),
 		on_click = function() M.start(S) end })
 end
 

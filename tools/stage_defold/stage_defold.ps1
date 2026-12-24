@@ -76,8 +76,6 @@ Set-Content -Path (Join-Path $ext "generated_manifest.txt") -Value $manifestLine
 # Scenario data bundled with the client as custom resources (loaded via sys.load_resource).
 $data = Join-Path $repo "clients\defold\data"
 New-Item -ItemType Directory -Force -Path $data | Out-Null
-Copy-Item (Join-Path $repo "content\scenarios\two_fords\two_fords.json") (Join-Path $data "two_fords.json") -Force
-Copy-Item (Join-Path $repo "content\scenarios\italy\italy.json") (Join-Path $data "italy.json") -Force
 Copy-Item (Join-Path $repo "content\scenarios\italy_slice\italy_slice.json") (Join-Path $data "italy_slice.json") -Force
 Copy-Item (Join-Path $repo "content\scenarios\greece\greece.json") (Join-Path $data "greece.json") -Force
 Copy-Item (Join-Path $repo "content\scenarios\oikumene\oikumene.json") (Join-Path $data "oikumene.json") -Force

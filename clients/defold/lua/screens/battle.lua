@@ -1,4 +1,4 @@
--- screens/battle.lua — tactical battle viewer: the "Two Fords" skirmish and campaign battles.
+-- screens/battle.lua — tactical battle viewer: the battles of a campaign.
 -- The core runs the battle (TacticsCore inside the session); this screen sends the plan and
 -- phase commands, advances ticks in real time and draws the frame. A regiment is drawn as
 -- separate soldiers around the position the core gives: the line bends and breaks up in contact,
@@ -345,7 +345,7 @@ local function set_landscape(S, p, season)
 	print("SMOKE:FIELD " .. name)
 end
 
--- Common reset; `ctx` = { kind = "skirmish"|"campaign", title, sides = {[0]={name,color},[1]=...}, types = {token=unit}, colors = {token=color}, on_done }
+-- Common reset; `ctx` = { kind = "campaign", title, sides = {[0]={name,color},[1]=...}, types = {token=unit}, colors = {token=color}, on_done }
 local function reset(S, ctx)
 	S.ctx = ctx
 	S.skipping, S.paused = false, false
@@ -389,45 +389,6 @@ local function fit_camera(S, flat, plan)
 		end
 	end
 	camera.look(S, x0 - 90, y0 - 74, x1 + 90, y1 + 74, 1.6)  -- room for the ranks and the banners
-end
-
-function M.open_skirmish(S)
-	local g = S.gateway
-	g:close()
-	local data = sys.load_resource("/data/two_fords.json")
-	local scenario = data and json.decode(data) or {}
-	local types = {}
-	for _, r in ipairs(scenario.regiments or {}) do types[r.token] = r.type end
-	reset(S, {
-		kind = "skirmish",
-		title = T("cl.skirmish.title", "Two Fords"),
-		sides = {
-			[0] = { name = fmt.country({ key = "rome", name_key = "country.rome" }), color = theme.COUNTRY.rome, key = "rome" },
-			[1] = { name = fmt.country({ key = "samnium", name_key = "country.samnium" }), color = theme.COUNTRY.samnium, key = "samnium" },
-		},
-		types = types,
-		colors = {},
-		keys = {},
-		exp = {},
-	})
-	set_landscape(S, nil)
-	draw_rivers(S, scenario.field and scenario.field.rivers)
-	if not g:is_available() or not data then
-		S.view = nil
-		M.refresh_panel(S)
-		return
-	end
-	local view, err = g:open("two_fords", { scenario_json = data, variant = "east_reserve", seed = 42, session_id = "s7" })
-	if not view then
-		S.view = nil
-		S.error = tostring(err)
-		M.refresh_panel(S)
-		return
-	end
-	S.view = view
-	S.app.store:apply(view.revision, view, "two_fords")
-	M.refresh_frame(S)
-	M.refresh_panel(S)
 end
 
 -- Campaign battle: the session is in Deployment; `cv` is the campaign view before the battle.
@@ -534,13 +495,8 @@ end
 
 function M.primary(S)
 	local v = S.view
-	if not v then
-		if S.ctx and S.ctx.kind == "skirmish" then M.open_skirmish(S) end
-		return
-	end
-	if v.phase == "planning" then
-		submit(S, "commit_orders")
-	elseif v.phase == "deployment" then
+	if not v then return end
+	if v.phase == "deployment" then
 		if S.plan then
 			-- the core already has the plan: only the signal is missing
 			local plan = S.plan
@@ -565,8 +521,6 @@ function M.primary(S)
 		S.refresh()
 	elseif v.phase == "report" then
 		M.open_report(S)
-	elseif v.phase == "finished" or (S.ctx.kind == "campaign") then
-		if S.ctx.kind == "skirmish" then M.open_skirmish(S) end
 	end
 	M.refresh_panel(S)
 end
@@ -580,17 +534,6 @@ function M.set_stance(S, stance)
 	if not v or v.phase ~= "deployment" or not S.ctx or S.ctx.kind ~= "campaign" then return end
 	if S.plan then return deploy.set_stance(S, stance) end
 	S.stance = stance
-	M.refresh_panel(S)
-end
-
-function M.set_plan(S, variant)
-	local v = S.view
-	if S.ctx and S.ctx.kind == "campaign" then
-		M.set_stance(S, variant == "west_advance" and "attack" or "hold")
-		return
-	end
-	if not v or v.phase ~= "planning" or v.variant == variant then return end
-	submit(S, "set_plan", { variant = variant })
 	M.refresh_panel(S)
 end
 
@@ -1237,7 +1180,7 @@ function M.refresh_panel(S)
 	S.panel_group = kit.group(S.panel_dyn, 0, 0)
 	local P = S.panel_group
 	local v = S.view
-	local ctx = S.ctx or { sides = {}, kind = "skirmish", title = "" }
+	local ctx = S.ctx or { sides = {}, title = "" }
 	gui.set_text(S.title, ctx.title or "")
 	kit.set_button(S.menu_btn, { text = T("cl.btn.menu", "Menu") })
 	kit.set_button(S.lang_btn, { text = string.upper(require("lua.l10n").lang()) })
@@ -1270,21 +1213,7 @@ function M.refresh_panel(S)
 		end
 		y = y - 70
 	end
-	if ctx.kind == "skirmish" and v and v.phase == "planning" then
-		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = fmt.upper(T("cl.battle.plan", "Battle plan")), color = theme.ink_faint, scale = 0.85 })
-		y = y - 30
-		for _, variant in ipairs({ "west_advance", "east_reserve" }) do
-			local active = v.variant == variant
-			kit.button({ parent = P, x = PX + PW / 2, y = y, w = PW - 40, h = 34, style = active and "active" or "normal",
-				text = T("cl.plan." .. variant, variant), on_click = function() M.set_plan(S, variant) end })
-			y = y - 26
-			local d = kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 34, wrap = true, scale = 0.85, color = theme.ink_soft,
-				text = T("cl.plan." .. variant .. ".desc", "") })
-			gui.set_pivot(d, gui.PIVOT_NW)
-			gui.set_position(d, v3(LEFT, y + 8))
-			y = y - 40
-		end
-	elseif S.plan then
+	if S.plan then
 		if y then deploy.panel(S, P, LEFT, y + 6, PW - 40) end
 	elseif v and v.phase == "deployment" and ctx.kind == "campaign" then
 		kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 18, text = fmt.upper(T("cl.stance.title", "Tactic")), color = theme.ink_faint, scale = 0.85 })
@@ -1393,7 +1322,7 @@ function M.open_report(S)
 	S.modal_win = win
 	kit.panel(win, 0, 0, w, h)
 	local winner = v and v.winner
-	local mine = ctx.kind == "skirmish" and 0 or nil
+	local mine
 	if ctx.kind == "campaign" then
 		local cv = S.app.campaign and S.app.campaign.view and S.app.campaign.view.campaign
 		local me = cv and cv.player_country

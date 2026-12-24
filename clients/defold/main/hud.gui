@@ -28,10 +28,6 @@ textures {
   texture: "/assets/vases.atlas"
 }
 textures {
-  name: "map_italy"
-  texture: "/assets/map_italy.atlas"
-}
-textures {
   name: "map_italy_slice"
   texture: "/assets/map_italy_slice.atlas"
 }

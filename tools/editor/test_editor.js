@@ -41,7 +41,7 @@ function spoil(v, depth = 0) {  // случайные правки: числа, 
     if (!v.length) return;
     const k = rnd(12);
     if (k === 0) v.splice(rnd(v.length), 1);
-    else if (k === 1) v.push(Object.assign(Core.clone(v[rnd(v.length)]), typeof v[0] === 'object' && v[0].key ? { key: 'zz_' + rnd(1e6) } : {}));
+    else if (k === 1) { const x = Core.clone(v[rnd(v.length)]); if (x && x.key) x.key = 'zz_' + rnd(1e6); v.push(x); }
     else if (k === 2) v.reverse();
     else if (k === 3 && depth > 2) v.length = 0;
     v.forEach(x => typeof x === 'object' && rnd(3) === 0 && spoil(x, depth + 1));

@@ -33,6 +33,14 @@ end
 
 local index
 
+-- Games of campaigns that are no longer in the menu cannot be opened: their slots count as empty.
+local function known(scenario)
+	for _, e in ipairs(require("lua.campaigns")) do
+		if e.scenario == scenario then return true end
+	end
+	return false
+end
+
 local function load_index()
 	if index then return index end
 	index = read(sys.get_save_file(APP, "slots")) or {}
@@ -41,6 +49,9 @@ local function load_index()
 		if old and old.blob and old.scenario then
 			index[M.AUTO] = { scenario = old.scenario, season = old.season, finished = old.finished }
 		end
+	end
+	for id, meta in pairs(index) do
+		if not known(meta.scenario) then index[id] = nil end
 	end
 	return index
 end

@@ -334,7 +334,7 @@ const Core = (() => {
   const EFFECTS = ['gold', 'grain', 'tax_pct', 'trade', 'prosperity', 'growth', 'loyalty', 'defence', 'recruits_pct', 'recruit_xp', 'recruit_discount', 'upkeep_discount', 'build_discount', 'morale', 'research', 'influence', 'piety', 'faith', 'tolerance'];
   const WAR = ['morale', 'infantry', 'cavalry', 'missiles', 'defence', 'charge', 'discipline', 'speed', 'stamina', 'rough', 'siege', 'march', 'supply', 'losses', 'experience'];
   const OUTCOMES = ['favour', 'concord', 'rivals', 'house_influence', 'gold', 'grain', 'recruits', 'influence', 'piety', 'reform_points', 'glory', 'loyalty', 'city_loyalty', 'prosperity', 'city_prosperity', 'command', 'death', 'relation', 'authority', 'exhaustion', 'ships'];
-  const PLAYABLE = ['italy', 'italy_slice', 'greece', 'oikumene'];  // кампании, которые можно менять модом
+  const PLAYABLE = ['italy_slice', 'greece', 'oikumene'];  // кампании, которые можно менять модом
 
   // Числа: [подпись, от, до, подсказка, множитель]. Границы — те же, что у загрузчика игры.
   const NUM = {
@@ -938,7 +938,8 @@ async function loadAll(fs) {
     doc.copies = copies;
     docs.set(id, doc);
   };
-  for (const d of await fs.list('content/scenarios')) if (d.dir) await add('scn:' + d.name, `content/scenarios/${d.name}/${d.name}.json`, { scn: d.name, copies: [CLIENT_DATA + d.name + '.json', `tools/battle_lab/fixtures/${d.name}.json`] });
+  // «Италия» на 8 провинций и «Два брода» — эталоны тестов ядра, в игре их нет
+  for (const d of await fs.list('content/scenarios')) if (d.dir && !['italy', 'two_fords'].includes(d.name)) await add('scn:' + d.name, `content/scenarios/${d.name}/${d.name}.json`, { scn: d.name, copies: [CLIENT_DATA + d.name + '.json', `tools/battle_lab/fixtures/${d.name}.json`] });
   if (!docs.size) throw new Error('В этой папке нет данных игры. Выберите папку Imperium — ту, где лежат папки content и clients.');
   for (const [part, dir, pre, copy] of LOC) for (const l of ['ru', 'en']) await add(`loc:${part}:${l}`, dir + pre + l + '.json', { loc: part, lang: l, copies: copy ? [copy + pre + l + '.json'] : [] });
   for (const [k, p] of Object.entries(LUA)) await add('lua:' + k, p, { lua: k });

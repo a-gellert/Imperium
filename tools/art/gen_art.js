@@ -747,22 +747,6 @@ const LAYOUTS = {
     },
   },
   // the short campaign: Latium, Campania and Samnium between the two seas
-  italy: {
-    lon: [[11.75, 0], [16.35, 880]],
-    lat: [[39.8, 648], [43.2, 0]],
-    ox: 346, oy: 8,
-    rivers: [[[12.35, 43.2], [12.35, 42.75], [12.65, 42.35], [12.5, 41.95], [12.25, 41.72]], [[14.35, 41.45], [14.3, 41.2], [13.95, 41.03]], [[15.3, 41.0], [15.8, 41.2], [16.2, 41.35]]],
-    fat: 6, relax: 0, ui: 1,
-    lanes: [
-      [[90, 200], [230, 260], [420, 380], [600, 470], [760, 560], [860, 620], [600, 600], [330, 540], [210, 380]],
-      [[860, 40], [960, 140], [1130, 180], [1230, 190], [1240, 90], [1050, 60]],
-    ],
-    playable: (lon, lat) => Math.min((lat - 40.45) * 190, (15.95 - lon) * 190, (42.62 - lat) * 190),
-    sites: {
-      roma: [12.72, 42.12], ostia: [12.75, 41.55], tibur: [13.45, 42.1], capua: [13.95, 41.35], beneventum: [14.85, 40.95],
-      bovianum: [14.4, 41.62], aesernia: [14.5, 42.15], luceria: [15.4, 41.45],
-    },
-  },
 };
 
 const TERRAIN_INK = hex('#5e4a32');
@@ -1226,7 +1210,7 @@ function buildMap(name, scenario) {
   }
   // Compass rose on the western sea.
   {
-    const [cx, cy] = L.compass || [name === 'italy' ? 150 : 205, H - 150];
+    const [cx, cy] = L.compass || [205, H - 150];
     const gold = hex('#d9b36c');
     img.paint(cov1(S.ring(cx, cy, 30, 1.2)), gold, 0.8, cx - 60, cy - 60, cx + 60, cy + 60);
     img.paint(cov1(S.ring(cx, cy, 12, 1.2)), gold, 0.8, cx - 60, cy - 60, cx + 60, cy + 60);

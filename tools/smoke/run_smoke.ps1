@@ -121,17 +121,12 @@ $city = "98,421"; $recruit = "251,421"   # buttons of Rome's card
 $runs = [ordered]@{}
 $flags = @{}   # another screen than the usual 1280x720 with a mouse
 
-# Two Fords skirmish from the menu: plan A, plan B, confirm, attack, skip, results, accept.
-$runs.battle = "until:SMOKE:READY,60;wait:1.5;shot:0_menu;key:C;wait:1.2;shot:1_planning;key:Digit1;wait:0.6;shot:2_plan_a;key:Digit2;wait:0.6;key:Enter;wait:1.2;shot:3_ready;key:Enter;wait:5;shot:4_fighting;key:Enter;wait:3;shot:5_report;key:Enter;wait:1;shot:6_finished"
-
-# Short Italy campaign: E plays the scripted season 1 (same commands as the CLI).
-$runs.italy = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;shot:7_campaign;key:E;wait:3;shot:8_campaign_season2"
-
 # Player-commanded campaign battle: end season 1 without orders, Samnium attacks Capua. Esc must not
 # dismiss the question; the battle is left for the menu and continued twice: before and during the fight.
-$runs.stance = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;click:$endSeason;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
-    "$toMenu;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;click:998,337;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
+$runs.stance = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
+    "$toMenu;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;key:Digit2;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
     "$toMenu;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Enter;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
+$flags.stance = @("--size=1280x720", "--seed=54")
 
 # Drawing up the army: Samnium attacks Capua in the slice. One regiment is dragged to the wing and sent round it
 # in wide ranks, one waits in deep ranks until its neighbour wavers; then a frame takes all three, they fall in
@@ -263,8 +258,6 @@ foreach ($name in $runs.Keys) {
     if (-not (Check-Errors $logs[$name] $name.ToUpper())) { $failed = $true }
     Expect $logs[$name] 'SMOKE:SAVE ok=false' 0 "SAVE ($name)"
 }
-Expect $logs.battle 'SMOKE:BATTLE_DONE phase=report' 1 "BATTLE"
-if (-not (Check-Parity $logs.italy 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy --seasons 1" "ITALY CAMPAIGN")) { $failed = $true }
 Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=deployment' 1 "CONTINUE BEFORE BATTLE"
 Expect $logs.stance 'SMOKE:STANCE hold' 1 "BATTLE STANCE"
 Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=fighting' 1 "CONTINUE IN BATTLE"
@@ -317,7 +310,7 @@ foreach ($order in 'take_loan', 'propose_law') { Expect $logs.laws "SMOKE:ORDER 
 Expect $logs.laws 'SMOKE:ORDER persuade ok' 2 "LAWS PERSUADE"
 Expect $logs.diplomacy 'SMOKE:ORDER declare_war' 0 "WAR NEEDS A SECOND CLICK"
 foreach ($order in 'embassy', 'send_gift', 'marriage', 'propose_peace') { Expect $logs.diplomacy "SMOKE:ORDER $order ok" 1 "DIPLOMACY ORDER $order" }
-Expect $logs.stance 'SMOKE:FIELD plains' 3 "BATTLEFIELD OF THE PROVINCE"
+Expect $logs.stance 'SMOKE:FIELD coast' 3 "BATTLEFIELD OF THE PROVINCE"
 Expect $logs.orders 'SMOKE:CONTINUE season=1 phase=planning' 2 "CONTINUE TWICE"
 Expect $logs.orders 'SMOKE:ORDER set_order ok' 2 "ORDERS AFTER CONTINUE"
 Expect $logs.routes 'SMOKE:ORDER set_order ok' 2 "WAYPOINT"

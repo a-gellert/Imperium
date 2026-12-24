@@ -145,11 +145,6 @@ function App:start_tutorial()
 	self.guide:start(1)
 end
 
-function App:open_skirmish()
-	self:show("battle")
-	battle.open_skirmish(self.battle)
-end
-
 function App:open_campaign_battle(cv)
 	self:show("battle")
 	battle.open_campaign(self.battle, cv, function()
@@ -289,11 +284,8 @@ local A = {
 	plan_b = hash("plan_b"),
 	primary = hash("primary"),
 	skip = hash("skip"),
-	restart = hash("restart"),
-	campaign = hash("campaign"),
 	run_season = hash("run_season"),
 	slice_campaign = hash("slice_campaign"),
-	italy_campaign = hash("italy_campaign"),
 	greece_campaign = hash("greece_campaign"),
 	oikumene_campaign = hash("oikumene_campaign"),
 	finish_campaign = hash("finish_campaign"),
@@ -471,9 +463,7 @@ function on_input(self, action_id, action)
 		if key then menu.key(app.menu, key) return true end
 	end
 	if app.screen == "menu" then  -- nowhere else: a stray key must not throw a running game away
-		if action_id == A.campaign then app:open_skirmish()
-		elseif action_id == A.italy_campaign then app:start_campaign("italy")
-		elseif action_id == A.slice_campaign then app:start_campaign("italy_slice")
+		if action_id == A.slice_campaign then app:start_campaign("italy_slice")
 		elseif action_id == A.greece_campaign then app:start_campaign("greece")
 		elseif action_id == A.oikumene_campaign then app:start_campaign("oikumene") end
 		return true
@@ -506,8 +496,8 @@ function on_input(self, action_id, action)
 		end
 	elseif app.screen == "battle" then
 		local b = app.battle
-		if action_id == A.plan_a then battle.set_plan(b, "west_advance") return true end
-		if action_id == A.plan_b then battle.set_plan(b, "east_reserve") return true end
+		if action_id == A.plan_a then battle.set_stance(b, "attack") return true end
+		if action_id == A.plan_b then battle.set_stance(b, "hold") return true end
 		if action_id == A.skip and battle.pause(b) then return true end
 		if action_id == A.skip then
 			b.skipping = not b.skipping
@@ -518,7 +508,6 @@ function on_input(self, action_id, action)
 			if b.modal then battle.finish(b) else battle.primary(b) end
 			return true
 		end
-		if action_id == A.restart and b.ctx and b.ctx.kind == "skirmish" then battle.open_skirmish(b) return true end
 	end
 	return false
 end

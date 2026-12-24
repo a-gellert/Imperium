@@ -127,10 +127,6 @@ key_trigger {
   action: "slice_campaign"
 }
 key_trigger {
-  input: KEY_I
-  action: "italy_campaign"
-}
-key_trigger {
   input: KEY_F
   action: "finish_campaign"
 }
