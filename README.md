@@ -45,10 +45,10 @@
   и дипломатии проверяются на копии состояния с прежними черновиками и применяются (списание,
   очереди, договоры, войны, мир) в P2; `view()` показывает проекцию черновиков, отмена постройки/
   найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
-  также в P2. Снимок состояния v16 (читает v2–v15, хранит осадные работы, гарнизоны и вылазки, флоты, права прохода, следы расколов, характеры держав, черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
+  также в P2. Снимок состояния v17 (читает v2–v16, хранит семьи, наследников и регентов, осадные работы, гарнизоны и вылазки, флоты, права прохода, следы расколов, характеры держав, черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Для seed 42 после первого сезона
-  получаем `0x6056b0f991ee41b4`, после восьмого — `0xb48659fa19fe4c34`, в конце — `0x36f6d65cbc36a885`. Эталоны
+  получаем `0x171cdd5bd7f5d517`, после восьмого — `0x70c5cac54706fe4b`, в конце — `0x86e18f2414c7738e`. Эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -167,18 +167,18 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x36f6d65cbc36a885), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x86e18f2414c7738e), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
 out\dev\simulator.exe --load out\slice.bin --seasons 8
 
-# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0x2b26011b5f42bf53); равновесие держав
+# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0x91c4449822e26bfe); равновесие держав
 out\dev\simulator.exe --scenario greece --seed 42 --seasons 60
 node tools\balance\balance.js --scenario greece --seeds 48 --rome merchant
 
-# «Античный мир», главная кампания: 150 провинций, 19 держав и 42 малых государства, 80 ходов (checksum 0x3c6032522da275d7, около 15 с)
-out\dev\simulator.exe --scenario oikumene --seed 42 --seasons 80
+# «Античный мир», главная кампания: 150 провинций, 19 держав и 42 малых государства, 120 ходов (checksum 0xc1a7e750e94b5a5c, около 25 с)
+out\dev\simulator.exe --scenario oikumene --seed 42 --seasons 120
 node tools\balance\playtest.js --scenario oikumene --player rotate --seeds 38
 ```
 
@@ -241,7 +241,7 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   громкость — в «Настройках». Солдаты и стрелы: `node tools/art/gen_art.js --battle-only`.
 - Смоук печатает `SMOKE:CAMPAIGN_CHECKSUM=...` (сезон 1) и `SMOKE:CAMPAIGN_FINAL_CHECKSUM=...`
   (доигрыш); `run_smoke.ps1` сравнивает их с `simulator --scenario italy_slice|greece|oikumene --seed 42
-  --seasons 1|60|80`; `-Only "slots,greece"` запускает только названные сценарии. Сценарии `tutorial`, `phone` и `fingers` проходят обучение и играют касаниями.
+  --seasons 1|60|120`; `-Only "slots,greece"` запускает только названные сценарии. Сценарии `tutorial`, `phone` и `fingers` проходят обучение и играют касаниями.
 - Соседство провинций большой кампании выводится из нарисованных границ:
   `node tools/art/gen_art.js --neighbors italy_slice` записывает его в сценарий (это меняет игру и
   контрольные суммы: после команды нужны `stage_defold.ps1` и тесты).
@@ -277,6 +277,7 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   «Флот». Раскол державы — `politics.schism`, флаги мятежников — страны с `reserve`. Своё событие державы — `countries`, `once`,
   `with` у события. Код — `campaign_naval.cpp`, `campaign_schism.cpp`, `campaign_diplomacy.cpp`.
 - Штурм городов — блок `assault` (гарнизон из жителей, прочность ворот и стен, башни, боезапас осаждённых, вылазка, разграбление, когда штурмует ИИ). Правила и границы — [SIEGES.md](docs/SIEGES.md).
+- Поколения — блок `politics.generations` (первый год, лет от весны до весны, совершеннолетие, рождения, смертность, цена учителя); возраст исторического правителя — `ruler.years` у страны. Код — `campaign_generations.cpp`.
 
 ## Моды
 
@@ -332,7 +333,7 @@ content/scenarios/italy/      малая кампания «Италия» (8 п
 content/scenarios/italy_slice/ игровой срез (30 провинций, 6 стран, 60 сезонов, слава)
 content/scenarios/greece/     кампания «Эллада» (35 провинций, 7 держав, 60 сезонов, слава)
 content/scenarios/oikumene/   главная кампания «Античный мир» (от Британии до Ирана, 278 г. до н. э.: 150 провинций,
-                19 держав, 42 малых государства, 80 ходов, слава)
+                19 держав, 42 малых государства, 120 ходов, слава)
 content/examples/campanian_guard/  пример мода (§9): манифест, отряд, патч ростера, событие, локали
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)

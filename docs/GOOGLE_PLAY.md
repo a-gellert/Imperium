@@ -52,7 +52,7 @@
 Империум — пошаговая стратегия о державах древности. Возглавьте одну из цивилизаций античного мира, ведите армии в походы, берите города, плетите союзы и приведите свой народ к славе.
 
 ЧЕТЫРЕ ЭПОХИ И ОТДЕЛЬНЫЕ СРАЖЕНИЯ
-• «Античный мир» — 278 год до н. э.: 19 великих держав, 150 провинций и 42 малых государства от Британии до Ирана. 80 ходов.
+• «Античный мир» — 278 год до н. э.: 19 великих держав, 150 провинций и 42 малых государства от Британии до Ирана. 120 ходов.
 • «Эллада» — IV век до н. э.: семь держав и 35 провинций от Пеллы до Наксоса. 60 ходов.
 • «Италия» — Рим ещё не хозяин полуострова: шесть держав и 30 провинций. 60 ходов.
 • «Рим против Самния» — короткая кампания на один вечер.
@@ -106,7 +106,7 @@ Turn-based ancient strategy: campaigns, sieges, tactical battles and diplomacy.
 Imperium is a turn-based strategy game about the great powers of the ancient world. Lead one civilisation from a single city to an empire, march your armies, besiege cities, forge alliances and win glory for your people.
 
 FOUR CAMPAIGNS AND STANDALONE BATTLES
-• The Ancient World — 278 BC: 19 great powers, 150 provinces and 42 smaller states from Britain to Iran. 80 turns.
+• The Ancient World — 278 BC: 19 great powers, 150 provinces and 42 smaller states from Britain to Iran. 120 turns.
 • Hellas — 4th century BC: seven powers and 35 provinces from Pella to Naxos. 60 turns.
 • Italy — Rome does not yet rule the peninsula: six powers and 30 provinces. 60 turns.
 • Rome against Samnium — a short campaign for one evening.

@@ -947,6 +947,8 @@ CampaignView Campaign::Impl::build_view() const {
     {
         static const char* const kSeasonNames[4] = {"spring", "summer", "autumn", "winter"};
         v.season_name = kSeasonNames[(season - 1) % 4];
+        v.year = calendar_year();
+        v.teach_gold = politics.generations.enabled ? politics.generations.teach_gold : 0;
     }
     v.stage = stage;
     v.player_country = player_country;
@@ -1099,6 +1101,11 @@ CampaignView Campaign::Impl::build_view() const {
                 pv.trait = p.trait;
                 for (const PolTrait* t : traits_of(p)) pv.traits.push_back(t->key);
                 pv.office = office_name(p.office);
+                pv.parent = p.parent;
+                pv.parent_name = p.parent_name;
+                pv.minor = minor(p);
+                pv.barred = p.barred;
+                if (p.teaching >= 0) pv.teaching = skill_name(p.teaching);
                 cv.people.push_back(std::move(pv));
             }
             if (const PolGoal* g = politics.demand(c.demand)) {
@@ -1116,6 +1123,14 @@ CampaignView Campaign::Impl::build_view() const {
                 cv.authority_parts = authority_parts(c);
                 cv.ruler_army = c.ruler_army;
                 cv.ruler_fame = ruler_fame(c.id);
+                cv.regent = regency(c.id) ? c.regent : 0;
+                cv.heir = heir_of(c);
+                cv.heir_named = cv.heir != 0 && cv.heir != natural_heir(c);
+                if (cv.heir != 0) {
+                    cv.claim = heir_claim(c, cv.heir);
+                    cv.claim_grade = claim_grade(cv.claim);
+                    cv.claim_parts = claim_parts(c, cv.heir);
+                }
                 const RealmEffects given = ruler_effects(c);
                 for (int k = 0; k < kRealmEffectCount; ++k) {
                     if (given[static_cast<std::size_t>(k)] != 0) cv.ruler_effects.emplace_back(realm_effect_name(k), given[static_cast<std::size_t>(k)]);
@@ -1591,6 +1606,11 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             u32(p.target);
             i32(p.victories);
         }
+    }
+    if (politics.generations.enabled) {
+        u32(0x47454e45U);
+        for (const CampaignCountryState& c : countries) { u32(c.named_heir); u32(c.regent); }
+        for (const CampaignPerson& p : people) { u32(p.parent); u32(p.parent_name); boolean(p.barred); i32(p.teaching); }
     }
     if (politics.leaders.enabled) {
         u32(0x4c454144U);

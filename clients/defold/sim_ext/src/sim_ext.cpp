@@ -194,6 +194,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_pushinteger(L, static_cast<lua_Integer>(cv.seasons_total));
     lua_setfield(L, -2, "seasons_total");
     push_string_field(L, "season_name", cv.season_name);
+    push_int_field(L, "year", cv.year);
+    push_int_field(L, "teach_gold", cv.teach_gold);
     push_string_field(L, "stage", sim::imperium::to_string(cv.stage));
     lua_pushinteger(L, static_cast<lua_Integer>(cv.player_country));
     lua_setfield(L, -2, "player_country");
@@ -345,6 +347,13 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             push_string_field(L, "trait", p.trait);
             push_string_list(L, "traits", p.traits);
             push_string_field(L, "office", p.office);
+            push_int_field(L, "parent", p.parent);
+            push_int_field(L, "parent_name", p.parent_name);
+            lua_pushboolean(L, p.minor);
+            lua_setfield(L, -2, "minor");
+            lua_pushboolean(L, p.barred);
+            lua_setfield(L, -2, "barred");
+            push_string_field(L, "teaching", p.teaching);
             lua_newtable(L);
             for (std::size_t s = 0; s < p.skills.size(); ++s) {
                 lua_pushinteger(L, static_cast<lua_Integer>(p.skills[s]));
@@ -357,6 +366,20 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         push_int_field(L, "authority", c.authority);
         push_int_field(L, "ruler_army", c.ruler_army);
         push_int_field(L, "ruler_fame", c.ruler_fame);
+        push_int_field(L, "regent", c.regent);
+        push_int_field(L, "heir", c.heir);
+        push_int_field(L, "claim", c.claim);
+        push_string_field(L, "claim_grade", c.claim_grade);
+        lua_pushboolean(L, c.heir_named);
+        lua_setfield(L, -2, "heir_named");
+        lua_newtable(L);
+        for (std::size_t k = 0; k < c.claim_parts.size(); ++k) {
+            lua_newtable(L);
+            push_string_field(L, "key", c.claim_parts[k].first);
+            push_int_field(L, "value", c.claim_parts[k].second);
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "claim_parts");
         lua_newtable(L);
         for (const auto& e : c.ruler_effects) push_int_field(L, e.first.c_str(), e.second);
         lua_setfield(L, -2, "ruler_effects");

@@ -248,6 +248,14 @@ $mod = "JSON.stringify({format:'imperium_mod/1',id:'smoke',version:'1',name:{ru:
 $runs.mods = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD='oops';wait:1;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$($mod.Replace('CAPITAL', 'nowhere'));wait:1.5;shot:96_mod_refused;" +
     "click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$($mod.Replace('CAPITAL', 'athenai'));wait:1.5;shot:96b_mod_added;key:Escape;wait:0.4;key:G;wait:2;shot:97_modded;$toMenu;click:306,524;wait:0.8;click:814,328;wait:0.6;shot:97b_mod_off;key:Escape;wait:0.4;click:$menuFirst;wait:2;shot:97c_still_modded"
 
+# Generations: the king of Macedon finds a teacher for his heir; then a mod puts a boy on the throne and a regent rules.
+$hellasKing = "click:$menuNew;wait:0.6;click:951,72;wait:0.5;click:951,72;wait:0.5;click:951,72;wait:0.5;click:$(Spot2 greece pella);wait:0.4;click:$start;wait:1.6;key:Enter;wait:0.5;click:864,28;wait:0.8"
+$flags.heirs = @("--size=1280x720", "--seed=7")
+$runs.heirs = "until:SMOKE:READY,60;wait:1;$hellasKing;click:1098,114;wait:0.6;shot:99_houses_heir;click:694,182;wait:0.8;shot:99b_heir;click:1000,458;wait:0.8;shot:99c_taught"
+$boy = "JSON.stringify({format:'imperium_mod/1',id:'smoke',version:'1',name:{ru:'Mod',en:'Smoke test'},scenarios:{greece:{politics:{generations:{adult:21}},countries:[{key:'macedon',ruler:{name:0,house:'argeads',years:16,skills:[3,3,3,3]}}]}}})"
+$flags.regent = @("--size=1280x720", "--seed=3")
+$runs.regent = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$boy;wait:1.5;key:Escape;wait:0.4;$hellasKing;click:1188,114;wait:0.8;shot:99d_regent"
+
 # A phone held upright: the pages of the wide windows, the diplomacy from the list to the actions, a battle.
 $flags.tall = @("--size=390x844", "--touch=1", "--dpr=2")
 $runs.tall = "until:SMOKE:READY,60;wait:1;shot:98_tall_menu;key:G;wait:3;tap:57,49;wait:1;shot:98b_tall_realm;swipe:330,500,60,500;wait:0.8;shot:98c_tall_page2;tap:330,820;wait:0.6;tap:170,49;wait:1;tap:120,300;wait:0.8;shot:98d_tall_power;swipe:330,500,60,500;wait:0.8;shot:98e_tall_actions;tap:330,820;wait:0.6;shot:98f_tall_map"
@@ -327,12 +335,14 @@ Expect $logs.fingers 'SMOKE:NOTE economy' 1 "NOTE OF THE ADVISER"
 Expect $logs.slots 'SMOKE:SAVE ok=true slot=slot1' 1 "SAVED INTO A SLOT, OVERWRITING ASKS FIRST"
 Expect $logs.slots 'SMOKE:CONTINUE season=1 phase=planning slot=slot1' 1 "LOADED FROM A SLOT"
 Expect $logs.fleet 'SMOKE:ORDER (build_ships|fleet_task) ok' 2 "ORDERS TO THE FLEET"
+Expect $logs.heirs 'SMOKE:ORDER teach_heir ok' 1 "TEACHER FOR THE HEIR"
+Expect $logs.regent 'SMOKE:MODS active=1' 1 "A BOY ON THE THRONE"
 Expect $logs.mods 'SMOKE:MOD mod_json' 1 "DAMAGED MOD REFUSED"
 Expect $logs.mods 'SMOKE:MOD mod_broken' 1 "IMPOSSIBLE RULES REFUSED"
 Expect $logs.mods 'SMOKE:MOD added smoke' 1 "MOD ADDED"
 Expect $logs.mods 'SMOKE:MODS active=1' 2 "A SAVED GAME KEEPS ITS MODS"
 if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario oikumene --seasons 1" "OIKUMENE SEASON 1")) { $failed = $true }
-if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario oikumene --seasons 80" "OIKUMENE FULL")) { $failed = $true }
+if (-not (Check-Parity $logs.oikumene 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario oikumene --seasons 120" "OIKUMENE FULL")) { $failed = $true }
 if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario greece --seasons 1" "HELLAS SEASON 1")) { $failed = $true }
 if (-not (Check-Parity $logs.greece 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario greece --seasons 60" "HELLAS FULL")) { $failed = $true }
 

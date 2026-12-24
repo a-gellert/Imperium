@@ -379,7 +379,8 @@ local function draw_info(S, cv, win, c)
 	local ruler = politics_ui.holder(c, "ruler")
 	if ruler then
 		kit.icon(win, x + 11, y, 22, "capital")
-		text(win, x + 28, y, w - 28, F("cl.diplo.ruler", "Ruler: %s", politics_ui.person_name(S, cv, c, ruler.house, ruler.name)))
+		text(win, x + 28, y, w - 28, F("cl.diplo.ruler", "Ruler: %s", politics_ui.person_name(S, cv, c, ruler.house, ruler.name)) ..
+			((cv.year or 0) > 0 and ", " .. F("cl.fam.years", "%d years", ruler.years) or "") .. ((c.regent or 0) ~= 0 and " · " .. T("cl.fam.regency", "regency") or ""))
 		y = y - 21
 		local about = politics_ui.army.trait_names(ruler)
 		if (c.ruler_fame or 0) ~= 0 then about = about .. " · " .. F("cl.diplo.fame", "%s to relations", (c.ruler_fame > 0 and "+" or "") .. c.ruler_fame) end

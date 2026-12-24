@@ -147,6 +147,9 @@ struct RealmBudget {
 
 // --- politics (scenario "politics", campaign_politics.cpp; needs the realm layer) ---
 enum { kCommand = 0, kStewardship = 1, kZeal = 2, kCharm = 3, kSkillCount = 4 };
+int skill_from(const std::string& name);         // -1 = unknown
+const char* skill_name(int index);
+const char* claim_grade(std::int32_t claim);     // weak, normal, strong
 enum class Office : std::uint8_t { None = 0, Ruler, Treasurer, Priest, Envoy, General, Governor };
 const char* office_name(Office o);
 bool office_from(const std::string& name, Office& out);
@@ -249,9 +252,24 @@ struct PolSchism {
     std::int32_t chance = 50;   // % that it is
     std::int32_t share = 35;    // % of the cities that leave
 };
+// Years pass between two campaign years: people are born, grow up and inherit (scenario
+// "politics.generations", campaign_generations.cpp).
+struct PolGenerations {
+    bool enabled = false;
+    std::int32_t year = 300;       // of the first turn, before Christ
+    std::int32_t years = 4;        // from one spring to the next
+    std::int32_t adult = 16;
+    std::int32_t birth = 6;        // % a year for a grown person, and for the ruler
+    std::int32_t ruler_birth = 12;
+    std::int32_t house = 7;        // people of one house at most
+    std::int32_t mortality = 10;   // per mille a year at any age, old age apart
+    std::int32_t teach_gold = 30;
+};
 struct CampaignPolitics {
     bool enabled = false;
     PolSchism schism;
+    PolGenerations generations;
+    std::map<std::string, std::uint32_t> names;  // how many names a culture has
     std::vector<std::string> interests;
     std::vector<RealmEffects> interest_effects;
     std::vector<PolTrait> traits;
@@ -365,6 +383,10 @@ struct CampaignPerson {
     Office office = Office::None;
     std::uint32_t target = 0;  // army of a general, province of a governor
     std::int32_t victories = 0;
+    // generations
+    std::uint32_t parent = 0, parent_name = 0;  // the parent may be dead by now
+    bool barred = false;                        // disinherited
+    std::int32_t teaching = -1;                 // the skill a child is taught, -1 = none
 };
 struct CampaignHouse {
     std::string key;
@@ -408,6 +430,7 @@ struct CampaignCountryState {
     std::int32_t start_ruler = -1;  // from the scenario: name of the first ruler (index in the culture's list), -1 = by lot
     std::uint32_t start_ruler_house = 0;
     std::array<std::int32_t, 4> start_ruler_skills{};
+    std::int32_t start_ruler_years = 0;  // 0 = by lot
     bool minor = false;  // a small state: no contender, its capital is an ordinary city; it may rise (CampaignCharacters)
     std::int64_t scenario_gold_milli = 0;   // initial posting from the scenario
     std::int64_t scenario_grain_milli = 0;  // initial posting from the scenario
@@ -444,6 +467,8 @@ struct CampaignCountryState {
     std::uint32_t games_season = 0;
     std::int32_t authority = 0;        // of the ruler, 0..100
     std::uint32_t ruler_army = 0;      // the army he leads himself, 0 = none
+    std::uint32_t named_heir = 0;      // against the custom, 0 = the natural heir
+    std::uint32_t regent = 0;          // governs for a child on the throne
     std::string demand;                // "" = no house demands anything
     std::uint32_t demand_house = 0;
     std::int32_t demand_goal = 0;
@@ -720,8 +745,11 @@ struct CampaignPendingOrder {
         FleetTask = 36,        // text: task, enemy: target (0 for guard)
         ProposePassage = 37,   // enemy: country
         CallAlly = 38,
+        NameHeir = 39,         // number: person, for the three below
+        Disinherit = 40,
+        TeachHeir = 41,        // text: skill
     };
-    static constexpr std::uint8_t kLastKind = 38;
+    static constexpr std::uint8_t kLastKind = 41;
     Kind kind = Kind::OrderBuild;
     std::uint32_t province = 0;
     std::uint32_t enemy = 0;
@@ -922,7 +950,27 @@ struct Campaign::Impl {
     bool mercenary_offer(std::uint32_t actor, const CampaignUnitType& u) const;
     foundation::Status can_raise(std::uint32_t actor, const CampaignProvinceState& p, const CampaignUnitType& u) const;
     void dismiss_mercenaries(const CampaignCountryState& c);
-    void choose_ruler(CampaignCountryState& c, bool after_death);
+    // After a death: the heir (0 = nobody inherits) and the strength of his claim.
+    void choose_ruler(CampaignCountryState& c, bool after_death, std::uint32_t heir = 0, std::int32_t claim = 0);
+    // Generations (campaign_generations.cpp).
+    std::int32_t calendar_year() const;  // before Christ, 0 = the scenario does not say
+    bool minor(const CampaignPerson& p) const;
+    const CampaignPerson* reigning(std::uint32_t country_id) const;
+    bool regency(std::uint32_t country_id) const;
+    std::int64_t merit(const CampaignPerson& p) const;
+    void add_child(std::uint32_t parent_id, std::int32_t age, foundation::Rng& rng);
+    void setup_generations(const CampaignCountryState& c);
+    std::int32_t house_size(std::uint32_t cid, std::uint32_t house) const;
+    void run_generations(CampaignCountryState& c);
+    void run_regency(CampaignCountryState& c);
+    std::uint32_t natural_heir(const CampaignCountryState& c) const;
+    std::uint32_t heir_of(const CampaignCountryState& c) const;
+    std::vector<std::pair<std::string, std::int32_t>> claim_parts(const CampaignCountryState& c, std::uint32_t heir) const;
+    std::int32_t heir_claim(const CampaignCountryState& c, std::uint32_t heir) const;
+    foundation::Status exec_name_heir(std::uint32_t actor, std::uint32_t person_id);
+    foundation::Status exec_disinherit(std::uint32_t actor, std::uint32_t person_id);
+    foundation::Status exec_teach(std::uint32_t actor, std::uint32_t person_id, const std::string& skill_name);
+    void run_ai_generations(std::uint32_t cid, const CampaignAiStyle& style);
     void fill_offices(std::uint32_t cid, bool all);
     std::int32_t goal_progress(const CampaignCountryState& c, const PolGoal& g) const;
     void refill_ambitions(CampaignCountryState& c);

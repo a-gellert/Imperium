@@ -126,6 +126,14 @@ function M.houses(S, cv, realm, me, win)
 	local leaders = pol.leaders ~= nil
 	ui.text(win, -526, 184, 520, (ruler and F("cl.pol.ruler", "%s rules, %s", M.person_name(S, cv, me, ruler.house, ruler.name), when) or when) ..
 		(leaders and " · " .. F("cl.pol.authority_short", "authority %d", me.authority or 0) or ""), { color = theme.ink_soft })
+	if (cv.year or 0) > 0 and (me.next_election or 0) == 0 then
+		local heir = person_by_id(me, me.heir or 0)
+		ui.button(win, -116, 206, 260, 24, heir and F("cl.fam.heir_short", "Heir: %s, %d", first_name(S, cv, me, heir.name), heir.years) or T("cl.fam.no_heir_short", "No heir!"),
+			heir and "normal" or "dark", true, function()
+				S.pol_family, S.pol_person = true, heir and heir.id or nil
+				ui.open(S, "people", true)
+			end)
+	end
 	local concord = me.concord or 0
 	ui.text(win, 20, 206, 300, F("cl.pol.concord", "Concord %d of 100", concord), { scale = 1.05, color = concord < 30 and BAD or nil })
 	ui.bar(win, 20, 184, 300, concord / 100, concord >= 75 and theme.green or (concord >= 30 and theme.gold or theme.red))
@@ -210,7 +218,7 @@ end
 
 -- ---------------------------------------------------------------------- people
 
-local traits_card, ruler_card -- below
+local traits_card, ruler_card, family_card -- below
 
 local function office_text(S, cv, p)
 	if p.office == "ruler" then
@@ -258,6 +266,12 @@ function ruler_card(S, cv, me, p, win, x, y, w)
 		ui.text(win, x, y, w, T("cl.people.ruler_hint", "The ruler takes no other office."), { color = theme.ink_soft, wrap = true, h = 40 })
 		return
 	end
+	if (me.regent or 0) ~= 0 then
+		local regent = person_by_id(me, me.regent)
+		ui.text(win, x, y, w, F("cl.fam.regent_rules", "%s rules as regent for %d more {year|years}. A regent does not declare war.",
+			regent and first_name(S, cv, me, regent.name) or "?", math.max(1, ((politics(S, cv).generations or {}).adult or 16) - p.years)), { color = BAD, scale = 0.86, wrap = true, h = 34 })
+		y = y - 48
+	end
 	local v, target, parts = me.authority or 0, 0, {}
 	for _, e in ipairs(me.authority_parts or {}) do
 		target = target + e.value
@@ -270,6 +284,7 @@ function ruler_card(S, cv, me, p, win, x, y, w)
 	y = y - 46
 	ui.text(win, x, y, w, F("cl.auth.gives", "He gives the state: %s", ui.effects_text(me.ruler_effects)), { scale = 0.84, wrap = true, h = 46, color = theme.ink_soft })
 	y = y - 48
+	if (me.regent or 0) ~= 0 then return end
 	local lead = me.ruler_army or 0
 	ui.heading(win, x, y, w, T("cl.people.lead", "Lead an army himself (taxes are worse meanwhile)"))
 	y = y - 26
@@ -289,22 +304,111 @@ function ruler_card(S, cv, me, p, win, x, y, w)
 	end
 end
 
+-- Who a person is to the ruler, and what the crown would cost him.
+local GRADE_COLOR = { strong = GOOD, normal = theme.gold_soft, weak = BAD }
+
+local function kin_text(S, cv, me, p)
+	if (p.parent or 0) == 0 then return nil end
+	return F("cl.fam.child_of", "child of %s", first_name(S, cv, me, p.parent_name or 0))
+end
+
+-- A member of a family: the claim of the heir, orders about the succession, a teacher for a child.
+function family_card(S, cv, me, p, win, x, y, w)
+	local ruler = M.holder(me, "ruler")
+	local hereditary = (me.next_election or 0) == 0
+	local function order(kind, payload, done)
+		payload.person = tostring(p.id)
+		if api.campaign.command(S, kind, payload, done) then ui.open(S, "people", true) end
+	end
+	if hereditary and ruler and p.house == ruler.house and p.id ~= ruler.id then
+		if p.id == me.heir then
+			local claim, parts = me.claim or 0, {}
+			for _, e in ipairs(me.claim_parts or {}) do parts[#parts + 1] = T("cl.claim." .. e.key, e.key) .. " " .. signed(e.value) end
+			ui.text(win, x, y, 190, F("cl.fam.claim", "Heir. Claim %d: %s", claim, T("cl.claim.grade." .. (me.claim_grade or ""), me.claim_grade or "")), { scale = 0.98 })
+			ui.bar(win, x + 200, y, w - 200, claim / 100, me.claim_grade == "strong" and theme.green or (me.claim_grade == "normal" and theme.gold or theme.red))
+			ui.text(win, x, y - 10, w, table.concat(parts, ", "), { color = theme.ink_faint, scale = 0.8, wrap = true, h = 30 })
+			ui.text(win, x, y - 40, w, T("cl.claim.means." .. (me.claim_grade or ""), ""), { color = GRADE_COLOR[me.claim_grade] or theme.ink_soft, scale = 0.84, wrap = true, h = 32 })
+			y = y - 78
+		elseif p.barred then
+			ui.text(win, x, y, w, T("cl.fam.barred", "Disinherited: will never rule."), { color = BAD, scale = 0.9 })
+			y = y - 28
+		end
+		if not p.barred then
+			local ok_heir, err = api.preview_ok(S, "name_heir", { person = tostring(p.id) })
+			local ok_bar, err_bar = api.preview_ok(S, "disinherit", { person = tostring(p.id) })
+			local half = w / 2 - 4
+			if p.id ~= me.heir then
+				ui.button(win, x + half / 2, y - 6, half, 32, T("cl.fam.name", "Name heir: 5 influence"), "normal", ok_heir and api.planning(S), function()
+					order("name_heir", {}, T("cl.fam.named", "The council swears to the new heir"))
+				end, "influence")
+			end
+			ui.button(win, x + w - half / 2, y - 6, half, 32, T("cl.fam.disinherit", "Disinherit: authority −10"), "dark", ok_bar and api.planning(S), function()
+				order("disinherit", {}, T("cl.fam.disinherited", "He is no longer of the line"))
+			end)
+			local why = (not ok_heir and p.id ~= me.heir and fmt.error_text(err)) or (not ok_bar and fmt.error_text(err_bar)) or nil
+			if why then ui.text(win, x, y - 32, w, why, { color = BAD, scale = 0.82 }) end
+			y = y - 52
+		end
+	end
+	if p.minor then
+		ui.heading(win, x, y, w, F("cl.fam.teach", "A teacher: +1 to a skill at the age of 16 · %d gold", cv.teach_gold or 0))
+		y = y - 28
+		local keys = { "command", "stewardship", "zeal", "charm" }
+		for i, key in ipairs(keys) do
+			local mine = p.teaching == key
+			local ok = mine or api.preview_ok(S, "teach_heir", { person = tostring(p.id), skill = key })
+			local col, row = (i - 1) % 2, math.floor((i - 1) / 2)
+			ui.button(win, x + w * (0.25 + 0.5 * col), y - row * 32, w / 2 - 6, 28, T("cl.skill." .. i, key), mine and "active" or "normal", ok and api.planning(S), function()
+				if not mine then order("teach_heir", { skill = key }, T("cl.fam.taught", "A teacher has been found")) end
+			end, SKILL_ICON[i])
+		end
+	elseif not hereditary or not ruler or p.house ~= ruler.house then
+		ui.text(win, x, y, w, T("cl.fam.grown", "Grown up: offices are given on the first page."), { color = theme.ink_soft, scale = 0.88, wrap = true, h = 34 })
+	end
+end
+
 function M.people(S, cv, realm, me, win)
 	local list = {}
+	local ruler = M.holder(me, "ruler")
+	local calendar = (cv.year or 0) > 0
+	local family = calendar and S.pol_family
+	local hereditary = (me.next_election or 0) == 0
 	for _, p in ipairs(me.people or {}) do
-		list[#list + 1] = p
+		-- the first page: everybody who may hold an office; the second: the ruling house and children of the others
+		local dynasty = hereditary and ruler and p.house == ruler.house
+		if family and (p.minor or dynasty) or not family and (not p.minor or p.office == "ruler") then list[#list + 1] = p end
 		if p.office == "ruler" and (me.ruler_army or 0) ~= 0 then p.lead = me.ruler_army end
 	end
 	table.sort(list, function(a, b)
-		if a.house ~= b.house then return a.house < b.house end
+		if a.house ~= b.house then
+			if family and ruler and (a.house == ruler.house) ~= (b.house == ruler.house) then return a.house == ruler.house end
+			return a.house < b.house
+		end
 		return a.id < b.id
 	end)
-	if #list == 0 then return end
-	local sel = person_by_id(me, S.pol_person or 0) or M.holder(me, "ruler") or list[1]
+	if calendar then
+		for i, title in ipairs({ T("cl.fam.tab_people", "Offices"), T("cl.fam.tab_family", "Heirs and children") }) do
+			local on = (i == 2) == (family and true or false)
+			ui.button(win, -526 + (i == 1 and 45 or 163), 212, i == 1 and 90 or 140, 26, title, on and "active" or "normal", true, function()
+				S.pol_family, S.pol_person = i == 2, i == 2 and me.heir or nil
+				ui.open(S, "people", true)
+			end)
+		end
+	end
+	local function in_list(id)
+		for _, p in ipairs(list) do
+			if p.id == id then return p end
+		end
+	end
+	local sel = in_list(S.pol_person or 0) or (family and in_list(me.heir or 0)) or (not family and ruler) or list[1]
+	if not sel then
+		ui.text(win, -526, 170, 500, T("cl.fam.none", "No children in any house yet."), { color = theme.ink_soft })
+		return
+	end
 	-- the list
 	local x0 = -526
 	for i, icon in ipairs(SKILL_ICON) do kit.icon(win, x0 + 352 + (i - 1) * 34, 210, 20, icon) end
-	ui.text(win, x0 + 250, 210, 60, T("cl.people.years", "Age"), { color = theme.ink_faint, scale = 0.84, pivot = gui.PIVOT_E })
+	ui.text(win, x0 + (calendar and 266 or 250), 210, 60, T("cl.people.years", "Age"), { color = theme.ink_faint, scale = 0.84, pivot = gui.PIVOT_E })
 	local step = math.min(25, 440 / math.max(1, #list))
 	local y = 188
 	for _, p in ipairs(list) do
@@ -320,7 +424,13 @@ function M.people(S, cv, realm, me, win)
 		for i, v in ipairs(p.skills or {}) do
 			ui.text(b.node, 22 + (i - 1) * 34, 0, 20, tostring(v), { scale = 0.92, pivot = gui.PIVOT_CENTER, color = dark or (v >= 5 and GOOD or (v <= 1 and theme.ink_faint or theme.ink)) })
 		end
-		ui.text(b.node, 150, 0, 176, office_text(S, cv, p), { scale = 0.82, color = dark or (p.office == "none" and theme.ink_faint or theme.ink_soft) })
+		local role = office_text(S, cv, p)
+		if family and p.office ~= "ruler" then
+			role = p.id == me.heir and T("cl.fam.heir", "Heir") or (p.barred and T("cl.fam.barred_short", "disinherited")) or kin_text(S, cv, me, p) or role
+		elseif p.id == me.regent then
+			role = T("cl.fam.regent", "Regent")
+		end
+		ui.text(b.node, 150, 0, 176, role, { scale = 0.82, color = dark or (family and p.id == me.heir and theme.gold_soft) or (p.office == "none" and theme.ink_faint or theme.ink_soft) })
 		y = y - step
 	end
 
@@ -330,7 +440,9 @@ function M.people(S, cv, realm, me, win)
 	ui.card(win, x + w / 2, -14, w, 470)
 	kit.box({ parent = win, x = x + 38, y = 190, w = 58, h = 58, image = "coin_" .. ((sel.id or 1) % 8 + 1) })
 	ui.text(win, x + 74, 204, w - 86, M.person_name(S, cv, me, sel.house, sel.name), { font = "heading", scale = 0.62 })
-	ui.text(win, x + 74, 184, w - 86, office_text(S, cv, sel) .. " · " .. F("cl.people.age", "age %d · victories %d", sel.years, sel.victories or 0), { color = theme.ink_soft, scale = 0.92 })
+	local about = office_text(S, cv, sel) .. " · " .. F("cl.people.age", "age %d · victories %d", sel.years, sel.victories or 0)
+	if family then about = F("cl.fam.years", "%d years", sel.years) .. (kin_text(S, cv, me, sel) and " · " .. kin_text(S, cv, me, sel) or "") .. (sel.minor and "" or " · " .. office_text(S, cv, sel)) end
+	ui.text(win, x + 74, 184, w - 86, about, { color = theme.ink_soft, scale = 0.92 })
 	local house = me.houses[sel.house + 1]
 	ui.text(win, x + 74, 167, w - 86, F("cl.people.house", "House: influence %d, favour %d", house.influence, house.favour), { color = theme.ink_soft, scale = 0.84 })
 	for i, icon in ipairs(SKILL_ICON) do
@@ -340,6 +452,7 @@ function M.people(S, cv, realm, me, win)
 		ui.text(win, sx + 22, sy, 150, string.format("%s %d", T("cl.skill." .. i, icon), sel.skills[i] or 0), { scale = 0.9 })
 	end
 	local oy = traits_card(pol, sel, win, x + 14, 98, w - 28)
+	if family and sel.office ~= "ruler" then return family_card(S, cv, me, sel, win, x + 14, oy, w - 28) end
 	if sel.office == "ruler" then return ruler_card(S, cv, me, sel, win, x + 14, oy, w - 28) end
 	ui.heading(win, x + 14, oy, w - 28, T("cl.people.appoint", "Appoint (whoever leaves an office is offended)"))
 	local options = { { "treasurer" }, { "priest" }, { "envoy" } }

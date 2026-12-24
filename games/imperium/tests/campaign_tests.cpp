@@ -571,7 +571,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 17;
+    bad_version[0] = 18;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -967,7 +967,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x36f6d65cbc36a885ULL);
+    SIM_CHECK_EQ(sums[0], 0x86e18f2414c7738eULL);
 }
 
 SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
@@ -982,7 +982,7 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
     SIM_CHECK(c.finished());
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(c.view().checksum, 0x035d74c3511a41f2ULL);
+    SIM_CHECK_EQ(c.view().checksum, 0x91c4449822e26bfeULL);
 }
 
 // Characters of the powers: drawn from history, chance and the person of the ruler.
@@ -1067,7 +1067,7 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     }
     SIM_CHECK(great_glory > 0);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(v.checksum, 0xd299f0332bc6fb6fULL);
+    SIM_CHECK_EQ(v.checksum, 0x60bb1d4e40b4ae00ULL);
     // The player leads a great power.
     std::string wrong = text;
     const std::string small_state = "\"player\": false,\n      \"minor\": true";
@@ -1527,6 +1527,12 @@ std::size_t sea_tail(const CampaignView& v) {
     for (const CampaignCountryView& c : v.countries) n += 4 + 4 + c.culture.size() + 4 + c.government.size() + 1;
     return n;
 }
+// Families: the flag, and with the block two numbers a country and ten bytes a person.
+std::vector<std::uint8_t> downgrade_state_v17_to_v16(const std::vector<std::uint8_t>& v17, const CampaignView& v) {
+    std::size_t people = 0;
+    for (const CampaignCountryView& c : v.countries) people += c.people.size();
+    return drop_state_tail(v17, 16, 1 + (v.year != 0 ? 8 * v.countries.size() + 10 * people : 0));
+}
 // Sallies and plunder: with the block "assault" six bytes a province.
 std::vector<std::uint8_t> downgrade_state_v16_to_v15(const std::vector<std::uint8_t>& v16, const CampaignView& v) { return drop_state_tail(v16, 15, v.assaults ? 6 * v.provinces.size() : 0); }
 // Storming cities: the flag, and with the block fourteen bytes a province.
@@ -1744,13 +1750,13 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 16 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 17 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(downgrade_state_v15_to_v14(downgrade_state_v16_to_v15(fresh.value().encode_state(), fresh.value().view()), fresh.value().view()), 6 + fresh.value().view().countries.size()))));
+        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(downgrade_state_v15_to_v14(downgrade_state_v16_to_v15(downgrade_state_v17_to_v16(fresh.value().encode_state(), fresh.value().view()), fresh.value().view()), fresh.value().view()), 6 + fresh.value().view().countries.size()))));
         SIM_CHECK(!state_v10.empty());
         SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v10[0]), 10U);
         SIM_CHECK(Campaign::decode_state(text, 42, {}, state_v10).ok());
@@ -2943,7 +2949,7 @@ SIM_TEST(ai_styles_make_every_campaign_eventful) {
     std::string text = slice_with("\"ai_develop\": true,", "\"ai_develop\": true, \"autoplay\": true,");
     bool captured = false, declared = false, treaty = false, traded = false, glory_battle = false, glory_city = false;
     std::set<std::uint64_t> sums;
-    for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+    for (std::uint64_t seed = 1; seed <= 6; ++seed) {
         auto created = Campaign::create(text, seed);
         SIM_CHECK(created.ok());
         if (!created.ok()) return;
@@ -2982,7 +2988,7 @@ SIM_TEST(ai_styles_make_every_campaign_eventful) {
     SIM_CHECK(traded);
     SIM_CHECK(glory_battle);
     SIM_CHECK(glory_city);
-    SIM_CHECK_EQ(sums.size(), std::size_t{4});
+    SIM_CHECK_EQ(sums.size(), std::size_t{6});
 }
 
 SIM_TEST(player_annexes_occupied_land_in_a_slice_peace) {
@@ -3205,10 +3211,10 @@ SIM_TEST(politics_houses_people_and_offices) {
     std::uint32_t treasurer = 0;
     for (const CampaignPersonView& p : rome.people) {
         ++offices[p.office];
-        if (p.office == "none" && !idle) idle = &p;
+        if (p.office == "none" && !p.minor && !idle) idle = &p;
         if (p.office == "ruler") ruler = &p;
         if (p.office == "treasurer") treasurer = p.id;
-        SIM_CHECK(p.years >= 18 && p.skills.size() == 4U);
+        SIM_CHECK(p.minor == (p.years < 16) && (!p.minor || p.office == "none") && p.skills.size() == 4U);
     }
     SIM_CHECK(offices["ruler"] == 1 && offices["treasurer"] == 1 && offices["priest"] == 1 && offices["envoy"] == 1);
     SIM_CHECK_EQ(offices["general"], 2);  // one for each army
@@ -3792,7 +3798,7 @@ SIM_TEST(diplomacy_state_roundtrip_and_old_saves) {
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
     // A save of the previous version: the same without the block at the end (flag, fear, three numbers a country, two empty lists).
-    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(downgrade_state_v15_to_v14(downgrade_state_v16_to_v15(c.encode_state(), c.view()), c.view()), sea_tail(c.view())), characters_tail(c.view()))), leaders_tail(c.view())), 1 + c.view().countries.size() * (c.view().countries.size() * 4 + 12) + 8));
+    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(downgrade_state_v15_to_v14(downgrade_state_v16_to_v15(downgrade_state_v17_to_v16(c.encode_state(), c.view()), c.view()), c.view()), sea_tail(c.view())), characters_tail(c.view()))), leaders_tail(c.view())), 1 + c.view().countries.size() * (c.view().countries.size() * 4 + 12) + 8));
     SIM_CHECK(old.ok());
     for (int i = 0; i < 6; ++i) SIM_CHECK(next_season(c));
     (void)c.diplomacy_order("send_gift", kLucania);
@@ -4504,4 +4510,159 @@ SIM_TEST(sea_and_schism_scenario_errors_are_reported) {
     fails({"\"schism\"", "\"cities\": 7", "\"cities\": 2"}, "out_of_range");
     fails({"\"gr_old_claim\"", "\"argos\"", "\"troy\""}, "unknown_country");
     fails({of("rebels_league"), "\"reserve\": true", "\"reserve\": false"}, "reserve_owns_land");
+}
+
+// --- generations ---
+
+namespace {
+// Greece led by the king of Macedon, with money for everything.
+std::string macedon_with(std::vector<Change> changes) {
+    changes.insert(changes.begin(), {{"\"victory\"", "\"player_country\": \"athens\"", "\"player_country\": \"macedon\""},
+                                     {of("macedon"), "\"gold\": ", "\"gold\": 9"},
+                                     {of("macedon"), "\"influence\": ", "\"influence\": 9"}});
+    changes.push_back({of("athens"), "\"player\": true", "\"player\": false"});
+    changes.push_back({of("macedon"), "\"player\": false", "\"player\": true"});
+    changes.push_back({"\"victory\"", "\"original_capital\": \"athenai\"", "\"original_capital\": \"pella\""});
+    return greece_with(changes);
+}
+const CampaignCountryView& mine(const CampaignView& v) { return v.countries[v.player_country - 1]; }
+const CampaignPersonView* person_of(const CampaignCountryView& c, std::uint32_t id) {
+    for (const CampaignPersonView& p : c.people) {
+        if (p.id == id) return &p;
+    }
+    return nullptr;
+}
+}  // namespace
+
+SIM_TEST(generations_people_age_are_born_and_inherit) {
+    int crowns = 0, by_heir = 0, born = 0, children_in_office = 0;
+    for (std::uint64_t seed = 1; seed <= 2; ++seed) {
+        auto created = Campaign::create(greece_with({}), seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        SIM_CHECK_EQ(c.view().year, 362);
+        CampaignView was = c.view();
+        for (int turn = 0; turn < 40 && !c.finished(); ++turn) {
+            if (!next_season(c)) break;
+            const CampaignView v = c.view();
+            for (std::size_t i = 0; i < v.countries.size(); ++i) {
+                const CampaignCountryView &a = was.countries[i], &b = v.countries[i];
+                if (a.eliminated || b.eliminated) continue;
+                for (const CampaignPersonView& p : b.people) {
+                    const CampaignPersonView* old = person_of(a, p.id);
+                    if (old) SIM_CHECK_EQ(p.years, old->years + 1);
+                    else born += p.years == 0 && p.parent != 0 ? 1 : 0;
+                    SIM_CHECK_EQ(p.minor, p.years < 16);
+                    children_in_office += p.minor && p.office != "none" && p.office != "ruler" ? 1 : 0;
+                }
+                const CampaignPersonView *before = ruler_of(a), *now = ruler_of(b);
+                SIM_CHECK(now != nullptr);
+                if (!before || !now || a.next_election != 0 || b.next_election != 0 || before->id == now->id || a.heir == 0) continue;
+                ++crowns;
+                by_heir += now->id == a.heir ? 1 : 0;
+            }
+            if (turn == 3) SIM_CHECK_EQ(v.year, 358);  // four turns are one campaign year and four years of life
+            was = v;
+        }
+    }
+    SIM_CHECK(born > 20);
+    SIM_CHECK_EQ(children_in_office, 0);
+    SIM_CHECK(crowns > 0 && by_heir * 10 >= crowns * 8);
+}
+
+SIM_TEST(generations_heirs_are_named_taught_and_disinherited) {
+    const std::string text = macedon_with({});
+    bool named = false, taught = false;
+    for (std::uint64_t seed = 1; seed <= 12 && !(named && taught); ++seed) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        const CampaignView v = c.view();
+        const CampaignCountryView me = mine(v);
+        const CampaignPersonView* king = ruler_of(me);
+        SIM_CHECK(king && me.heir != 0 && me.heir != king->id && !me.claim_grade.empty());
+        if (!king || me.heir == 0) return;
+        SIM_CHECK_EQ(c.name_heir(me.heir).error().key, std::string("already_heir"));
+        SIM_CHECK_EQ(c.name_heir(king->id).error().key, std::string("unknown_person"));
+        const CampaignPersonView *other = nullptr, *child = nullptr, *stranger = nullptr;
+        for (const CampaignPersonView& p : me.people) {
+            if (p.house != king->house) stranger = &p;
+            else if (p.id != king->id && p.id != me.heir && !p.minor) other = &p;
+            if (p.minor) child = &p;
+        }
+        SIM_CHECK_EQ(c.name_heir(stranger->id).error().key, std::string("not_of_the_dynasty"));
+        SIM_CHECK_EQ(c.teach_heir(king->id, "zeal").error().key, std::string("grown_up"));
+        if (child && !taught) {
+            taught = true;
+            SIM_CHECK_EQ(c.teach_heir(child->id, "dancing").error().key, std::string("unknown_skill"));
+            SIM_CHECK(c.teach_heir(child->id, "zeal").ok());
+            SIM_CHECK_EQ(person_of(mine(c.view()), child->id)->teaching, std::string("zeal"));
+            SIM_CHECK_EQ(mine(c.view()).gold_milli, me.gold_milli - v.teach_gold * 1000);
+            SIM_CHECK_EQ(c.teach_heir(child->id, "charm").error().key, std::string("already_taught"));
+        }
+        if (other && !named) {
+            named = true;
+            SIM_CHECK(c.name_heir(other->id).ok());
+            CampaignCountryView now = mine(c.view());
+            SIM_CHECK(now.heir == other->id && now.heir_named && now.influence == me.influence - 5);
+            SIM_CHECK(c.disinherit(other->id).ok());
+            now = mine(c.view());
+            SIM_CHECK(now.heir == me.heir && !now.heir_named && now.authority == me.authority - 10);
+            SIM_CHECK(person_of(now, other->id)->barred);
+            SIM_CHECK_EQ(c.name_heir(other->id).error().key, std::string("disinherited"));
+            SIM_CHECK_EQ(c.disinherit(other->id).error().key, std::string("disinherited"));
+        }
+        // The orders wait in the draft, are saved with it and still stand a turn later.
+        auto loaded = Campaign::decode_state(text, seed, {}, c.encode_state());
+        SIM_CHECK(loaded.ok());
+        if (!loaded.ok()) return;
+        SIM_CHECK(next_season(c) && next_season(loaded.value()));
+        SIM_CHECK_EQ(loaded.value().view().checksum, c.view().checksum);
+        if (named && other) {
+            const CampaignPersonView* p = person_of(mine(c.view()), other->id);
+            if (p) SIM_CHECK(p->barred);
+        }
+    }
+    SIM_CHECK(named && taught);
+}
+
+SIM_TEST(generations_a_child_on_the_throne_has_a_regent) {
+    const std::string text = macedon_with({{"\"generations\"", "\"mortality\": 10", "\"mortality\": 90"}, {"\"generations\"", "\"adult\": 16", "\"adult\": 21"}});
+    bool seen = false, over = false;
+    for (std::uint64_t seed = 1; seed <= 12 && !(seen && over); ++seed) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        for (int turn = 0; turn < 30 && !c.finished() && !over; ++turn) {
+            if (!next_season(c)) break;
+            const CampaignView v = c.view();
+            const CampaignCountryView& me = mine(v);
+            const CampaignPersonView* king = ruler_of(me);
+            if (me.eliminated || !king) break;
+            SIM_CHECK_EQ(me.regent != 0, king->minor);
+            if (seen && !king->minor && logged(v, "regency_over:macedon:")) over = true;
+            if (me.regent == 0 || seen) continue;
+            seen = true;
+            SIM_CHECK(!person_of(me, me.regent)->minor);
+            SIM_CHECK_EQ(c.declare_war(v.player_country == 1 ? 2 : 1).error().key, std::string("regency"));
+            SIM_CHECK_EQ(c.appoint(king->id, "none", 0).error().key, std::string("too_young"));
+            SIM_CHECK_EQ(c.disinherit(me.regent).error().key, std::string("regency"));
+            auto loaded = Campaign::decode_state(text, seed, {}, c.encode_state());
+            SIM_CHECK(loaded.ok());
+            if (loaded.ok()) SIM_CHECK_EQ(loaded.value().view().checksum, v.checksum);
+        }
+    }
+    SIM_CHECK(seen);
+    SIM_CHECK(over);
+}
+
+SIM_TEST(generations_scenario_errors_are_reported) {
+    for (const Change& change : std::vector<Change>{{"\"generations\"", "\"years\": 4", "\"years\": 40"}, {"\"generations\"", "\"adult\": 16", "\"adult\": 60"},
+                                                    {"\"generations\"", "\"house\": 7", "\"house\": 1"}, {"\"generations\"", "\"year\": 362", "\"year\": 0"}}) {
+        auto c = Campaign::create(greece_with({change}), 42);
+        SIM_CHECK(!c.ok() && c.error().key == "out_of_range");
+    }
 }

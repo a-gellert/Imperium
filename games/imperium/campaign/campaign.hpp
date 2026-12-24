@@ -94,6 +94,10 @@ struct CampaignPersonView {
     std::vector<std::int32_t> skills;  // command, stewardship, zeal, charm (with the trait)
     std::string trait, office;
     std::vector<std::string> traits;  // born with, then earned
+    // Generations.
+    std::uint32_t parent = 0, parent_name = 0;  // 0 = unknown; the parent may be dead
+    bool minor = false, barred = false;
+    std::string teaching;                       // skill, "" = none
 };
 struct CampaignGoalView {
     std::string key;
@@ -154,6 +158,12 @@ struct CampaignCountryView {
     std::vector<std::pair<std::string, std::int32_t>> ruler_effects;    // on the state
     std::int32_t ruler_fame = 0;        // among the neighbours
     std::uint32_t ruler_army = 0;       // led by the ruler himself
+    std::uint32_t heir = 0;             // of a hereditary ruler, 0 = none
+    std::int32_t claim = 0;             // of the heir, 0..100
+    std::string claim_grade;            // weak, normal, strong
+    std::vector<std::pair<std::string, std::int32_t>> claim_parts;
+    bool heir_named = false;            // against the custom
+    std::uint32_t regent = 0;           // governs for a child
     std::int64_t trade_value_milli = 0;  // what the player earns (or would earn) a season by trading with it
     // diplomacy
     std::uint32_t overlord = 0;          // 0 = independent
@@ -331,6 +341,8 @@ struct CampaignView {
     std::uint32_t season = 1;
     std::uint32_t seasons_total = 16;
     std::string season_name;  // spring, summer, autumn, winter
+    std::int32_t year = 0;    // before Christ, 0 = the scenario has no calendar
+    std::int32_t teach_gold = 0;
     SeasonStage stage = SeasonStage::Planning;
     std::uint32_t player_country = 1;
     CampaignEventView event;
@@ -451,6 +463,10 @@ public:
     foundation::Status set_privilege(std::uint32_t house, const std::string& privilege, bool grant);
     foundation::Status back_house(std::uint32_t house);
     foundation::Status hold_games();
+    // Generations: heirs of a hereditary ruler; a child may be taught one of the four skills.
+    foundation::Status name_heir(std::uint32_t person);
+    foundation::Status disinherit(std::uint32_t person);
+    foundation::Status teach_heir(std::uint32_t person, const std::string& skill);
     foundation::Status marriage(std::uint32_t country_id);
     foundation::Status propose_law(const std::string& law, std::int32_t option);
     foundation::Status persuade(std::uint32_t house, bool pressure);

@@ -86,6 +86,7 @@ std::int32_t Campaign::Impl::break_away(u32 cid, u32 house) {
     r.ships = r.ships_building = 0;
     r.recruits = 200;
     r.influence = 10;
+    r.named_heir = r.regent = 0;
     r.concord = 65;
     if (!restored) {
         r.culture = c.culture;
@@ -112,7 +113,7 @@ std::int32_t Campaign::Impl::break_away(u32 cid, u32 house) {
     if (!restored) {
         CampaignPerson* head = nullptr;
         for (CampaignPerson& p : people) {
-            if (p.country != cid || p.house != house || p.office == Office::Ruler) continue;
+            if (p.country != cid || p.house != house || p.office == Office::Ruler || minor(p)) continue;
             if (!head || skill(p, kCommand) + skill(p, kCharm) > skill(*head, kCommand) + skill(*head, kCharm)) head = &p;
         }
         if (head) {
@@ -127,7 +128,7 @@ std::int32_t Campaign::Impl::break_away(u32 cid, u32 house) {
     for (std::size_t h = 0; h < r.houses.size(); ++h) {
         Rng rng = Rng::derive(seed, RngTask::Ai, season, kSchismStream + 100 * flag + static_cast<u32>(h));
         std::int32_t members = 0;
-        for (const CampaignPerson& p : people) members += p.country == flag && p.house == h ? 1 : 0;
+        for (const CampaignPerson& p : people) members += p.country == flag && p.house == h && !minor(p) ? 1 : 0;
         for (; members < 2; ++members) add_person(flag, static_cast<u32>(h), 4 * (25 + static_cast<std::int32_t>(rng.bounded(25))), rng);
     }
     if (!holder(flag, Office::Ruler, 0)) {

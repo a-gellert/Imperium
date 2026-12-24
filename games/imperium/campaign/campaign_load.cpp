@@ -551,6 +551,23 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                     return err("/politics/schism", "out_of_range", "cities 4.., share 1..80");
                 }
             }
+            if (pj.contains("generations")) {
+                const Json& gj = pj["generations"];
+                PolGenerations& g = pol.generations;
+                g.enabled = true;
+                g.year = num(gj, "year", g.year);
+                g.years = num(gj, "years", g.years);
+                g.adult = num(gj, "adult", g.adult);
+                g.birth = num(gj, "birth", g.birth);
+                g.ruler_birth = num(gj, "ruler_birth", g.ruler_birth);
+                g.house = num(gj, "house", g.house);
+                g.mortality = num(gj, "mortality", g.mortality);
+                g.teach_gold = num(gj, "teach_gold", g.teach_gold);
+                if (g.year < 1 || g.year > 3000 || g.years < 1 || g.years > 12 || g.adult < 10 || g.adult > 21 || g.birth < 0 || g.birth > 33 || g.ruler_birth < 0 ||
+                    g.ruler_birth > 33 || g.house < 3 || g.house > 12 || g.mortality < 0 || g.mortality > 100 || g.teach_gold < 0 || g.teach_gold > 1000) {
+                    return err("/politics/generations", "out_of_range", "years 1..12, adult 10..21, house 3..12");
+                }
+            }
             pol.concord_start = num(pj, "concord_start", pol.concord_start);
             pol.event_chance = num(pj, "event_chance", pol.event_chance);
             pol.ambition_count = num(pj, "ambition_count", pol.ambition_count);
@@ -609,6 +626,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         c.next_crisis = cj["crisis"].as_bool(false);  // optional starting crisis (tests/scenarios)
         c.piety = impl->realm.enabled ? impl->realm.piety_start : 0;
         if (impl->politics.enabled) {
+            if (impl->politics.generations.enabled) impl->politics.names[c.culture] = static_cast<std::uint32_t>(j["politics"]["names"][c.culture.c_str()]["en"].size());
             c.government = cj["government"].as_string();
             if (!impl->politics.government(c.government)) return err(ptr + "/government", "unknown_government", c.government);
             for (const PolLaw& law : impl->politics.laws) {  // the start of the country, otherwise the old custom
@@ -639,6 +657,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 const auto of = std::find_if(c.houses.begin(), c.houses.end(), [&](const CampaignHouse& h) { return h.key == rj["house"].as_string(); });
                 if (of == c.houses.end()) return err(ptr + "/ruler/house", "unknown_house", rj["house"].as_string());
                 c.start_ruler_house = static_cast<std::uint32_t>(of - c.houses.begin());
+                if (rj.contains("years")) {
+                    if (!read_int(rj, "years", 16, 90, n)) return err(ptr + "/ruler/years", "out_of_range", "16..90");
+                    c.start_ruler_years = static_cast<std::int32_t>(n);
+                }
                 if (rj["skills"].size() != c.start_ruler_skills.size()) return err(ptr + "/ruler/skills", "out_of_range", "4");
                 for (std::size_t k = 0; k < c.start_ruler_skills.size(); ++k) {
                     const std::int64_t skill = rj["skills"][k].as_int(0);

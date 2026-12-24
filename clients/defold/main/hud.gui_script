@@ -128,7 +128,7 @@ function App:new_campaign(scenario, country, difficulty, characters)
 	self.guide:stop()
 	mods.activate()
 	self:show("campaign")
-	local ok = campaign.open(self.campaign, scenario, nil, { seed = os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, characters = characters, guided = true })
+	local ok = campaign.open(self.campaign, scenario, nil, { seed = tonumber(js("window.IMPERIUM_SEED || ''")) or os.time() % 2147483647, intro = true, player = country, difficulty = difficulty, characters = characters, guided = true })
 	if not ok and mods.in_force() then
 		-- each of the mods is sound, but not all of them together
 		self:open_menu()

@@ -606,7 +606,8 @@ local function refresh_top(S, cv)
 	kit.delete(S.top.standard)
 	S.top.standard = kit.standard(S.g_left, { x = 30, y = theme.TOP_Y + theme.TOP_H / 2 + 1, w = 36, country = me })
 	gui.set_text(S.top.name, me and fmt.country(me) or "-")
-	gui.set_text(S.top.season, F("cl.top.season", "Season %d of %d · %s", cv.season, cv.seasons_total, fmt.season(cv.season_name)))
+	gui.set_text(S.top.season, (cv.year or 0) > 0 and F("cl.top.season_year", "%s, %d BC · turn %d of %d", fmt.season(cv.season_name), cv.year, cv.season, cv.seasons_total)
+		or F("cl.top.season", "Season %d of %d · %s", cv.season, cv.seasons_total, fmt.season(cv.season_name)))
 	for k, chip in pairs(S.top.chips) do
 		local thousandths = k == "gold" or k == "grain"
 		chip.value = me and (thousandths and me[k .. "_milli"] or me[k]) or 0
@@ -2263,7 +2264,8 @@ function M.open_report(S, before)
 		person = function(h, n) return politics_ui.person_name(S, cv, me, h, n) end,
 		law = laws_ui.title,
 	})
-	local win = modal(S, 640, 520, F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
+	local win = modal(S, 640, 520, (cv.year or 0) > 0 and F("cl.report.title_year", "%s %d BC, turn %d", fmt.season(cv.season_name), cv.year, cv.season)
+		or F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
 	S.window = "report"
 	local x0 = -290
 	local y = 168

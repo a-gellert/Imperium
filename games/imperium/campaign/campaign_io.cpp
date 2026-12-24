@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 16;
+constexpr std::uint32_t kStateVersion = 17;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -500,6 +500,20 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         w.b(p.sallied);
         w.u32(p.spoils);
     }
+    // Version 17: families, heirs and regents.
+    w.b(politics.generations.enabled);
+    if (politics.generations.enabled) {
+        for (const CampaignCountryState& c : countries) {
+            w.u32(c.named_heir);
+            w.u32(c.regent);
+        }
+        for (const CampaignPerson& p : people) {
+            w.u32(p.parent);
+            w.u32(p.parent_name);
+            w.b(p.barred);
+            w.u8(static_cast<std::uint8_t>(p.teaching + 1));
+        }
+    }
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -946,6 +960,13 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 case CampaignPendingOrder::Kind::BackHouse:
                     valid = d.province == 0 && d.enemy == 0 && d.number >= 0 && d.text.empty() && !d.cede;
                     break;
+                case CampaignPendingOrder::Kind::NameHeir:
+                case CampaignPendingOrder::Kind::Disinherit:
+                    valid = s.politics.generations.enabled && d.province == 0 && d.enemy == 0 && d.number > 0 && d.text.empty() && !d.cede;
+                    break;
+                case CampaignPendingOrder::Kind::TeachHeir:
+                    valid = s.politics.generations.enabled && d.province == 0 && d.enemy == 0 && d.number > 0 && skill_from(d.text) >= 0 && !d.cede;
+                    break;
                 case CampaignPendingOrder::Kind::HoldGames:
                     valid = d.province == 0 && d.enemy == 0 && d.number == 0 && d.text.empty() && !d.cede;
                     break;
@@ -1105,7 +1126,7 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
         }
         s.next_person_id = r.u32();
         const std::uint32_t count = r.u32();
-        if (!r.ok || count > 1000) return io_error("invalid_people");
+        if (!r.ok || count > 5000) return io_error("invalid_people");
         s.people.clear();
         for (std::uint32_t i = 0; i < count; ++i) {
             CampaignPerson p;
@@ -1322,6 +1343,23 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             p.sallied = r.b();
             p.spoils = r.u32();
             if (!r.ok || p.spoils > s.countries.size()) return io_error("invalid_spoils", p.key);
+        }
+    }
+    if (version >= 17) {  // families; the people of an older save start with none
+        if (r.b() != s.politics.generations.enabled) return io_error("generations_mismatch");
+        if (s.politics.generations.enabled) {
+            for (CampaignCountryState& c : s.countries) {
+                c.named_heir = r.u32();
+                c.regent = r.u32();
+                if (!r.ok || c.named_heir >= s.next_person_id || c.regent >= s.next_person_id) return io_error("invalid_heir", c.key);
+            }
+            for (CampaignPerson& p : s.people) {
+                p.parent = r.u32();
+                p.parent_name = r.u32();
+                p.barred = r.b();
+                p.teaching = static_cast<std::int32_t>(r.u8()) - 1;
+                if (!r.ok || p.parent >= s.next_person_id || p.teaching >= kSkillCount) return io_error("invalid_family", std::to_string(p.id));
+            }
         }
     }
     for (const strategy::EncounterRequest& req : s.pending_encounters) {

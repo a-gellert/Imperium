@@ -4202,6 +4202,16 @@
       "authority_start": 30,
       "ruler_morale": 4
     },
+    "generations": {
+      "year": 362,
+      "years": 4,
+      "adult": 16,
+      "birth": 6,
+      "ruler_birth": 12,
+      "house": 7,
+      "mortality": 10,
+      "teach_gold": 30
+    },
     "schism": {
       "cities": 7,
       "concord": 40,

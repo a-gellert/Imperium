@@ -308,7 +308,8 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         if (!st.ok()) return st;
     } else if (env.kind == "appoint" || env.kind == "grant_privilege" || env.kind == "revoke_privilege" || env.kind == "back_house" ||
                env.kind == "hold_games" || env.kind == "marriage" || env.kind == "propose_law" || env.kind == "persuade" || env.kind == "take_loan" ||
-               env.kind == "repay_loan" || env.kind == "repudiate_loan" || env.kind == "build_ships" || env.kind == "scrap_ships" || env.kind == "fleet_task") {
+               env.kind == "repay_loan" || env.kind == "repudiate_loan" || env.kind == "build_ships" || env.kind == "scrap_ships" || env.kind == "fleet_task" ||
+               env.kind == "name_heir" || env.kind == "disinherit" || env.kind == "teach_heir") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         auto number = [&](const char* field, std::uint32_t& out) {
             const std::string* p = payload_of(field);
@@ -324,6 +325,14 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             if (!office) return missing("office");
             if (payload_of("target") && !number("target", target)) return missing("target");
             st = ctx.campaign.appoint(id, *office, target);
+        } else if (env.kind == "name_heir" || env.kind == "disinherit") {
+            if (!number("person", id)) return missing("person");
+            st = env.kind == "name_heir" ? ctx.campaign.name_heir(id) : ctx.campaign.disinherit(id);
+        } else if (env.kind == "teach_heir") {
+            const std::string* skill = payload_of("skill");
+            if (!number("person", id)) return missing("person");
+            if (!skill) return missing("skill");
+            st = ctx.campaign.teach_heir(id, *skill);
         } else if (env.kind == "hold_games") {
             st = ctx.campaign.hold_games();
         } else if (env.kind == "marriage") {

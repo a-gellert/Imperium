@@ -82,7 +82,7 @@ void Campaign::Impl::run_traits(const CampaignCountryState& c) {
     if (!politics.leaders.enabled) return;
     std::vector<std::pair<u32, std::string>> moments;
     for (const CampaignPerson& p : people) {
-        if (p.country != c.id || p.office == Office::None) continue;
+        if (p.country != c.id || p.office == Office::None || minor(p)) continue;
         std::string moment = office_name(p.office);
         const u32 led = p.office == Office::General ? p.target : p.office == Office::Ruler ? c.ruler_army : 0;
         const CampaignArmyState* a = led != 0 ? army(led) : nullptr;
@@ -143,7 +143,7 @@ i64 Campaign::Impl::command_worth(const CampaignPerson& p) const {
 
 RealmEffects Campaign::Impl::ruler_effects(const CampaignCountryState& c) const {
     RealmEffects sum{};
-    const CampaignPerson* r = politics.leaders.enabled ? holder(c.id, Office::Ruler, 0) : nullptr;
+    const CampaignPerson* r = politics.leaders.enabled ? reigning(c.id) : nullptr;
     if (!r) return sum;
     auto at = [&](RealmEffect e) -> std::int32_t& { return sum[static_cast<std::size_t>(e)]; };
     const std::int32_t command = skill(*r, kCommand), stewardship = skill(*r, kStewardship), zeal = skill(*r, kZeal), charm = skill(*r, kCharm);
@@ -169,7 +169,7 @@ std::vector<std::pair<std::string, std::int32_t>> Campaign::Impl::authority_part
     auto add = [&](const char* name, std::int32_t v) {
         if (v != 0) parts.emplace_back(name, v);
     };
-    const CampaignPerson* r = holder(c.id, Office::Ruler, 0);
+    const CampaignPerson* r = reigning(c.id);
     add("base", politics.leaders.authority_base);
     if (r) {
         add("charm", 4 * skill(*r, kCharm));
@@ -183,6 +183,7 @@ std::vector<std::pair<std::string, std::int32_t>> Campaign::Impl::authority_part
     add("exhaustion", -2 * c.war_exhaustion);
     if (c.crisis) add("crisis", -15);
     if (c.overlord != 0) add("vassal", -10);
+    if (regency(c.id)) add("regency", -10);
     return parts;
 }
 
@@ -196,7 +197,7 @@ void Campaign::Impl::change_authority(u32 country_id, std::int32_t delta, const 
 }
 
 void Campaign::Impl::new_ruler_authority(CampaignCountryState& c) {
-    const CampaignPerson* r = politics.leaders.enabled ? holder(c.id, Office::Ruler, 0) : nullptr;
+    const CampaignPerson* r = politics.leaders.enabled ? reigning(c.id) : nullptr;
     if (!r) return;
     const PolGovernment* g = politics.government(c.government);
     c.authority = clamp32(politics.leaders.authority_start + 3 * skill(*r, kCharm) + 2 * skill(*r, kCommand) + 2 * r->victories + (g && g->hereditary ? 5 : 0), 0, 100);
@@ -219,7 +220,7 @@ void Campaign::Impl::run_authority(CampaignCountryState& c) {
 
 // How a ruler is liked abroad: half of the relation between two states is the business of their rulers.
 std::int32_t Campaign::Impl::ruler_fame(u32 country_id) const {
-    const CampaignPerson* r = politics.leaders.enabled ? holder(country_id, Office::Ruler, 0) : nullptr;
+    const CampaignPerson* r = politics.leaders.enabled ? reigning(country_id) : nullptr;
     if (!r) return 0;
     std::int32_t v = 2 * (skill(*r, kCharm) - 3) + (country(country_id).authority - 50) / 10;
     for (const PolTrait* t : traits_of(*r)) v += t->relations;
@@ -228,7 +229,7 @@ std::int32_t Campaign::Impl::ruler_fame(u32 country_id) const {
 
 // A warlike ruler attacks sooner: % off the strength his style asks for.
 std::int32_t Campaign::Impl::ruler_boldness(u32 country_id) const {
-    const CampaignPerson* r = politics.leaders.enabled ? holder(country_id, Office::Ruler, 0) : nullptr;
+    const CampaignPerson* r = politics.leaders.enabled ? reigning(country_id) : nullptr;
     if (!r) return 0;
     std::int32_t v = 3 * (skill(*r, kCommand) - 3);
     for (const PolTrait* t : traits_of(*r)) v += t->boldness;

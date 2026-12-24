@@ -129,7 +129,7 @@ CampaignAiStyle Campaign::Impl::tempered(const CampaignAiStyle& style, u32 count
 
 // How much the ruler wants: his command, his temper, and what only he knows about himself.
 std::int32_t Campaign::Impl::ambition(u32 country_id) const {
-    const CampaignPerson* r = politics.enabled ? holder(country_id, Office::Ruler, 0) : nullptr;
+    const CampaignPerson* r = politics.enabled ? reigning(country_id) : nullptr;
     if (!r) return 40;
     std::int32_t v = 33 + 5 * (skill(*r, kCommand) - 3);
     for (const PolTrait* t : traits_of(*r)) v += 3 * t->boldness;
@@ -142,7 +142,7 @@ std::int32_t Campaign::Impl::ambition(u32 country_id) const {
 // the same for the same seed, so a campaign can be played again as it was.
 void Campaign::Impl::choose_character(CampaignCountryState& c) {
     if (!characters.enabled || c.ai_home.empty() || ai_styles.empty()) return;
-    const CampaignPerson* r = politics.enabled ? holder(c.id, Office::Ruler, 0) : nullptr;
+    const CampaignPerson* r = politics.enabled ? reigning(c.id) : nullptr;
     if (!r) return;
     const PolGovernment* gov = politics.government(c.government);
     const bool elected = gov && gov->term > 0 && c.character_known;
@@ -602,7 +602,7 @@ void Campaign::Impl::run_ai_peace() {
 void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll) {
     const CampaignCountryState& c = country(cid);
     const std::vector<u32> foes = enemies_of(cid);
-    if (c.overlord != 0 || (c.minor && (!characters.enabled || ambition(cid) < characters.minor_ambition))) return;
+    if (c.overlord != 0 || regency(cid) || (c.minor && (!characters.enabled || ambition(cid) < characters.minor_ambition))) return;
     if (foes.size() < 2 && c.war_exhaustion <= 5 && !c.crisis && ai_coalition_war(cid)) return;
     const bool busy = static_cast<int>(foes.size()) >= style.max_wars;  // still has a hand free for a small state
     if (static_cast<int>(foes.size()) > style.max_wars || (style.careful && feared_too_much(cid)) || c.war_exhaustion > style.war_exhaustion_limit) return;

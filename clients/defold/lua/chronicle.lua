@@ -242,6 +242,19 @@ function M.season_lines(cv, opts)
 			add("glory", "good", fmt.f("cl.chr.ruler", "New ruler: %s", person(p[3], p[4])))
 		elseif kind == "succession" and p[2] == my_key then
 			add("influence", "bad", fmt.t("cl.chr.succession", "The strong houses contest the succession: concord −15"))
+		elseif kind == "crown" and p[2] == my_key then
+			local grade = tostring(p[5])
+			add("capital", grade == "strong" and "good" or "bad", fmt.f("cl.chr.crown_" .. grade, "%s inherits the throne", person(p[3], p[4])))
+		elseif kind == "born" and p[2] == my_key then
+			add("glory", "good", fmt.f("cl.chr.born", "A child is born to the ruler: %s", person(p[3], p[4])))
+		elseif kind == "heir" and p[2] == my_key then
+			add("capital", "info", fmt.f("cl.chr.heir", "Named heir: %s", person(p[3], p[4])))
+		elseif kind == "disinherited" and p[2] == my_key then
+			add("capital", "bad", fmt.f("cl.chr.disinherited", "Disinherited: %s", person(p[3], p[4])))
+		elseif kind == "regency" and p[2] == my_key then
+			add("capital", "bad", fmt.f("cl.chr.regency", "The ruler is a child. Regent: %s", person(p[3], p[4])))
+		elseif kind == "regency_over" and p[2] == my_key then
+			add("capital", "good", fmt.f("cl.chr.regency_over", "%s has come of age and rules himself", person(p[3], p[4])))
 		elseif kind == "trait" and p[2] == my_key then
 			add("influence", "info", fmt.f("cl.chr.trait", "%s: new trait, %s", person(p[3], p[4]), fmt.t("pol.trait." .. tostring(p[5]), tostring(p[5]))))
 		elseif kind == "authority" and p[2] == my_key then

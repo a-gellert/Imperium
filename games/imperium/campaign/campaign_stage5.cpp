@@ -317,6 +317,12 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "build_ships:" + std::to_string(draft.number);
         case CampaignPendingOrder::Kind::ScrapShips:
             return "scrap_ships:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::NameHeir:
+            return "name_heir:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::Disinherit:
+            return "disinherit:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::TeachHeir:
+            return "teach_heir:" + std::to_string(draft.number) + ":" + draft.text;
         case CampaignPendingOrder::Kind::FleetTask:
             return "fleet_task:" + draft.text + (draft.enemy != 0 ? ":" + country_key(draft.enemy) : "");
     }
@@ -372,6 +378,12 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
             return exec_back_house(player_country, static_cast<std::uint32_t>(draft.number));
         case CampaignPendingOrder::Kind::HoldGames:
             return exec_hold_games(player_country);
+        case CampaignPendingOrder::Kind::NameHeir:
+            return exec_name_heir(player_country, static_cast<std::uint32_t>(draft.number));
+        case CampaignPendingOrder::Kind::Disinherit:
+            return exec_disinherit(player_country, static_cast<std::uint32_t>(draft.number));
+        case CampaignPendingOrder::Kind::TeachHeir:
+            return exec_teach(player_country, static_cast<std::uint32_t>(draft.number), draft.text);
         case CampaignPendingOrder::Kind::Marriage:
             return exec_marriage(player_country, draft.enemy);
         case CampaignPendingOrder::Kind::ProposeLaw:
@@ -585,6 +597,28 @@ Status Campaign::back_house(std::uint32_t house) {
     CampaignPendingOrder draft;
     draft.kind = CampaignPendingOrder::Kind::BackHouse;
     draft.number = static_cast<std::int32_t>(house);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::name_heir(std::uint32_t person) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::NameHeir;
+    draft.number = static_cast<std::int32_t>(person);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::disinherit(std::uint32_t person) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Disinherit;
+    draft.number = static_cast<std::int32_t>(person);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::teach_heir(std::uint32_t person, const std::string& skill) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::TeachHeir;
+    draft.number = static_cast<std::int32_t>(person);
+    draft.text = skill;
     return impl_->stage_pending_order(draft);
 }
 
@@ -896,6 +930,7 @@ Status Campaign::Impl::exec_declare_war(std::uint32_t actor, std::uint32_t enemy
     if (s.at_war(actor, enemy_id)) {
         return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "already_at_war", std::to_string(enemy_id)));
     }
+    if (s.regency(actor)) return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "regency", ""));
     if (s.truce_active(actor, enemy_id)) {
         return Status::err(s5err(ErrorCode::InvalidArgument, "enemy", "truce_active", std::to_string(enemy_id)));
     }

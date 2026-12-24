@@ -56,6 +56,7 @@ $sources = @(
     @("games\imperium\campaign\campaign_leaders.cpp", "generated_campaign_leaders.cpp"),
     @("games\imperium\campaign\campaign_naval.cpp", "generated_campaign_naval.cpp"),
     @("games\imperium\campaign\campaign_schism.cpp", "generated_campaign_schism.cpp"),
+    @("games\imperium\campaign\campaign_generations.cpp", "generated_campaign_generations.cpp"),
     @("games\imperium\campaign\campaign_assault.cpp", "generated_campaign_assault.cpp"),
     @("games\imperium\campaign\campaign_diplomacy.cpp", "generated_campaign_diplomacy.cpp"),
     @("games\imperium\campaign\campaign_io.cpp", "generated_campaign_io.cpp"),

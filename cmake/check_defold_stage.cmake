@@ -27,6 +27,7 @@ set(pairs
     "games/imperium/campaign/campaign_leaders.cpp|src/generated_campaign_leaders.cpp"
     "games/imperium/campaign/campaign_naval.cpp|src/generated_campaign_naval.cpp"
     "games/imperium/campaign/campaign_schism.cpp|src/generated_campaign_schism.cpp"
+    "games/imperium/campaign/campaign_generations.cpp|src/generated_campaign_generations.cpp"
     "games/imperium/campaign/campaign_assault.cpp|src/generated_campaign_assault.cpp"
     "games/imperium/campaign/campaign_diplomacy.cpp|src/generated_campaign_diplomacy.cpp"
     "games/imperium/campaign/campaign_io.cpp|src/generated_campaign_io.cpp"
