@@ -127,7 +127,12 @@ local function moments(S, report)
 	local function add(rank, e, key, fallback, ...) list[#list + 1] = { rank = rank, tick = e.tick, n = #list, text = F(key, fallback, ...) } end
 	for _, e in ipairs(report.events) do
 		local o = by[e.token]
-		if o then
+		if e.kind == "gate_broken" then add(1, e, "cl.siege.gate_broken", "The gate is broken!")
+		elseif e.kind == "breach" then add(1, e, "cl.siege.breach", "A breach in the wall!")
+		elseif e.kind == "square" and not seen.square then
+			seen.square = true
+			add(1, e, "cl.after.ev.square", "The attackers have reached the square")
+		elseif o then
 			local name = fmt.unit("base:" .. (S.ctx.types[e.token] or ""))
 			local who = string.format("%s (%s)", name, (S.ctx.sides[o.side] or {}).name or "")
 			local first = not seen[e.kind .. o.side]
@@ -135,6 +140,7 @@ local function moments(S, report)
 			if e.kind == "rout" then add(first and 1 or 5, e, "cl.after.ev.rout", "%s fled: %s", who, cause_text(o.causes))
 			elseif e.kind == "broke_in" and first then add(2, e, "cl.after.ev.broke_in", "%s broke through the line", who)
 			elseif e.kind == "charge_home" and first then add(2, e, "cl.after.ev.charge", "%s: struck home in the flank", who)
+			elseif e.kind == "on_wall" and first then add(1, e, "cl.after.ev.on_wall", "%s: up on the wall", who)
 			elseif e.kind == "cheer" then add(4, e, "cl.after.ev.cheer", "%s: the general came to them", who)
 			elseif e.kind == "surrounded" then add(first and 2 or 6, e, "cl.after.ev.surrounded", "%s: surrounded", who)
 			elseif e.kind == "reserve_activated" then add(first and 3 or 6, e, "cl.after.ev.reserve", "%s: went in from the reserve", who)

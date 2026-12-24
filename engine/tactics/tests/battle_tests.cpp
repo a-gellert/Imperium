@@ -908,6 +908,141 @@ SIM_TEST(archers_shoot_over_their_own) {
     SIM_CHECK(volleys(true) > 3);
 }
 
+// ---- a city to storm ----
+namespace {
+Duel city(std::int64_t towers = 0) {
+    Duel d;
+    d.spec.extended = true;
+    d.spec.max_ticks = kMaxAssaultTicks;
+    d.spec.field.deployment_depth_mm = 60 * kM;
+    WallSpec& w = d.spec.field.wall;
+    w.enabled = w.ram = w.ladders = true;
+    w.gate_hp = 800000;
+    w.section_hp = 9000;
+    w.tower_power_milli = towers;
+    return d;
+}
+}  // namespace
+
+SIM_TEST(a_wall_stands_until_somebody_opens_it) {
+    // Horse cannot do anything to a wall: the city holds until the time is over.
+    Duel d = city();
+    arm(d.add(Side::A, 3, {180 * kM, 40 * kM}, advance_order()), 'h');
+    arm(d.add(Side::B, 0, {180 * kM, 200 * kM}, hold_order()), 'p');
+    Battle b = d.start();
+    b.run();
+    SIM_CHECK_EQ(b.result().winner, 1);
+    SIM_CHECK(b.result().reason == BattleEndReason::TimeoutDefender);
+    SIM_CHECK_EQ(b.unit_view(1).men, 100);
+    SIM_CHECK(b.unit_view(0).y_mm < 156 * kM);
+}
+
+SIM_TEST(ram_opens_the_gate_and_the_square_decides) {
+    Duel d = city();
+    arm(d.add(Side::A, 1, {180 * kM, 50 * kM}, order_of(OrderType::Move, {{180 * kM, 208 * kM}})), 's');
+    arm(d.add(Side::B, 0, {40 * kM, 160 * kM}, hold_order()), 'p');  // far away on the wall and stays there
+    Battle b = d.start();
+    b.run();
+    SIM_CHECK_EQ(count_events(b, "gate_broken", 0), 1);
+    SIM_CHECK_EQ(b.result().winner, 0);
+    SIM_CHECK(b.result().reason == BattleEndReason::CityTaken);
+    Frame f;
+    b.write_frame(f);
+    SIM_CHECK(f.wall.enabled && f.wall.sections[kGateSection] == 0 && f.wall.sections[0] == 100 && f.wall.square == 100);
+}
+
+SIM_TEST(ladders_are_dear_where_the_wall_is_held) {
+    auto climb = [](bool held, bool tower) {
+        Duel d = city();
+        arm(d.add(Side::A, 1, {108 * kM, 50 * kM}, order_of(OrderType::Flank, {{108 * kM, 160 * kM}})), 's').siege_tower = tower;
+        arm(d.add(Side::B, 0, {held ? 108 * kM : 320 * kM, 160 * kM}, hold_order()), 'p');
+        Battle b = d.start();
+        int started = 0, up = 0;
+        for (int i = 0; i < 5000 && !b.finished(); ++i) {
+            b.step();
+            Frame f;
+            b.write_frame(f);
+            for (const FrameItem& it : f.items) {
+                if (it.side != Side::A) continue;
+                if ((it.flags & 1024u) && started == 0) started = b.tick();
+                if ((it.flags & 512u) && up == 0) up = b.tick();
+            }
+            if (up > 0) break;
+        }
+        SIM_CHECK(started > 0 && up > 0);
+        return std::pair<int, int>{up - started, 100 - b.unit_view(0).men};
+    };
+    const auto free = climb(false, false), held = climb(true, false), tower = climb(true, true);
+    SIM_CHECK(held.first > free.first * 2);
+    SIM_CHECK(held.second > free.second + 5);
+    SIM_CHECK(tower.first < free.first);
+    SIM_CHECK(tower.second < held.second);
+}
+
+SIM_TEST(engines_make_a_breach_for_the_horse) {
+    Duel d = city();
+    RegimentSpec& gun = arm(d.add(Side::A, 2, {108 * kM, 45 * kM}, order_of(OrderType::Flank, {{108 * kM, 160 * kM}})), 'a');
+    gun.traits |= kTraitArtillery;
+    gun.men = 30;
+    gun.volley = VolleySpec{true, 130000, 38000, 15, 160};
+    arm(d.add(Side::A, 3, {180 * kM, 40 * kM}, advance_order()), 'h');
+    arm(d.add(Side::B, 0, {320 * kM, 160 * kM}, hold_order()), 'p');
+    Battle b = d.start();
+    while (!b.finished() && b.unit_view(1).y_mm < 170 * kM) b.step();
+    SIM_CHECK_EQ(count_events(b, "breach", 0), 1);
+    SIM_CHECK(!b.finished());
+}
+
+SIM_TEST(towers_and_battlements) {
+    auto lost = [](std::int64_t power) {
+        Duel d = city(power);
+        arm(d.add(Side::A, 1, {180 * kM, 55 * kM}, advance_order()), 's');
+        arm(d.add(Side::B, 0, {320 * kM, 200 * kM}, hold_order()), 'p');
+        return d.losses(0, 1400);
+    };
+    SIM_CHECK_EQ(lost(0), 0);
+    SIM_CHECK(lost(8000) > 5);
+    // Archers do less to men behind battlements than to men in the open.
+    auto shot = [](bool walls) {
+        Duel d = city();
+        d.spec.field.wall.enabled = walls;
+        d.spec.max_ticks = 1500;
+        arm(d.add(Side::A, 2, {180 * kM, 59 * kM - 5 * kM}, order_of(OrderType::Skirmish)), 'a');
+        arm(d.add(Side::B, 0, {180 * kM, walls ? 160 * kM : 185 * kM}, hold_order()), 'p');
+        return d.losses(1, 1500);
+    };
+    SIM_CHECK(shot(true) > 0);
+    SIM_CHECK(shot(true) * 3 < shot(false) * 2);
+}
+
+SIM_TEST(storm_led_by_generals_is_the_same_every_time) {
+    auto fight = [](int attackers) {
+        Duel d = city(5000);
+        d.spec.led_sides = 3;
+        for (int i = 0; i < attackers; ++i) arm(d.add(Side::A, 1, {(60 + 46 * i) * kM, 50 * kM}, advance_order()), 's');
+        arm(d.add(Side::B, 0, {130 * kM, 160 * kM}, hold_order()), 'p');
+        arm(d.add(Side::B, 0, {230 * kM, 160 * kM}, hold_order()), 'p');
+        arm(d.add(Side::B, 1, {180 * kM, 190 * kM}, hold_order()), 's');
+        Battle b = d.start();
+        b.run();
+        return b;
+    };
+    const Battle one = fight(6), two = fight(6), few = fight(2);
+    SIM_CHECK_EQ(one.result().checksum, two.result().checksum);
+    SIM_CHECK_EQ(one.result().winner, 0);
+    SIM_CHECK_EQ(few.result().winner, 1);
+}
+
+SIM_TEST(a_wall_needs_the_extended_rules) {
+    Duel d = city();
+    arm(d.add(Side::A, 1, {180 * kM, 50 * kM}, advance_order()), 's');
+    arm(d.add(Side::B, 0, {180 * kM, 150 * kM}, hold_order()), 'p');  // before the wall
+    SIM_CHECK_EQ(Battle::create(d.spec, d.a, d.b).error().key, std::string("outside_deployment_zone"));
+    d.b.regiments[0].pos.y = 160 * kM;
+    d.spec.extended = false;
+    SIM_CHECK_EQ(Battle::create(d.spec, d.a, d.b).error().key, std::string("invalid_wall"));
+}
+
 SIM_TEST(full_battle_runtime_is_bounded) {
     TwoFords f = make_two_fords(true);
     const auto t0 = std::chrono::steady_clock::now();

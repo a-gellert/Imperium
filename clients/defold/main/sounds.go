@@ -178,3 +178,21 @@ embedded_components {
   "gain: 1.0\n"
   ""
 }
+embedded_components {
+  id: "ram"
+  type: "sound"
+  data: "sound: \"/assets/sounds/ram.ogg\"\n"
+  "looping: 0\n"
+  "group: \"effects\"\n"
+  "gain: 1.0\n"
+  ""
+}
+embedded_components {
+  id: "crash"
+  type: "sound"
+  data: "sound: \"/assets/sounds/crash.ogg\"\n"
+  "looping: 0\n"
+  "group: \"effects\"\n"
+  "gain: 1.0\n"
+  ""
+}

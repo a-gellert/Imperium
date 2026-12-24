@@ -331,6 +331,16 @@ struct CampaignNaval {
     std::int32_t blockade_pct = 50;       // of the sea trade that is lost
     std::int32_t siege_pct = 60;          // strength of a siege while the city is fed from the sea
 };
+// --- storming cities (scenario "assault", campaign_assault.cpp) ---
+struct CampaignAssault {
+    bool enabled = false;
+    std::string foot, missiles;                    // unit types of the citizens under arms
+    std::int32_t base = 1, people = 15000, most = 5;  // regiments: base + one for so many people, and walls
+    std::int32_t ai_ratio = 220;                   // % of the garrison's strength at which the AI storms a city of the player, 0 = never
+    std::int64_t gate_work = 600, gate_step = 120;      // thousands of blows, and more for every level of the walls
+    std::int64_t wall_work = 8000, wall_step = 2000;    // weight of shot
+    std::int64_t tower_power_milli = 4000, tower_step_milli = 800;
+};
 struct CampaignPact {
     std::uint32_t a = 0, b = 0, until_season = 0;  // a < b
 };
@@ -496,6 +506,12 @@ struct CampaignProvinceState {
     std::uint32_t policy_season = 0;
     std::int32_t unrest = 0;                     // seasons in a row below 25 loyalty
     std::vector<std::int32_t> faith;             // share of each tradition, sums to 100
+    // assaults
+    std::int32_t works = 0;          // what the besiegers have built: 1 ladders and a ram, 2 a tower, 3 two towers
+    std::uint32_t works_by = 0;
+    std::int32_t garrison_pct = 100;
+    bool storm = false;              // the player storms it this turn
+    bool stormed = false;            // done for this turn
 };
 
 struct CampaignRegimentState {
@@ -727,6 +743,7 @@ struct Campaign::Impl {
     CampaignPolitics politics;
     CampaignDiplomacy diplomacy;
     CampaignNaval naval;
+    CampaignAssault assault;
     std::vector<std::int32_t> threat;    // fear of country b felt by a: (a-1)*n + (b-1)
     std::vector<CampaignPact> pacts;            // sorted
     std::vector<CampaignGuarantee> guarantees;  // sorted
@@ -984,6 +1001,16 @@ struct Campaign::Impl {
     bool lord_decides(std::uint32_t a, std::uint32_t b) const;
     void call_allies_into_war(std::uint32_t defender, std::uint32_t attacker);
     void prune_pending_encounters();
+    // --- assaults (campaign_assault.cpp) ---
+    std::vector<CampaignRegimentState> garrison_of(const CampaignProvinceState& p) const;
+    bool is_assault(const strategy::EncounterRequest& req) const;
+    bool may_storm(std::uint32_t cid, const CampaignProvinceState& p, std::vector<std::uint32_t>* who = nullptr) const;
+    bool ai_storms(std::uint32_t cid, const CampaignProvinceState& p, const std::vector<std::uint32_t>& who) const;
+    bool begin_assault();
+    void set_the_walls(const strategy::EncounterRequest& req, CampaignBattle& battle) const;
+    void finish_assault(const strategy::EncounterRequest& req, const std::vector<std::uint32_t>& attackers, const sim::tactics::BattleResult& result);
+    void build_siege_works(CampaignProvinceState& p, std::uint32_t besieger);
+    void capture_city(CampaignProvinceState& p, std::uint32_t besieger, const std::vector<std::uint32_t>& helpers, const std::map<std::uint32_t, int>& strength_of);
     std::uint32_t effective_capital(std::uint32_t country_id) const;
     std::int32_t gold_milli(std::uint32_t country_id) const;
     std::int64_t grain_milli(std::uint32_t country_id) const;

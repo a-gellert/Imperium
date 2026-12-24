@@ -1007,6 +1007,33 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         }
     }
 
+    // --- storming cities ---
+    if (j.contains("assault")) {
+        const Json& aj = j["assault"];
+        if (!aj.is_object() || !impl->politics.leaders.enabled) return err("/assault", "leaders_required", "");
+        CampaignAssault& a = impl->assault;
+        a.enabled = true;
+        for (const auto& [name, value] : {std::pair<const char*, std::string*>{"foot", &a.foot}, {"missiles", &a.missiles}}) {
+            const CampaignUnitType* u = aj[name].is_string() ? impl->unit(aj[name].as_string()) : nullptr;
+            if (!u) return err(std::string("/assault/") + name, "unknown_unit", "");
+            if ((u->traits & (sim::tactics::kTraitCavalry | sim::tactics::kTraitElephant | sim::tactics::kTraitArtillery)) != 0) return err(std::string("/assault/") + name, "cannot_man_a_wall", u->key);
+            *value = u->key;
+        }
+        std::int64_t v = 0;
+        for (const auto& [name, value, lo, hi] : {std::tuple<const char*, std::int32_t*, std::int64_t, std::int64_t>{"base", &a.base, 0, 11}, {"people", &a.people, 1000, 10000000},
+                 {"most", &a.most, 1, 11}, {"ai_ratio", &a.ai_ratio, 0, 10000}}) {
+            if (!aj.contains(name)) continue;
+            if (!read_int(aj, name, lo, hi, v)) return err(std::string("/assault/") + name, "out_of_range", "");
+            *value = static_cast<std::int32_t>(v);
+        }
+        for (const auto& [name, value, lo, hi] : {std::tuple<const char*, std::int64_t*, std::int64_t, std::int64_t>{"gate_work", &a.gate_work, 1, 10000}, {"gate_step", &a.gate_step, 0, 5000},
+                 {"wall_work", &a.wall_work, 1, 1000000}, {"wall_step", &a.wall_step, 0, 1000000}, {"tower_power_milli", &a.tower_power_milli, 0, 50000}, {"tower_step_milli", &a.tower_step_milli, 0, 20000}}) {
+            if (!aj.contains(name)) continue;
+            if (!read_int(aj, name, lo, hi, v)) return err(std::string("/assault/") + name, "out_of_range", "");
+            *value = v;
+        }
+    }
+
     // --- ruling styles of the AI ---
     if (j.contains("ai_styles")) {
         const Json& styles = j["ai_styles"];

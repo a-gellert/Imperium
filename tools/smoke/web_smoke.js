@@ -29,7 +29,7 @@ for (const a of rest) {
   const m = a.match(/^--(\w+)=(.*)$/);
   if (m) opt[m[1]] = m[2];
 }
-const [VW, VH] = opt.size.split('x').map(Number);
+let [VW, VH] = opt.size.split('x').map(Number);
 if (!Number.isFinite(VW) || !Number.isFinite(VH)) {
   console.error('bad --size:', JSON.stringify(opt.size));
   process.exit(2);
@@ -343,6 +343,10 @@ srv.listen(PORT, '127.0.0.1', async () => {
         for (let k = 1; k <= 10; k++) { await sleep(30); await fingers('touchMove', ...at(n[2] + (n[3] - n[2]) * k / 10)); }
         await fingers('touchEnd');
         await sleep(150);
+      } else if (cmd === 'size') {   // size:390x844 turns the page into another screen on the way
+        [VW, VH] = arg.split('x').map(Number);
+        await cdp('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: Number(opt.dpr) || 1, mobile: !!opt.touch });
+        await sleep(600);
       } else if (cmd === 'wheel') {
         await mouse('mouseMoved', n[0], n[1], 'none');
         await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: n[0], y: n[1], deltaX: 0, deltaY: n[2] });

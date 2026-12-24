@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 14;
+constexpr std::uint32_t kStateVersion = 15;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -483,6 +483,16 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
         }
     }
     for (const CampaignCountryState& c : countries) w.b(c.character_known);
+    // Version 15: storming cities.
+    w.b(assault.enabled);
+    for (const CampaignProvinceState& p : provinces) {
+        if (!assault.enabled) break;
+        w.i32(p.works);
+        w.u32(p.works_by);
+        w.i32(p.garrison_pct);
+        w.b(p.storm);
+        w.b(p.stormed);
+    }
 
     foundation::Fnv1a64 h;
     h.update(w.out.data(), w.out.size());
@@ -1286,6 +1296,21 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
             if (!r.ok || (!c.government.empty() && !s.politics.government(c.government)) || c.original_capital < 1 || c.original_capital > s.provinces.size()) return io_error("invalid_country", c.key);
         }
         for (CampaignCountryState& c : s.countries) c.character_known = r.b();
+    }
+    if (version >= 15) {  // storming cities; an older save goes on with nothing built
+        if (r.b() != s.assault.enabled) return io_error("assault_mismatch");
+        for (CampaignProvinceState& p : s.provinces) {
+            if (!s.assault.enabled) break;
+            p.works = r.i32();
+            p.works_by = r.u32();
+            p.garrison_pct = r.i32();
+            p.storm = r.b();
+            p.stormed = r.b();
+            if (!r.ok || p.works < 0 || p.works > 3 || p.works_by > s.countries.size() || p.garrison_pct < 1 || p.garrison_pct > 100) return io_error("invalid_siege_works", p.key);
+        }
+    }
+    for (const strategy::EncounterRequest& req : s.pending_encounters) {
+        if (s.is_assault(req) && (!s.assault.enabled || !s.army(static_cast<std::uint32_t>(req.attacker_lead)))) return io_error("invalid_pending_encounters");
     }
     if (!r.ok) return io_error("truncated_state");
     if (bytes.size() - r.pos != 8) return io_error("trailing_state_bytes");

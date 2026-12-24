@@ -308,6 +308,7 @@ bool Campaign::battle_involves_player() const {
         }
         return false;
     };
+    if (s.is_assault(req) && req.defender_country + 1 == s.player_country) return true;
     return involves(req.attacker_lead, req.attacker_allies) || involves(req.defender_lead, req.defender_allies);
 }
 
@@ -323,7 +324,7 @@ void Campaign::Impl::prune_pending_encounters() {
             }
             return false;
         };
-        if (has_side(req.attacker_lead, req.attacker_allies) && has_side(req.defender_lead, req.defender_allies)) break;
+        if (has_side(req.attacker_lead, req.attacker_allies) && (is_assault(req) || has_side(req.defender_lead, req.defender_allies))) break;
         add_log("encounter_skipped:" + std::to_string(req.encounter_id));
         pending_encounters.erase(pending_encounters.begin());
     }
@@ -366,6 +367,18 @@ Result<CampaignBattle> Campaign::build_battle() const {
     };
     collect_side(req.attacker_lead, req.attacker_allies, Side::A, a_slots);
     collect_side(req.defender_lead, req.defender_allies, Side::B, b_slots);
+    // A storm: the citizens stand for the army that is not there.
+    std::vector<CampaignRegimentState> citizens;
+    CampaignArmyState garrison;
+    if (s.is_assault(req)) {
+        garrison.country = req.defender_country + 1;
+        garrison.province = req.area + 1;
+        citizens = s.garrison_of(s.province(req.area + 1));
+        for (const CampaignRegimentState& r : citizens) {
+            const CampaignUnitType* u = s.unit(r.unit_key);
+            b_slots.push_back(Slot{&r, &garrison, Side::B, (u->traits & kTraitRanged) != 0 ? 1 : 0});
+        }
+    }
     if (a_slots.empty() || b_slots.empty()) {
         auto info = [&](std::uint32_t id) {
             const CampaignArmyState* a = s.army(id);
@@ -530,7 +543,10 @@ Result<CampaignBattle> Campaign::build_battle() const {
     if (out.plan_a.regiments.size() != a_slots.size() || out.plan_b.regiments.size() != b_slots.size()) {
         return battle_err("/encounter", "deployment_overflow", std::to_string(req.encounter_id));
     }
-    if (!battle_involves_player()) return out;
+    if (!battle_involves_player()) {
+        if (s.is_assault(req)) s.set_the_walls(req, out);
+        return out;
+    }
 
     for (int side = 0; side < 2; ++side) {
         for (const Slot& sl : side == 0 ? a_slots : b_slots) {
@@ -556,7 +572,10 @@ Result<CampaignBattle> Campaign::build_battle() const {
         for (std::size_t i = 0; i < slots.size(); ++i) all.push_back(Drawn{&plan.regiments[i], s.unit(slots[i].reg->unit_key), slots[i].reg->men});
         draw_up(std::move(all), side == 0 ? Side::A : Side::B, array, attacks, dice % 2 == 1);
     };
-    if (generals && out.player_side >= 0 && !s.style_of(s.player_country)) {
+    if (s.is_assault(req)) {
+        s.set_the_walls(req, out);
+        if (out.player_side < 0) out.spec.led_sides = 3;
+    } else if (generals && out.player_side >= 0 && !s.style_of(s.player_country)) {
         const int enemy = 1 - out.player_side;
         const std::uint64_t dice = out.spec.seed / 16;
         const CampaignAiStyle* style = s.style_of((enemy == 0 ? a_slots : b_slots).front().army->country);
@@ -760,7 +779,16 @@ Status Campaign::accept_battle(const BattleResult& result) {
         if (CampaignArmyState* a = s.army(id)) a->alive = s.army_alive_check(*a);
     }
 
-    // 2. Positions, retreat or surrender. Controller changes only through sieges (P4).
+    if (s.is_assault(req)) {
+        s.finish_assault(req, attackers, result);
+        s.applied_encounters.insert(req.encounter_id);
+        s.pending_encounters.erase(s.pending_encounters.begin());
+        s.prune_pending_encounters();
+        s.world_sync();
+        return Status::success();
+    }
+
+    // 2. Positions, retreat or surrender. Controller changes only through sieges (P4) and storms.
     const std::uint32_t battle_province = req.area + 1;
     if (outcome == strategy::EncounterResult::AttackerWins) {
         for (std::uint32_t id : attackers) {

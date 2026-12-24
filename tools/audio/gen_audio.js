@@ -217,9 +217,24 @@ const SOUNDS = {
     for (let i = 0; i < 7; i++) mixIn(x, crowd(0.5, 1, (k) => 1.5 - 0.5 * k, [[700, 4, 3], [1250, 5, 2]], swell(0.42, 0.03, 0.3)), rnd() * len, 0.5, true);
     return mixIn(x, roar, 0, 0.75);
   },
+  // at the walls
+  ram: () => {
+    const x = buf(1.1);
+    mixIn(x, thump(92, 41, 0.16), 0, 1.6);
+    mixIn(x, shape(filter(hiss(0.3), 'band', 310, 0.9), hit(0.002, 0.045)), 0, 1.8);
+    for (let i = 0; i < 5; i++) mixIn(x, gain(thump(240 + rnd() * 160, 150, 0.02), 0.35), 0.05 + rnd() * 0.25, 0.6);  // the planks answer
+    return space(x, 0.35, 0.35);
+  },
+  crash: () => {
+    const x = buf(2.6);
+    mixIn(x, thump(88, 30, 0.34), 0, 1.6);
+    mixIn(x, shape(filter(hiss(1.8), 'low', (t) => 900 - 380 * Math.min(1, t)), hit(0.01, 0.42)), 0, 1.7);
+    for (let i = 0; i < 44; i++) { const t = Math.pow(rnd(), 1.5) * 1.9; mixIn(x, gain(thump(90 + rnd() * 260, 45 + rnd() * 60, 0.02 + rnd() * 0.05), 1), t, (1 - t * 0.42) * (0.25 + rnd() * 0.6)); }
+    return space(x, 0.35, 0.45);
+  },
 };
 const LOOPS = new Set(['wind', 'march', 'hooves', 'melee']);
-const LEVEL = { click: 0.35, pick: 0.35, order: 0.5, refuse: 0.5, wind: 0.3, march: 0.55, hooves: 0.5, melee: 0.6, impact: 0.9, volley: 0.5, arrows_hit: 0.5 };
+const LEVEL = { click: 0.35, pick: 0.35, order: 0.5, refuse: 0.5, wind: 0.3, march: 0.55, hooves: 0.5, melee: 0.6, impact: 0.9, volley: 0.5, arrows_hit: 0.5, ram: 0.85, crash: 0.95 };
 
 function wav(x) {
   const b = Buffer.alloc(44 + x.length * 2);

@@ -90,6 +90,14 @@ function M.season_lines(cv, opts)
 				add("march", "bad", fmt.f("cl.chr.retreat", "Our army retreated to %s", pname(retreat_to)))
 			end
 			our_retreat = false
+		elseif kind == "assault" then
+			local winner, prov = p[3], p[4]
+			local city = by_province[prov]
+			local ours = city and (city.controller == me or city.owner == me)
+			-- the city that held out still has its ruler; a fallen one is told by "captured"
+			if city and by_country[winner] and city.controller == by_country[winner].id and not (log[i + 1] or ""):find("^capture:") then
+				add("siege", ours and "good" or city.works_by == me and "bad" or "info", fmt.f("cl.chr.assault_failed", "%s: the assault has failed", pname(prov)))
+			end
 		elseif kind == "capture" then
 			local prov, who = p[2], p[3]
 			local tone = who == my_key and "good" or (mine_prov(prov) and "bad" or "info")
@@ -283,6 +291,9 @@ function M.season_lines(cv, opts)
 		elseif kind == "finished" then
 			add("glory", "info", fmt.f("cl.chr.finished", "The campaign is over: %s", fmt.reason(p[2])))
 		end
+	end
+	for _, p in ipairs(cv.provinces or {}) do
+		if p.can_storm and not p.storm then add("siege", "good", fmt.f("cl.chr.can_storm", "%s: ladders are ready, the city can be stormed", fmt.province(p))) end
 	end
 	-- what concerns the player goes first, news about the others after it
 	local sorted = {}

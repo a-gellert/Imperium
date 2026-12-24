@@ -44,8 +44,41 @@ RecruitStep apply_recruit_base(std::int32_t population, std::int32_t remainder_m
 
 // --- P4: sieges ---
 
+// The city changes hands, after a siege or a storm.
+void Campaign::Impl::capture_city(CampaignProvinceState& p, std::uint32_t besieger, const std::vector<std::uint32_t>& helpers, const std::map<std::uint32_t, int>& strength_of) {
+    const std::uint32_t old_ctrl = p.controller;
+    p.controller = besieger;
+    p.resilience = p.max_resilience;
+    p.besieged = false;
+    p.works = 0;
+    p.works_by = 0;
+    p.storm = false;
+    add_log("capture:" + p.key + ":" + country(besieger).key);
+    change_authority(besieger, 3, "city");
+    change_authority(old_ctrl, p.id == country(old_ctrl).original_capital ? -10 : -4, "lost_city");
+    if (politics.leaders.enabled) {
+        for (const CampaignArmyState& a : armies) {
+            if (a.country != besieger || a.province != p.id || !a.siege || !army_alive_check(a)) continue;
+            if (const CampaignPerson* leader = commander(a.id, besieger)) earn_trait(leader->id, "storm");
+        }
+    }
+    if (p.owner == besieger) return;
+    const bool capital = !country(p.owner).minor && p.id == country(p.owner).original_capital;
+    const std::int32_t pts = capital ? 25 : 10;
+    award_glory(besieger, (capital ? glory.capital : glory.city) * (100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0)) / 100, capital ? "capital" : "city", p.id);
+    for (std::uint32_t helper : helpers) {
+        if (strength_of.at(helper) > 0) award_glory(helper, (capital ? glory.capital : glory.city) / 2, "joint_siege", p.id);
+    }
+    std::uint32_t target = p.owner;
+    if (!at_war(besieger, target) && at_war(besieger, old_ctrl)) target = old_ctrl;
+    apply_war_points(besieger, target, besieger, pts, false);
+    if (p.id == country(p.owner).original_capital) country(p.owner).capital_lost_this_season = true;
+}
+
 void Campaign::Impl::run_siege() {
     for (CampaignProvinceState& p : provinces) {
+        const bool stormed = p.stormed;
+        p.stormed = false;
         p.besieged = false;
         const std::uint32_t ctrl = p.controller;
         if (ctrl == 0 || ctrl > countries.size()) continue;
@@ -61,6 +94,7 @@ void Campaign::Impl::run_siege() {
         }
         if (hostile.empty()) {
             if (p.resilience < p.max_resilience) p.resilience += 1;
+            build_siege_works(p, 0);
             continue;
         }
         std::sort(hostile.begin(), hostile.end());
@@ -99,6 +133,8 @@ void Campaign::Impl::run_siege() {
                 qualifying += strength_of[other];
             }
         }
+        if (stormed) continue;  // the assault was the deed of this turn
+        build_siege_works(p, besieger);
         // A harbour that nobody blockades feeds the city.
         if (naval.enabled && p.coast && country(ctrl).blockaded_by == 0 && sea_power(ctrl) > sea_power(besieger)) qualifying = qualifying * naval.siege_pct / 100;
         // Great walls of the realm layer call for great armies.
@@ -108,33 +144,7 @@ void Campaign::Impl::run_siege() {
         else p.resilience += 1;
         if (p.resilience > p.max_resilience) p.resilience = p.max_resilience;
         if (p.resilience < 0) p.resilience = 0;
-        if (p.resilience == 0) {
-            const std::uint32_t old_ctrl = p.controller;
-            p.controller = besieger;
-            p.resilience = p.max_resilience;
-            p.besieged = false;
-            add_log("capture:" + p.key + ":" + country(besieger).key);
-            change_authority(besieger, 3, "city");
-            change_authority(old_ctrl, p.id == country(old_ctrl).original_capital ? -10 : -4, "lost_city");
-            if (politics.leaders.enabled) {
-                for (const CampaignArmyState& a : armies) {
-                    if (a.country != besieger || a.province != p.id || !a.siege || !army_alive_check(a)) continue;
-                    if (const CampaignPerson* leader = commander(a.id, besieger)) earn_trait(leader->id, "storm");
-                }
-            }
-            if (p.owner != besieger) {
-                const bool capital = !country(p.owner).minor && p.id == country(p.owner).original_capital;
-                const std::int32_t pts = capital ? 25 : 10;
-                award_glory(besieger, (capital ? glory.capital : glory.city) * (100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0)) / 100, capital ? "capital" : "city", p.id);
-                for (std::uint32_t helper : helpers) {
-                    if (strength_of[helper] > 0) award_glory(helper, (capital ? glory.capital : glory.city) / 2, "joint_siege", p.id);
-                }
-                std::uint32_t target = p.owner;
-                if (!at_war(besieger, target) && at_war(besieger, old_ctrl)) target = old_ctrl;
-                apply_war_points(besieger, target, besieger, pts, false);
-                if (p.id == country(p.owner).original_capital) country(p.owner).capital_lost_this_season = true;
-            }
-        }
+        if (p.resilience == 0) capture_city(p, besieger, helpers, strength_of);
     }
 }
 

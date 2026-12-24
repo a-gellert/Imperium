@@ -117,7 +117,7 @@ $menuNew = "306,314"     # "New game"
 $start = "972,618"       # "Start a new game"
 $toMenu = "key:Escape;wait:0.6;click:640,517;wait:1"   # the pause menu, its last button
 $endSeason = "1135,677"   # big button in the bottom right corner
-$city = "98,395"; $recruit = "251,395"   # buttons of Rome's card
+$city = "98,421"; $recruit = "251,421"   # buttons of Rome's card
 $runs = [ordered]@{}
 $flags = @{}   # another screen than the usual 1280x720 with a mouse
 
@@ -150,6 +150,18 @@ $runs.command = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;w
 
 # The same with fingers, upright: a frame, a line, the attack, a tap on a card, a pinch.
 $runs.touch_battle = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.5;key:Enter;wait:3;key:Enter;wait:2.5;swipe:120,185,385,262;wait:0.5;swipe:120,250,330,240;wait:0.5;shot:79_tall_line;key:Enter;wait:2;swipe:40,180,385,300;wait:0.4;tap:210,82;wait:0.6;shot:79b_tall_attack;pinch:200,150,80,160;wait:0.6;shot:79c_tall_near;key:Enter;wait:5;shot:79d_tall_report"
+
+# The storm of a city. With seed 6 Aesernia is besieged on the first turn and stormed on the second: one regiment is
+# sent to another part of the wall, the game is left and continued in the middle, the square is taken.
+$nextTurn = "click:$endSeason;wait:3.5;key:Escape;wait:0.5"
+$runs.storm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;rclick:824,322;wait:0.5;key:Enter;wait:0.4;$nextTurn;key:Tab;wait:0.4;shot:79e_siege_card;click:174,346;wait:0.4;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;shot:79f_storm_prompt;" +
+    "key:Enter;wait:1.5;click:341,534;wait:0.4;shot:79g_storm_deploy;click:1090,677;wait:1;key:Space;wait:0.3;click:341,522;wait:0.4;rclick:200,262;wait:0.4;shot:79h_to_the_wall;key:Escape;key:Space;click:1124,620;wait:6;$toMenu;click:$menuFirst;wait:2;" +
+    "click:1124,620;until:SMOKE:SIEGE wall_open,40;wait:3;shot:79i_gate_broken;key:Enter;wait:4;shot:79j_storm_report;key:Enter;wait:2"
+# With seed 221 Samnium storms Tibur on the fourth turn: a regiment leaves the wall for the gate and goes back.
+$runs.city = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;$nextTurn;$nextTurn;$nextTurn;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;key:Enter;wait:1.5;click:337,443;wait:0.4;shot:79k_city_deploy;drag:337,443,445,510;wait:0.5;shot:79l_behind_the_gate;" +
+    "drag:445,510,250,443;wait:0.5;shot:79m_on_the_wall;click:1090,677;wait:1;key:Space;wait:0.3;click:250,443;wait:0.4;rclick:445,520;wait:0.4;shot:79n_city_order;key:Space;click:1124,620;wait:14;shot:79o_city_fight;key:Enter;wait:4;shot:79p_city_report;key:Enter;wait:2"
+$flags.storm = @("--size=1280x720", "--seed=6")
+$flags.city = @("--size=1280x720", "--seed=221")
 
 # With the usual seed 42 Samnium stays at home on the first turn; with 54 and 111 it comes to Capua, and after
 # that 111 has neither events nor new battles of the player for three turns.
@@ -226,7 +238,7 @@ $runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;
 # Hellas: the first turn by the script of the CLI, a window with the Greek names, then all 60 turns.
 # The whole known world: a map larger than the screen, pages of the diplomacy list, a season and the full run.
 $runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:325,597;wait:0.6;shot:92_world_diplomacy;click:303,183;wait:0.6;shot:92_world_largest;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,300;wait:1;shot:94_world_finished"
-$runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:$city;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
+$runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:98,444;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
 
 # The sea: the fleet of Athens in the realm window, a squadron laid down and a task given.
 $runs.fleet = "until:SMOKE:READY,60;wait:1;key:G;wait:1.5;key:L;wait:0.4;click:864,28;wait:0.8;click:766,76;wait:0.6;shot:95_fleet;click:193,320;wait:0.6;click:562,300;wait:0.6;shot:95b_fleet_orders;key:Escape;wait:0.4;click:$endSeason;wait:6;shot:95c_fleet_turn2"
@@ -267,6 +279,15 @@ Expect $logs.command 'SMOKE:ORDER ranks1 x1' 1 "ORDER TO CHANGE THE RANKS"
 Expect $logs.command 'SMOKE:ORDER attack x1' 1 "ORDER BY A GESTURE"
 Expect $logs.command 'SMOKE:ZOOM' 2 "CAMERA"
 Expect $logs.command 'SMOKE:ORDER lead' 1 "GENERAL LEADS"
+Expect $logs.storm 'SMOKE:ORDER storm_city ok' 1 "ORDER TO STORM"
+Expect $logs.storm 'SMOKE:PLAN regiments=3 side=0 enemy=city' 1 "PLAN OF THE STORM"
+Expect $logs.storm 'SMOKE:ORDER storm x1' 1 "ORDER TO CLIMB"
+Expect $logs.storm 'SMOKE:CONTINUE season=2 phase=fighting' 1 "CONTINUE IN A STORM"
+Expect $logs.storm 'SMOKE:SIEGE wall_open' 1 "GATE BROKEN"
+Expect $logs.storm 'SMOKE:AFTERMATH' 1 "END OF THE STORM"
+Expect $logs.city 'SMOKE:PLAN regiments=2 side=1 enemy=storm' 1 "PLAN OF THE CITY"
+Expect $logs.city 'SMOKE:AFTERMATH' 1 "END OF THE DEFENCE"
+foreach ($name in 'storm', 'city') { Expect $logs[$name] 'refused' 0 "NO ORDER REFUSED AT THE WALL ($name)" }
 Expect $logs.touch_battle 'SMOKE:FRAME 3' 2 "FRAME WITH A FINGER"
 Expect $logs.touch_battle 'SMOKE:FALL_IN 3' 1 "FRONT LINE WITH A FINGER"
 Expect $logs.touch_battle 'SMOKE:ORDER (attack|move) x3' 1 "ORDER BY A TAP"

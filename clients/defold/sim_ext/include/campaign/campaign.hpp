@@ -170,6 +170,14 @@ struct CampaignCountryView {
     CampaignBudgetView budget;
 };
 
+struct CampaignRegimentView {
+    std::uint32_t id = 0;
+    std::string unit_key;
+    std::int32_t men = 0;
+    std::int32_t max_men = 0;
+    std::int32_t experience = 0;
+};
+
 struct CampaignProvinceView {
     std::uint32_t id = 0;
     std::string key;
@@ -210,6 +218,12 @@ struct CampaignProvinceView {
     std::int64_t gold_milli = 0;       // the city's own balance per season
     std::int64_t grain_milli = 0;
     std::vector<std::string> troops;   // player's cities: "unit" that can be raised or "unit|reason|detail"
+    // assaults
+    std::vector<CampaignRegimentView> garrison;  // citizens who will defend the wall
+    std::int32_t works = 0;            // of the besiegers: 1 ladders and a ram, 2 a tower, 3 two towers
+    std::uint32_t works_by = 0;
+    bool can_storm = false;            // the player may order it now
+    bool storm = false;                // and has ordered it
 };
 
 // Pure P6 population rules (GDD §05), shared by the campaign and its acceptance tests:
@@ -225,14 +239,6 @@ struct RecruitStep {
     std::int32_t remainder_milli = 0;
 };
 RecruitStep apply_recruit_base(std::int32_t population, std::int32_t remainder_milli);
-
-struct CampaignRegimentView {
-    std::uint32_t id = 0;
-    std::string unit_key;
-    std::int32_t men = 0;
-    std::int32_t max_men = 0;
-    std::int32_t experience = 0;
-};
 
 struct CampaignArmyView {
     std::uint32_t id = 0;
@@ -352,6 +358,8 @@ struct CampaignView {
     // Player's tactic for the pending battle: standard, attack, hold, flank or generals.
     std::string battle_stance = "standard";
     bool battle_orders = false;  // the player has given orders of his own on top of the tactic
+    bool assaults = false;            // cities can be stormed
+    std::uint32_t battle_city = 0;    // the pending battle is a storm of this city, 0 = a battle in the field
     std::uint64_t checksum = 0;
     std::vector<std::string> log;  // recent journal entries, oldest first
 };
@@ -397,6 +405,8 @@ public:
     foundation::Status set_order(std::uint32_t army_id, const std::vector<std::uint32_t>& path, bool siege,
                                  std::int32_t priority);
     foundation::Status choose_event(std::size_t choice);
+    // Storm the besieged city at the end of the turn, or go on waiting.
+    foundation::Status storm_city(std::uint32_t province_id, bool on);
     // Freezes orders, generates the AI movement orders and opens P2 (stage becomes Diplomacy).
     foundation::Status commit_orders();
     // Queues a peace offer with the AI; its effects (and refusal check) apply at P2. A refusal

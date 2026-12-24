@@ -1648,6 +1648,177 @@ function beastOfWar(kind) {
   }
   return p.img;
 }
+// The city and what is brought against it, seen from above. The outer side of a wall is the lower edge of its picture.
+// A part of the wall is 72 m long, 176 units of the field; the gate and a breach are 26 m wide (see WallSpec of the core).
+const STONE = ['#cbbfa6', '#a8997e', '#7f715a'].map(hex);
+const WALL_W = 176, WALL_H = 44, GATE_HALF = 32;
+function masonry(seed) {
+  return (x, y) => {
+    const row = Math.floor(y / 4.6), n = fbm(x * 0.35, y * 0.35, seed, 2);
+    const joint = Math.min(Math.abs(((x + (row % 2) * 4.5) % 9) - 0.3), Math.abs((y % 4.6) - 0.2));
+    return mix(mix(STONE[1], STONE[0], 0.3 + n * 0.8), STONE[2], joint < 0.45 ? 0.6 : 0);
+  };
+}
+// kind: whole, gate (shut), open (gate broken), breach
+function wallPart(kind) {
+  const p = large(WALL_W, WALL_H), mid = WALL_W / 2, r = rng(kind === 'breach' ? 91 : 17), stone = masonry(5);
+  const hole = kind !== 'whole';
+  const edge = (y) => GATE_HALF + (kind === 'breach' ? (fbm(y * 0.32, 3, 77, 2) - 0.5) * 16 : 0);
+  const solid = (x, y) => !hole || Math.abs(x - mid) > edge(y);
+  const only = (shape) => (x, y) => (solid(x, y) ? shape(x, y) : 9);
+  // the shadow it throws outwards
+  p.paint(only((x, y) => Math.max(34 - y, y - 43)), [38, 34, 24], 0.34);
+  p.paint(only((x, y) => Math.max(7 - y, y - 36)), hex('#4c4334'));
+  p.paint(only((x, y) => Math.max(8 - y, y - 35)), stone);
+  // the walk behind the battlements, worn by feet
+  p.paint(only((x, y) => Math.max(11 - y, y - 26)), (x, y) => mix(hex('#c9b893'), hex('#b19f7a'), fbm(x * 0.16, y * 0.3, 9, 3)));
+  p.paint(only((x, y) => Math.abs(y - 26.4) - 0.5), hex('#6b5d46'), 0.8);
+  p.paint(only((x, y) => Math.abs(y - 10.8) - 0.4), hex('#6b5d46'), 0.6);
+  for (let x = 4; x < WALL_W; x += 8.8) {
+    if (hole && Math.abs(x - mid) < GATE_HALF + (kind === 'breach' ? 9 : 4)) continue;
+    p.paint(S.rect(x, 31.6, 2.9, 3.1, 0.5), hex('#574c3a'));
+    p.paint(S.rect(x, 31, 2.5, 2.7, 0.4), (a, b) => mix([232, 222, 198], STONE[1], clamp((b - 28) / 7, 0, 1)));
+  }
+  if (kind === 'gate' || kind === 'open') {
+    // the road through the gatehouse
+    p.paint((x, y) => Math.max(Math.abs(x - mid) - GATE_HALF, 6 - y, y - 37), (x, y) => mix(hex('#8d7a58'), hex('#6f5f45'), fbm(x * 0.12, y * 0.2, 13, 3)));
+    p.paint((x, y) => Math.max(GATE_HALF - 5 - Math.abs(x - mid), Math.abs(x - mid) - GATE_HALF, 6 - y, y - 37), [30, 24, 16], 0.35);
+    if (kind === 'gate') {
+      for (const s of [-1, 1]) {
+        const cx = mid + s * GATE_HALF / 2;
+        p.paint(S.rect(cx, 28, GATE_HALF / 2 + 0.2, 5.6, 0.6), hex('#2b1b0e'));
+        p.paint(S.rect(cx, 27.6, GATE_HALF / 2 - 0.5, 4.8, 0.4), (x) => mix(hex('#8a5c33'), hex('#5d3a1d'), Math.abs((x * 0.36) % 1 - 0.5) < 0.12 ? 1 : 0.2));
+        for (const d of [-9, 0, 9]) p.paint(S.rect(cx + d, 27.6, 0.9, 5, 0.2), hex('#2e2a28'));
+      }
+      p.paint(S.rect(mid, 24.4, 13, 1.2, 0.4), hex('#3a2412'));
+      p.paint(S.rect(mid, 24.2, 12.6, 0.7, 0.3), hex('#a0713f'));
+    } else {
+      for (let i = 0; i < 26; i++) {
+        const x = mid + (r() - 0.5) * 56, y = 8 + r() * 30, a = r() * Math.PI, l = 2 + r() * 6;
+        p.paint(S.line(x - Math.cos(a) * l, y - Math.sin(a) * l, x + Math.cos(a) * l, y + Math.sin(a) * l, 1.1 + r()), mix(hex('#8a5c33'), hex('#2b1b0e'), r()));
+      }
+    }
+  }
+  if (kind === 'breach') {
+    p.paint((x, y) => Math.max(Math.abs(x - mid) - GATE_HALF - 6, 2 - y, y - 43) + fbm(x * 0.2, y * 0.2, 41, 3) * 10 - 4, (x, y) => mix(hex('#a08f70'), hex('#786a50'), fbm(x * 0.3, y * 0.3, 8, 2)), 0.9);
+    for (let i = 0; i < 90; i++) {
+      const x = mid + (r() + r() - 1) * (GATE_HALF + 12), y = 4 + r() * 37, k = 1.1 + r() * 2.7;
+      p.paint(S.circle(x + 0.6, y + 0.9, k), [40, 34, 24], 0.5);
+      p.paint(S.poly([[x - k, y], [x - k * 0.2, y - k], [x + k, y - k * 0.3], [x + k * 0.5, y + k * 0.9], [x - k * 0.6, y + k * 0.7]]), mix(STONE[0], STONE[2], r()));
+    }
+  }
+  return p.img;
+}
+function wallTower() {
+  const p = large(48, 48), stone = masonry(23);
+  p.paint(S.rect(24, 27, 19.5, 19.5, 3), [38, 34, 24], 0.34);
+  p.paint(S.rect(24, 23, 18.6, 18.6, 2), hex('#4c4334'));
+  p.paint(S.rect(24, 23, 17.6, 17.6, 1.4), stone);
+  p.paint(S.rect(24, 23, 12.4, 12.4, 1), (x, y) => mix(hex('#b39a70'), hex('#8a7350'), fbm(x * 0.2, y * 0.2, 31, 3)));
+  p.paint((x, y) => Math.abs(S.rect(24, 23, 12.4, 12.4, 1)(x, y)) - 0.5, hex('#574c3a'));
+  for (let k = -1; k <= 1; k++) for (const [x, y] of [[24 + k * 11.6, 38], [24 + k * 11.6, 8], [9, 23 + k * 11.6], [39, 23 + k * 11.6]]) {
+    p.paint(S.rect(x, y + 0.5, 2.9, 2.9, 0.5), hex('#574c3a'));
+    p.paint(S.rect(x, y, 2.5, 2.5, 0.4), [226, 215, 190]);
+  }
+  p.paint(S.rect(24, 23, 3.4, 3.4, 0.4), hex('#3a2c1c'));  // the hatch
+  return p.img;
+}
+// Roofs of tile with a lit and a shaded slope; an atrium, a temple.
+function house(kind) {
+  const [w, h] = { long: [58, 34], small: [36, 32], court: [54, 50], temple: [58, 84] }[kind];
+  const p = large(w, h), r = rng(kind.length * 19), cx = w / 2, cy = h / 2 - 1;
+  const tiles = (light) => (x, y) => mix(hex(light ? '#c9764b' : '#a35534'), hex('#6e3420'), (Math.abs((x * 0.42) % 1 - 0.5) < 0.13 ? 0.45 : 0) + fbm(x * 0.2, y * 0.2, 3, 2) * 0.3);
+  const slab = (x, y, a, b) => { p.paint(S.rect(x + 1, y + 2.4, a + 0.6, b + 0.6, 1), [36, 32, 22], 0.35); p.paint(S.rect(x, y, a + 0.6, b + 0.6, 0.8), hex('#4e2616')); };
+  const ridge = (x, y, a, b) => {
+    slab(x, y, a, b);
+    p.paint(S.rect(x, y - b / 2, a, b / 2, 0.3), tiles(true));
+    p.paint(S.rect(x, y + b / 2, a, b / 2, 0.3), tiles(false));
+    p.paint(S.line(x - a, y, x + a, y, 1.3), hex('#e0a27c'));
+  };
+  if (kind === 'long') ridge(cx, cy, 25, 12);
+  if (kind === 'small') ridge(cx, cy, 14, 11.5);
+  if (kind === 'court') {
+    slab(cx, cy, 23, 20.6);
+    p.paint(S.rect(cx, cy, 23, 20.6, 0.6), (x, y) => tiles(Math.abs(x - cx) / 23 > Math.abs(y - cy) / 20.6 ? x < cx : y < cy)(x, y));
+    p.paint((x, y) => Math.abs(S.rect(cx, cy, 17, 14.6, 0.4)(x, y)) - 0.5, hex('#e0a27c'));
+    p.paint(S.rect(cx, cy, 10.4, 8.4, 0.4), hex('#4e2616'));
+    p.paint(S.rect(cx, cy, 9.4, 7.4, 0.4), hex('#d8c69c'));
+    p.paint(S.rect(cx, cy, 4, 2.8, 0.4), hex('#5a93a8'));
+    for (let i = 0; i < 4; i++) p.paint(S.circle(cx + (i % 2 ? 7 : -7), cy + (i < 2 ? 5 : -5), 1.9), hex('#5f7a44'));
+  }
+  if (kind === 'temple') {
+    p.paint(S.rect(cx + 1, cy + 3, 27, 39, 1), [36, 32, 22], 0.35);
+    for (let k = 0; k < 3; k++) p.paint(S.rect(cx, cy, 27 - k * 1.8, 39 - k * 1.8, 0.5), mix([196, 184, 158], [236, 228, 208], k / 2));
+    for (let y = -33; y <= 33; y += 8.25) for (const s of [-1, 1]) p.paint(S.circle(cx + s * 20.4, cy + y, 2), [250, 246, 234]);
+    for (let x = -13.6; x <= 14; x += 6.8) for (const s of [-1, 1]) p.paint(S.circle(cx + x, cy + s * 33, 2), [250, 246, 234]);
+    p.paint(S.rect(cx - 8, cy, 8, 29, 0.2), (x, y) => mix(tiles(true)(y, x), [255, 255, 255], 0.06));
+    p.paint(S.rect(cx + 8, cy, 8, 29, 0.2), (x, y) => tiles(false)(y, x));
+    p.paint(S.line(cx, cy - 29, cx, cy + 29, 1.4), hex('#f0c894'));
+  }
+  return p.img;
+}
+// The ground of the city: beaten earth and worn paving, fading into the field at the edges of the tile.
+function cityGround() {
+  const w = 352, h = 220;
+  return new Img(w, h).fill((x, y) => {
+    const e = Math.min(x, w - x) / w;  // mirrored neighbours meet here
+    const n = fbm(x * 0.02, y * 0.02, 61, 4), g = fbm(x * 0.4, y * 0.4, 62, 2);
+    let c = mix(hex('#bfa878'), hex('#d3c096'), n);
+    const row = Math.floor(y / 7), stone = Math.min(Math.abs(((x + (row % 2) * 6 + fbm(x * 0.1, row, 63, 2) * 5) % 12) - 0.5), Math.abs((y % 7) - 0.5));
+    if (fbm(x * 0.013, y * 0.017, 64, 3) > 0.47) c = mix(c, stone < 0.8 ? hex('#a3906a') : hex('#cbbb97'), 0.26);
+    c = mix(c, [120, 104, 74], (g - 0.5) * 0.4);
+    return [...c.map((v) => clamp(v, 0, 255)), e < 0 ? 0 : 1];
+  });
+}
+// The square: slabs round an altar.
+function citySquare() {
+  const p = large(130, 82), cx = 65, cy = 41;
+  p.paint(S.rect(cx, cy, 62, 38, 5), hex('#8b7852'));
+  p.paint(S.rect(cx, cy, 60.6, 36.6, 4), (x, y) => {
+    const a = Math.floor(x / 8), b = Math.floor(y / 8), j = Math.min(x % 8, y % 8);
+    return mix(mix(hex('#e2d6b6'), hex('#c4b288'), fbm(a * 3.1, b * 2.7, 71, 2)), hex('#96835c'), j < 0.6 ? 0.7 : 0);
+  });
+  p.paint((x, y) => Math.abs(S.ellipse(cx, cy, 24, 20)(x, y)) - 0.8, hex('#a34a32'), 0.7);
+  p.paint((x, y) => Math.abs(S.ellipse(cx, cy, 20, 16)(x, y)) - 0.4, hex('#a34a32'), 0.6);
+  p.paint(S.rect(cx + 0.8, cy + 1.6, 7, 5, 0.6), [40, 34, 22], 0.4);
+  p.paint(S.rect(cx, cy, 6.6, 4.6, 0.5), [240, 232, 214]);
+  p.paint(S.rect(cx, cy, 4.4, 2.6, 0.4), hex('#4b3a2a'));
+  p.paint(S.circle(cx, cy, 1.7), hex('#e98a2e'));
+  return p.img;
+}
+// What is brought to the wall; the head points up, towards the enemy.
+function engineOfSiege(kind) {
+  const p = large(...{ ram: [30, 62], tower: [46, 50], ladder: [12, 40] }[kind]);
+  const { paint } = p;
+  if (kind === 'ladder') {
+    paint(S.union(S.line(3.4, 38, 3.4, 2, 1.7), S.line(8.8, 38, 8.8, 2, 1.7)), hex('#3c2614'));
+    paint(S.union(S.line(3.4, 38, 3.4, 2, 1), S.line(8.8, 38, 8.8, 2, 1)), hex('#b58a54'));
+    for (let y = 5; y < 38; y += 3.7) paint(S.line(3, y, 9.2, y, 1.1), hex('#8f6538'));
+  } else if (kind === 'ram') {
+    paint(S.rect(16, 36, 11.5, 23, 1), [36, 32, 22], 0.35);
+    for (const y of [20, 34, 48]) paint(S.union(S.rect(4, y, 1.5, 4, 1), S.rect(26, y, 1.5, 4, 1)), hex('#2c1c10'));
+    paint(S.line(15, 26, 15, 6, 4.4), hex('#3c2614'));
+    paint(S.line(15, 26, 15, 6, 3.2), hex('#8d6236'));
+    paint(S.poly([[11.8, 8], [12.6, 2.6], [15, 0.8], [17.4, 2.6], [18.2, 8]]), hex('#8f8a80'));  // the iron head
+    paint(S.rect(15, 35, 10, 21, 0.8), hex('#3c2614'));
+    paint(S.rect(10.4, 35, 4.8, 20, 0.4), (x, y) => mix(hex('#b08a58'), hex('#6f4c28'), Math.abs((y * 0.2) % 1 - 0.5) < 0.09 ? 1 : fbm(x * 0.3, y * 0.3, 12, 2) * 0.5));
+    paint(S.rect(19.6, 35, 4.8, 20, 0.4), (x, y) => mix(hex('#8d6b42'), hex('#543819'), Math.abs((y * 0.2) % 1 - 0.5) < 0.09 ? 1 : fbm(x * 0.3, y * 0.3, 12, 2) * 0.5));
+    paint(S.line(15, 15, 15, 55, 1.3), hex('#d3ad78'));
+  } else {
+    paint(S.rect(24.4, 28.4, 20, 19.4, 1), [36, 32, 22], 0.38);
+    for (const y of [16, 40]) paint(S.union(S.rect(3.4, y, 1.8, 5, 1), S.rect(42.6, y, 1.8, 5, 1)), hex('#2c1c10'));
+    paint(S.rect(23, 27, 19, 19, 0.8), hex('#3c2614'));
+    paint(S.rect(23, 27, 18, 18, 0.4), (x, y) => mix(hex('#a47c4a'), hex('#6f4c28'), Math.abs((x * 0.22) % 1 - 0.5) < 0.08 ? 1 : fbm(x * 0.2, y * 0.2, 14, 2) * 0.5));
+    paint((x, y) => Math.abs(S.rect(23, 27, 15.4, 15.4, 0.4)(x, y)) - 1.1, hex('#4c3018'));
+    // hides on the front, the bridge that will fall on the wall
+    paint(S.rect(23, 10, 17.6, 3, 1), hex('#7c4a34'));
+    for (let x = 9; x < 40; x += 7) paint(S.line(x, 7.4, x, 12.6, 0.5), hex('#4a281a'));
+    paint(S.rect(23, 4.4, 9, 3.6, 0.4), hex('#3c2614'));
+    paint(S.rect(23, 4.4, 8.2, 2.9, 0.3), hex('#c49a62'));
+    for (const [x, y] of [[16, 24], [30, 24], [16, 34], [30, 34], [23, 29]]) { paint(S.ellipse(x, y, 3.4, 2.7), MARK); paint(S.circle(x, y, 1.7), hex(BRONZE)); }
+  }
+  return p.img;
+}
 const dustPuff = () => new Img(64, 64).fill((x, y) => {
   const d = Math.hypot(x - 32, y - 32) / 32;
   const n = fbm(x * 0.09, y * 0.09, 23, 4);
@@ -1690,6 +1861,10 @@ function battlePictures() {
   const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), arrow_stuck: arrowStuck(), soldier_fallen: fallenMan() };
   for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${weapon}`] = soldier(weapon);
   for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${kind}`] = beastOfWar(kind);
+  for (const kind of ['whole', 'gate', 'open', 'breach']) battle[`wall_${kind}`] = wallPart(kind);
+  for (const kind of ['long', 'small', 'court', 'temple']) battle[`house_${kind}`] = house(kind);
+  for (const kind of ['ram', 'tower', 'ladder']) battle[`siege_${kind}`] = engineOfSiege(kind);
+  Object.assign(battle, { wall_tower: wallTower(), city_ground: cityGround(), city_square: citySquare() });
   for (const [name, img] of Object.entries(battle)) {
     img.save(path.join(bDir, `${name}.png`));
     files.push(`/assets/battle/${name}.png`);

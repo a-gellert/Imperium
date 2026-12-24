@@ -434,6 +434,13 @@ const Core = (() => {
       loss_pct: ['Потери в бою, %', 1, 100, 'У проигравшего'], battle_glory: ['Слава за победу на море', 0, 100, ''], war_points: ['Победа на море: счёт войны', 0, 100, ''], raid_gold: ['Набег приносит, золото', 0, 1000000, ''],
       blockade_pct: ['Блокада отнимает доход, %', 0, 100, 'У приморского города'], siege_pct: ['Блокада ускоряет осаду, %', 0, 100, ''],
     },
+    assault: {
+      base: ['Отрядов у любого города', 0, 11, 'Гарнизон выходит на стену только при штурме'], people: ['Ещё отряд на каждые, жителей', 1000, 10000000, ''], most: ['Отрядов не больше', 1, 11, ''],
+      ai_ratio: ['ИИ штурмует при перевесе, %', 0, 10000, 'Сила войска к силе гарнизона; за уровень стен ещё +20. 0 — города игрока не штурмуют'],
+      gate_work: ['Прочность ворот', 1, 10000, '600 — отряд из 100 человек с тараном ломает их за 30 секунд'], gate_step: ['Ворота: за уровень стен', 0, 5000, ''],
+      wall_work: ['Прочность участка стены', 1, 1000000, 'Её пробивают баллисты'], wall_step: ['Стена: за уровень', 0, 1000000, ''],
+      tower_power_milli: ['Стрельба с башен', 0, 50000, 'Сила залпа; без стен башни молчат', 1000], tower_step_milli: ['Башни: за уровень стен', 0, 20000, '', 1000],
+    },
     level: { gold: ['Цена', 1, 100000, ''], seasons: ['Ходов', 1, 40, ''], upkeep: ['Содержание', 0, 1000, ''], population: ['Нужно жителей', 0, 10000000, ''] },
     root: { start_season: ['Начальный ход', 1, 1000, ''], truce_seasons: ['Перемирие, ходов', 1, 100, ''], grain_price_milli: ['Цена зерна', 0, 100000, 'Золота за единицу', 1000] },
     difficulty: { gold: ['Добавка золота игроку', 0, 100000, ''], caution: ['Осторожность соперников, %', 10, 1000, '100 — обычная; больше — реже нападают на игрока'] },
@@ -457,6 +464,7 @@ const Core = (() => {
       many(u, 'traits', 'utrait', w, 'свойства'); one(u, 'tactics_role', 'role', w, 'место в строю'); one(u, 'replaces', 'unit', w, 'заменяет');
       one(n, 'building', 'building', w, 'нужна постройка'); one(n, 'reform', 'reform', w, 'нужна реформа'); one(n, 'goods', 'goods', w, 'нужен товар'); one(n, 'via', 'culture', w, 'наёмники через'); many(n, 'cultures', 'culture', w, 'культуры'); many(n, 'regions', 'province', w, 'города');
     }
+    if (d.assault) { const w = { sec: 'assault', id: null }; one(d.assault, 'foot', 'unit', w, 'пехота гарнизона'); one(d.assault, 'missiles', 'unit', w, 'стрелки гарнизона'); }
     pairs0(d.naval && d.naval.lanes);
     if (d.naval) { const w = { sec: 'naval', id: null }; keys(d.naval, 'cultures', 'culture', w, 'мореходы'); keys(d.naval, 'reforms', 'reform', w, 'реформы'); }
     const r = d.realm;
@@ -711,6 +719,15 @@ const Core = (() => {
         if (name === 'wars' && !(Number.isInteger(w.started_season) && w.started_season >= 1 && w.started_season <= 100000)) add('relations', null, `Война ${w.a} — ${w.b}: не задан ход, на котором началась`);
         if (name === 'relations' && !(Number.isInteger(w.value) && Math.abs(w.value) <= 100)) add('relations', null, `Отношения ${w.a} — ${w.b}: от −100 до 100`);
       });
+    }
+    if (d.assault) {
+      num('assault', d.assault, 'assault', null);
+      if (!d.politics || !d.politics.leaders) add('assault', null, 'Штурм работает только вместе с полководцами (блок политики)');
+      for (const k of ['foot', 'missiles']) {
+        const u = (d.unit_types || {})[d.assault[k]];
+        if (!u) add('assault', null, 'Гарнизону не выбраны войска');
+        else if ((u.traits || []).some(t => ['cavalry', 'elephant', 'artillery'].includes(t))) add('assault', null, `«${d.assault[k]}»: конница, слоны и машины на стену не выходят`);
+      }
     }
     if (d.naval) {
       num('naval', d.naval, 'naval', null);
@@ -1329,7 +1346,7 @@ const SECTIONS = {
         flag(v, 'require_original_capital', 'Нельзя потерять столицу'), num(v, 'fortresses_needed', ['Сколько крепостей удержать', 0, 64, ''], ''), pickMany(v, 'fortresses', 'Крепости цели', 'province'))),
       v.glory ? (touch(v, 'glory'), group('Слава', grid(nums(v.glory, 'glory')), rest(v.glory))) : null,
       group('Общие правила', grid(nums(d, 'root'), flag(d, 'ai_develop', 'Соперники строят и развиваются'))),
-      ...['realm', 'politics', 'diplomacy', 'naval', 'ai_character', 'characters', 'ai_styles', 'unit_types', 'countries', 'provinces', 'river_edges', 'armies', 'wars', 'war', 'relations', 'alliances', 'victory', 'difficulty_levels'].map(k => (touch(d, k), null)), rest(v), rest(d),
+      ...['realm', 'politics', 'diplomacy', 'naval', 'assault', 'ai_character', 'characters', 'ai_styles', 'unit_types', 'countries', 'provinces', 'river_edges', 'armies', 'wars', 'war', 'relations', 'alliances', 'victory', 'difficulty_levels'].map(k => (touch(d, k), null)), rest(v), rest(d),
     ];
   } },
   difficulty: { g: 'Кампания', t: 'Сложность', when: d => d.difficulty_levels, ...L(() => D().difficulty_levels, 'difficulty', usual(() => ({ player: {}, others: {} }), o => [
@@ -1429,6 +1446,14 @@ const SECTIONS = {
     return [group('Постройка и содержание', part(['per_coast', 'per_port', 'ship_gold', 'ship_upkeep_milli', 'ship_seasons'])), group('Бой на море', part(['guard_pct', 'sortie_pct', 'catch_pct', 'loss_pct', 'battle_glory', 'war_points'])),
       group('Блокада, набег, высадка', part(['control_ratio', 'blockade_pct', 'siege_pct', 'raid_gold', 'landing_ratio'])), group('Мореходы, сила в %', table('cultures', 'culture', 'culture')), group('Реформы, сила в %', table('reforms', 'reform', 'reform')),
       group('Проливы и морские пути', hint('По ним войска переправляются. Вражеский флот с перевесом закрывает путь. Оба города должны быть у моря и соседями.'), lanes.map((l, i) => h('p', {}, l.map((k, n) => [n ? ' — ' : null, btn(name(k), () => go('provinces', k), 'link')]), ' ', removable(lanes, i, '', 'Убрать пролив'))), add), rest(o)];
+  } },
+  assault: { g: 'Мир', t: 'Штурм городов', when: d => d.politics && d.politics.leaders, page: () => {
+    const d = D(), o = d.assault; if (!o) return [hint('В этой кампании города берут только измором.'), btn('Добавить штурм', () => edit('Штурм', () => { d.assault = { foot: 'base:militia', missiles: 'base:slingers', base: 2, people: 15000, most: 6, ai_ratio: 220, gate_work: 600, gate_step: 120, wall_work: 8000, wall_step: 2000, tower_power_milli: 4000, tower_step_milli: 800 }; }, true))];
+    const part = k => grid(nums(o, 'assault', k));
+    return [hint('Под стенами войско само строит лестницы, таран и башни. Когда идти на приступ, решает игрок; его города может штурмовать и ИИ.'),
+      group('Гарнизон из жителей', grid(pickOne(o, 'foot', 'Пехота', 'unit'), pickOne(o, 'missiles', 'Стрелки', 'unit')), part(['base', 'people', 'most'])),
+      group('Ворота и стены', part(['gate_work', 'gate_step', 'wall_work', 'wall_step', 'tower_power_milli', 'tower_step_milli'])), group('Соперники', part(['ai_ratio'])),
+      btn('Убрать штурм', () => edit('Штурм', () => { delete d.assault; }, true), 'link'), rest(o)];
   } },
   characters: { g: 'Мир', t: 'Характеры держав', when: d => d.ai_character, page: () => {
     const o = D().ai_character, w = ['home', 'lot', 'ruler', 'settled']; touch(o, 'modes');

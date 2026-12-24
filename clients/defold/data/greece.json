@@ -4260,6 +4260,20 @@
     "leader_step": 5,
     "leader_prize": 50
   },
+  "assault": {
+    "foot": "base:militia",
+    "missiles": "base:slingers",
+    "base": 2,
+    "people": 15000,
+    "most": 6,
+    "ai_ratio": 220,
+    "gate_work": 600,
+    "gate_step": 120,
+    "wall_work": 8000,
+    "wall_step": 2000,
+    "tower_power_milli": 4000,
+    "tower_step_milli": 800
+  },
   "naval": {
     "lanes": [
       [

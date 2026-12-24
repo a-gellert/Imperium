@@ -13,6 +13,7 @@ local drill = require("lua.screens.drill")
 local hand = require("lua.screens.hand")
 local camera = require("lua.screens.camera")
 local sounds = require("lua.sounds")
+local siege = require("lua.screens.siege")
 
 local M = {}
 
@@ -91,7 +92,7 @@ end
 
 -- `face`: where the front looks at the end, -1 or nil = at the enemy.
 local function record(token, order, focus, ranks, points, face, run)
-	local text = string.format("%d %s %d %s %s", token, order, focus or 0, ranks and tostring(ranks) or "-", points or "-")
+	local text = string.format("%.0f %s %.0f %s %s", token, order, focus or 0, ranks and tostring(ranks) or "-", points or "-")
 	if run then return text .. " " .. ((face or -1) >= 0 and tostring(face) or "-") .. " run" end
 	return (face or -1) >= 0 and text .. " " .. face or text
 end
@@ -144,14 +145,22 @@ local function go(S, mx, my, run, from)
 	end
 	local px, py = S.to_px(mx, my)
 	S.ping(px, py, theme.gold_soft, 16)
-	local out = {}
+	local out, walls = {}, 0
 	for _, r in ipairs(list) do
 		local u = S.units[r.token]
 		local x = math.max(22000, math.min(FIELD_W - 22000, mx + u.mx - sx))
 		local y = math.max(12000, math.min(FIELD_H - 12000, my + u.my - sy))
-		out[#out + 1] = record(r.token, "move", 0, nil, spot(x, y), nil, run)
+		local what, at = siege.meaning(S, arm_of(S, r.token), x, my)
+		if what then
+			-- at the wall an order means the ram, the ladders or the stones
+			out[#out + 1] = record(r.token, "advance", 0, nil, spot(at, siege.WALL_Y))
+			walls = walls + 1
+		else
+			if S.siege then x, y = siege.stand(S, arm_of(S, r.token), x, y, 9000) end
+			out[#out + 1] = record(r.token, "move", 0, nil, spot(x, y), nil, run)
+		end
 	end
-	submit(S, { orders = table.concat(out, ";") }, (run and "run x" or "move x") .. #out)
+	submit(S, { orders = table.concat(out, ";") }, (walls > 0 and "storm x" or run and "run x" or "move x") .. #out)
 end
 
 -- Where each of the picked stands or is going to, and how it looks or will look there.
@@ -170,6 +179,10 @@ local function march_to(S, places, what)
 	local out = {}
 	for _, p in ipairs(places) do
 		local run = S.haste
+		if S.siege then
+			local _, reach = drill.reach(20000, 5000, p.face or 0)
+			p.x, p.y = siege.stand(S, arm_of(S, p.token), p.x, p.y, reach)
+		end
 		out[#out + 1] = record(p.token, "move", 0, p.ranks, spot(p.x, p.y), p.face, run)
 		local x, y = S.to_px(p.x, p.y)
 		S.ping(x, y, theme.gold_soft, 14)
@@ -484,6 +497,13 @@ function M.panel(S, P, x, y, w)
 		ranks[#ranks + 1] = { T("cl.deploy.ranks." .. k[2], k[2]), on, function() set_ranks(S, k[1]) end }
 	end
 	y = deploy.row(P, x, y, w, ranks) - 2
+	local out = {}
+	local places = siege.storms(S) and deploy.wall_row(S, list, function(token, at)
+		out[#out + 1] = record(token, "advance", 0, nil, spot(at, siege.WALL_Y))
+	end, function()
+		submit(S, { orders = table.concat(out, ";") }, "storm x" .. #out)
+	end)
+	if places then y = deploy.row(P, x, y, w, places) - 2 end
 	y = deploy.row(P, x, y, w, {
 		{ T("cl.order.turn_left", "Turn left"), false, function() M.turn(S, 30000) end },
 		{ T("cl.order.run", "At a run"), S.haste, function() M.set_haste(S, not S.haste) end },

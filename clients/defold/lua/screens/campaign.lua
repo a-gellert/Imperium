@@ -1221,6 +1221,13 @@ local function province_details(S, cv, P, p, y)
 		tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.defence(p) end)
 		y = y - 26
 	end
+	if #(p.garrison or {}) > 0 then
+		local men = 0
+		for _, r in ipairs(p.garrison) do men = men + r.men end
+		stat_row(P, y, "recruits", T("cl.siege.garrison", "Garrison"), F("cl.siege.garrison_men", "%d {regiment|regiments}, %s men", #p.garrison, fmt.int(men)))
+		tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.garrison(p) end)
+		y = y - 26
+	end
 
 	section(P, y, T("cl.sec.buildings", "Buildings"))
 	y = y - 34
@@ -1284,6 +1291,24 @@ local function province_details(S, cv, P, p, y)
 	return y
 end
 
+-- A city under our siege: what is ready for the assault, and the order to storm it this turn.
+local function storm_block(S, cv, P, p, y)
+	if not p or p.works_by ~= cv.player_country or (p.works or 0) < 1 or not p.besieged then return y end
+	local ready = p.works == 1 and T("cl.siege.works1", "Ready: ram and ladders") or p.works == 2 and T("cl.siege.works2", "Ready: ram, ladders, a siege tower") or T("cl.siege.works3", "Ready: ram, ladders, two siege towers")
+	kit.icon(P, LEFT + 10, y, 22, "siege")
+	local t = kit.text({ parent = P, x = LEFT + 28, y = y, w = PW - 60, h = 18, text = ready, color = theme.gold_soft })
+	kit.fit_text(t, PW - 62, 1, 0.6)
+	tips.area({ parent = P, x = PX + PW / 2, y = y, w = PW - 24, h = 25 }, function() return breakdown.works(p) end)
+	y = y - 32
+	kit.button({ id = "storm", parent = P, x = PX + PW / 2, y = y, w = PW - 36, h = 36, icon = "battle", style = p.storm and "active" or "primary",
+		text = p.storm and T("cl.siege.storm_on", "The assault is ordered (cancel)") or T("cl.siege.storm", "Storm the city this turn"), enabled = planning(S) and (p.can_storm or p.storm) == true,
+		on_click = function()
+			M.command(S, "storm_city", { province = tostring(p.id), on = p.storm and "0" or "1" },
+				p.storm and F("cl.siege.msg_off", "%s: the siege goes on", fmt.province(p)) or F("cl.siege.msg_on", "%s: the assault begins when you end the turn", fmt.province(p)))
+		end })
+	return y - 46
+end
+
 local function province_panel(S, cv, P)
 	local p = province(cv, S.sel_prov)
 	if not p then return end
@@ -1308,6 +1333,7 @@ local function province_panel(S, cv, P)
 		y = y - 46
 	elseif owner and owner.id ~= me then
 		local can = planning(S)
+		y = storm_block(S, cv, P, p, y)
 		if p.controller == me and at_war(cv, me, p.owner) then
 			-- occupied by us: end the war and keep it
 			kit.button({ parent = P, x = BX1, y = y, w = HALF, h = 36, icon = "peace", style = "good", text = T("cl.btn.demand", "Demand it"), enabled = can,
@@ -1403,9 +1429,11 @@ local function army_panel(S, cv, P)
 		text = a.supplied and F("cl.army.supplied", "Supplied · baggage %s", fmt.milli(a.baggage_grain_milli)) or T("cl.army.hungry", "Out of supply!"),
 		color = a.supplied and theme.ink or theme.red })
 	y = y - 28
+	local before = y
+	if own then y = storm_block(S, cv, P, province(cv, a.province), y) end
 	section(P, y, T("cl.sec.regiments", "Regiments"))
 	y = y - 26
-	local most = own and #(c.houses or {}) > 0 and 8 or 10
+	local most = (own and #(c.houses or {}) > 0 and 8 or 10) - (before ~= y + 26 and 3 or 0)
 	local shown = #(a.regiments or {}) > most and most - 1 or most
 	for i, r in ipairs(a.regiments or {}) do
 		if i > shown then
@@ -2488,6 +2516,8 @@ local function battle_info(S, cv)
 	for _, a in ipairs(cv.armies or {}) do
 		for _, r in ipairs(a.regiments or {}) do reg[r.id] = a end
 	end
+	local city = (cv.battle_city or 0) > 0 and province(cv, cv.battle_city)
+	for _, r in ipairs(city and city.garrison or {}) do reg[r.id] = { country = city.controller, province = city.id } end
 	local sides = { [0] = { men = 0 }, [1] = { men = 0 } }
 	local flat = S.gateway:frame()
 	if flat then
@@ -2599,8 +2629,9 @@ function M.open_battle_prompt(S)
 		return c and fmt.country(c) or "?"
 	end
 	local where = sides[1].army and province(cv, sides[1].army.province)
-	local title = where and F("cl.battle.at", "Battle at %s", fmt.province(where)) or T("cl.battle.title", "Battle!")
-	local win = modal(S, 640, 450, title, "battle")
+	local storm = (cv.battle_city or 0) > 0
+	local title = where and (storm and F("cl.siege.at", "Assault: %s", fmt.province(where)) or F("cl.battle.at", "Battle at %s", fmt.province(where))) or T("cl.battle.title", "Battle!")
+	local win = modal(S, 640, 450, title, storm and "siege" or "battle")
 	S.window = "battle_prompt"
 	vase(win, 82, "battle", 584)
 	for side = 0, 1 do
@@ -2613,7 +2644,8 @@ function M.open_battle_prompt(S)
 		kit.text({ parent = win, x = 270, y = y, w = 160, h = 22, pivot = gui.PIVOT_E, scale = 1.15, text = F("cl.army.men", "%s men", fmt.int(sd.men)) })
 	end
 	kit.text({ parent = win, x = -270, y = -106, w = 540, h = 40, wrap = true, color = theme.ink_soft,
-		text = T("cl.battle.prompt", "Command the battle yourself or let the generals decide?") })
+		text = storm and (sides[0].army and sides[0].army.country == cv.player_country and T("cl.siege.prompt_storm", "Whoever holds the square of the city wins. Command the assault yourself or let the generals decide?")
+			or T("cl.siege.prompt_city", "The enemy storms the walls. Command the defence yourself or let the generals decide?")) or T("cl.battle.prompt", "Command the battle yourself or let the generals decide?") })
 	local function command()
 		M.close_modals(S)
 		S.app:open_campaign_battle(cv)

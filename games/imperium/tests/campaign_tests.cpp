@@ -571,7 +571,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 15;
+    bad_version[0] = 16;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -967,7 +967,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x1e65ea490e5cf456ULL);
+    SIM_CHECK_EQ(sums[0], 0x1da5ef1ee67d5fc5ULL);
 }
 
 SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
@@ -982,7 +982,7 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
     SIM_CHECK(c.finished());
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(c.view().checksum, 0x1eb72aadc051f6cbULL);
+    SIM_CHECK_EQ(c.view().checksum, 0x2b26011b5f42bf53ULL);
 }
 
 // Characters of the powers: drawn from history, chance and the person of the ruler.
@@ -1067,7 +1067,7 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     }
     SIM_CHECK(great_glory > 0);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(v.checksum, 0x454bb88da1516f59ULL);
+    SIM_CHECK_EQ(v.checksum, 0x81ba39468cefe0cfULL);
     // The player leads a great power.
     std::string wrong = text;
     const std::string small_state = "\"player\": false,\n      \"minor\": true";
@@ -1527,6 +1527,8 @@ std::size_t sea_tail(const CampaignView& v) {
     for (const CampaignCountryView& c : v.countries) n += 4 + 4 + c.culture.size() + 4 + c.government.size() + 1;
     return n;
 }
+// Storming cities: the flag, and with the block fourteen bytes a province.
+std::vector<std::uint8_t> downgrade_state_v15_to_v14(const std::vector<std::uint8_t>& v15, const CampaignView& v) { return drop_state_tail(v15, 14, 1 + (v.assaults ? 14 * v.provinces.size() : 0)); }
 std::vector<std::uint8_t> downgrade_state_v14_to_v13(const std::vector<std::uint8_t>& v14, std::size_t tail) { return drop_state_tail(v14, 13, tail); }
 std::vector<std::uint8_t> downgrade_state_v13_to_v12(const std::vector<std::uint8_t>& v13, std::size_t tail = 1) { return drop_state_tail(v13, 12, tail); }
 std::vector<std::uint8_t> downgrade_state_v12_to_v11(const std::vector<std::uint8_t>& v12) { return drop_state_tail(v12, 11, 5); }
@@ -1740,13 +1742,13 @@ SIM_TEST(stage5_glory_early_victory_resets_after_losing_a_capital) {
 
 SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
     const std::string text = six_country_glory_fixture();
-    // Version 14 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
+    // Version 15 is current; versions 10 to 2 decode with no diplomacy layer, no laws and market, no politics, no realm layer, no demands, no tactic, empty drafts and
     // zero streaks and the same checksum because none of them were present.
     {
         auto fresh = Campaign::create(text, 42);
         SIM_CHECK(fresh.ok());
         if (!fresh.ok()) return;
-        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(fresh.value().encode_state(), 6 + fresh.value().view().countries.size()))));
+        const std::vector<std::uint8_t> state_v10 = downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(downgrade_state_v15_to_v14(fresh.value().encode_state(), fresh.value().view()), 6 + fresh.value().view().countries.size()))));
         SIM_CHECK(!state_v10.empty());
         SIM_CHECK_EQ(static_cast<std::uint32_t>(state_v10[0]), 10U);
         SIM_CHECK(Campaign::decode_state(text, 42, {}, state_v10).ok());
@@ -1795,7 +1797,7 @@ SIM_TEST(stage5_glory_early_victory_state_roundtrip_and_v2_compat) {
             SIM_CHECK(decoded_v2.value().view().pending_orders.empty());
         }
         std::vector<std::uint8_t> bad_version = state_v9;
-        bad_version[0] = 14;
+        bad_version[0] = 15;
         SIM_CHECK(!Campaign::decode_state(text, 42, {}, bad_version).ok());
     }
     // Mid-streak snapshot in Planning (season 5, streak 3) preserves the streak and outcome.
@@ -3631,6 +3633,8 @@ namespace {
 // The slice with a rich Rome and changed numbers in the block "diplomacy".
 std::string diplomacy_slice(const std::vector<std::pair<std::string, std::string>>& fields) {
     std::string text = rich_slice();
+    const std::string storms = "\"ai_ratio\": 220";  // these tests are about treaties: nobody storms Rome
+    text.replace(text.find(storms), storms.size(), "\"ai_ratio\": 0");
     const std::size_t block = text.find("\"diplomacy\": {");
     for (const auto& [name, value] : fields) {
         const std::size_t at = text.find("\"" + name + "\": ", block);
@@ -3786,7 +3790,7 @@ SIM_TEST(diplomacy_state_roundtrip_and_old_saves) {
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
     // A save of the previous version: the same without the block at the end (flag, fear, three numbers a country, two empty lists).
-    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(c.encode_state(), sea_tail(c.view())), characters_tail(c.view()))), leaders_tail(c.view())), 1 + c.view().countries.size() * (c.view().countries.size() * 4 + 12) + 8));
+    auto old = Campaign::decode_state(text, 7, {}, downgrade_state_v10_to_v9(downgrade_state_v11_to_v10(downgrade_state_v12_to_v11(downgrade_state_v13_to_v12(downgrade_state_v14_to_v13(downgrade_state_v15_to_v14(c.encode_state(), c.view()), sea_tail(c.view())), characters_tail(c.view()))), leaders_tail(c.view())), 1 + c.view().countries.size() * (c.view().countries.size() * 4 + 12) + 8));
     SIM_CHECK(old.ok());
     for (int i = 0; i < 6; ++i) SIM_CHECK(next_season(c));
     (void)c.diplomacy_order("send_gift", kLucania);
@@ -4216,6 +4220,160 @@ SIM_TEST(own_stories_come_only_to_their_country) {
         }
     }
     SIM_CHECK(seen.size() >= 2);
+}
+
+namespace {
+// The slice with other numbers in its block "assault".
+std::string storm_slice(const std::string& name, const std::string& value) {
+    std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    const std::size_t block = text.find("\"assault\": {");
+    const std::size_t from = text.find("\"" + name + "\": ", block) + name.size() + 4;
+    text.replace(from, text.find_first_of(",\n", from) - from, value);
+    return text;
+}
+// Plays the turn up to a battle for a city; false when the turn has passed without one.
+bool until_storm(Campaign& c) {
+    answer_event(c);
+    if (!c.commit_orders().ok()) return false;
+    for (int guard = 0; guard < 500 && !c.finished() && c.stage() != SeasonStage::Planning; ++guard) {
+        if (c.battle_ready()) {
+            if (c.view().battle_city != 0) return true;
+            (void)c.let_generals_decide();
+            auto built = c.build_battle();
+            auto created = Battle::create(built.value().spec, built.value().plan_a, built.value().plan_b);
+            Battle battle = std::move(created.value());
+            battle.run();
+            if (!c.accept_battle(battle.result()).ok()) return false;
+        } else if (!c.advance_work().ok()) {
+            return false;
+        }
+    }
+    return false;
+}
+// The report of a storm that has ended this way.
+BattleResult storm_result(const CampaignBattle& b, int winner, int left_a, int left_b) {
+    BattleResult r;
+    r.winner = winner;
+    for (const RegimentSpec& s : b.spec.regiments) {
+        RegimentOutcome o;
+        o.token = s.token;
+        o.side = s.side;
+        o.initial_men = s.men;
+        o.remaining = s.men * (s.side == Side::A ? left_a : left_b) / 100;
+        o.dead = o.initial_men - o.remaining;
+        o.status = static_cast<int>(s.side) == winner || winner == 1 ? UnitOutcome::Active : UnitOutcome::Routed;
+        r.outcomes.push_back(o);
+    }
+    return r;
+}
+// Rome under the walls of a Samnite city with ladders ready; 0 when it has not come to that.
+std::uint32_t before_the_walls(Campaign& c) {
+    for (int i = 0; i < 12; ++i) {
+        const CampaignView v = c.view();
+        for (const CampaignProvinceView& p : v.provinces) if (p.can_storm) return p.id;
+        for (const CampaignArmyView& a : v.armies) {
+            if (a.country != kRome || !a.alive) continue;
+            for (std::uint32_t n : v.provinces[a.province - 1].neighbors) {
+                if (v.provinces[n - 1].controller == kSamnium && c.set_order(a.id, {n}, true, 0).ok()) break;
+            }
+        }
+        if (!next_season(c)) return 0;
+    }
+    return 0;
+}
+}  // namespace
+
+SIM_TEST(storm_takes_a_city_or_leaves_the_siege) {
+    auto created = Campaign::create(storm_slice("ai_ratio", "0"), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    SIM_CHECK_EQ(c.storm_city(1, true).error().key, std::string("cannot_storm"));
+    const std::uint32_t city = before_the_walls(c);
+    SIM_CHECK(city != 0);
+    if (city == 0) return;
+    const CampaignProvinceView was = c.view().provinces[city - 1];
+    SIM_CHECK(was.works >= 1 && was.works_by == kRome && !was.garrison.empty());
+    SIM_CHECK(c.storm_city(city, true).ok());
+    SIM_CHECK(c.view().provinces[city - 1].storm);
+    SIM_CHECK(until_storm(c));
+    SIM_CHECK_EQ(c.view().battle_city, city);
+    SIM_CHECK(c.battle_involves_player());
+    auto built = c.build_battle();
+    SIM_CHECK(built.ok());
+    if (!built.ok()) return;
+    const CampaignBattle& b = built.value();
+    SIM_CHECK(b.spec.field.wall.enabled && b.spec.field.wall.ram && b.spec.field.wall.ladders);
+    SIM_CHECK_EQ(b.player_side, 0);
+    SIM_CHECK_EQ(b.plan_b.regiments.size(), was.garrison.size());
+    SIM_CHECK(Battle::create(b.spec, b.plan_a, b.plan_b).ok());
+    // The save made before the storm leads to the same battle.
+    auto loaded = Campaign::decode_state(storm_slice("ai_ratio", "0"), 42, {}, c.encode_state());
+    SIM_CHECK(loaded.ok());
+    if (!loaded.ok()) return;
+    SIM_CHECK_EQ(loaded.value().view().checksum, c.view().checksum);
+    SIM_CHECK_EQ(loaded.value().build_battle().value().spec.regiments.size(), b.spec.regiments.size());
+
+    // Won: the city is ours at once.
+    SIM_CHECK(c.accept_battle(storm_result(b, 0, 80, 20)).ok());
+    CampaignView v = c.view();
+    SIM_CHECK_EQ(v.provinces[city - 1].controller, kRome);
+    SIM_CHECK_EQ(v.provinces[city - 1].works, 0);
+    SIM_CHECK(v.provinces[city - 1].population < was.population);
+    SIM_CHECK(logged(v, "assault:"));
+    SIM_CHECK(finish_season(c));
+    SIM_CHECK_EQ(c.view().provinces[city - 1].controller, kRome);
+
+    // Beaten off: the city takes heart, the army that has kept together stays, a broken one goes.
+    Campaign broken = std::move(loaded.value().clone().value());
+    Campaign& d = loaded.value();
+    SIM_CHECK(d.accept_battle(storm_result(b, 1, 70, 50)).ok());
+    v = d.view();
+    SIM_CHECK_EQ(v.provinces[city - 1].controller, was.controller);
+    SIM_CHECK(v.provinces[city - 1].resilience >= was.resilience);
+    int here = 0;
+    for (const CampaignArmyView& a : v.armies) here += a.country == kRome && a.alive && a.province == city ? 1 : 0;
+    SIM_CHECK(here > 0);
+    std::int32_t men = 0, men_was = 0;
+    for (const CampaignRegimentView& r : v.provinces[city - 1].garrison) men += r.men;
+    for (const CampaignRegimentView& r : was.garrison) men_was += r.men;
+    SIM_CHECK(men < men_was);  // the fallen are missed at the next storm
+    SIM_CHECK(broken.accept_battle(storm_result(b, 1, 15, 90)).ok());
+    for (const CampaignArmyView& a : broken.view().armies) SIM_CHECK(a.country != kRome || !a.alive || a.province != city);
+}
+
+SIM_TEST(the_ai_storms_a_city_of_the_player) {
+    auto created = Campaign::create(storm_slice("ai_ratio", "1"), 54);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    bool came = false;
+    for (int i = 0; i < 30 && !came && !c.finished(); ++i) came = until_storm(c);
+    SIM_CHECK(came);
+    if (!came) return;
+    const CampaignView v = c.view();
+    SIM_CHECK_EQ(v.provinces[v.battle_city - 1].controller, kRome);
+    auto built = c.build_battle();
+    SIM_CHECK(built.ok());
+    if (!built.ok()) return;
+    SIM_CHECK_EQ(built.value().player_side, 1);
+    SIM_CHECK_EQ(built.value().player_regiments.size(), v.provinces[v.battle_city - 1].garrison.size());
+    // The player commands the citizens as any other regiment.
+    const RegimentPlan& first = built.value().plan_b.regiments.front();
+    SIM_CHECK(c.set_battle_plan(std::to_string(first.token) + " 200000 186000 0 hold 0 - 0 -").ok());
+    auto moved = c.build_battle();
+    SIM_CHECK(moved.ok() && moved.value().plan_b.regiments.front().pos.x == 200000);
+    SIM_CHECK(finish_season(c));
+}
+
+SIM_TEST(storm_scenario_errors_are_reported) {
+    auto fails = [](const std::string& name, const std::string& value, const std::string& key) {
+        auto c = Campaign::create(storm_slice(name, value), 42);
+        SIM_CHECK(!c.ok() && c.error().key == key);
+    };
+    fails("foot", "\"base:giants\"", "unknown_unit");
+    fails("missiles", "\"base:light_cavalry\"", "cannot_man_a_wall");
+    fails("most", "40", "out_of_range");
 }
 
 SIM_TEST(sea_and_schism_scenario_errors_are_reported) {

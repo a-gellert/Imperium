@@ -871,6 +871,7 @@ Status Campaign::advance_work() {
         case SeasonStage::March:
             return s.step_march();
         case SeasonStage::Siege:
+            if (s.begin_assault()) return Status::success();  // one storm after another, then the count of the sieges
             s.run_siege();
             s.stage = SeasonStage::Budget;
             return Status::success();
@@ -937,6 +938,8 @@ CampaignView Campaign::Impl::build_view() const {
     static const char* const kStances[] = {"standard", "attack", "hold", "flank", "generals"};
     v.battle_stance = kStances[battle_stance <= 4 ? battle_stance : 0];
     v.battle_orders = !battle_plan.empty();
+    v.assaults = assault.enabled;
+    v.battle_city = !pending_encounters.empty() && is_assault(pending_encounters.front()) ? pending_encounters.front().area + 1 : 0;
     v.season = season;
     v.seasons_total = seasons_total;
     {
@@ -1169,6 +1172,16 @@ CampaignView Campaign::Impl::build_view() const {
                     }
                 }
             }
+        }
+        if (assault.enabled) {
+            for (const CampaignRegimentState& r : garrison_of(p)) {
+                const CampaignUnitType* u = unit(r.unit_key);
+                pv.garrison.push_back(CampaignRegimentView{r.id, r.unit_key, r.men, u ? u->men : 0, r.experience});
+            }
+            pv.works = p.works;
+            pv.works_by = p.works_by;
+            pv.can_storm = may_storm(player_country, p);
+            pv.storm = p.storm;
         }
         v.provinces.push_back(std::move(pv));
     }
@@ -1500,6 +1513,16 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
     if (!battle_plan.empty()) {
         u32(0x504c414eU);
         str(battle_plan);
+    }
+    if (assault.enabled) {
+        u32(0x53544f52U);
+        for (const CampaignProvinceState& p : provinces) {
+            i32(p.works);
+            u32(p.works_by);
+            i32(p.garrison_pct);
+            boolean(p.storm);
+            boolean(p.stormed);
+        }
     }
     if (realm.enabled) {
         u32(0x5245414cU);

@@ -82,6 +82,18 @@ function M.defence(p)
 		note = T("cl.why.defence.note", "A besieging army of 2 regiments takes away 1 every turn, of 4 regiments 2, a great army with engines more. At 0 the city falls. Without a siege it recovers by 1.") }
 end
 
+function M.garrison(p)
+	local rows = {}
+	for _, r in ipairs(p.garrison or {}) do rows[#rows + 1] = { fmt.unit(r.unit_key), string.format("%d/%d", r.men, r.max_men) } end
+	return { title = T("cl.siege.garrison", "Garrison"), rows = rows,
+		note = T("cl.siege.garrison.note", "Citizens who take up arms when the city is stormed. A great city and great walls have more of them; losses are made good in peace. An army in the city fights in the field first.") }
+end
+
+function M.works(p)
+	return { title = T("cl.siege.works", "Siege works"),
+		note = T("cl.siege.works.note", "Every turn of the siege adds something: first a ram and ladders, then a tower, then a second one. Engineers and ballistae work twice as fast. You can storm at once, wait for the towers or starve the city out. A failed assault costs the towers and gives the city 1 defence.") }
+end
+
 -- `power` is the forecast of the screen, the core fights the real battle.
 function M.strength(a, men, power)
 	local arms = a.supplied and power or power / 0.8

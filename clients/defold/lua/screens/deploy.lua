@@ -10,6 +10,7 @@ local fmt = require("lua.ui.fmt")
 local drill = require("lua.screens.drill")
 local hand = require("lua.screens.hand")
 local sounds = require("lua.sounds")
+local siege = require("lua.screens.siege")
 
 local M = {}
 
@@ -35,6 +36,7 @@ local ROUTED = { advance = true, raid = true }                                  
 M.ORDER_ICON = ORDER_ICON
 function M.arm(unit_type) return ARM[unit_type] or "foot" end
 drill.know(M.arm)
+siege.arm = M.arm
 M.k = 1  -- thickness of the lines at the present distance of the camera (S.ui)
 local CONDITIONS = { "near60", "line", "ally", "t30", "t60" }
 local RANKS = { { 1, "wide" }, { 0, "normal" }, { 2, "deep" } }
@@ -85,7 +87,8 @@ local function encode(plan)
 		local reserve = r.order == "reserve"
 		local focus = (AIMED[r.order] or r.order == "screen") and r.focus or 0
 		local ahead = plan.player_side == 0 and 90000 or 270000
-		out[#out + 1] = string.format("%d %d %d %d %s %d %s %d %s", r.token, r.x, r.y, r.ranks, r.order, reserve and 0 or r.delay,
+		-- "%d" of the web build holds 32 bits with a sign, the tokens of a garrison do not fit
+		out[#out + 1] = string.format("%.0f %d %d %d %s %d %s %.0f %s", r.token, r.x, r.y, r.ranks, r.order, reserve and 0 or r.delay,
 			reserve and r.condition or "-", focus, #points > 0 and table.concat(points, "/") or "-") .. (r.heading ~= ahead and " " .. r.heading or "")
 	end
 	return table.concat(out, ";")
@@ -147,17 +150,30 @@ local function ground(S, r)
 	return { x = r.x, y = r.y, hw = hw, hd = hd, face = r.heading }
 end
 
+-- The lower and the upper edge of the player's zone: a strip of the field, or the whole city.
+function M.zone(p)
+	if p.player_side == 0 then return 0, p.depth end
+	if p.wall_y then return p.wall_y - 4000, p.height end
+	return p.height - p.depth, p.height
+end
+
 -- Keeps a regiment inside the zone of its side.
 local function clamp_place(S, r, x, y)
 	local p = S.plan
 	local hw, hd = extent(S, r)
 	hw, hd = drill.reach(hw, hd, r.heading)
 	hw, hd = math.ceil(hw), math.ceil(hd)
-	local y0 = p.player_side == 0 and 0 or p.height - p.depth
+	local low, high = M.zone(p)
 	local function snap(v, low, high)
 		return math.max(math.ceil(low / GRID) * GRID, math.min(math.floor(high / GRID) * GRID, math.floor(v / GRID + 0.5) * GRID))
 	end
-	return snap(x, hw, p.width - hw), snap(y, y0 + hd, y0 + p.depth - hd)
+	if p.wall_y and p.player_side == 1 then
+		-- the city: on the wall or behind it
+		local _, at, up = siege.stand(S, M.arm(S.ctx.types[r.token]), x, math.max(y, p.wall_y), hd)
+		if up then return snap(x, hw, p.width - hw), p.wall_y end
+		return snap(x, hw, p.width - hw), snap(at, p.wall_y + 4000 + hd, high - hd)
+	end
+	return snap(x, hw, p.width - hw), snap(y, low + hd, high - hd)
 end
 
 -- The regiment of the plan that stands in the way, or true for one of an ally.
@@ -311,8 +327,8 @@ local function answer_question(S, token)
 end
 
 local function in_zone(S, y)
-	local p = S.plan
-	return p.player_side == 0 and y < p.depth or p.player_side == 1 and y > p.height - p.depth
+	local low, high = M.zone(S.plan)
+	return y > low and y < high
 end
 
 function HAND.point(S, h, double)
@@ -358,7 +374,8 @@ function HAND.point(S, h, double)
 		if #sel.waypoints >= MAX_POINTS * 2 then return end
 		edit(S, function(regiments)
 			local w = regiments[S.sel].waypoints
-			w[#w + 1], w[#w + 2] = math.floor(h.mx), math.floor(h.my)
+			local what, at = siege.meaning(S, M.arm(S.ctx.types[S.sel]), h.mx, h.my)
+			w[#w + 1], w[#w + 2] = math.floor(at or h.mx), math.floor(what and siege.WALL_Y or h.my)
 		end)
 		return
 	else
@@ -438,6 +455,11 @@ end
 
 M.arrow, M.outline = arrow, outline
 
+local function near_target(S)
+	if siege.storms(S) then return T("cl.deploy.target.wall", "Target: the way into the city ahead") end
+	return T("cl.deploy.target.near", "Target: the nearest enemy")
+end
+
 local function nearest_enemy(S, x, y)
 	local best, dist
 	for _, u in ipairs(S.order) do
@@ -463,9 +485,9 @@ function M.draw(S)
 	S.marks = kit.group(S.plan_root, 0, 0)
 	S.marks_top = kit.group(S.label_root, 0, 0)
 	local p = S.plan
-	local y0 = p.player_side == 0 and 0 or p.height - p.depth
-	local ax, ay = S.to_px(0, y0)
-	local bx, by = S.to_px(p.width, y0 + p.depth)
+	local low, high = M.zone(p)
+	local ax, ay = S.to_px(0, low)
+	local bx, by = S.to_px(p.width, high)
 	local cx, cy, w, h = (ax + bx) / 2, (ay + by) / 2, math.abs(bx - ax), math.abs(by - ay)
 	kit.box({ parent = S.marks, x = cx, y = cy, w = w, h = h, image = "white", color = theme.rgb(255, 214, 120, 0.12) })
 	segment(S.marks, cx - w / 2, cy + h / 2, cx + w / 2, cy + h / 2, theme.rgb(255, 226, 150, 0.75), 2)
@@ -482,7 +504,11 @@ function M.draw(S)
 					kit.box({ parent = S.marks_top, x = x, y = y, w = (chosen and 13 or 9) * M.k, h = (chosen and 13 or 9) * M.k, image = "circle", color = color })
 				end
 				local foe = r.focus ~= 0 and S.units[r.focus] or nil
+				local wall_x = #r.waypoints == 0 and siege.ahead(S, p.regiments, r)
 				if foe then pts[#pts + 1] = { foe.x, foe.y }
+				elseif wall_x then
+					local x, y = S.to_px(wall_x, siege.WALL_Y - 12000)
+					pts[#pts + 1] = { x, y }
 				elseif #r.waypoints == 0 then
 					-- it will go for the nearest enemy: only show the way it sets out
 					local e = nearest_enemy(S, u.x, u.y)
@@ -551,6 +577,34 @@ local function caption(P, x, y, text)
 end
 
 M.caption = caption
+
+-- Buttons for the places of the wall: which of them the regiments of the list can go for. `tell(token, x)`
+-- gives the order to one of them, `done()` ends it.
+local PLACES = {
+	{ "gate", "To the gate", { foot = true, beast = true } },
+	{ "wall", "Up the wall", { foot = true } },
+	{ "breach", "Break the wall", { engine = true } },
+}
+function M.wall_row(S, list, tell, done)
+	local out = {}
+	for _, k in ipairs(PLACES) do
+		local what, able, on = k[1], {}, true
+		for _, r in ipairs(list) do
+			local arm, n = M.arm(S.ctx.types[r.token]), #r.waypoints
+			if k[3][arm] and S.units[r.token] then
+				able[#able + 1] = r
+				on = on and n > 0 and siege.meaning(S, arm, r.waypoints[n - 1], r.waypoints[n]) == what
+			end
+		end
+		if #able > 0 then
+			out[#out + 1] = { T("cl.siege.to_" .. what, k[2]), on, function()
+				for _, r in ipairs(able) do tell(r.token, siege.point(S, M.arm(S.ctx.types[r.token]), what, S.units[r.token].mx)) end
+				if done then done() end
+			end }
+		end
+	end
+	return #out > 0 and out or nil
+end
 
 -- Several are picked: what they can all be told together.
 local function company_card(S, P, x, y, w)
@@ -672,9 +726,9 @@ local function regiment_card(S, P, r, x, y, w)
 	end
 	if AIMED[r.order] and not ROUTED[r.order] then
 		y = paragraph(P, x, y + 10, w, T("cl.order." .. r.order .. ".desc", ""), nil, 0.88) - 16
-		y = paragraph(P, x, y, w, r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or T("cl.deploy.target.near", "Target: the nearest enemy"), theme.ink, 0.95) - 16
+		y = paragraph(P, x, y, w, r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or near_target(S), theme.ink, 0.95) - 16
 	elseif ROUTED[r.order] then
-		local target = r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or T("cl.deploy.target.near", "Target: the nearest enemy")
+		local target = r.focus ~= 0 and F("cl.deploy.target", "Target: %s", unit_name(S, r.focus)) or near_target(S)
 		local side = function(to_right)
 			return function()
 				edit(S, function(own, plan)
@@ -687,7 +741,12 @@ local function regiment_card(S, P, r, x, y, w)
 				end)
 			end
 		end
-		y = row(P, x, y - 2, w, {
+		y = row(P, x, y - 2, w, siege.on(S) and M.wall_row(S, { r }, function(_, at)
+			edit(S, function(own)
+				local o = own[token]
+				o.order, o.focus, o.waypoints = "advance", 0, { math.floor(at), siege.WALL_Y }
+			end)
+		end) or {
 			{ T("cl.deploy.round.left", "Round left"), false, side(false) },
 			{ T("cl.deploy.round.right", "Round right"), false, side(true) },
 			{ T("cl.deploy.route.clear", "Straight on"), #r.waypoints == 0, function() edit(S, function(own) own[token].waypoints = {} end) end },
@@ -730,12 +789,19 @@ function M.panel(S, P, x, y, w)
 	y = caption(P, x, y, T("cl.stance.title", "Tactic"))
 	local list = {}
 	for _, st in ipairs(STANCES) do
-		if st ~= "generals" or S.plan.enemy_array ~= "" then
+		if (st ~= "generals" or S.plan.enemy_array ~= "") and (st == "standard" or st == "generals" or not S.siege) then
 			list[#list + 1] = { T("cl.stance." .. st, st), S.stance == st and not S.own_plan, function() M.set_stance(S, st) end }
 		end
 	end
 	y = row(P, x, y, w, list, 2)
-	y = paragraph(P, x, y + 10, w, S.own_plan and T("cl.stance.own", "Your own plan. A tactic above would replace it.") or T("cl.stance." .. S.stance .. ".desc", ""), nil, 0.88) - 16
+	local about = T("cl.stance." .. S.stance .. ".desc", "")
+	if S.siege and S.stance == "standard" then
+		about = siege.storms(S) and T("cl.siege.plan_storm", "Marksmen ahead, the best regiment with the ram, the others with ladders.") or T("cl.siege.plan_city", "Marksmen and half of the foot on the wall, the others behind the gate.")
+	end
+	y = paragraph(P, x, y + 10, w, S.own_plan and T("cl.stance.own", "Your own plan. A tactic above would replace it.") or about, nil, 0.88) - 16
+	if S.siege and not foe then
+		y = paragraph(P, x, y, w, siege.storms(S) and T("cl.siege.goal_storm", "Hold the square for 30 seconds and the city is yours.") or T("cl.siege.goal_city", "Do not let the enemy hold the square for 30 seconds."), theme.ink, 0.92) - 16
+	end
 	if not foe then paragraph(P, x, y, w, fmt.by_hand("cl.deploy.hint", "Drag a regiment to move it. Click it to give it its own order."), theme.gold_soft, 0.92) end
 end
 

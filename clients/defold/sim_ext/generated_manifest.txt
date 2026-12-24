@@ -21,6 +21,7 @@ generated_campaign_laws.cpp
 generated_campaign_leaders.cpp
 generated_campaign_naval.cpp
 generated_campaign_schism.cpp
+generated_campaign_assault.cpp
 generated_campaign_diplomacy.cpp
 generated_campaign_io.cpp
 generated_session.cpp

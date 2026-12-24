@@ -55,6 +55,48 @@ images {
 images {
   image: "/assets/battle/soldier_ballista.png"
 }
+images {
+  image: "/assets/battle/wall_whole.png"
+}
+images {
+  image: "/assets/battle/wall_gate.png"
+}
+images {
+  image: "/assets/battle/wall_open.png"
+}
+images {
+  image: "/assets/battle/wall_breach.png"
+}
+images {
+  image: "/assets/battle/house_long.png"
+}
+images {
+  image: "/assets/battle/house_small.png"
+}
+images {
+  image: "/assets/battle/house_court.png"
+}
+images {
+  image: "/assets/battle/house_temple.png"
+}
+images {
+  image: "/assets/battle/siege_ram.png"
+}
+images {
+  image: "/assets/battle/siege_tower.png"
+}
+images {
+  image: "/assets/battle/siege_ladder.png"
+}
+images {
+  image: "/assets/battle/wall_tower.png"
+}
+images {
+  image: "/assets/battle/city_ground.png"
+}
+images {
+  image: "/assets/battle/city_square.png"
+}
 margin: 2
 extrude_borders: 2
 inner_padding: 0

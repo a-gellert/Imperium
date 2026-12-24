@@ -155,6 +155,15 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         }
         Status st = ctx.campaign.set_order(army_id, path, siege, priority);
         if (!st.ok()) return st;
+    } else if (env.kind == "storm_city") {
+        if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
+        const std::string* p_city = payload_of("province");
+        const std::string* p_on = payload_of("on");
+        std::uint32_t city = 0;
+        if (!p_city || !parse_u32_text(*p_city, city)) return Status::err(make_err(ErrorCode::InvalidArgument, "province", "invalid_province_id", ""));
+        if (!p_on || (*p_on != "0" && *p_on != "1")) return Status::err(make_err(ErrorCode::InvalidArgument, "on", "expected_bool", p_on ? *p_on : ""));
+        Status st = ctx.campaign.storm_city(city, *p_on == "1");
+        if (!st.ok()) return st;
     } else if (env.kind == "choose_event") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         const std::string* p_choice = payload_of("choice");
@@ -509,7 +518,8 @@ struct Session::Impl {
         auto created = tactics::Battle::create(cb.spec, cb.plan_a, cb.plan_b);
         if (!created.ok()) return foundation::Status::err(created.error());
         campaign_battle_max_ticks = cb.spec.max_ticks;
-        plan_view = BattlePlanView{cb.player_side, cb.enemy_array, cb.spec.field, {}};
+        plan_view = BattlePlanView{cb.player_side, cb.enemy_array, cb.spec.field, {}, {}};
+        for (const tactics::RegimentSpec& rs : cb.spec.regiments) if (rs.siege_tower) plan_view.siege_towers.push_back(rs.token);
         for (const tactics::RegimentPlan& rp : (cb.player_side == 1 ? cb.plan_b : cb.plan_a).regiments) {
             if (std::find(cb.player_regiments.begin(), cb.player_regiments.end(), rp.token) != cb.player_regiments.end()) {
                 plan_view.regiments.push_back(rp);

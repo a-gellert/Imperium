@@ -182,6 +182,9 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_setfield(L, -2, "winner_country");
     push_string_field(L, "end_reason", cv.end_reason);
     push_string_field(L, "battle_stance", cv.battle_stance);
+    lua_pushboolean(L, cv.assaults ? 1 : 0);
+    lua_setfield(L, -2, "assaults");
+    push_int_field(L, "battle_city", cv.battle_city);
     lua_pushboolean(L, cv.battle_orders ? 1 : 0);
     lua_setfield(L, -2, "battle_orders");
     lua_pushinteger(L, static_cast<lua_Integer>(cv.season));
@@ -478,6 +481,26 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         }
         lua_setfield(L, -2, "loyalty_parts");
         push_string_list(L, "troops", p.troops);
+        if (cv.assaults) {
+            lua_newtable(L);
+            for (std::size_t k = 0; k < p.garrison.size(); ++k) {
+                const sim::imperium::CampaignRegimentView& r = p.garrison[k];
+                lua_newtable(L);
+                push_int_field(L, "id", r.id);
+                push_string_field(L, "unit_key", r.unit_key);
+                push_int_field(L, "men", r.men);
+                push_int_field(L, "max_men", r.max_men);
+                push_int_field(L, "experience", r.experience);
+                lua_rawseti(L, -2, static_cast<int>(k + 1));
+            }
+            lua_setfield(L, -2, "garrison");
+            push_int_field(L, "works", p.works);
+            push_int_field(L, "works_by", p.works_by);
+            lua_pushboolean(L, p.can_storm ? 1 : 0);
+            lua_setfield(L, -2, "can_storm");
+            lua_pushboolean(L, p.storm ? 1 : 0);
+            lua_setfield(L, -2, "storm");
+        }
         lua_newtable(L);
         for (std::size_t n = 0; n < p.neighbors.size(); ++n) {
             lua_pushinteger(L, static_cast<lua_Integer>(p.neighbors[n]));
@@ -1021,7 +1044,9 @@ int l_advance(lua_State* L) {
 }
 
 // Returns a flat array: { tick, finished, count, token, x_mm, y_mm, heading_mdeg,
-//   formation + 4 * ranks, side, status, men, morale_milli, flags, ... } with 10 values per item.
+//   formation + 4 * ranks, side, status, men, morale_milli, flags, ... } with 10 values per item. A storm of a
+// city adds six more: what is left of the wall in per cent (five sections, the gate is the third) and of the
+// time the square has been held.
 int l_write_frame(lua_State* L) {
     sim::imperium::Session* s = get_session(L, 1);
     if (!s) return push_error(L, "INVALID_REFERENCE", "handle", "unknown_handle", "");
@@ -1058,6 +1083,14 @@ int l_write_frame(lua_State* L) {
         lua_pushinteger(L, static_cast<lua_Integer>(it.flags));
         lua_rawseti(L, -2, n++);
     }
+    if (frame.wall.enabled) {
+        for (std::int32_t part : frame.wall.sections) {
+            lua_pushinteger(L, part);
+            lua_rawseti(L, -2, n++);
+        }
+        lua_pushinteger(L, frame.wall.square);
+        lua_rawseti(L, -2, n++);
+    }
     return 1;
 }
 
@@ -1076,6 +1109,16 @@ int l_battle_plan(lua_State* L) {
     push_int_field(L, "width", v.field.width_mm);
     push_int_field(L, "height", v.field.height_mm);
     push_int_field(L, "depth", v.field.deployment_depth_mm);
+    if (v.field.wall.enabled) {
+        push_int_field(L, "wall_y", v.field.wall.y_mm);
+        push_int_field(L, "square_y", v.field.wall.square_y_mm);
+        lua_newtable(L);
+        for (std::size_t k = 0; k < v.siege_towers.size(); ++k) {
+            lua_pushnumber(L, static_cast<lua_Number>(v.siege_towers[k]));
+            lua_rawseti(L, -2, static_cast<int>(k + 1));
+        }
+        lua_setfield(L, -2, "siege_towers");
+    }
     lua_newtable(L);
     int n = 1;
     for (const sim::tactics::RegimentPlan& rp : v.regiments) {

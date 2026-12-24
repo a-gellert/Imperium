@@ -45,10 +45,10 @@
   и дипломатии проверяются на копии состояния с прежними черновиками и применяются (списание,
   очереди, договоры, войны, мир) в P2; `view()` показывает проекцию черновиков, отмена постройки/
   найма до P2 бесплатна, неприменимый в P2 черновик пропускается с `draft_cancelled`; ИИ-развитие
-  также в P2. Снимок состояния v14 (читает v2–v13, хранит флоты, права прохода, следы расколов, характеры держав, черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
+  также в P2. Снимок состояния v15 (читает v2–v14, хранит осадные работы и гарнизоны, флоты, права прохода, следы расколов, характеры держав, черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Для seed 42 после первого сезона
-  получаем `0xfc8b0588b70c86a2`, после восьмого — `0xa6a1d784c9eff7d5`, в конце — `0x1e65ea490e5cf456`. Эталоны
+  получаем `0x414310a88f270774`, после восьмого — `0xcac14b1eb7088543`, в конце — `0x1da5ef1ee67d5fc5`. Эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -167,13 +167,13 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x1e65ea490e5cf456), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x1da5ef1ee67d5fc5), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
 out\dev\simulator.exe --load out\slice.bin --seasons 8
 
-# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0x1eb72aadc051f6cb); равновесие держав
+# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0x2b26011b5f42bf53); равновесие держав
 out\dev\simulator.exe --scenario greece --seed 42 --seasons 60
 node tools\balance\balance.js --scenario greece --seeds 48 --rome merchant
 
@@ -276,6 +276,7 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
 - Флот больших кампаний — блок `naval` (проливы, цена и предел эскадр, народы и реформы мореходов, блокада, набег); окно «Держава» →
   «Флот». Раскол державы — `politics.schism`, флаги мятежников — страны с `reserve`. Своё событие державы — `countries`, `once`,
   `with` у события. Код — `campaign_naval.cpp`, `campaign_schism.cpp`, `campaign_diplomacy.cpp`.
+- Штурм городов — блок `assault` (гарнизон из жителей, прочность ворот и стен, башни, когда штурмует ИИ). Правила и границы — [SIEGES.md](docs/SIEGES.md).
 
 ## Моды
 
@@ -341,5 +342,5 @@ tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, sim
 clients/defold/ Клиент Defold: main/ (hud.gui + hud.gui_script — приложение), lua/screens/ (menu, campaign, battle, fleet…; бой: camera, hand — жесты, drill — построения, cards, deploy, command),
                 lua/ui/ (theme, kit, pages, fmt), lua/ (gateway, store, l10n, chronicle, mods, json_tree), assets/ (арт и атласы),
                 fonts/ (Source Sans Pro + OFL), sim_ext/ (нативное расширение), data/ (сценарии, maps/, locales/)
-docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, SIEGES.md (предложение), screenshots/
+docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, SIEGES.md (осады и штурм), screenshots/
 ```

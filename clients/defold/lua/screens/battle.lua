@@ -19,6 +19,7 @@ local cards = require("lua.screens.cards")
 local hand = require("lua.screens.hand")
 local drill = require("lua.screens.drill")
 local sounds = require("lua.sounds")
+local siege = require("lua.screens.siege")
 
 local M = {}
 
@@ -168,6 +169,8 @@ function M.new(app)
 		return mx, my, px, py
 	end
 	-- the regiment in hand follows the pointer
+	S.puff = function(...) return M.dust(S, ...) end
+	S.shoot = function(...) return M.missile(S, ...) end
 	S.place = function()
 		for _, d in ipairs(S.drag or {}) do
 			local u = S.units[d.token]
@@ -226,7 +229,8 @@ function M.layout(S)
 		local z = v.w / PX
 		-- the cards have a row of their own between the field and the orders, large enough for a finger
 		local row = S.ctx and S.ctx.kind == "campaign" and cards.H * t * 1.5 or 0
-		local low = top - 640 * z - row
+		-- a tablet is not as tall as a phone: there the field gives way, or the orders become unreadable
+		local low = math.max(top - 640 * z - row, v.y0 + (top - v.y0) * 0.48)
 		local s = math.min((low - v.y0) / (PH + 24), v.w / (PW + 16))
 		for _, g in ipairs({ S.g_side, S.panel_dyn }) do kit.anchor(g, PX + PW / 2, PY + PH / 2 + 4, 640, (v.y0 + low) / 2, s) end
 		S.bar_bottom = top
@@ -291,6 +295,7 @@ end
 
 local function clear_units(S)
 	sprites.clear()
+	siege.wipe(S)
 	for _, u in pairs(S.units or {}) do
 		if u.mark_node then gui.cancel_animations(u.mark_node) end
 	end
@@ -356,6 +361,7 @@ local function reset(S, ctx)
 	M.layout(S)
 	S.plan, S.own_plan, S.sel, S.asks, S.look, S.drag, S.held, S.notice = nil, nil, nil, nil, nil, nil, nil, nil
 	clear_units(S)
+	S.siege = nil
 	deploy.draw(S)
 	M.close_modal(S)
 end
@@ -441,6 +447,11 @@ function M.open_campaign(S, cv, on_done)
 	for _, a in ipairs(cv.armies or {}) do
 		for _, r in ipairs(a.regiments or {}) do men_before[r.id] = r.men end
 	end
+	-- citizens under arms are no army of the map
+	local city = (cv.battle_city or 0) > 0 and (cv.provinces or {})[cv.battle_city] or nil
+	for _, r in ipairs(city and city.garrison or {}) do
+		reg_country[r.id], reg_type[r.id], reg_exp[r.id], men_before[r.id] = city.controller, fmt.unit_suffix(r.unit_key), r.experience, r.men
+	end
 	reset(S, { kind = "campaign", types = reg_type, colors = {}, keys = {}, exp = reg_exp, on_done = on_done, sides = { [0] = {}, [1] = {} } })
 	S.initial = men_before
 	draw_rivers(S, nil)
@@ -458,7 +469,7 @@ function M.open_campaign(S, cv, on_done)
 			j = j + 10
 		end
 		-- the whole field while the army is drawn up, closer once the orders are given
-		if not S.plan then fit_camera(S, flat) end
+		if not S.plan and not city then fit_camera(S, flat) end
 		local idx = 4
 		for _ = 1, flat[3] do
 			local token, side = flat[idx], flat[idx + 5]
@@ -482,15 +493,23 @@ function M.open_campaign(S, cv, on_done)
 	end
 	S.ctx.title = F("cl.battle.vs", "%s vs %s", S.ctx.sides[0].name, S.ctx.sides[1].name)
 	-- the defender's army stands in the province the battle is about
-	local where
+	local where = city
 	for _, a in ipairs(cv.armies or {}) do
 		for _, r in ipairs(a.regiments or {}) do
 			if flat and not where and r.id == defender then where = (cv.provinces or {})[a.province] end
 		end
 	end
-	if where then S.ctx.title = S.ctx.title .. " · " .. fmt.province(where) .. ", " .. fmt.terrain(where.terrain) end
+	if city then
+		S.ctx.title = F("cl.siege.title", "%s storm %s", S.ctx.sides[0].name, fmt.province(city)) .. " · " .. S.ctx.sides[1].name
+	elseif where then
+		S.ctx.title = S.ctx.title .. " · " .. fmt.province(where) .. ", " .. fmt.terrain(where.terrain)
+	end
 	set_landscape(S, where, cv.season_name)
 	S.refresh()
+	if S.siege and city then
+		S.siege.seed = city.id
+		print("SMOKE:SIEGE walls")
+	end
 	if S.plan then print(string.format("SMOKE:PLAN regiments=%d side=%d enemy=%s", #S.plan.regiments, S.plan.player_side, S.plan.enemy_array)) end
 	if S.view and S.view.phase == "report" then M.open_report(S) end
 end
@@ -527,7 +546,7 @@ function M.primary(S)
 			if submit(S, "commit_plan") then
 				S.plan, S.sel, S.asks, S.look, S.drag, S.held, S.notice = nil, nil, nil, nil, nil, nil, nil
 				local flat = S.gateway:frame()
-				if flat then fit_camera(S, flat, plan) end
+				if flat and not S.siege then fit_camera(S, flat, plan) end
 				clear_units(S)
 				sounds.play("horn_attack", { gain = 0.8 })
 				S.refresh()
@@ -657,6 +676,7 @@ function M.refresh_frame(S)
 		u.contact, u.moved = flags % 2 == 1, math.floor(flags / 2) % 2 == 1
 		u.charging, u.pushed = math.floor(flags / 4) % 2 == 1, math.floor(flags / 8) % 2 == 1
 		u.stepping_back = math.floor(flags / 256) % 2 == 1
+		siege.flags(u, flags)
 		if status == 1 and not u.routed then M.broke(S, u) end
 		u.routed = status == 1
 		local fights = S.view and S.view.phase == "fighting" and not u.routed
@@ -677,6 +697,7 @@ function M.refresh_frame(S)
 			end
 		end
 	end
+	siege.read(S, flat, idx)
 	S.totals = totals
 	S.finished_frame = finished == 1
 	M.refresh_clock(S)
@@ -712,6 +733,8 @@ local function missile(S, x0, y0, x1, y1, stone)
 	add_effect(S, { kind = "missile", it = it, t = 0, delay = rnd() * 0.45, dur = 0.35 + far / 300, stone = stone,
 		x0 = x0, y0 = y0, x1 = x1, y1 = y1, rise = far * (stone and 0.1 or 0.17), w0 = it.w, h0 = it.h })
 end
+
+M.dust, M.missile = dust, missile
 
 -- An arrow that has hit the ground stays in it for a while.
 local function stick(S, x, y, rot)
@@ -956,6 +979,7 @@ local function animate_unit(S, u, dt, active)
 			m.kx, m.ky = m.kx * fade, m.ky * fade
 			if m.kx * m.kx + m.ky * m.ky < 0.2 then m.kx, m.ky = nil, nil end
 		end
+		if S.siege then ty = siege.fence(S, u, ty) end
 		formation.step(u, m, tx, ty, z, dt, active)
 	end
 	formation.space(u, z, dt)
@@ -998,7 +1022,7 @@ local function animate_unit(S, u, dt, active)
 		end
 	end
 	local shot = MISSILES[u.type]
-	if shot and not u.contact and not u.stepping_back then
+	if shot and not u.contact and not u.stepping_back and not siege.is_shooting_at_wall(S, u) then
 		u.volley = u.volley - dt
 		if u.volley <= 0 then
 			u.volley = 1.1 + rnd() * 0.5
@@ -1119,7 +1143,8 @@ local function animate(S, dt)
 		u.aside = math.max(-70, math.min(70, (u.aside or 0) * 0.94 + push * 0.06))
 	end
 	for _, u in ipairs(S.order) do animate_unit(S, u, dt, fighting) end
-	animate_front(S, dt, S.view and S.view.phase == "fighting")
+	siege.animate(S, dt, fighting)
+	animate_front(S, dt, S.view and S.view.phase == "fighting" and not S.siege)
 	update_effects(S, dt)
 	for i = #S.fleeing, 1, -1 do
 		local m = S.fleeing[i]
@@ -1323,7 +1348,7 @@ function M.refresh_panel(S)
 	if v then
 		if v.phase == "planning" then caption, icon = T("cl.battle.confirm_plan", "Confirm the plan"), "check"
 		elseif v.phase == "resolving" then caption, style = T("cl.battle.marching", "Marching..."), "disabled"
-		elseif v.phase == "deployment" then caption = T("cl.battle.attack", "Attack!")
+		elseif v.phase == "deployment" then caption = siege.on(S) and not siege.storms(S) and T("cl.siege.begin", "To the walls!") or T("cl.battle.attack", "Attack!")
 		elseif v.phase == "fighting" then caption, style, icon = T("cl.battle.to_result", "To the result"), "normal", "hourglass"
 		elseif v.phase == "report" then caption, icon = T("cl.battle.results", "Results"), "glory"
 		elseif v.phase == "finished" then caption, icon = T("cl.battle.again", "Fight again"), "battle"

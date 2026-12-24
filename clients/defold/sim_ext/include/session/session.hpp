@@ -114,6 +114,7 @@ struct BattlePlanView {
     std::string enemy_array;
     tactics::FieldSpec field;
     std::vector<tactics::RegimentPlan> regiments;  // the player's own: place, ranks and orders
+    std::vector<std::uint64_t> siege_towers;       // regiments of both sides that go to the wall with a tower
 };
 
 class Session {

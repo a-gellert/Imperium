@@ -20,6 +20,7 @@ using foundation::Status;
 constexpr std::int32_t kTickMs = 50;
 constexpr std::int32_t kTicksPerSecond = 20;
 constexpr std::int32_t kMaxTicks = 4800;  // 240 s
+constexpr std::int32_t kMaxAssaultTicks = 7200;  // 360 s for a battle at a city wall
 constexpr std::int32_t kMaxRegimentsPerSide = 12;
 constexpr std::uint32_t kTacticsRulesVersion = 1;
 
@@ -88,11 +89,30 @@ struct RiverBarrier {
     bool allows(const math::Rect& r) const;
 };
 
+// A city to storm (extended rules only). Side B holds it: the wall runs across the whole field with a gate in
+// the middle section, a square lies behind it. The wall is no obstacle for missiles, only a cover.
+constexpr int kWallSections = 5;
+constexpr int kGateSection = 2;
+constexpr std::int64_t kGateHalfMm = 13000;      // a column of 16 m passes
+constexpr std::int32_t kSquareTicks = 600;       // the square held for 30 s: the city is taken
+struct WallSpec {
+    bool enabled = false;
+    std::int64_t y_mm = 160000;
+    std::int64_t half_thickness_mm = 4000;       // a regiment in line fits on it
+    std::int64_t gate_hp = 0;                    // work of the ram: men * 10 a tick, of bare hands a tenth of it
+    std::int64_t section_hp = 0;                 // men * shot power of the engines
+    bool ram = false;
+    bool ladders = false;
+    std::int64_t tower_power_milli = 0;          // archers in the towers of the city
+    std::int64_t square_y_mm = 208000;
+};
+
 struct FieldSpec {
     std::int64_t width_mm = 360000;
     std::int64_t height_mm = 240000;
     std::int64_t deployment_depth_mm = 60000;
     std::vector<RiverBarrier> rivers;
+    WallSpec wall;
 };
 
 struct VolleySpec {
@@ -123,6 +143,7 @@ struct RegimentSpec {
     std::int32_t discipline = 50;     // 0..100: how well it bears flank attacks, pushing and routs nearby
     std::int32_t stamina = 100;       // %: 200 tires half as fast
     std::int32_t agility = 100;       // % of the usual turning speed
+    bool siege_tower = false;         // storms a wall from a tower on wheels: slow on the way, a whole front on the wall
 };
 
 enum class OrderType : std::uint8_t {
@@ -264,13 +285,15 @@ enum class BattleEndReason : std::uint8_t {
     TimeoutDefender = 3,   // time expired, defender wins
     TimeoutMeeting = 4,    // time expired in a meeting engagement
     TimeoutAttacker = 5,   // extended rules: time expired, but the attacker has half as many men again in line
+    CityTaken = 6,         // the attacker has held the square of the city
 };
 
 struct BattleEvent {
     std::int32_t tick = 0;
     std::uint64_t token = 0;
     // breakthrough, reserve_activated, rout, destroyed, escaped, trample; extended rules: surrounded, broke_in,
-    // charge_home (a charge into the flank or the rear), cheer
+    // charge_home (a charge into the flank or the rear), cheer; at a wall: ladders, on_wall, gate_broken, breach
+    // (value = section), square (value = 1 entered)
     std::string kind;
     std::string detail;
     std::int64_t value = 0;
@@ -298,15 +321,24 @@ struct FrameItem {
     std::int32_t morale_milli = 0;
     // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back, bit 4: surrounded,
     // bit 5: still waits for its moment (a delay or a reserve), bit 6: an order is on its way to it,
-    // bit 7: shields together, bit 8: stepping back in formation
+    // bit 7: shields together, bit 8: stepping back in formation, bit 9: on the wall, bit 10: climbs,
+    // bit 11: breaks the gate, bit 12: has a siege tower, bit 13: passes through the gate or a breach
     std::uint32_t flags = 0;
     Ranks ranks = Ranks::Normal;
+};
+
+// What is left of the wall, in per cent; the gate stands in its own section.
+struct WallFrame {
+    bool enabled = false;
+    std::int32_t sections[kWallSections] = {100, 100, 100, 100, 100};
+    std::int32_t square = 0;  // how much of the time needed the attacker has held the square
 };
 
 struct Frame {
     std::int32_t tick = 0;
     bool finished = false;
     std::vector<FrameItem> items;
+    WallFrame wall;
 };
 
 class Battle {
