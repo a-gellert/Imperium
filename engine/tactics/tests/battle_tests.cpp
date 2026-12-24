@@ -753,6 +753,58 @@ SIM_TEST(rear_move_keeps_front_in_contact) {
     SIM_CHECK(std::abs(b.unit_view(0).y_mm - 90 * kM) <= 65);
 }
 
+// "Go there and look that way", "turn on the spot", "run": what the player draws on the field.
+SIM_TEST(front_is_kept_where_the_player_turned_it) {
+    Duel d;
+    d.spec.extended = true;
+    for (int i = 0; i < 3; ++i) arm(d.add(Side::A, 0, {(138 + i * 42) * kM, 50 * kM}, hold_order()), 'p');
+    arm(d.add(Side::B, 0, {180 * kM, 225 * kM}, hold_order()), 's');
+    Battle b = d.start();
+    const auto towards = [](OrderType t, std::vector<Vec2> way, std::int32_t face, bool run = false) {
+        OrderSpec o = order_of(t, std::move(way));
+        o.face_mdeg = face;
+        o.run = run;
+        return o;
+    };
+    // a line looking east: the regiments stand one behind another along it, all with the same front
+    for (int i = 0; i < 3; ++i) {
+        SIM_CHECK(b.command({static_cast<std::uint64_t>(i + 1), towards(OrderType::Move, {{200 * kM, (110 - i * 42) * kM}}, 0), -1}).ok());
+        SIM_CHECK_EQ(b.order_view(i).face_mdeg, 0);
+    }
+    for (int t = 0; t < 2600; ++t) b.step();
+    for (int i = 0; i < 3; ++i) {
+        SIM_CHECK(b.order_view(i).type == OrderType::Hold);
+        SIM_CHECK_EQ(b.unit_view(i).heading_mdeg, 0);
+        SIM_CHECK(std::abs(b.unit_view(i).x_mm - 200 * kM) <= 70 && std::abs(b.unit_view(i).y_mm - (110 - i * 42) * kM) <= 70);
+    }
+    // turns without a step
+    SIM_CHECK(b.command({1, towards(OrderType::Hold, {}, 135000), -1}).ok());
+    const std::int32_t x = b.unit_view(0).x_mm;
+    for (int t = 0; t < 200; ++t) b.step();
+    SIM_CHECK_EQ(b.unit_view(0).heading_mdeg, 135000);
+    SIM_CHECK_EQ(b.unit_view(0).x_mm, x);
+
+    // running is faster and tires more
+    std::int64_t way[2], tired[2];
+    for (int run = 0; run < 2; ++run) {
+        Duel e;
+        e.spec.extended = true;
+        arm(e.add(Side::A, 0, {60 * kM, 40 * kM}, hold_order()), 's');
+        arm(e.add(Side::B, 0, {300 * kM, 225 * kM}, hold_order()), 's');
+        Battle f = e.start();
+        SIM_CHECK(f.command({1, towards(OrderType::Move, {{60 * kM, 220 * kM}}, -1, run == 1), -1}).ok());
+        for (int t = 0; t < 400; ++t) f.step();
+        way[run] = f.unit_view(0).y_mm - 40 * kM;
+        tired[run] = f.unit_view(0).fatigue_milli;
+    }
+    SIM_CHECK(way[1] * 10 >= way[0] * 14);
+    SIM_CHECK(tired[1] > tired[0] * 2);
+
+    SIM_CHECK_EQ(b.command({1, towards(OrderType::Hold, {}, 360000), -1}).error().key, std::string("invalid_facing"));
+    SIM_CHECK_EQ(b.command({1, towards(OrderType::Charge, {}, 90000), -1}).error().key, std::string("invalid_facing"));
+    SIM_CHECK_EQ(b.command({1, towards(OrderType::Hold, {}, -1, true), -1}).error().key, std::string("only_a_march_can_run"));
+}
+
 SIM_TEST(withdraw_reserves_space_at_field_edge) {
     Duel d;
     d.spec.extended = true;

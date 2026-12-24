@@ -283,7 +283,7 @@ function G:draw(cur, windowed)
 		-- the armies meet in the middle of the field, so at its side
 		-- (at deployment the lower part of it is where the player draws up his army)
 		local deploying = app.battle.plan ~= nil
-		gui.set_position(card, kit.v3(v.x0 + 8 + w * s / 2, deploying and app.battle.bar_bottom - 12 - h * s / 2 or v.y0 + 12 + h * s / 2))
+		gui.set_position(card, kit.v3(v.x0 + 8 + w * s / 2, deploying and app.battle.bar_bottom - 12 - h * s / 2 or math.max(v.y0, app.battle.low_edge or v.y0) + 12 + h * s / 2))
 	else
 		local left, right = v.x0 + 344 * math.min(v.k, 1.15), v.x1 - 344 * math.min(v.k, 1.2)
 		s = math.min(s, (right - left) / w)

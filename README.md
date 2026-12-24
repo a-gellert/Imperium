@@ -226,7 +226,19 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   (разбирает `fmt.f`). «Сезон» остаётся в коде, командах и названиях времён года.
 - Клавиши для отладки и смоука: в меню `I`/`S`/`G` — «Италия»/срез/«Эллада», `C` — бой; `L` — язык,
   `E` — сценарный сезон (как в CLI), `F` — доиграть кампанию, `Enter` — конец хода;
-  в бою `1`/`2` — план, `Space`/`Enter` — дальше, `R` — заново.
+  в пробном бою `1`/`2` — план, `Space`/`Enter` — дальше, `R` — заново.
+- **Бой, мышь.** Левая: щелчок выбирает отряд (Shift добавляет, двойной — весь род войск), протяжка по полю — рамка,
+  протяжка от своего отряда — приказ жестом. Правая: щелчок — идти или атаковать, двойной — бегом или натиск, протяжка —
+  линия фронта: выбранные встают вдоль неё, длина задаёт ширину рядов, слева направо — лицом от себя. Колесо приближает,
+  средняя кнопка двигает поле.
+- **Бой, клавиши.** WASD и стрелки — камера, Q/E — поворот, R — бегом, C — натиск, B — сомкнуть щиты, H — стоять, F — отойти,
+  X — обстрел или наскоки, G — выбрать всех, Tab — следующий отряд, Shift + цифра — запомнить группу, цифра — вызвать, пробел — пауза.
+- **Бой, пальцы.** Касание выбирает своего, затем указывает врага или место (дважды — бегом); протяжка — рамка, а когда
+  кто-то выбран — линия фронта; два пальца — камера. Карточки отрядов под полем: касание выбирает, двойное ведёт камеру к отряду.
+- Приказ в тексте команды `battle_order`: `отряд приказ цель ряды точки [куда смотреть|-] [run]`, угол в тысячных градуса
+  (0 — вправо, 90000 — вверх по полю). У отряда в построении то же направление — десятое слово, его можно не писать.
+- Звук: `node tools/audio/gen_audio.js` собирает `clients/defold/assets/sounds/*.ogg` и `main/sounds.go`; играет `lua/sounds.lua`,
+  громкость — в «Настройках». Солдаты и стрелы: `node tools/art/gen_art.js --battle-only`.
 - Смоук печатает `SMOKE:CAMPAIGN_CHECKSUM=...` (сезон 1) и `SMOKE:CAMPAIGN_FINAL_CHECKSUM=...`
   (доигрыш); `run_smoke.ps1` сравнивает их с `simulator --scenario italy|italy_slice|greece|oikumene --seed 42
   --seasons 1|60|80`; `-Only "slots,greece"` запускает только названные сценарии. Сценарии `tutorial`, `phone` и `fingers` проходят обучение и играют касаниями.
@@ -324,10 +336,10 @@ content/examples/campanian_guard/  пример мода (§9): манифест
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (кампания: сезон/партии),
-                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), art/ (gen_art.js, vases.js, canvas.js, png.js),
+                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), audio/ (gen_audio.js), art/ (gen_art.js, vases.js, canvas.js, png.js),
                 editor/ (editor.html — редактор данных, test_editor.js)
-clients/defold/ Клиент Defold: main/ (hud.gui + hud.gui_script — приложение), lua/screens/ (menu, campaign, battle, fleet…),
+clients/defold/ Клиент Defold: main/ (hud.gui + hud.gui_script — приложение), lua/screens/ (menu, campaign, battle, fleet…; бой: camera, hand — жесты, drill — построения, cards, deploy, command),
                 lua/ui/ (theme, kit, pages, fmt), lua/ (gateway, store, l10n, chronicle, mods, json_tree), assets/ (арт и атласы),
                 fonts/ (Source Sans Pro + OFL), sim_ext/ (нативное расширение), data/ (сценарии, maps/, locales/)
-docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, screenshots/
+docs/           GDD 0.2, Архитектура 0.2, IMPLEMENTATION_STATUS.md, SIEGES.md (предложение), screenshots/
 ```

@@ -134,20 +134,27 @@ $runs.stance = "until:SMOKE:READY,60;wait:1.5;key:I;wait:1.2;click:$endSeason;wa
     "$toMenu;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Enter;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
 
 # Drawing up the army: Samnium attacks Capua in the slice. One regiment is dragged to the wing and sent round it
-# in wide ranks, one waits in deep ranks until its neighbour wavers; then the fight and its statistics.
-$runs.deploy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:$endSeason;wait:3;key:Enter;wait:2.5;drag:497,548,250,600;wait:0.6;click:970,201;wait:0.4;" +
-    "click:998,302;wait:0.4;click:180,420;wait:0.3;click:200,280;wait:0.3;click:279,200;wait:0.6;shot:70_deploy_route;click:619,548;wait:0.4;click:1198,201;wait:0.4;click:1084,341;wait:0.4;" +
-    "click:998,440;wait:0.4;click:741,548;wait:0.6;shot:71_deploy_reserve;click:1090,677;wait:1;click:1114,620;wait:14;shot:72_deploy_fight;key:Enter;wait:4;shot:73_aftermath;key:Enter;wait:2;shot:74_after"
+# in wide ranks, one waits in deep ranks until its neighbour wavers; then a frame takes all three, they fall in
+# along a line drawn with the right button and turn; the fight and its statistics.
+$runs.deploy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:$endSeason;wait:3;key:Enter;wait:2.5;drag:493,502,259,552;wait:0.6;click:970,201;wait:0.4;" +
+    "click:998,302;wait:0.4;click:192,381;wait:0.3;click:211,249;wait:0.3;click:286,173;wait:0.6;shot:70_deploy_route;click:608,502;wait:0.4;click:1198,201;wait:0.4;click:1084,341;wait:0.4;" +
+    "click:998,440;wait:0.4;click:724,502;wait:0.6;shot:71_deploy_reserve;key:Escape;drag:150,440,800,600;wait:0.6;rdrag:380,560,800,520,71b_deploy_line;wait:0.6;key:Q;wait:0.4;shot:71c_deploy_turned;click:1090,677;wait:1;click:1114,620;wait:14;shot:72_deploy_fight;key:Enter;wait:4;shot:73_aftermath;key:Enter;wait:2;shot:74_after"
 
-# Orders during the battle: pause, one regiment against a chosen enemy, all the foot to a place, ranks, the
-# general's visit and his command; a save in the middle and the end of the fight.
-$runs.command = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;wait:3;key:Enter;wait:2.5;click:1101,677;wait:1.5;key:Space;wait:0.4;click:515,598;wait:0.4;click:510,225;wait:0.4;shot:75_order_attack;" +
-    "click:1170,300;wait:0.4;click:515,480;wait:0.4;click:970,528;wait:0.4;click:515,598;wait:0.4;click:1084,566;wait:0.4;key:Escape;wait:0.3;click:1084,385;wait:0.4;shot:76_general_leads;key:Space;click:1124,620;wait:8;" +
-    "$toMenu;click:$menuFirst;wait:2;click:1124,620;wait:14;shot:77_melee;key:Enter;wait:4;shot:78_command_report;key:Enter;wait:2"
+# Orders during the battle: pause, a frame round all, a double click at a chosen enemy, a front line, a group on
+# the digit 1, one regiment turned, at a run and in other ranks, a gesture from it to the enemy, the general's
+# command; the camera; a save in the middle and the end of the fight.
+$runs.command = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;wait:3;key:Enter;wait:2.5;click:1090,677;wait:1.5;key:Space;wait:1;drag:340,470,800,625;wait:0.4;rdclick:437,180;wait:0.4;shot:75_order_attack;" +
+    "rdrag:330,420,700,400,75b_order_line;wait:0.4;keydown:ShiftLeft;key:Digit1;keyup:ShiftLeft;key:Escape;key:Digit1;wait:0.3;shot:75c_group;key:Escape;click:564,561;wait:0.4;key:Q;wait:0.3;key:R;wait:0.3;rclick:600,440;wait:0.3;click:970,468;wait:0.3;" +
+    "drag:564,561,437,180,75d_gesture;wait:0.4;wheel:560,540,-300;wheel:560,540,-300;wait:1;shot:76_near;mdrag:300,300,420,360;wait:0.3;key:Escape;wait:0.3;click:1084,403;wait:0.4;shot:76_general_leads;key:Space;click:1124,620;wait:8;" +
+    "$toMenu;click:$menuFirst;wait:2;click:1124,620;wait:10;shot:77_melee;key:Enter;wait:4;shot:78_command_report;key:Enter;wait:2"
+
+# The same with fingers, upright: a frame, a line, the attack, a tap on a card, a pinch.
+$runs.touch_battle = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.5;key:Enter;wait:3;key:Enter;wait:2.5;swipe:120,185,385,262;wait:0.5;swipe:120,250,330,240;wait:0.5;shot:79_tall_line;key:Enter;wait:2;swipe:40,180,385,300;wait:0.4;tap:210,82;wait:0.6;shot:79b_tall_attack;pinch:200,150,80,160;wait:0.6;shot:79c_tall_near;key:Enter;wait:5;shot:79d_tall_report"
 
 # With the usual seed 42 Samnium stays at home on the first turn; with 54 and 111 it comes to Capua, and after
 # that 111 has neither events nor new battles of the player for three turns.
 $flags.deploy = $flags.command = @("--size=1280x720", "--seed=54")
+$flags.touch_battle = @("--size=390x844", "--touch=1", "--dpr=1", "--seed=54")
 $flags.living = @("--size=1280x720", "--seed=111")
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
@@ -246,14 +253,24 @@ Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=deployment' 1 "CONTINUE BEFOR
 Expect $logs.stance 'SMOKE:STANCE hold' 1 "BATTLE STANCE"
 Expect $logs.stance 'SMOKE:CONTINUE season=1 phase=fighting' 1 "CONTINUE IN BATTLE"
 Expect $logs.stance 'SMOKE:BATTLE_DONE phase=report' 1 "CAMPAIGN BATTLE"
-Expect $logs.deploy 'SMOKE:DEPLOY ok orders' 9 "ORDERS OF SINGLE REGIMENTS"
+Expect $logs.deploy 'SMOKE:DEPLOY ok orders' 11 "ORDERS OF SINGLE REGIMENTS"
 Expect $logs.deploy 'SMOKE:DEPLOY refused' 0 "NO ORDER REFUSED"
 Expect $logs.deploy 'SMOKE:AFTERMATH regiments=9' 1 "STATISTICS OF THE BATTLE"
-Expect $logs.command 'SMOKE:ORDER attack x1' 1 "ORDER TO ATTACK"
-Expect $logs.command 'SMOKE:ORDER move x3' 1 "ORDER TO MOVE"
-Expect $logs.command 'SMOKE:ORDER ranks1 x3' 1 "ORDER TO CHANGE THE RANKS"
-Expect $logs.command 'SMOKE:ORDER cheer' 1 "GENERAL'S VISIT"
+Expect $logs.deploy 'SMOKE:FALL_IN 3' 2 "FRONT LINE AND TURN AT DEPLOYMENT"
+Expect $logs.command 'SMOKE:FRAME 3' 1 "THREE REGIMENTS IN A FRAME"
+Expect $logs.command 'SMOKE:ORDER attack x3' 1 "ORDER TO ATTACK"
+Expect $logs.command 'SMOKE:ORDER charge x3' 1 "CHARGE BY A DOUBLE CLICK"
+Expect $logs.command 'SMOKE:ORDER line x3' 1 "FRONT LINE"
+Expect $logs.command 'SMOKE:ORDER turn x1' 1 "ORDER TO TURN"
+Expect $logs.command 'SMOKE:ORDER run x1' 2 "ORDER TO MARCH AT A RUN"
+Expect $logs.command 'SMOKE:ORDER ranks1 x1' 1 "ORDER TO CHANGE THE RANKS"
+Expect $logs.command 'SMOKE:ORDER attack x1' 1 "ORDER BY A GESTURE"
+Expect $logs.command 'SMOKE:ZOOM' 2 "CAMERA"
 Expect $logs.command 'SMOKE:ORDER lead' 1 "GENERAL LEADS"
+Expect $logs.touch_battle 'SMOKE:FRAME 3' 2 "FRAME WITH A FINGER"
+Expect $logs.touch_battle 'SMOKE:FALL_IN 3' 1 "FRONT LINE WITH A FINGER"
+Expect $logs.touch_battle 'SMOKE:ORDER (attack|move) x3' 1 "ORDER BY A TAP"
+Expect $logs.touch_battle 'SMOKE:AFTERMATH' 1 "END OF THE BATTLE BY TOUCH"
 Expect $logs.command 'refused' 0 "NO ORDER REFUSED IN BATTLE"
 Expect $logs.command 'SMOKE:AFTERMATH regiments=9' 1 "END OF THE COMMANDED BATTLE"
 if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 1" "SLICE SEASON 1")) { $failed = $true }

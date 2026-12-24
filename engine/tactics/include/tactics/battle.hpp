@@ -165,6 +165,10 @@ struct OrderSpec {
     std::uint64_t focus_token = 0;   // optional target after the waypoints
     std::uint64_t screen_token = 0;  // covered regiment for Screen
     ReserveSpec reserve;
+    // Extended rules. Hold, Brace and Move: the regiment turns its front here once it stands and keeps it
+    // until somebody comes to blows with it; -1 = it looks at the enemy by itself.
+    std::int32_t face_mdeg = -1;
+    bool run = false;  // Move: at a run, faster and more tiring
 };
 
 struct RegimentPlan {
@@ -214,6 +218,8 @@ struct OrderView {
     Ranks ranks = Ranks::Normal;
     std::uint64_t focus_token = 0;
     std::vector<math::Vec2> waypoints;  // still ahead
+    std::int32_t face_mdeg = -1;
+    bool run = false;
     std::int32_t volleys_left = 0;
     std::int64_t fatigue_milli = 0;
 };

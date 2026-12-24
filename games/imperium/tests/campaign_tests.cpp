@@ -2829,6 +2829,10 @@ SIM_TEST(campaign_battle_orders_of_single_regiments) {
         SIM_CHECK(!send(*session, "deploy", {{"plan", bad}}).ok());
         SIM_CHECK_EQ(session->query().value().campaign.checksum, before);
     }
+    // The front turned at the deployment.
+    SIM_CHECK(send(*session, "deploy", {{"plan", id + " 60000 " + std::to_string(start.player_side == 0 ? 30000 : 210000) + " 0 hold 0 - 0 - 45000"}}).ok());
+    SIM_CHECK_EQ(mine(*session).heading_mdeg, 45000);
+    SIM_CHECK(!send(*session, "deploy", {{"plan", at + " 0 hold 0 - 0 - 360000"}}).ok());
     for (const char* when : {"t45", "line", "near60"}) SIM_CHECK(send(*session, "deploy", {{"plan", at + " 0 reserve 0 " + when + " 0 -"}}).ok());
     SIM_CHECK(mine(*session).order.reserve.near_mm == 60000);
     SIM_CHECK(send(*session, "deploy", {{"plan", order}}).ok());
@@ -2852,6 +2856,7 @@ SIM_TEST(campaign_battle_orders_of_single_regiments) {
     SIM_CHECK_EQ(doing.regiments.size(), session->battle_plan().value().regiments.size());
     const std::uint64_t still = session->query().value().battle_tick;
     for (const std::string& bad : {std::string(), std::string("rubbish"), id + " hold 0 -", id + " reserve 0 - -", id + " move 0 - -", id + " hold 0 3 -",
+                                   id + " hold 0 - - 360000", id + " hold 0 - - - run", id + " hold 0 - - - walk", id + " charge 0 - - 90000",
                                    std::to_string(foe) + " hold 0 - -", id + " hold 0 - -;" + id + " hold 0 - -", id + " withdraw 0 - -;" + std::to_string(foe) + " hold 0 - -"}) {
         SIM_CHECK(!send(*session, "battle_order", {{"orders", bad}}).ok());
     }
@@ -2862,7 +2867,9 @@ SIM_TEST(campaign_battle_orders_of_single_regiments) {
     SIM_CHECK(send(*session, "battle_order", {{"orders", id + " withdraw 0 1 -"}}).ok());
     SIM_CHECK_EQ(session->query().value().battle_tick, still);
     SIM_CHECK(session->advance(60).ok());
-    SIM_CHECK(send(*session, "battle_order", {{"orders", id + " move 0 - 90000,90000/100000,120000"}}).ok());
+    SIM_CHECK(send(*session, "battle_order", {{"orders", id + " move 0 - 90000,90000/100000,120000 45000 run"}}).ok());
+    SIM_CHECK_EQ(session->battle_orders().value().regiments.front().face_mdeg, 45000);
+    SIM_CHECK(session->battle_orders().value().regiments.front().run);
     SIM_CHECK(send(*session, "battle_order", {{"cheer", id}}).ok());
     SIM_CHECK(session->advance(30).ok());
     copy = reload(*session, "fight");

@@ -14,7 +14,10 @@ images {
   image: "/assets/battle/arrow_shaft.png"
 }
 images {
-  image: "/assets/battle/fallen.png"
+  image: "/assets/battle/arrow_stuck.png"
+}
+images {
+  image: "/assets/battle/soldier_fallen.png"
 }
 images {
   image: "/assets/battle/soldier_spear.png"

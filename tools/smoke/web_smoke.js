@@ -10,7 +10,9 @@
 // Steps: wait:<s> | until:<log text>,<max s> | shot:<name> | click:<x>,<y> | rclick:<x>,<y> | keydown:<Key> | keyup:<Key> | drag:<x1>,<y1>,<x2>,<y2> | key:<Key> (Escape, Space, ArrowLeft, F10...)
 //        hold:<Key>,<s> | hide | show (simulated tab visibility change) | js:<expression> (prints the result)
 //        follow:<n>|all (presses n times what the adviser of the tutorial points at)
+//        rdrag, mdrag:<x1>,<y1>,<x2>,<y2>[,<shot>] (right and middle button) | dclick, rdclick, dtap:<x>,<y> (twice)
 //        tap:<x>,<y> | hold1:<x>,<y>,<s>[,<shot>] | swipe:<x1>,<y1>,<x2>,<y2> | pinch:<x>,<y>,<from>,<to> (fingers, with --touch=1)
+//        profile:<s> (functions that take the most time)
 // Exit code is 1 when Lua/JS errors were seen, so it can gate a build.
 const fs = require('fs');
 const path = require('path');
@@ -169,7 +171,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
     '--headless=new', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
     '--autoplay-policy=no-user-gesture-required', `--remote-debugging-port=${DBG_PORT}`,
     `--window-size=${VW},${VH}`, `--user-data-dir=${userData}`,
-    '--no-first-run', '--no-default-browser-check', `http://127.0.0.1:${PORT}/`,
+    '--no-first-run', '--no-default-browser-check', '--mute-audio', `http://127.0.0.1:${PORT}/`,
   ], { stdio: 'ignore' });
   console.error(`browser ${path.basename(BROWSER)} pid=${proc.pid} ui=${PORT} cdp=${DBG_PORT}`);
   proc.on('error', e => console.error('browser error:', e.message));
@@ -263,7 +265,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
     const r = await cdp('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
     return r && r.result ? r.result.value : undefined;
   };
-  const mouse = (type, x, y, button = 'left') => cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 });
+  const mouse = (type, x, y, button = 'left') => cdp('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1, buttons: type === 'mouseReleased' ? 0 : { left: 1, right: 2, middle: 4 }[button] });
   const fingers = (type, ...pts) => cdp('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
   const KEYS = {
     Escape: 27, Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13,
@@ -342,6 +344,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
         await fingers('touchEnd');
         await sleep(150);
       } else if (cmd === 'wheel') {
+        await mouse('mouseMoved', n[0], n[1], 'none');
         await cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: n[0], y: n[1], deltaX: 0, deltaY: n[2] });
         await sleep(150);
       } else if (cmd === 'rclick') {
@@ -352,15 +355,26 @@ srv.listen(PORT, '127.0.0.1', async () => {
         await sleep(150);
       } else if (cmd === 'keydown' || cmd === 'keyup') {
         await key(arg, cmd === 'keydown' ? 'keyDown' : 'keyUp'); await sleep(120);
-      } else if (cmd === 'drag') {
-        await mouse('mouseMoved', n[0], n[1]);
-        await mouse('mousePressed', n[0], n[1]);
+      } else if (cmd === 'dclick' || cmd === 'rdclick' || cmd === 'dtap') {
+        const btn = cmd === 'rdclick' ? 'right' : 'left';
+        if (cmd !== 'dtap') await mouse('mouseMoved', n[0], n[1], 'none');
+        for (let k = 0; k < 2; k++) {
+          if (cmd === 'dtap') { await fingers('touchStart', [n[0], n[1]]); await sleep(50); await fingers('touchEnd'); }
+          else { await mouse('mousePressed', n[0], n[1], btn); await sleep(50); await mouse('mouseReleased', n[0], n[1], btn); }
+          await sleep(60);
+        }
+        await sleep(100);
+      } else if (cmd === 'drag' || cmd === 'rdrag' || cmd === 'mdrag') {
+        const btn = { drag: 'left', rdrag: 'right', mdrag: 'middle' }[cmd];
+        await mouse('mouseMoved', n[0], n[1], 'none');
+        await mouse('mousePressed', n[0], n[1], btn);
         for (let k = 1; k <= 10; k++) {
           await sleep(30);
-          await mouse('mouseMoved', n[0] + (n[2] - n[0]) * k / 10, n[1] + (n[3] - n[1]) * k / 10);
+          await mouse('mouseMoved', n[0] + (n[2] - n[0]) * k / 10, n[1] + (n[3] - n[1]) * k / 10, btn);
         }
         await sleep(120);
-        await mouse('mouseReleased', n[2], n[3]);
+        if (arg.split(',')[4]) await shot(arg.split(',')[4]);  // while the button is down
+        await mouse('mouseReleased', n[2], n[3], btn);
         await sleep(150);
       } else if (cmd === 'press') {
         await mouse('mouseMoved', n[0], n[1]);
@@ -381,6 +395,22 @@ srv.listen(PORT, '127.0.0.1', async () => {
         const ms = Number(arg) || 2000;
         const v = await evalJs(`new Promise(resolve => { let n = 0; const t0 = performance.now(); function f(){ n++; if (performance.now() - t0 < ${ms}) requestAnimationFrame(f); else resolve(n / ((performance.now() - t0) / 1000)); } requestAnimationFrame(f); })`);
         console.log('fps:', typeof v === 'number' ? v.toFixed(1) : v);
+      } else if (cmd === 'profile') {
+        // where the main thread spends its time: the functions with the largest share
+        await cdp('Profiler.enable');
+        await cdp('Profiler.start');
+        await sleep((n[0] || 3) * 1000);
+        const { profile } = await cdp('Profiler.stop');
+        const own = new Map();
+        const byId = new Map(profile.nodes.map(x => [x.id, x]));
+        let all = 0;
+        profile.samples.forEach((id, k) => {
+          const f = byId.get(id).callFrame, dt = profile.timeDeltas[k];
+          all += dt;
+          const name = `${f.functionName || '(anonymous)'}:${f.lineNumber}`;
+          own.set(name, (own.get(name) || 0) + dt);
+        });
+        for (const [name, t] of [...own].sort((a, b) => b[1] - a[1]).slice(0, 18)) console.log(`profile ${(t / all * 100).toFixed(1).padStart(5)}% ${name}`);
       } else if (cmd === 'screencast') {
         const [name, secs] = arg.split(',');
         screencast = { name: name || 'cast', n: 0 };

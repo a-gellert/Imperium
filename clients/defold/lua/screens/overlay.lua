@@ -3,6 +3,7 @@
 
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
+local sounds = require("lua.sounds")
 local fmt = require("lua.ui.fmt")
 local saves = require("lua.saves")
 local mods = require("lua.mods")
@@ -190,6 +191,14 @@ local function draw_settings(S, fresh)
 	if app:can_fullscreen() then
 		rows[#rows + 1] = { "full", T("cl.set.full", "Full screen"), T("cl.set.full.go", "Switch"), "normal", function() app:fullscreen() end }
 	end
+	local loud = set.sound or 1
+	rows[#rows + 1] = { "sound", T("cl.set.sound", "Sound"), loud == 1 and yes(true) or loud == 0 and yes(false) or T("cl.set.half", "Quiet"), loud > 0 and "active" or "dark", function()
+		set.sound = loud == 1 and 0.5 or loud == 0.5 and 0 or 1
+		sounds.set_level(set.sound)
+		sounds.play("order")
+		app:store_settings()
+		M.refresh(S)
+	end }
 	rows[#rows + 1] = { "hints", T("cl.set.hints", "Hints of the adviser"), yes(set.hints ~= false), set.hints ~= false and "active" or "dark", function()
 		set.hints = set.hints == false
 		if set.hints then set.seen = {} end  -- asked for again: explain every window once more

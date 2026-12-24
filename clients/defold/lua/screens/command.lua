@@ -1,11 +1,18 @@
--- screens/command.lua — orders during a campaign battle. The player picks one regiment or a whole arm and
--- tells it to attack, stand, fall back, go somewhere... A messenger carries the order, so it is obeyed a
--- second or two later; the core decides everything else. The battle can be paused to think.
+-- screens/command.lua — orders during a campaign battle. The player picks regiments (a click, a frame, the
+-- cards under the field, groups on the digits) and tells them to attack, stand, fall back, go somewhere and
+-- how to look there. With the mouse the right button gives the orders: a click on an enemy or on the ground,
+-- twice at a run, a stroke draws the front. A finger does the same with taps and strokes; dragging one's own
+-- regiment works with both. A messenger carries the order, so it is obeyed a second or two later; the core
+-- decides everything else. The battle can be paused to think.
 
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local deploy = require("lua.screens.deploy")
+local drill = require("lua.screens.drill")
+local hand = require("lua.screens.hand")
+local camera = require("lua.screens.camera")
+local sounds = require("lua.sounds")
 
 local M = {}
 
@@ -41,7 +48,7 @@ function M.load(S)
 	S.orders = fights and S.gateway:battle_orders() or nil
 	S.own = {}
 	if not S.orders then
-		S.picked = {}
+		if not S.plan then S.picked = {} end  -- while the army is drawn up deploy.lua picks
 		return
 	end
 	for _, r in ipairs(S.orders.regiments) do
@@ -50,6 +57,16 @@ function M.load(S)
 	end
 	for token in pairs(S.picked) do
 		if not S.own[token] then S.picked[token] = nil end
+	end
+	-- the last arrows are gone: the player should hear of it
+	for _, r in ipairs(S.orders.regiments) do
+		if S.own[r.token] then
+			local had = S.shots[r.token]
+			if had and had > 0 and r.volleys == 0 and deploy.arm(S.ctx.types[r.token]) ~= "foot" then
+				S.alert(F("cl.alert.shots", "%s: no missiles left", fmt.unit("base:" .. (S.ctx.types[r.token] or ""))), r.token)
+			end
+			S.shots[r.token] = r.volleys
+		end
 	end
 end
 
@@ -67,13 +84,19 @@ local function submit(S, payload, what)
 	S.notice = not ok and fmt.error_text(err) or nil
 	print("SMOKE:ORDER " .. what .. (ok and "" or " refused " .. tostring(err)))
 	S.asks = nil
+	sounds.play(ok and "order" or "refuse", { gain = 0.7, vary = 0.05 })
 	S.refresh()
 	return ok ~= nil
 end
 
-local function record(token, order, focus, ranks, points)
-	return string.format("%d %s %d %s %s", token, order, focus or 0, ranks and tostring(ranks) or "-", points or "-")
+-- `face`: where the front looks at the end, -1 or nil = at the enemy.
+local function record(token, order, focus, ranks, points, face, run)
+	local text = string.format("%d %s %d %s %s", token, order, focus or 0, ranks and tostring(ranks) or "-", points or "-")
+	if run then return text .. " " .. ((face or -1) >= 0 and tostring(face) or "-") .. " run" end
+	return (face or -1) >= 0 and text .. " " .. face or text
 end
+
+local function spot(x, y) return string.format("%d,%d", math.floor(x), math.floor(y)) end
 
 -- Gives `order` to those of the picked who can obey it. An enemy already chosen stays the target.
 function M.give(S, order, focus)
@@ -93,32 +116,87 @@ function M.give(S, order, focus)
 end
 
 -- An enemy was touched: everybody goes for him in the way of his arm.
-local function attack(S, token)
+local function attack(S, token, hard)
 	local out = {}
 	for _, r in ipairs(picked(S)) do
 		local arm = arm_of(S, r.token)
-		local order = r.order == "charge" and "charge" or (arm == "shot" or arm == "horseshot") and "skirmish" or arm == "horse" and "raid" or "advance"
+		local order = (hard or r.order == "charge") and CAN.charge[arm] ~= false and "charge" or (arm == "shot" or arm == "horseshot") and "skirmish" or arm == "horse" and "raid" or "advance"
 		out[#out + 1] = record(r.token, order, token)
 	end
-	return #out > 0 and submit(S, { orders = table.concat(out, ";") }, "attack x" .. #out)
+	local foe = S.units[token]
+	if #out > 0 and foe then S.ping(foe.x, foe.y, theme.red, math.max(foe.hw, 20)) end
+	return #out > 0 and submit(S, { orders = table.concat(out, ";") }, (hard and "charge x" or "attack x") .. #out)
 end
 
--- A spot of the ground was touched: they go there and keep their places among each other.
-local function go(S, mx, my)
+-- A spot of the ground was touched: they go there and keep their places among each other. `from` is the
+-- regiment that was dragged there; without it the middle of the company goes to the spot.
+local function go(S, mx, my, run, from)
 	local list, sx, sy = picked(S), 0, 0
 	if #list == 0 then return end
-	for _, r in ipairs(list) do
-		sx, sy = sx + S.units[r.token].mx, sy + S.units[r.token].my
+	run = run or S.haste
+	if from then
+		sx, sy = from.mx, from.my
+	else
+		for _, r in ipairs(list) do
+			sx, sy = sx + S.units[r.token].mx, sy + S.units[r.token].my
+		end
+		sx, sy = sx / #list, sy / #list
 	end
-	sx, sy = sx / #list, sy / #list
+	local px, py = S.to_px(mx, my)
+	S.ping(px, py, theme.gold_soft, 16)
 	local out = {}
 	for _, r in ipairs(list) do
 		local u = S.units[r.token]
 		local x = math.max(22000, math.min(FIELD_W - 22000, mx + u.mx - sx))
 		local y = math.max(12000, math.min(FIELD_H - 12000, my + u.my - sy))
-		out[#out + 1] = record(r.token, "move", 0, nil, string.format("%d,%d", math.floor(x), math.floor(y)))
+		out[#out + 1] = record(r.token, "move", 0, nil, spot(x, y), nil, run)
 	end
-	submit(S, { orders = table.concat(out, ";") }, "move x" .. #out)
+	submit(S, { orders = table.concat(out, ";") }, (run and "run x" or "move x") .. #out)
+end
+
+-- Where each of the picked stands or is going to, and how it looks or will look there.
+local function bound_for(S)
+	local out = {}
+	for _, r in ipairs(picked(S)) do
+		local u, n = S.units[r.token], #r.waypoints
+		local going = r.order == "move" and n > 0
+		out[#out + 1] = { token = r.token, x = going and r.waypoints[n - 1] or u.mx, y = going and r.waypoints[n] or u.my,
+			face = r.face >= 0 and r.face or u.face, ranks = r.ranks, going = going, run = r.run, order = r.order }
+	end
+	return out
+end
+
+local function march_to(S, places, what)
+	local out = {}
+	for _, p in ipairs(places) do
+		local run = S.haste
+		out[#out + 1] = record(p.token, "move", 0, p.ranks, spot(p.x, p.y), p.face, run)
+		local x, y = S.to_px(p.x, p.y)
+		S.ping(x, y, theme.gold_soft, 14)
+	end
+	if #out > 0 then submit(S, { orders = table.concat(out, ";") }, what .. " x" .. #out) end
+end
+
+-- Turns the picked by an angle: one regiment on the spot, a company wheels as one body.
+function M.turn(S, by)
+	local places = bound_for(S)
+	if #places == 0 then return end
+	if #places > 1 then return march_to(S, drill.turn(places, by), "turn") end
+	local p = places[1]
+	local face = math.floor(p.face + by) % 360000
+	submit(S, { orders = p.going and record(p.token, "move", 0, nil, spot(p.x, p.y), face, p.run)
+		or record(p.token, p.order == "brace" and "brace" or "hold", 0, nil, nil, face) }, "turn x1")
+end
+
+-- At a run or in step: also for those who are on their way.
+function M.set_haste(S, on)
+	S.haste = on
+	local out = {}
+	for _, p in ipairs(bound_for(S)) do
+		local r = S.own[p.token]
+		if p.going and p.run ~= on then out[#out + 1] = record(p.token, "move", 0, nil, spot(p.x, p.y), r.face, on) end
+	end
+	if #out > 0 then submit(S, { orders = table.concat(out, ";") }, (on and "run x" or "walk x") .. #out) else S.refresh() end
 end
 
 local function set_ranks(S, ranks)
@@ -131,7 +209,8 @@ local function set_ranks(S, ranks)
 			if order == "move" and #points == 0 then order = "hold" end
 			local way = (order == "move" or order == "advance" or order == "raid") and #points > 0 and table.concat(points, "/") or nil
 			local aim = (order == "hold" or order == "brace" or order == "move" or order == "withdraw") and 0 or r.focus
-			out[#out + 1] = record(r.token, order, aim, ranks, way)
+			local stands = order == "hold" or order == "brace" or order == "move"
+			out[#out + 1] = record(r.token, order, aim, ranks, way, stands and r.face or nil, order == "move" and r.run)
 		end
 	end
 	if #out > 0 then submit(S, { orders = table.concat(out, ";") }, "ranks" .. ranks .. " x" .. #out) end
@@ -150,33 +229,131 @@ end
 
 -- ---------------------------------------------------------------------- pointer
 
-function M.press(S, x, y)
-	if not M.active(S) then return false end
-	local mx, my, px, py = S.to_field(x, y)
-	if not mx then return false end
-	S.held = { unit = deploy.unit_at(S, mx, my, px, py), mx = mx, my = my }
-	return true
+local HAND = {}
+
+function HAND.own(S, token) return S.own[token] ~= nil end
+
+function HAND.choose(S, set)
+	S.picked, S.asks, S.notice = set, nil, nil
+	if next(set) then sounds.play("pick", { gain = 0.6, vary = 0.08 }) end
+	S.refresh()
 end
 
-function M.release(S, moved)
-	local h = S.held
-	S.held = nil
-	if not h or moved or not M.active(S) then return end
+function HAND.places(S)
+	local out = {}
+	for _, r in ipairs(picked(S)) do out[#out + 1] = { token = r.token, x = S.units[r.token].mx, y = S.units[r.token].my } end
+	return out
+end
+
+function HAND.fall_in(S, places) march_to(S, places, "line") end
+
+-- One's own regiment is drawn somewhere: an arrow goes with the pointer.
+function HAND.carry(S, h, x, y)
+	if not S.picked[h.unit.token] then
+		S.picked = { [h.unit.token] = true }
+		S.refresh()
+	end
+	local mx, my, px, py = S.to_field(x, y, true)
+	local foe = deploy.unit_at(S, mx, my, px, py)
+	h.foe = foe and foe.side ~= h.unit.side and foe or nil
+	kit.delete(S.hand_marks)
+	S.hand_marks = kit.group(S.label_root, 0, 0)
+	deploy.k = S.ui
+	deploy.arrow(S.hand_marks, { { h.unit.x, h.unit.y }, { h.foe and h.foe.x or px, h.foe and h.foe.y or py } }, h.foe and theme.rgb(255, 120, 90) or theme.gold_soft, 4)
+	if h.foe then deploy.outline(S.hand_marks, h.foe, theme.red, 24) end
+end
+
+function HAND.drop(S, h, x, y)
+	if h.foe then return attack(S, h.foe.token) end
+	local mx, my = S.to_field(x, y, true)
+	if mx > 0 and my > 0 and mx < FIELD_W and my < FIELD_H then go(S, mx, my, false, h.unit) end
+end
+
+function HAND.point(S, h, double)
 	local u, some = h.unit, next(S.picked) ~= nil
+	local orders = h.btn == "right" or (h.btn == "left" and kit.view.touch)
 	S.notice = nil
+	if h.btn == "middle" then return end
 	if u and S.own[u.token] then
-		if S.asks == "screen" and some then return M.give(S, "screen", u.token) end
-		local only = S.picked[u.token] and next(S.picked, next(S.picked)) == nil
-		S.picked = only and {} or { [u.token] = true }
-	elseif u and u.low == false and some then
-		attack(S, u.token)
-		return
-	elseif not u and some then
-		go(S, h.mx, h.my)
+		if S.asks == "screen" and some and not S.picked[u.token] then return M.give(S, "screen", u.token) end
+		if h.btn == "right" then return end
+		local set = {}
+		if double then
+			-- twice: everybody of the same arm
+			for token in pairs(S.own) do set[token] = arm_of(S, token) == arm_of(S, u.token) or nil end
+		elseif h.shift then
+			for token in pairs(S.picked) do set[token] = true end
+			set[u.token] = not set[u.token] or nil
+		else
+			local only = S.picked[u.token] and next(S.picked, next(S.picked)) == nil
+			set[u.token] = not (only and kit.view.touch) or nil
+		end
+		return HAND.choose(S, set)
+	end
+	if orders and some then
+		if u and u.low == false then return attack(S, u.token, double) end
+		if not u then return go(S, h.mx, h.my, double) end
 		return
 	end
-	S.asks = nil
-	S.refresh()
+	if some or S.asks then HAND.choose(S, {}) end
+end
+
+function M.press(S, x, y, btn, shift)
+	if not M.active(S) then return false end
+	return hand.press(S, HAND, x, y, btn, shift, deploy.unit_at)
+end
+
+M.HAND = HAND
+
+-- ---------------------------------------------------------------------- keyboard
+
+local KEY_ORDER = { charge = "charge", hold = "hold", withdraw = "withdraw", brace = "brace" }
+
+-- Returns true when the key meant something.
+function M.key(S, name, shift)
+	if not M.active(S) then return false end
+	local digit = tonumber(name)
+	if digit then
+		if shift then
+			S.groups[digit] = next(S.picked) and {} or nil
+			for token in pairs(S.picked) do
+				for _, set in pairs(S.groups) do set[token] = nil end
+				S.groups[digit][token] = true
+			end
+			S.refresh()
+		elseif S.groups[digit] then
+			local set, x, y, n, same = {}, 0, 0, 0, true
+			for token in pairs(S.groups[digit]) do
+				if S.own[token] then
+					set[token], x, y, n, same = true, x + S.units[token].x, y + S.units[token].y, n + 1, same and S.picked[token]
+				end
+			end
+			if same and n > 0 then camera.go_to(S, x / n, y / n) end  -- called again: show me where they are
+			HAND.choose(S, set)
+		end
+		return true
+	end
+	if name == "all" then
+		local set = {}
+		for token in pairs(S.own) do set[token] = true end
+		HAND.choose(S, set)
+	elseif name == "next" then
+		local list, at = S.orders.regiments, 0
+		for i, r in ipairs(list) do at = S.picked[r.token] and i or at end
+		for i = 1, #list do
+			local r = list[(at + i - 1) % #list + 1]
+			if S.own[r.token] then HAND.choose(S, { [r.token] = true }) break end
+		end
+	elseif next(S.picked) == nil then return false
+	elseif KEY_ORDER[name] then M.give(S, KEY_ORDER[name])
+	elseif name == "loose" then
+		-- the way of their arm: marksmen shoot and draw back, horse strikes and rides off
+		if not M.give(S, "skirmish") then M.give(S, "raid") end
+	elseif name == "run" then M.set_haste(S, not S.haste)
+	elseif name == "turn_left" then M.turn(S, 15000)
+	elseif name == "turn_right" then M.turn(S, -15000)
+	else return false end
+	return true
 end
 
 function M.escape(S)
@@ -202,21 +379,27 @@ function M.draw(S)
 	if not M.active(S) then return end
 	local G = kit.group(S.plan_root, 0, 0)
 	S.order_marks = G
+	deploy.k = S.ui
 	for _, r in ipairs(S.orders.regiments) do
 		local u = S.own[r.token] and S.units[r.token]
 		if u then
 			local chosen = S.picked[r.token]
-			if chosen then deploy.outline(G, u, theme.gold_soft, 24) end
+			-- in the thick of it the frames step back: the men should be seen
+			if chosen then deploy.outline(G, u, theme.with_alpha(theme.gold_soft, u.contact and 0.45 or 1), 24) end
 			if chosen or r.on_the_way then
 				local pts = { { u.x, u.y } }
 				for i = 1, #r.waypoints, 2 do
 					local x, y = S.to_px(r.waypoints[i], r.waypoints[i + 1])
 					pts[#pts + 1] = { x, y }
 				end
+				local n = #r.waypoints
+				if n > 0 and r.order == "move" and r.face >= 0 then
+					hand.ghost(S, G, { token = r.token, x = r.waypoints[n - 1], y = r.waypoints[n], face = r.face, ranks = r.ranks }, chosen and theme.gold_soft or theme.cream, 0.7)
+				end
 				local foe = r.focus ~= 0 and r.order ~= "screen" and S.units[r.focus] or nil
 				if foe and not foe.routed then
 					pts[#pts + 1] = { foe.x, foe.y }
-					if chosen then deploy.outline(G, foe, theme.red, 24) end
+					if chosen then deploy.outline(G, foe, theme.with_alpha(theme.red, foe.contact and 0.4 or 0.9), 24) end
 				end
 				deploy.arrow(G, pts, theme.with_alpha(chosen and theme.gold_soft or theme.cream, 0.85), 3)
 			end
@@ -244,9 +427,9 @@ function M.panel(S, P, x, y, w)
 		for token in pairs(S.own) do n = n + (g[2](arm_of(S, token)) and 1 or 0) end
 		if n > 0 then chips[#chips + 1] = { T("cl.order.group." .. g[1], g[1]), false, function() pick_group(S, g[2]) end } end
 	end
-	y = deploy.caption(P, x, y, T("cl.order.pick", "Choose"))
-	y = deploy.row(P, x, y, w, chips)
 	if #list == 0 then
+		y = deploy.caption(P, x, y, T("cl.order.pick", "Choose"))
+		y = deploy.row(P, x, y, w, chips)
 		local hint = S.orders.general_leads and T("cl.order.general.on", "The general gives the orders. You can still step in.") or fmt.by_hand("cl.order.hint", "Click your regiment, then an enemy, a place on the field or an order.")
 		y = deploy.paragraph(P, x, y + 6, w, hint, theme.gold_soft, 0.92) - 18
 		deploy.row(P, x, y, w, { { T("cl.order.general", "Let the general lead"), S.orders.general_leads, function()
@@ -301,6 +484,11 @@ function M.panel(S, P, x, y, w)
 		ranks[#ranks + 1] = { T("cl.deploy.ranks." .. k[2], k[2]), on, function() set_ranks(S, k[1]) end }
 	end
 	y = deploy.row(P, x, y, w, ranks) - 2
+	y = deploy.row(P, x, y, w, {
+		{ T("cl.order.turn_left", "Turn left"), false, function() M.turn(S, 30000) end },
+		{ T("cl.order.run", "At a run"), S.haste, function() M.set_haste(S, not S.haste) end },
+		{ T("cl.order.turn_right", "Turn right"), false, function() M.turn(S, -30000) end },
+	}) - 2
 	if S.orders.cheers > 0 and #list == 1 then
 		deploy.row(P, x, y, w, { { F("cl.order.cheer", "General to them! (%d)", S.orders.cheers), false, function() submit(S, { cheer = tostring(list[1].token) }, "cheer") end } })
 	end

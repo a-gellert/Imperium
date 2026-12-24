@@ -10,6 +10,15 @@ instances {
   }
 }
 instances {
+  id: "sounds"
+  prototype: "/main/sounds.go"
+  position {
+    x: 0.0
+    y: 0.0
+    z: 0.0
+  }
+}
+instances {
   id: "battle_world"
   prototype: "/main/battle_world.go"
   position {

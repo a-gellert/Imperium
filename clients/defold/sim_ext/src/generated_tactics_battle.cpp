@@ -547,6 +547,7 @@ std::int64_t Battle::Impl::speed_of(const Unit& u) const {
         }
     }
     if (u.order.type == OrderType::Charge) return u.speed_mm * ((u.traits & kMounted) ? 115 : 130) / 100;
+    if (u.order.run) return u.speed_mm * ((u.traits & kMounted) ? 145 : 150) / 100;
     if (u.formation == Formation::Column) return (u.speed_mm * 115) / 100;
     return u.speed_mm;
 }
@@ -963,7 +964,8 @@ bool Battle::Impl::along_the_route(int i) {
     Unit& u = units[i];
     if (static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size()) return false;
     const Vec2 wp = u.order.waypoints[u.waypoint_index];
-    const bool backwards = u.order.type == OrderType::Move && can_backstep(u, wp);
+    const bool backwards = u.order.type == OrderType::Move && !u.order.run && can_backstep(u, wp) &&
+                           (u.order.face_mdeg < 0 || angle_between(u.rect.heading_mdeg, u.order.face_mdeg) <= 60000);
     // Barred from the front or met by an enemy who has come for it: it has to fight its way through.
     if (!backwards && any_enemy_in_contact(i)) {
         if (u.blocked >= 12) return false;
@@ -1215,6 +1217,10 @@ bool Battle::Impl::draw_back(int i) {
 // Standing: turns to the enemy after it has come to its place; later only when nobody is in front.
 void Battle::Impl::watch(int i) {
     Unit& u = units[i];
+    if (u.order.face_mdeg >= 0) {
+        if (u.rect.heading_mdeg != u.order.face_mdeg) turn_in_place(i, u.order.face_mdeg);
+        return;
+    }
     const int foe = nearest_effective_enemy(i);
     if (foe < 0) return;
     const std::int32_t to_foe = heading_between(u.rect.center, units[foe].rect.center);
@@ -1295,6 +1301,7 @@ void Battle::Impl::act(int i) {
         case OrderType::Move:
             if (static_cast<std::size_t>(u.waypoint_index) >= u.order.waypoints.size()) {
                 u.order.type = OrderType::Hold;
+                u.order.run = false;
                 u.settle = true;
             } else if (!along_the_route(i) && contact) {
                 fight(i, true);
@@ -1362,6 +1369,9 @@ Status Battle::Impl::check(const BattleCommand& c) const {
     if (!suits(o.type, units[i].traits)) return refuse("order", "order_not_for_this_arm", to_string(o.type));
     if (o.waypoints.size() > 8) return refuse("order", "too_many_waypoints", "");
     if (o.type == OrderType::Move && o.waypoints.empty()) return refuse("order", "missing_waypoint", "");
+    const bool stands = o.type == OrderType::Hold || o.type == OrderType::Brace || o.type == OrderType::Move;
+    if (o.face_mdeg < -1 || o.face_mdeg >= 360000 || (o.face_mdeg >= 0 && !stands)) return refuse("order", "invalid_facing", "");
+    if (o.run && o.type != OrderType::Move) return refuse("order", "only_a_march_can_run", "");
     for (const Vec2& p : o.waypoints) {
         if (p.x < 0 || p.x > spec.field.width_mm || p.y < 0 || p.y > spec.field.height_mm) return refuse("order", "waypoint_out_of_field", "");
     }
@@ -1869,7 +1879,7 @@ void Battle::Impl::update_fatigue() {
     for (Unit& u : units) {
         if (u.status != UnitOutcome::Active) continue;
         if (u.fought) u.fatigue_milli += 5000 / u.stamina;        // fighting: +1 per second
-        else if (u.moved) u.fatigue_milli += (u.order.type == OrderType::Charge ? 9000 : 1500) / u.stamina;  // marching: +0.3 per second
+        else if (u.moved) u.fatigue_milli += (u.order.type == OrderType::Charge ? 9000 : u.order.run ? 5000 : 1500) / u.stamina;  // marching: +0.3 per second
         else u.fatigue_milli -= 50;                 // resting: -1 per second
         u.fatigue_milli = clamp_i64(u.fatigue_milli, 0, 100000);
     }
@@ -2516,6 +2526,8 @@ OrderView Battle::order_view(std::size_t index) const {
     if (!u.has_pending && u.has_goal) v.waypoints.push_back(u.goal);
     v.volleys_left = u.volleys_left;
     v.fatigue_milli = u.fatigue_milli;
+    v.face_mdeg = o.face_mdeg;
+    v.run = o.run;
     return v;
 }
 

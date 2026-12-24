@@ -1,11 +1,15 @@
 -- screens/deploy.lua — the player draws up his army before a campaign battle: drags the regiments
--- inside his zone, chooses how deep they stand and gives every one its own order. The core keeps the
+-- inside his zone, draws the front they fall in along, chooses how deep they stand and gives every one its
+-- own order. The core keeps the
 -- plan: each change is sent as a "deploy" command and the plan is read back; what the core refuses
 -- is undone here.
 
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
+local drill = require("lua.screens.drill")
+local hand = require("lua.screens.hand")
+local sounds = require("lua.sounds")
 
 local M = {}
 
@@ -30,6 +34,8 @@ local AIMED = { advance = true, charge = true, raid = true, skirmish = true }  -
 local ROUTED = { advance = true, raid = true }                                  -- orders with a way to follow
 M.ORDER_ICON = ORDER_ICON
 function M.arm(unit_type) return ARM[unit_type] or "foot" end
+drill.know(M.arm)
+M.k = 1  -- thickness of the lines at the present distance of the camera (S.ui)
 local CONDITIONS = { "near60", "line", "ally", "t30", "t60" }
 local RANKS = { { 1, "wide" }, { 0, "normal" }, { 2, "deep" } }
 local STANCES = { "standard", "attack", "hold", "flank", "generals" }
@@ -51,10 +57,22 @@ end
 
 -- Reads the plan of the core; without one (the skirmish) there is nothing to draw up.
 function M.load(S)
+	S.company = S.company or 0
 	local v = S.view
 	local open = S.ctx.kind == "campaign" and v and v.phase == "deployment"
 	S.plan = open and S.gateway:battle_plan() or nil
 	if S.plan and #S.plan.regiments == 0 then S.plan = nil end
+end
+
+-- Who is picked: S.picked is the set, S.sel the token when there is only one.
+local function choose(S, set)
+	S.picked, S.sel, S.asks, S.look, S.notice = {}, nil, nil, nil, nil
+	local n = 0
+	for token, on in pairs(set) do
+		if on and by_token(S, token) then S.picked[token], S.sel, n = true, token, n + 1 end
+	end
+	if n ~= 1 then S.sel = nil end
+	S.company = n
 end
 
 local function encode(plan)
@@ -66,8 +84,9 @@ local function encode(plan)
 		end
 		local reserve = r.order == "reserve"
 		local focus = (AIMED[r.order] or r.order == "screen") and r.focus or 0
+		local ahead = plan.player_side == 0 and 90000 or 270000
 		out[#out + 1] = string.format("%d %d %d %d %s %d %s %d %s", r.token, r.x, r.y, r.ranks, r.order, reserve and 0 or r.delay,
-			reserve and r.condition or "-", focus, #points > 0 and table.concat(points, "/") or "-")
+			reserve and r.condition or "-", focus, #points > 0 and table.concat(points, "/") or "-") .. (r.heading ~= ahead and " " .. r.heading or "")
 	end
 	return table.concat(out, ";")
 end
@@ -107,7 +126,7 @@ local function edit(S, change)
 end
 
 function M.set_stance(S, stance)
-	S.sel, S.asks = nil, nil
+	choose(S, {})
 	if send(S, { stance = stance }) then
 		S.stance, S.own_plan = stance, false
 		print("SMOKE:STANCE " .. stance)
@@ -123,10 +142,17 @@ local function extent(S, r)
 	return e.hw, e.hd
 end
 
+local function ground(S, r)
+	local hw, hd = extent(S, r)
+	return { x = r.x, y = r.y, hw = hw, hd = hd, face = r.heading }
+end
+
 -- Keeps a regiment inside the zone of its side.
 local function clamp_place(S, r, x, y)
 	local p = S.plan
 	local hw, hd = extent(S, r)
+	hw, hd = drill.reach(hw, hd, r.heading)
+	hw, hd = math.ceil(hw), math.ceil(hd)
 	local y0 = p.player_side == 0 and 0 or p.height - p.depth
 	local function snap(v, low, high)
 		return math.max(math.ceil(low / GRID) * GRID, math.min(math.floor(high / GRID) * GRID, math.floor(v / GRID + 0.5) * GRID))
@@ -136,17 +162,14 @@ end
 
 -- The regiment of the plan that stands in the way, or true for one of an ally.
 local function overlapped(S, plan, r)
-	local hw, hd = extent(S, r)
+	local mine = ground(S, r)
 	for _, o in ipairs(plan.regiments) do
-		if o ~= r then
-			local ow, od = extent(S, o)
-			if math.abs(o.x - r.x) < hw + ow and math.abs(o.y - r.y) < hd + od then return o end
-		end
+		if o ~= r and drill.overlap(mine, ground(S, o)) then return o end
 	end
 	for _, u in ipairs(S.order) do
 		if u.side == plan.player_side and not by_token(S, u.token) then
 			local e = S.extent(u.formation, u.ranks)
-			if math.abs(u.mx - r.x) < hw + e.hw and math.abs(u.my - r.y) < hd + e.hd then return true end
+			if drill.overlap(mine, { x = u.mx, y = u.my, hw = e.hw, hd = e.hd, face = u.face }) then return true end
 		end
 	end
 	return nil
@@ -181,19 +204,43 @@ local function put(S, token, x, y)
 	end)
 end
 
+-- New places for several at once: all of them or none.
+local function put_all(S, places)
+	local ok = edit(S, function(own, plan)
+		for _, p in ipairs(places) do
+			local r = own[p.token]
+			if p.face then r.heading = p.face end
+			if p.ranks then r.ranks = p.ranks end
+			r.x, r.y = clamp_place(S, r, p.x, p.y)
+		end
+		for _, p in ipairs(places) do
+			if overlapped(S, plan, own[p.token]) then return false end
+		end
+	end)
+	if not ok then
+		S.drag, S.notice = nil, S.notice or T("cl.deploy.no_room", "There is no room for them there")
+		S.refresh()
+	end
+	sounds.play(ok and "order" or "refuse", { gain = 0.6, vary = 0.05 })
+	if ok then print("SMOKE:FALL_IN " .. #places) end
+	return ok
+end
+
 -- ---------------------------------------------------------------------- pointer
 
 local function unit_at(S, mx, my, px, py)
 	local best, dist
 	for _, u in ipairs(S.order) do
 		if not u.routed then
-			local dx, dy = math.max(0, math.abs(px - u.x) - u.hw), math.max(0, math.abs(py - u.y) - u.hd)
+			-- along the front and across it, whichever way the regiment looks
+			local ox, oy, c, s = px - u.x, py - u.y, math.cos(u.heading), math.sin(u.heading)
+			local dx, dy = math.max(0, math.abs(ox * s - oy * c) - u.hw), math.max(0, math.abs(ox * c + oy * s) - u.hd)
 			if u.bx then  -- the banner counts as well
-				local ex, ey = math.max(0, math.abs(px - u.bx) - 18), math.max(0, math.abs(py - u.by) - 27)
+				local ex, ey = math.max(0, math.abs(px - u.bx) - 18 * S.ui), math.max(0, math.abs(py - u.by) - 27 * S.ui)
 				if ex * ex + ey * ey < dx * dx + dy * dy then dx, dy = ex, ey end
 			end
 			local d = dx * dx + dy * dy
-			if d <= 144 and (not dist or d < dist) then best, dist = u, d end
+			if d <= 144 * S.ui * S.ui and (not dist or d < dist) then best, dist = u, d end
 		end
 	end
 	return best
@@ -201,29 +248,56 @@ end
 
 M.unit_at = unit_at
 
--- True when the press is the business of the field: a regiment is taken in hand or a point is chosen.
-function M.press(S, x, y)
-	if not M.active(S) then return false end
-	local mx, my, px, py = S.to_field(x, y)
-	if not mx then return false end
-	local u = unit_at(S, mx, my, px, py)
-	S.held = { unit = u, mx = mx, my = my, own = u and by_token(S, u.token) or nil }
-	return true
+local HAND = {}
+M.HAND = HAND
+
+function HAND.own(S, token) return by_token(S, token) ~= nil end
+
+function HAND.choose(S, set)
+	choose(S, set)
+	if S.company > 0 then sounds.play("pick", { gain = 0.6, vary = 0.08 }) end
+	S.refresh()
 end
 
-function M.move(S, x, y)
-	local h = S.held
-	if not h or not h.own or not M.active(S) then return end
-	local mx, my = S.to_field(x, y, true)
-	local nx, ny = clamp_place(S, h.own, h.own.x + mx - h.mx, h.own.y + my - h.my)
+function HAND.places(S)
+	local out = {}
+	for _, r in ipairs(S.plan.regiments) do
+		if S.picked[r.token] then out[#out + 1] = { token = r.token, x = r.x, y = r.y } end
+	end
+	return out
+end
+
+function HAND.fall_in(S, places) put_all(S, places) end
+
+function HAND.carry(S, h, x, y)
+	local token = h.unit.token
 	if not S.drag then
-		S.sel, S.asks = h.own.token, nil
-		S.drag = { token = h.own.token, x = nx, y = ny }
+		if not S.picked[token] then choose(S, { [token] = true }) end
+		S.drag = {}
+		for _, p in ipairs(HAND.places(S)) do S.drag[#S.drag + 1] = { r = by_token(S, p.token), token = p.token, x = p.x, y = p.y } end
 		S.refresh()
 	end
-	S.drag.x, S.drag.y = nx, ny
+	local mx, my = S.to_field(x, y, true)
+	for _, d in ipairs(S.drag) do d.x, d.y = clamp_place(S, d.r, d.r.x + mx - h.mx, d.r.y + my - h.my) end
 	S.place()
 	M.draw(S)
+end
+
+function HAND.drop(S)
+	local drag = S.drag
+	if not drag then return end
+	if #drag == 1 then
+		put(S, drag[1].token, drag[1].x, drag[1].y)
+		sounds.play("order", { gain = 0.6, vary = 0.05 })
+		if S.drag then
+			S.drag = nil
+			S.refresh()
+		end
+	else
+		local places = {}
+		for i, d in ipairs(drag) do places[i] = { token = d.token, x = d.x, y = d.y } end
+		put_all(S, places)
+	end
 end
 
 local function answer_question(S, token)
@@ -236,44 +310,96 @@ local function answer_question(S, token)
 	end)
 end
 
-function M.release(S, x, y, moved)
-	local h = S.held
-	S.held = nil
-	if not h or not M.active(S) then return end
-	if S.drag then
-		local d = S.drag
-		put(S, d.token, d.x, d.y)
-		return
-	end
-	if moved then return end
+local function in_zone(S, y)
+	local p = S.plan
+	return p.player_side == 0 and y < p.depth or p.player_side == 1 and y > p.height - p.depth
+end
+
+function HAND.point(S, h, double)
 	local sel = S.sel and by_token(S, S.sel)
-	if h.own then
-		if S.asks and sel and h.own.token ~= S.sel then return answer_question(S, h.own.token) end
-		S.sel, S.asks, S.look = S.sel ~= h.own.token and h.own.token or nil, nil, nil
+	local own = h.unit and by_token(S, h.unit.token)
+	if h.btn == "middle" then return end
+	if own then
+		if h.btn == "right" then return end
+		if S.asks and sel and own.token ~= S.sel then return answer_question(S, own.token) end
+		local set = {}
+		if double then
+			for _, r in ipairs(S.plan.regiments) do set[r.token] = M.arm(S.ctx.types[r.token]) == M.arm(S.ctx.types[own.token]) end
+		elseif h.shift then
+			for token in pairs(S.picked) do set[token] = true end
+			set[own.token] = not set[own.token]
+		else
+			set[own.token] = S.sel ~= own.token
+		end
+		return HAND.choose(S, set)
 	elseif h.unit and h.unit.side ~= S.plan.player_side then
-		if sel and AIMED[sel.order] then
-			local token = h.unit.token
-			edit(S, function(own) own[S.sel].focus = own[S.sel].focus ~= token and token or 0 end)
+		local token, aimed = h.unit.token, false
+		for t in pairs(S.picked) do aimed = aimed or AIMED[by_token(S, t).order] == true end
+		if aimed then
+			edit(S, function(regiments)
+				for t in pairs(S.picked) do
+					local r = regiments[t]
+					if AIMED[r.order] then r.focus = S.sel and r.focus == token and 0 or token end
+				end
+			end)
 			return
 		end
-		S.sel, S.look = nil, S.look ~= h.unit.token and h.unit.token or nil
+		choose(S, {})
+		S.look = S.look ~= token and token or nil
+	elseif not h.unit and h.btn == "right" and S.company > 0 and in_zone(S, h.my) then
+		-- the company moves there as it stands
+		local places, cx, cy = HAND.places(S), 0, 0
+		for _, p in ipairs(places) do cx, cy = cx + p.x / #places, cy + p.y / #places end
+		if #places == 1 then return put(S, places[1].token, h.mx, h.my) end
+		for _, p in ipairs(places) do p.x, p.y = p.x + h.mx - cx, p.y + h.my - cy end
+		put_all(S, places)
+		return
 	elseif sel and ROUTED[sel.order] and not h.unit then
 		if #sel.waypoints >= MAX_POINTS * 2 then return end
-		edit(S, function(own)
-			local w = own[S.sel].waypoints
+		edit(S, function(regiments)
+			local w = regiments[S.sel].waypoints
 			w[#w + 1], w[#w + 2] = math.floor(h.mx), math.floor(h.my)
 		end)
 		return
 	else
-		S.sel, S.asks, S.look = nil, nil, nil
+		choose(S, {})
 	end
-	S.notice = nil
 	S.refresh()
 end
 
+-- True when the press is the business of the field.
+function M.press(S, x, y, btn, shift)
+	if not M.active(S) then return false end
+	return hand.press(S, HAND, x, y, btn, shift, unit_at)
+end
+
+-- Turns the picked on their places.
+function M.turn(S, by)
+	if not M.active(S) or not S.company or S.company == 0 then return end
+	local places = {}
+	for i, p in ipairs(HAND.places(S)) do
+		local r = by_token(S, p.token)
+		places[i] = { token = p.token, x = r.x, y = r.y, face = r.heading, ranks = r.ranks }
+	end
+	if #places > 1 then places = drill.turn(places, by) else places[1].face = (places[1].face + by) % 360000 end
+	put_all(S, places)
+end
+
+function M.key(S, name)
+	if not M.active(S) then return false end
+	if name == "all" then
+		local set = {}
+		for _, r in ipairs(S.plan.regiments) do set[r.token] = true end
+		HAND.choose(S, set)
+	elseif name == "turn_left" then M.turn(S, 15000)
+	elseif name == "turn_right" then M.turn(S, -15000)
+	else return false end
+	return true
+end
+
 function M.escape(S)
-	if not M.active(S) or not (S.sel or S.asks or S.look) then return false end
-	S.sel, S.asks, S.look, S.notice = nil, nil, nil, nil
+	if not M.active(S) or not (next(S.picked) or S.asks or S.look) then return false end
+	choose(S, {})
 	S.refresh()
 	return true
 end
@@ -284,11 +410,11 @@ local function segment(parent, x0, y0, x1, y1, color, width)
 	local dx, dy = x1 - x0, y1 - y0
 	local len = math.sqrt(dx * dx + dy * dy)
 	if len < 2 then return end
-	local n = math.max(1, math.floor(len / 14))
+	local n = math.max(1, math.floor(len / (14 * M.k)))
 	local ang = math.deg(math.atan2(dy, dx))
 	for i = 0, n - 1 do
 		local k = (i + 0.5) / n
-		local d = kit.box({ parent = parent, x = x0 + dx * k, y = y0 + dy * k, w = math.min(9, len / n * 0.65), h = width, image = "white", color = color })
+		local d = kit.box({ parent = parent, x = x0 + dx * k, y = y0 + dy * k, w = math.min(9 * M.k, len / n * 0.65), h = width * M.k, image = "white", color = color })
 		gui.set_rotation(d, v3(0, 0) + vmath.vector3(0, 0, ang))
 	end
 	return ang
@@ -299,12 +425,15 @@ local function arrow(parent, points, color, width)
 	for i = 2, #points do ang = segment(parent, points[i - 1][1], points[i - 1][2], points[i][1], points[i][2], color, width) or ang end
 	if not ang then return end
 	local last = points[#points]
-	local head = kit.box({ parent = parent, x = last[1], y = last[2], w = 20, h = 20, image = "arrow", color = color })
+	local head = kit.box({ parent = parent, x = last[1], y = last[2], w = 20 * M.k, h = 20 * M.k, image = "arrow", color = color })
 	gui.set_rotation(head, vmath.vector3(0, 0, ang))
 end
 
 local function outline(parent, u, color, grow)
-	kit.box({ parent = parent, x = u.x, y = u.y, w = u.hw * 2 + grow, h = u.hd * 2 + grow, image = "focus", slice = 20, color = color })
+	-- the frame turns with the regiment; its rim keeps its thickness when the camera comes closer
+	local n = kit.box({ parent = parent, x = u.x, y = u.y, w = u.hw * 2 / M.k + grow, h = u.hd * 2 / M.k + grow, image = "focus", slice = 20, color = color })
+	gui.set_rotation(n, vmath.vector3(0, 0, math.deg(u.heading) - 90))
+	gui.set_scale(n, vmath.vector3(M.k, M.k, 1))
 end
 
 M.arrow, M.outline = arrow, outline
@@ -330,6 +459,7 @@ function M.draw(S)
 		if u.badge then kit.delete(u.badge) u.badge = nil end
 	end
 	if not M.active(S) then return end
+	M.k = S.ui
 	S.marks = kit.group(S.plan_root, 0, 0)
 	S.marks_top = kit.group(S.label_root, 0, 0)
 	local p = S.plan
@@ -342,14 +472,14 @@ function M.draw(S)
 	for _, r in ipairs(p.regiments) do
 		local u = S.units[r.token]
 		if u then
-			local chosen = r.token == S.sel
+			local chosen = S.picked[r.token] == true
 			local color = theme.with_alpha(chosen and theme.gold_soft or theme.cream, chosen and 1 or 0.55)
 			if AIMED[r.order] then
 				local pts = { { u.x, u.y } }
 				for i = 1, #r.waypoints, 2 do
 					local x, y = S.to_px(r.waypoints[i], r.waypoints[i + 1])
 					pts[#pts + 1] = { x, y }
-					kit.box({ parent = S.marks_top, x = x, y = y, w = chosen and 13 or 9, h = chosen and 13 or 9, image = "circle", color = color })
+					kit.box({ parent = S.marks_top, x = x, y = y, w = (chosen and 13 or 9) * M.k, h = (chosen and 13 or 9) * M.k, image = "circle", color = color })
 				end
 				local foe = r.focus ~= 0 and S.units[r.focus] or nil
 				if foe then pts[#pts + 1] = { foe.x, foe.y }
@@ -384,7 +514,8 @@ function M.draw(S)
 	if look then outline(S.marks_top, look, theme.red, 26) end
 	local note = S.asks and T("cl.deploy.ask", "Now touch the regiment it should watch over") or S.notice
 	if note then
-		local n = kit.group(S.marks_top, cx, cy + h / 2 + 34)
+		local n = kit.group(S.marks_top, cx, cy + h / 2 + 34 * M.k)
+		gui.set_scale(n, vmath.vector3(M.k, M.k, 1))
 		kit.box({ parent = n, x = 0, y = 0, w = 560, h = 34, image = "bar", slice = 12, color = theme.rgb(28, 16, 8, 0.9) })
 		local t = kit.text({ parent = n, x = 0, y = 0, w = 540, h = 24, pivot = gui.PIVOT_CENTER, text = note, color = S.asks and theme.gold_soft or theme.red_dark })
 		kit.fit_text(t, 536, 1.05, 0.6)
@@ -420,6 +551,48 @@ local function caption(P, x, y, text)
 end
 
 M.caption = caption
+
+-- Several are picked: what they can all be told together.
+local function company_card(S, P, x, y, w)
+	local list, men = {}, 0
+	for _, r in ipairs(S.plan.regiments) do
+		if S.picked[r.token] then
+			list[#list + 1] = r
+			men = men + (S.units[r.token] and S.units[r.token].men or 0)
+		end
+	end
+	local name = kit.text({ parent = P, x = x, y = y + 2, w = w - 130, h = 24, font = "heading", scale = 0.62, text = F("cl.order.many", "%d {regiment|regiments}", #list) })
+	kit.fit_text(name, w - 140, 0.62, 0.4)
+	kit.text({ parent = P, x = x + w - 38, y = y - 3, w = 90, h = 18, pivot = gui.PIVOT_E, color = theme.ink_soft, text = F("cl.deploy.men", "%d men", men) })
+	kit.button({ parent = P, x = x + w - 14, y = y - 3, w = 28, h = 30, text = "×", style = "dark", scale = 1.2, on_click = function() M.escape(S) end })
+	y = caption(P, x, y - 34, T("cl.deploy.order", "Order"))
+	local able, buttons = {}, {}
+	for _, r in ipairs(list) do
+		for _, o in ipairs(ORDERS[M.arm(S.ctx.types[r.token])]) do able[o] = able[o] or {} able[o][r.token] = true end
+	end
+	for _, o in ipairs({ "advance", "charge", "hold", "brace", "skirmish", "raid" }) do
+		if able[o] then
+			local on = true
+			for _, r in ipairs(list) do on = on and (r.order == o or not able[o][r.token]) end
+			buttons[#buttons + 1] = { T("cl.deploy.order." .. o, o), on, function()
+				edit(S, function(own)
+					for token in pairs(able[o]) do
+						local e = own[token]
+						if not (AIMED[o] and AIMED[e.order]) then e.focus = 0 end
+						if not (ROUTED[o] and ROUTED[e.order]) then e.waypoints = {} end
+						e.order, e.delay = o, (o == "hold" or o == "brace") and 0 or e.delay
+					end
+				end)
+			end }
+		end
+	end
+	y = row(P, x, y, w, buttons, 3)
+	y = row(P, x, y, w, {
+		{ T("cl.order.turn_left", "Turn left"), false, function() M.turn(S, 30000) end },
+		{ T("cl.order.turn_right", "Turn right"), false, function() M.turn(S, -30000) end },
+	})
+	paragraph(P, x, y + 4, w, fmt.by_hand("cl.deploy.company", "Draw a line with the right button: they fall in along it."), theme.gold_soft, 0.92)
+end
 
 local function regiment_card(S, P, r, x, y, w)
 	local token = r.token
@@ -541,6 +714,7 @@ function M.panel(S, P, x, y, w)
 		regiment_card(S, P, r, x, y, w)
 		return
 	end
+	if S.company and S.company > 1 then return company_card(S, P, x, y, w) end
 	local foe = S.look and S.units[S.look]
 	if foe then
 		kit.box({ parent = P, x = x + 15, y = y - 4, w = 30, h = 30, image = "troop_" .. foe.type, color = theme.lighten(foe.color, 0.45) })

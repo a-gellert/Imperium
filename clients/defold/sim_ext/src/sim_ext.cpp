@@ -1084,6 +1084,7 @@ int l_battle_plan(lua_State* L) {
         push_int_field(L, "token", static_cast<std::int64_t>(rp.token));
         push_int_field(L, "x", rp.pos.x);
         push_int_field(L, "y", rp.pos.y);
+        push_int_field(L, "heading", rp.heading_mdeg);
         push_int_field(L, "ranks", static_cast<std::int64_t>(rp.ranks));
         push_string_field(L, "order", o.type == sim::tactics::OrderType::Flank ? "advance" : sim::tactics::to_string(o.type));
         push_int_field(L, "delay", o.delay_ticks / sim::tactics::kTicksPerSecond);
@@ -1138,6 +1139,9 @@ int l_battle_orders(lua_State* L) {
         push_int_field(L, "focus", static_cast<std::int64_t>(o.focus_token));
         push_int_field(L, "volleys", o.volleys_left);
         push_int_field(L, "fatigue", o.fatigue_milli);
+        push_int_field(L, "face", o.face_mdeg);  // -1 = looks at the enemy by itself
+        lua_pushboolean(L, o.run ? 1 : 0);
+        lua_setfield(L, -2, "run");
         lua_newtable(L);
         int k = 1;
         for (const sim::math::Vec2& w : o.waypoints) {

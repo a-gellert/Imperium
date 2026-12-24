@@ -4,6 +4,7 @@
 // no dependencies. The painted sprite masters live in tools/art/icons. Do not edit generated PNGs.
 //
 //   node tools/art/gen_art.js --icons-only   (rebuild the icon PNGs and UI atlas)
+//   node tools/art/gen_art.js --battle-only  (soldiers, dust, arrows and battle.atlas)
 //   node tools/art/gen_art.js --ui-only      (the same with panels, buttons and emblems; battle and maps stay)
 //   node tools/art/gen_art.js [--client clients/defold] [--preview out/art_preview.png]
 //
@@ -1516,64 +1517,136 @@ function battleField(kind, winter) {
   }, winter ? [70, 84, 98] : [40, 50, 34]);
   return img;
 }
-// A soldier seen from above, facing up: a rimmed dot with a small weapon. One picture serves every state:
-// what is painted in this magenta takes the colour of the state in the game (clients/defold/main/soldier.fp).
-const MARK = [255, 0, 255];
+// A soldier seen from above, facing up: helmet, shoulders, shield and weapon. One picture serves every state:
+// what is painted in this magenta takes the colour of the state in the game (clients/defold/main/sprites/soldier.fp).
+// Designed on a 20 x 28 grid and drawn three times larger, so that a close camera still sees a clean picture.
+const MARK = [255, 0, 255], SHARP = 3;
+function large(w, h) {
+  const img = new Img(w * SHARP, h * SHARP);
+  const paint = (shape, c, alpha = 1) => img.paint(cov1((x, y) => shape(x / SHARP, y / SHARP) * SHARP), typeof c === 'function' ? (x, y) => c(x / SHARP, y / SHARP) : c, alpha);
+  const rimmed = (shape, c, rim = [250, 247, 238], t = 0.9) => { paint((x, y) => shape(x, y) - t, rim); paint(shape, c); };
+  return { img, paint, rimmed };
+}
+const shade = (c, k) => (x, y) => mix(typeof c === 'function' ? c(x, y) : c, [0, 0, 0], clamp((y - 8) / 20, 0, 1) * k);
+const STEEL = '#b9bcc0', BRONZE = '#c89a4c', WOOD = '#6a4a2c';
+function helm(p, x, y, metal, crest) {
+  p.paint(S.circle(x, y + 0.3, 3.1), [26, 18, 12], 0.75);
+  p.paint(S.circle(x, y, 2.75), (px, py) => mix(hex(metal), [255, 255, 255], clamp(0.55 - Math.hypot(px - x + 0.9, py - y + 1) * 0.28, 0, 0.55)));
+  if (crest) p.paint(S.line(x, y - 2.4, x, y + 3, 1.15), hex(crest));
+}
+function pole(p, x, y0, y1, long) {
+  p.paint(S.line(x, y0, x, y1, long ? 0.95 : 1.05), hex(WOOD));
+  p.paint(S.poly([[x, y1 - 3.4], [x + 1.25, y1 + 0.6], [x, y1 + 1.8], [x - 1.25, y1 + 0.6]]), [226, 230, 234]);
+}
+function steed(p, coat, mane) {
+  const body = S.union(S.ellipse(10, 16.4, 3.9, 9.4), S.ellipse(10, 6.6, 2.1, 4.4));
+  p.rimmed(body, shade(hex(coat), 0.25));
+  p.paint(S.line(10, 25, 10.6, 27.4, 1.5), hex(mane));
+  p.paint(S.line(10, 4.6, 10, 11.4, 1.1), hex(mane));
+  p.paint(S.union(S.line(8.7, 4.6, 8.3, 3.2, 0.8), S.line(11.3, 4.6, 11.7, 3.2, 0.8)), hex(mane));
+  p.paint(S.rect(10, 16.6, 3.7, 3.2, 1.2), hex('#7c2f22'));
+}
 function soldier(weapon) {
-  const img = new Img(20, 28);
-  const ink = [34, 28, 22];
-  if (weapon === 'spear') img.paint(cov1(S.union(S.line(13.5, 23, 13.5, 4, 1.5), S.poly([[13.5, 0.5], [15.6, 6], [11.4, 6]]))), ink);
-  if (weapon === 'sword') img.paint(cov1(S.line(14.5, 14, 16.5, 5, 2)), ink);
-  if (weapon === 'bow') img.paint(cov1(S.arc(10, 12, 8.5, 1.5, -0.85 * Math.PI, -0.15 * Math.PI)), ink);
-  if (weapon === 'horse') {
-    img.paint(cov1((x, y) => S.ellipse(10, 15, 4.6, 11)(x, y) - 1), [250, 248, 240]);
-    img.paint(cov1(S.ellipse(10, 15, 4.4, 10.6)), hex('#5b4330'));
-    img.paint(cov1(S.ellipse(10, 4.6, 2.4, 3.6)), hex('#4a3524'));
-  }
-  if (weapon === 'pike') img.paint(cov1(S.union(S.line(13.5, 26, 13.5, 3, 1.3), S.poly([[13.5, 0], [15, 4], [12, 4]]), S.line(6.5, 18, 6.5, 6, 1.1))), ink);
-  if (weapon === 'javelin') img.paint(cov1(S.union(S.line(15.5, 19, 15.5, 6, 1.3), S.line(17.6, 20, 17.6, 8, 1.2))), ink);
-  if (weapon === 'horsebow') {
-    img.paint(cov1((x, y) => S.ellipse(10, 15, 4.6, 11)(x, y) - 1), [250, 248, 240]);
-    img.paint(cov1(S.ellipse(10, 15, 4.4, 10.6)), hex('#7a5a3a'));
-    img.paint(cov1(S.ellipse(10, 4.6, 2.4, 3.6)), hex('#5e4430'));
-    img.paint(cov1(S.arc(12, 11, 7.4, 1.4, -0.7 * Math.PI, 0.05 * Math.PI)), ink);
-  }
+  const p = large(20, 28);
+  const { paint, rimmed } = p;
+  const cloth = (x, y) => mix(mix(MARK, [255, 255, 255], 0.16), MARK, clamp((y - 9) / 10, 0, 1));
   if (weapon === 'dog') {
-    img.paint(cov1((x, y) => S.union(S.ellipse(10, 16, 3, 7.4), S.ellipse(10, 6.6, 2.4, 3.6))(x, y) - 0.9), [250, 248, 240]);
-    img.paint(cov1(S.union(S.ellipse(10, 16, 3, 7.4), S.ellipse(10, 6.6, 2.4, 3.6), S.line(10, 22, 12, 27, 1.2))), hex('#4e4034'));
-    img.paint(cov1(S.rect(10, 11, 2.6, 1.2)), MARK);
-    return img;
+    rimmed(S.union(S.ellipse(10, 16, 2.9, 7.2), S.ellipse(10, 7, 2.2, 3.7), S.line(10, 22, 12, 26.6, 1.2)), shade(hex('#5d4c3c'), 0.3));
+    paint(S.union(S.poly([[8.2, 7.6], [7, 10], [9, 9]]), S.poly([[11.8, 7.6], [13, 10], [11, 9]])), hex('#2f251c'));
+    paint(S.rect(10, 11.4, 2.7, 1.2, 0.4), MARK);
+    return p.img;
   }
-  img.paint(cov1(S.circle(10, 15.5, 6.4)), weapon === 'guard' ? [240, 190, 80] : [252, 250, 244]);
-  img.paint(cov1(S.circle(10, 15.5, 5)), (x, y) => mix(mix(MARK, [255, 255, 255], 0.14), MARK, y / 28));
-  return img;
+  const mounted = weapon === 'horse' || weapon === 'horsebow';
+  if (mounted) steed(p, weapon === 'horse' ? '#6d4e36' : '#94714c', weapon === 'horse' ? '#2d2018' : '#54391f');
+  // what is held behind or beside the body
+  if (weapon === 'spear') pole(p, 15.2, 25, 1.9);
+  if (weapon === 'guard') pole(p, 15.2, 25, 1.9);
+  if (weapon === 'pike') { pole(p, 14.6, 27.4, 0.4, true); paint(S.line(12.6, 9, 12.6, 1.4, 0.7), hex(WOOD), 0.7); }
+  if (weapon === 'horse') pole(p, 14.8, 23, 1.9);
+  if (weapon === 'javelin') { pole(p, 15.2, 20, 4.4); pole(p, 17, 21.6, 6.2); }
+  if (weapon === 'sword') {
+    paint(S.line(15, 12.6, 16.2, 5, 1.5), [228, 232, 236]);
+    paint(S.line(13.7, 12.4, 16.5, 12.8, 1.2), hex('#8a6430'));
+  }
+  // shoulders in the colour of the state inside a light rim: from afar a man is still a coloured dot
+  const r = mounted ? 4.2 : 5.1;
+  const body = S.ellipse(10, 15.6, r + 0.6, r - 0.3);
+  rimmed(body, cloth, weapon === 'guard' ? [244, 200, 96] : [250, 247, 238], mounted ? 0.8 : 1.05);
+  paint(S.arc(10, 15.6, r - 0.6, 0.9, 0.15 * Math.PI, 0.85 * Math.PI), [0, 0, 0], 0.16);
+  // shields: tall and curved, round, small
+  if (weapon === 'sword') {
+    rimmed(S.rect(5.4, 11.6, 3.5, 1.7, 0.9), cloth, [236, 206, 140], 0.6);
+    paint(S.circle(5.4, 11.4, 0.95), hex(STEEL));
+  }
+  if (weapon === 'spear' || weapon === 'guard') {
+    rimmed(S.ellipse(5.8, 11.8, 3.8, 2.1), cloth, weapon === 'guard' ? [255, 220, 130] : [226, 190, 112], 0.65);
+    paint(S.circle(5.8, 11.6, 0.9), hex(BRONZE));
+  }
+  if (weapon === 'pike') { rimmed(S.ellipse(6, 13.4, 2.6, 2), cloth, [226, 190, 112], 0.5); }
+  if (weapon === 'javelin') { rimmed(S.ellipse(5.8, 12.4, 2.9, 1.7), hex('#a8845a'), [240, 226, 190], 0.5); }
+  if (weapon === 'horse') { rimmed(S.circle(6, 14, 2.1), cloth, [226, 190, 112], 0.5); }
+  if (weapon === 'bow' || weapon === 'horsebow') {
+    const y = weapon === 'bow' ? 11.4 : 13;
+    paint(S.arc(10, y, 7.4, 1.5, -0.84 * Math.PI, -0.16 * Math.PI), hex('#50341c'));
+    paint(S.line(3.6, y - 3.5, 16.4, y - 3.5, 0.45), [240, 234, 214], 0.85);
+    paint(S.line(10, y + 2, 10, y - 8.6, 0.7), hex(WOOD));
+    paint(S.poly([[10, y - 10.6], [10.9, y - 8.2], [9.1, y - 8.2]]), [228, 232, 236]);
+  }
+  if (weapon === 'sword') helm(p, 10, 15.4, STEEL, '#a02a1c');
+  else if (weapon === 'guard') helm(p, 10, 15.4, '#e2b650', '#f4ead0');
+  else if (weapon === 'bow' || weapon === 'javelin' || weapon === 'horsebow') helm(p, 10, 15.4, weapon === 'javelin' ? '#8c6a40' : '#6e4d30', null);
+  else helm(p, 10, 15.4, BRONZE, weapon === 'pike' ? null : '#3a2a20');
+  return p.img;
+}
+// Who has fallen: a man on the ground with his shield beside him.
+function fallenMan() {
+  const p = large(24, 24);
+  p.paint(S.ellipse(12, 13, 8.4, 5.6), [44, 34, 22], 0.28);
+  p.paint(S.union(S.line(11, 14, 5.6, 18.6, 1.9), S.line(12.6, 14.6, 9.6, 20.4, 1.9)), hex('#8a6a4c'));
+  p.paint(S.union(S.line(13, 9.6, 8.4, 8, 1.6), S.line(15.4, 11.4, 19.4, 14.2, 1.6)), hex('#a07c5a'));
+  p.paint(S.ellipse(13.4, 11.8, 3.7, 3.3), (x, y) => mix(MARK, [0, 0, 0], 0.28));
+  p.paint(S.circle(16.8, 7.8, 2.2), hex('#8f7a58'));
+  p.rimmed(S.ellipse(5.4, 11.6, 2.7, 2.3), (x, y) => mix(MARK, [0, 0, 0], 0.2), [176, 146, 92], 0.5);
+  p.paint(S.line(15, 20.4, 21.4, 17.4, 0.8), hex(WOOD));
+  return p.img;
 }
 // Elephants, chariots and engines: bigger than a man, seen from above, facing up.
 function beastOfWar(kind) {
-  const img = new Img(40, 52);
-  const rim = [250, 248, 240];
-  const paint = (shape, c) => img.paint(cov1(shape), c);
-  const rimmed = (shape, c) => { paint((x, y) => shape(x, y) - 1.4, rim); paint(shape, c); };
+  const p = large(40, 52);
+  const { paint, rimmed } = p;
   if (kind === 'elephant') {
-    rimmed(S.union(S.ellipse(20, 30, 11, 17), S.ellipse(20, 13, 7, 8), S.ellipse(11.5, 14, 5, 6), S.ellipse(28.5, 14, 5, 6), S.line(20, 6, 21, 1.5, 3)), hex('#85878c'));
+    const skin = '#85878c';
+    rimmed(S.union(S.ellipse(20, 30, 11, 17), S.ellipse(20, 13, 7, 8), S.ellipse(11, 14.5, 5.4, 6.4), S.ellipse(29, 14.5, 5.4, 6.4), S.line(20, 6, 21, 1.5, 3)), shade(hex(skin), 0.2), [250, 248, 240], 1.2);
+    paint(S.union(S.ellipse(11, 14.5, 3.6, 4.6), S.ellipse(29, 14.5, 3.6, 4.6)), hex('#9b8f90'));
     paint(S.union(S.line(15.5, 8, 14, 2, 1.8), S.line(24.5, 8, 26, 2, 1.8)), [252, 250, 240]);
-    paint(S.rect(20, 30, 7, 8, 2), hex('#5a3a22'));
-    paint(S.circle(20, 30, 5), MARK);
+    paint(S.rect(20, 30, 9.4, 11, 2), hex('#7c2f22'));
+    paint((x, y) => Math.abs(S.rect(20, 30, 8.4, 10, 1.6)(x, y)) - 0.4, hex('#e2b65a'));
+    paint(S.rect(20, 30, 6.6, 7.6, 1.2), hex('#5a3a22'));
+    paint((x, y) => Math.abs(S.rect(20, 30, 6.6, 7.6, 1.2)(x, y)) - 0.6, hex('#8d6236'));
+    for (const [x, y] of [[17.4, 26.6], [22.6, 27.2], [20, 33]]) { paint(S.ellipse(x, y, 2.9, 2.3), MARK); paint(S.circle(x, y, 1.3), hex(BRONZE)); }
+    paint(S.ellipse(20, 17.4, 2.4, 1.9), MARK);
+    paint(S.circle(20, 17.4, 1.1), hex('#6a4a30'));
   } else if (kind === 'chariot') {
-    rimmed(S.union(S.ellipse(14, 14, 4, 11), S.ellipse(26, 14, 4, 11)), hex('#5b4330'));
-    paint(S.line(20, 22, 20, 34, 2), hex('#3c2a1a'));
-    rimmed(S.rect(20, 39, 9, 7, 2), MARK);
-    paint(S.union(S.rect(8.5, 39, 1.6, 7), S.rect(31.5, 39, 1.6, 7)), hex('#3c2a1a'));
-    paint(S.circle(20, 38, 4), [240, 220, 180]);
+    for (const x of [14, 26]) {
+      rimmed(S.union(S.ellipse(x, 15.4, 3.6, 9), S.ellipse(x, 6, 2, 4.2)), shade(hex(x < 20 ? '#6d4e36' : '#7e5c40'), 0.25));
+      paint(S.line(x, 3.6, x, 10, 1), hex('#2d2018'));
+    }
+    paint(S.line(20, 16, 20, 34, 1.6), hex('#3c2a1a'));
+    paint(S.line(12, 14.6, 28, 14.6, 1.3), hex('#3c2a1a'));
+    paint(S.union(S.rect(8.8, 39.6, 1.3, 6.4, 0.6), S.rect(31.2, 39.6, 1.3, 6.4, 0.6)), hex('#2f2013'));
+    paint(S.line(8, 39.6, 32, 39.6, 1.2), hex('#6a4a2c'));
+    rimmed(S.rect(20, 38.6, 8.2, 6.4, 3), MARK, [240, 206, 130], 1);
+    paint(S.rect(20, 39.4, 6.2, 4.6, 2), hex('#4c3420'));
+    for (const [x, c] of [[17, BRONZE], [23.2, STEEL]]) { paint(S.ellipse(x, 39, 2.9, 2.3), MARK); paint(S.circle(x, 39, 1.5), hex(c)); }
   } else {
     rimmed(S.union(S.rect(20, 28, 3, 18, 1), S.rect(20, 40, 9, 2.4, 1)), hex('#7a5230'));
+    paint(S.union(S.line(18.6, 12, 18.6, 44, 0.5), S.line(21.4, 12, 21.4, 44, 0.5)), hex('#4c3018'));
     paint(S.arc(20, 26, 15, 3, -0.88 * Math.PI, -0.12 * Math.PI), hex('#4c3018'));
-    paint(S.line(6, 20.5, 34, 20.5, 1), rim);
-    paint(S.union(S.line(20, 34, 20, 6, 1.8), S.poly([[20, 1], [23, 8], [17, 8]])), [44, 36, 28]);
-    paint(S.circle(12, 42, 4), MARK);
-    paint(S.circle(28, 42, 4), MARK);
+    paint(S.line(6, 20.5, 34, 20.5, 0.8), [240, 232, 210]);
+    paint(S.union(S.line(20, 34, 20, 6, 1.5), S.poly([[20, 1], [22.6, 8], [17.4, 8]])), [60, 50, 40]);
+    for (const x of [12, 28]) { rimmed(S.ellipse(x, 42, 4, 3.4), MARK); paint(S.circle(x, 42, 1.9), hex(BRONZE)); }
   }
-  return img;
+  return p.img;
 }
 const dustPuff = () => new Img(64, 64).fill((x, y) => {
   const d = Math.hypot(x - 32, y - 32) / 32;
@@ -1589,7 +1662,8 @@ const dustGrains = () => {
   return img;
 };
 const arrowShaft = () => new Img(6, 24).paint(cov1(S.union(S.line(3, 22, 3, 4, 1.3), S.poly([[3, 0.5], [5, 5], [1, 5]]))), [44, 36, 28]);
-const fallen = () => new Img(16, 16).paint(cov1(S.union(S.line(4, 4, 12, 12, 2), S.line(12, 4, 4, 12, 2))), [84, 60, 48], 0.75);
+// An arrow standing in the ground: the shaft and the feathers.
+const arrowStuck = () => new Img(8, 20).paint(cov1(S.line(4, 18, 4, 5, 1.2)), [58, 44, 30]).paint(cov1(S.union(S.line(4, 8, 2, 4.4, 1), S.line(4, 8, 6, 4.4, 1), S.line(4, 5, 2, 1.6, 1), S.line(4, 5, 6, 1.6, 1))), [226, 214, 188]);
 function waterTile() {
   return new Img(128, 32).fill((x, y) => {
     const w = Math.sin(x * 0.2 + Math.sin(y * 0.4) * 2) * 0.5 + 0.5;
@@ -1610,10 +1684,26 @@ function atlasText(images) {
   return images.map((p) => `images {\n  image: "${p}"\n}\n`).join('') + 'margin: 2\nextrude_borders: 2\ninner_padding: 0\n';
 }
 
+function battlePictures() {
+  const bDir = path.join(ASSETS, 'battle');
+  const files = [];
+  const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), arrow_stuck: arrowStuck(), soldier_fallen: fallenMan() };
+  for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${weapon}`] = soldier(weapon);
+  for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${kind}`] = beastOfWar(kind);
+  for (const [name, img] of Object.entries(battle)) {
+    img.save(path.join(bDir, `${name}.png`));
+    files.push(`/assets/battle/${name}.png`);
+  }
+  fs.writeFileSync(path.join(ASSETS, 'battle.atlas'), atlasText(files));
+  console.log(`Generated ${files.length} battle images and battle.atlas`);
+  return files;
+}
+
 function main() {
   if (flag('--map', '')) return maps();
   const out = { ui: [], battle: [] };
   const preview = [];
+  if (args.includes('--battle-only')) return battlePictures();
   const uiDir = path.join(ASSETS, 'ui');
   const iconsOnly = args.includes('--icons-only');
   const sprites = icons();
@@ -1635,15 +1725,7 @@ function main() {
     return;
   }
 
-  const bDir = path.join(ASSETS, 'battle');
-  const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), fallen: fallen() };
-  for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${weapon}`] = soldier(weapon);
-  for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${kind}`] = beastOfWar(kind);
-  for (const [name, img] of Object.entries(battle)) {
-    img.save(path.join(bDir, `${name}.png`));
-    out.battle.push(`/assets/battle/${name}.png`);
-  }
-  fs.writeFileSync(path.join(ASSETS, 'battle.atlas'), atlasText(out.battle));
+  out.battle = battlePictures();
 
   const fDir = path.join(ASSETS, 'fields');
   fs.mkdirSync(fDir, { recursive: true });

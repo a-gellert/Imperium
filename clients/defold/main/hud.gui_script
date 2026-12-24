@@ -14,6 +14,7 @@ local overlay = require("lua.screens.overlay")
 local saves = require("lua.saves")
 local mods = require("lua.mods")
 local guide = require("lua.guide")
+local sounds = require("lua.sounds")
 
 local SAVE_APP = "imperium_v1"
 
@@ -22,11 +23,12 @@ App.__index = App
 
 function App:settings_path() return sys.get_save_file(SAVE_APP, "settings") end
 
--- { lang, seen = { windows the adviser has explained }, tutorial_done, hints, replay = false when switched off }
+-- { lang, seen = { windows the adviser has explained }, tutorial_done, hints, replay = false when switched off, sound = 0, 0.5 or 1 }
 function App:load_settings()
 	local ok, t = pcall(sys.load, self:settings_path())
 	self.settings = ok and type(t) == "table" and t or {}
 	self.settings.seen = self.settings.seen or {}
+	sounds.set_level(self.settings.sound or 1)
 	-- the first launch speaks the language of the device
 	l10n.set_lang(self.settings.lang or (string.find(sys.get_sys_info().language or "", "^ru") and "ru" or "en"))
 end
@@ -90,6 +92,9 @@ end
 -- The windows over everything: "pause", "save", "load", "settings", "bye".
 function App:open_overlay(page)
 	self.pointer = nil
+	-- the release of what is held now goes to the window
+	battle.cancel(self.battle)
+	self.battle.keys, self.shift = {}, nil
 	overlay.open(self.overlay, page)
 end
 
@@ -246,6 +251,11 @@ function init(self)
 	app.battle = battle.new(app)
 	app.guide = guide.new(app)
 	app.overlay = overlay.new(app)
+	-- a game in the background keeps quiet
+	window.set_listener(function(_, event)
+		if event == window.WINDOW_EVENT_FOCUS_LOST then sounds.set_focus(false)
+		elseif event == window.WINDOW_EVENT_FOCUS_GAINED then sounds.set_focus(true) end
+	end)
 	app:show("menu")
 	menu.refresh(app.menu)
 	print("SMOKE:READY native=" .. tostring(app.gateway:is_available()))
@@ -254,7 +264,12 @@ end
 function update(self, dt)
 	local app = self.app
 	app:check_window()
-	if overlay.is_open(app.overlay) then return overlay.update(app.overlay) end  -- the game waits behind the window
+	if overlay.is_open(app.overlay) then
+		sounds.field(nil)
+		sounds.update(dt)
+		return overlay.update(app.overlay)  -- the game waits behind the window
+	end
+	sounds.update(dt)
 	if app.screen == "battle" then battle.update(app.battle, dt)
 	elseif app.screen == "campaign" then campaign.update(app.campaign, dt) end
 	app:hold(dt)
@@ -285,7 +300,19 @@ local A = {
 	left = hash("left"),
 	right = hash("right"),
 	language = hash("language"),
+	pan = hash("pan"),
 }
+
+-- What the keys mean on the field of battle; the same letters are other shortcuts elsewhere.
+local BATTLE_KEYS = {
+	[hash("left")] = "left", [hash("right")] = "right", [hash("up")] = "up", [hash("down")] = "down",
+	[hash("alliance")] = "left", [hash("key_d")] = "right", [hash("war")] = "up", [hash("slice_campaign")] = "down",
+	[hash("key_q")] = "turn_left", [hash("run_season")] = "turn_right", [hash("restart")] = "run",
+	[hash("campaign")] = "charge", [hash("build_order")] = "brace", [hash("key_h")] = "hold", [hash("finish_campaign")] = "withdraw",
+	[hash("cancel_build_order")] = "loose", [hash("greece_campaign")] = "all", [hash("next_army")] = "next",
+	[hash("plan_a")] = "1", [hash("plan_b")] = "2",
+}
+for i = 3, 9 do BATTLE_KEYS[hash("digit_" .. i)] = tostring(i) end
 
 -- ---------------------------------------------------------------------- pointer
 -- The mouse button and the first finger (the engine reports it as the mouse button too) go one way:
@@ -296,16 +323,17 @@ local LONG_PRESS = 0.45
 
 function App:on_map() return self.screen == "campaign" and not kit.modal_open() end
 
-function App:press(x, y)
+-- `btn`: "right" and "middle" only matter on the field of battle.
+function App:press(x, y, btn)
 	local c = self.campaign
 	if self.screen == "campaign" then
 		campaign.end_peek(c)
 		campaign.hide_tip(c)
 	end
-	local b = kit.find_button(x, y)
-	local over = kit.over_guide(x, y)
-	self.pointer = { x = x, y = y, x0 = x, y0 = y, t = 0, button = b, over = over,
-		field = not b and not over and self.screen == "battle" and not overlay.is_open(self.overlay) and battle.press(self.battle, x, y),
+	local b = not btn and kit.find_button(x, y) or nil
+	local over = kit.over_guide(x, y) or (btn and kit.find_button(x, y) ~= nil)
+	self.pointer = { x = x, y = y, x0 = x, y0 = y, t = 0, button = b, over = over, btn = btn,
+		field = not b and not over and self.screen == "battle" and not overlay.is_open(self.overlay) and battle.press(self.battle, x, y, btn, self.shift),
 		map = not b and not over and self:on_map() and not campaign.over_ui(c, x, y) }
 	if b then kit.press(b) end
 end
@@ -329,7 +357,10 @@ function App:release(x, y)
 		kit.unpress(p.button)
 		local b = kit.find_button(x, y)
 		-- a panel redrawn meanwhile has new buttons in the old places
-		if b and (b == p.button or (not kit.alive(p.button) and not p.moved)) and b.on_click then b.on_click(b) end
+		if b and (b == p.button or (not kit.alive(p.button) and not p.moved)) and b.on_click then
+			sounds.play("click", { gain = 0.45, vary = 0.04 })
+			b.on_click(b)
+		end
 		if self.touch then kit.unhover() end
 	elseif self.screen == "menu" then
 		if not kit.modal_open() then menu.release(self.menu, x, y, p) end
@@ -372,6 +403,9 @@ function App:pinch(touches)
 	if old and old.d and self:on_map() then
 		campaign.pan(self.campaign, x - old.x, y - old.y)
 		campaign.zoom(self.campaign, x, y, d / old.d)
+	elseif old and old.d and self.screen == "battle" and not overlay.is_open(self.overlay) then
+		battle.pan(self.battle, x - old.x, y - old.y)
+		battle.zoom(self.battle, x, y, d / old.d)
 	end
 	self.pinching = { x = x, y = y, d = d }
 end
@@ -391,25 +425,36 @@ function on_input(self, action_id, action)
 			if app.screen == "campaign" then
 				campaign.tip_at(app.campaign, x, y)
 				campaign.map_hover(app.campaign, x, y)
-			end
+			elseif app.screen == "battle" and not app.pointer then battle.hover(app.battle, x, y) end
 		end
 		return false
 	end
-	if action_id == A.touch then
+	local btn = app.screen == "battle" and (action_id == A.route and "right" or action_id == A.pan and "middle") or nil
+	if action_id == A.touch or btn then
 		if action.pressed then
-			if not app.pinching then app:press(x, y) end
+			-- one button at a time: a second one drops what the first had begun
+			if app.pointer and app.pointer.field and app.screen == "battle" then
+				battle.cancel(app.battle)
+				app.pointer = nil
+			elseif not app.pinching and not (btn and app.pointer) then app:press(x, y, btn) end
+		elseif app.pointer and app.pointer.btn ~= btn then return true
 		elseif action.released then app:release(x, y)
 		else app:drag(x, y) end
 		return true
 	end
 	if action_id == A.zoom_in or action_id == A.zoom_out then
-		if action.value ~= 0 and x and app:on_map() then campaign.zoom(app.campaign, x, y, action_id == A.zoom_in and 1.12 or 1 / 1.12) end
+		local closer = action_id == A.zoom_in
+		if action.value ~= 0 and x and app:on_map() then campaign.zoom(app.campaign, x, y, closer and 1.12 or 1 / 1.12)
+		elseif action.value ~= 0 and x and app.screen == "battle" and not overlay.is_open(app.overlay) then battle.zoom(app.battle, x, y, closer and 1.2 or 1 / 1.2, true) end
 		return true
 	end
 	if action_id == A.shift then
+		app.shift = not action.released
 		if app.screen == "campaign" and (action.pressed or action.released) then campaign.set_shift(app.campaign, not action.released) end
 		return true
 	end
+	if app.screen == "battle" and BATTLE_KEYS[action_id] and not overlay.is_open(app.overlay)
+		and battle.key(app.battle, BATTLE_KEYS[action_id], action.pressed, action.released, app.shift) then return true end
 	if not action.pressed then return false end
 	if action_id == A.route then
 		if app:on_map() and not kit.over_guide(x, y) then return campaign.route_click(app.campaign, x, y) end

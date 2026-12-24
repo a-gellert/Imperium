@@ -1,4 +1,52 @@
 key_trigger {
+  input: KEY_UP
+  action: "up"
+}
+key_trigger {
+  input: KEY_DOWN
+  action: "down"
+}
+key_trigger {
+  input: KEY_D
+  action: "key_d"
+}
+key_trigger {
+  input: KEY_Q
+  action: "key_q"
+}
+key_trigger {
+  input: KEY_H
+  action: "key_h"
+}
+key_trigger {
+  input: KEY_3
+  action: "digit_3"
+}
+key_trigger {
+  input: KEY_4
+  action: "digit_4"
+}
+key_trigger {
+  input: KEY_5
+  action: "digit_5"
+}
+key_trigger {
+  input: KEY_6
+  action: "digit_6"
+}
+key_trigger {
+  input: KEY_7
+  action: "digit_7"
+}
+key_trigger {
+  input: KEY_8
+  action: "digit_8"
+}
+key_trigger {
+  input: KEY_9
+  action: "digit_9"
+}
+key_trigger {
   input: KEY_O
   action: "oikumene_campaign"
 }
@@ -17,6 +65,10 @@ key_trigger {
 key_trigger {
   input: KEY_BACK
   action: "back"
+}
+mouse_trigger {
+  input: MOUSE_BUTTON_MIDDLE
+  action: "pan"
 }
 mouse_trigger {
   input: MOUSE_BUTTON_1

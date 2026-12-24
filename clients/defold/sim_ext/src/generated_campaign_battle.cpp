@@ -79,16 +79,18 @@ bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) 
     constexpr std::int64_t kFar = 1000000, kToken = 0xFFFFFFFFLL;
     for (const std::string& record : split(text, ';')) {
         const std::vector<std::string> f = split(record, ' ');
-        if (f.size() != 9) return false;
-        std::int64_t token = 0, x = 0, y = 0, ranks = 0, delay = 0, focus = 0;
+        if (f.size() != 9 && f.size() != 10) return false;  // the tenth word: where the front looks
+        std::int64_t token = 0, x = 0, y = 0, ranks = 0, delay = 0, focus = 0, face = -1;
         if (!read_uint(f[0], kToken, token) || token == 0 || !read_uint(f[1], kFar, x) || !read_uint(f[2], kFar, y) ||
-            !read_uint(f[3], 2, ranks) || !read_uint(f[5], 30, delay) || delay % 10 != 0 || !read_uint(f[7], kToken, focus)) {
+            !read_uint(f[3], 2, ranks) || !read_uint(f[5], 30, delay) || delay % 10 != 0 || !read_uint(f[7], kToken, focus) ||
+            (f.size() == 10 && !read_uint(f[9], 359999, face))) {
             return false;
         }
         for (const RegimentPlan& other : out) if (other.token == static_cast<std::uint64_t>(token)) return false;
         RegimentPlan rp;
         rp.token = static_cast<std::uint64_t>(token);
         rp.pos = Vec2{x, y};
+        rp.heading_mdeg = static_cast<std::int32_t>(face);
         rp.ranks = static_cast<Ranks>(ranks);
         rp.order.delay_ticks = static_cast<std::int32_t>(delay) * kTicksPerSecond;
         if (!read_points(f[8], 6, rp.order.waypoints)) return false;
@@ -96,6 +98,7 @@ bool parse_battle_plan(const std::string& text, std::vector<RegimentPlan>& out) 
         if (!read_order(f[4], rp.order.type) || rp.order.type == OrderType::Move || rp.order.type == OrderType::Withdraw) return false;
         if (rp.order.type == OrderType::Advance && !rp.order.waypoints.empty()) rp.order.type = OrderType::Flank;
         const OrderType type = rp.order.type;
+        if (type == OrderType::Hold || type == OrderType::Brace) rp.order.face_mdeg = rp.heading_mdeg;
         if (type == OrderType::Advance || type == OrderType::Flank || type == OrderType::Raid || type == OrderType::Charge || type == OrderType::Skirmish) rp.order.focus_token = static_cast<std::uint64_t>(focus);
         else if (rp.order.type == OrderType::Screen) rp.order.screen_token = static_cast<std::uint64_t>(focus);
         else if (focus != 0) return false;
@@ -130,13 +133,17 @@ bool Campaign::parse_battle_orders(const std::string& text, std::vector<BattleCo
     if (text.empty() || text.size() > 4000) return false;
     for (const std::string& record : split(text, ';')) {
         const std::vector<std::string> f = split(record, ' ');
-        if (f.size() != 5) return false;
-        std::int64_t token = 0, focus = 0, ranks = -1;
+        // the sixth word: where the front looks, or "-"; the seventh: "run"
+        if (f.size() < 5 || f.size() > 7) return false;
+        std::int64_t token = 0, focus = 0, ranks = -1, face = -1;
         BattleCommand c;
         if (!read_uint(f[0], 0xFFFFFFFFLL, token) || token == 0 || !read_order(f[1], c.order.type) || c.order.type == OrderType::Reserve ||
-            !read_uint(f[2], 0xFFFFFFFFLL, focus) || (f[3] != "-" && !read_uint(f[3], 2, ranks)) || !read_points(f[4], 8, c.order.waypoints)) {
+            !read_uint(f[2], 0xFFFFFFFFLL, focus) || (f[3] != "-" && !read_uint(f[3], 2, ranks)) || !read_points(f[4], 8, c.order.waypoints) ||
+            (f.size() > 5 && f[5] != "-" && !read_uint(f[5], 359999, face)) || (f.size() > 6 && f[6] != "run")) {
             return false;
         }
+        c.order.face_mdeg = static_cast<std::int32_t>(face);
+        c.order.run = f.size() > 6;
         for (const BattleCommand& other : out) if (other.token == static_cast<std::uint64_t>(token)) return false;
         c.token = static_cast<std::uint64_t>(token);
         c.ranks = f[3] == "-" ? -1 : static_cast<std::int32_t>(ranks);
@@ -587,7 +594,7 @@ Result<CampaignBattle> Campaign::build_battle() const {
         }
         for (RegimentPlan& rp : mine.regiments) {
             if (rp.token != o.token) continue;
-            o.heading_mdeg = rp.heading_mdeg;
+            if (o.heading_mdeg < 0) o.heading_mdeg = rp.heading_mdeg;
             o.formation = rp.formation;
             o.order.reserve.sector_heading_mdeg = rp.heading_mdeg;
             if (o.order.reserve.has_line) {
