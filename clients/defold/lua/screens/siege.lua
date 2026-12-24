@@ -327,8 +327,11 @@ local function drive_ram(S, dt, active)
 	local dir = S.flip and -1 or 1
 	local at, who
 	for _, u in ipairs(S.order) do
+		local kind = S.ctx and S.ctx.types and S.ctx.types[u.token]
+		local foot = not M.arm or M.arm(kind) == "foot"
 		if u.rams and not u.routed then at = u end
-		if u.side == 0 and not u.routed and not u.siege_tower and not u.on_wall and not u.horse and u.fw == 20 and u.my < WALL_Y - HALF then
+		if u.side == 0 and foot and math.abs(u.mx - middle(GATE)) <= 22000 and not u.routed and not u.siege_tower
+			and not u.on_wall and not u.horse and u.fw == 20 and u.my < WALL_Y - HALF then
 			local d = math.abs(u.x - gx) + math.abs(u.y - gy) * 0.4
 			if not who or d < who.d then who = { d = d, u = u } end
 		end

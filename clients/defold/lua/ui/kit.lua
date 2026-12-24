@@ -269,6 +269,19 @@ function M.button(o)
 	return b
 end
 
+-- A small dark button with a left or right arrow: o = { parent, x, y, w, h, id, left, enabled, on_click, group, style }
+function M.arrow_button(o)
+	local w, h = o.w or 30, o.h or 30
+	local b = M.button({ id = o.id, parent = o.parent, x = o.x, y = o.y, w = w, h = h, text = "", style = o.style or "dark",
+		enabled = o.enabled, group = o.group, on_click = o.on_click })
+	local size = math.max(18, math.min(w, h) * 0.62)
+	local a = M.box({ parent = b.node, x = 0, y = 0, w = size, h = size, image = "arrow",
+		color = o.enabled == false and theme.with_alpha(theme.gold_soft, 0.35) or theme.gold_soft })
+	if o.left then gui.set_rotation(a, vmath.vector3(0, 0, 180)) end
+	b.arrow_node = a
+	return b
+end
+
 -- Updates caption / style / enabled / visible of a button.
 function M.set_button(b, o)
 	if o.text ~= nil then

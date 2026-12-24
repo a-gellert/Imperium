@@ -339,10 +339,18 @@ void Campaign::Impl::set_the_walls(const strategy::EncounterRequest& req, Campai
     });
     draw_up(foot, 1, OrderType::Advance);
     std::int32_t towers = std::max(0, p.works - 1);
+    const RegimentPlan* ram = nullptr;
+    for (RegimentPlan* rp : foot) {
+        const std::uint32_t t = spec_of(rp->token).traits;
+        if ((t & (kTraitCavalry | kTraitChariot | kTraitDogs | kTraitArtillery | kTraitRanged)) == 0) {
+            ram = rp;  // the heaviest who can break a gate
+            break;
+        }
+    }
     for (RegimentPlan* rp : foot) {
         RegimentSpec& r = spec_of(rp->token);
         if (towers <= 0) break;
-        if (rp == foot.front() && foot.size() > 1) continue;  // the best regiment has the ram
+        if (rp == ram) continue;
         if (r.traits & (kTraitElephant | kTraitDogs)) continue;
         r.siege_tower = true;
         --towers;

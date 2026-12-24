@@ -699,6 +699,43 @@ local function selected_army(S, cv)
 	return nil
 end
 
+-- Next / previous value in a ring; nil when the ring is empty.
+local function ring_step(list, cur, by)
+	local n = #list
+	if n == 0 then return nil end
+	local at
+	for i, v in ipairs(list) do
+		if v == cur then at = i break end
+	end
+	if not at then return by >= 0 and list[1] or list[n] end
+	return list[((at - 1 + by) % n) + 1]
+end
+
+-- Cities of the same realm as `p` that stand on the known map, in province order.
+local function province_ring(S, p)
+	local cv = cv_of(S)
+	local map = S.map_cv
+	local ids = {}
+	if not cv or not p then return ids end
+	for _, q in ipairs(cv.provinces or {}) do
+		local seen = map and province(map, q.id)
+		if q.owner == p.owner and (q.id == p.id or (seen and not seen.fogged)) then ids[#ids + 1] = q.id end
+	end
+	return ids
+end
+
+-- Armies of the same side that stand on the known map, in army order.
+local function army_ring(cv, a)
+	local ids = {}
+	local own = a.country == cv.player_country
+	for _, x in ipairs(cv.armies or {}) do
+		if x.alive and (x.id == a.id or (own and x.country == cv.player_country) or (not own and x.country == a.country)) then
+			ids[#ids + 1] = x.id
+		end
+	end
+	return ids
+end
+
 -- Provinces the selected army can be ordered to this season: { [id] = { path, cost } }. The core's
 -- preview confirms every candidate, cheapest first, until it runs out of movement points.
 -- S.far keeps the cheapest route to every province, for marches longer than a season.
@@ -1341,8 +1378,13 @@ local function province_panel(S, cv, P)
 	local owner = country_by_id(cv, p.owner)
 	local top = CARD_TOP - 24
 	kit.standard(P, { x = LEFT + 15, y = top - 13, w = 34, country = owner })
-	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 110, h = 30, font = "heading", scale = 0.76, text = fmt.place(p), color = theme.gold_soft })
-	kit.fit_text(title, PW - 130, 0.76, 0.42)
+	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 174, h = 30, font = "heading", scale = 0.76, text = fmt.place(p), color = theme.gold_soft })
+	kit.fit_text(title, PW - 174, 0.76, 0.42)
+	local can_turn = #province_ring(S, p) > 1
+	kit.arrow_button({ id = "province_prev", parent = P, x = PX + PW - 98, y = CARD_TOP - 26, w = 28, h = 28, left = true, enabled = can_turn,
+		on_click = function() M.step_province(S, -1) end })
+	kit.arrow_button({ id = "province_next", parent = P, x = PX + PW - 64, y = CARD_TOP - 26, w = 28, h = 28, enabled = can_turn,
+		on_click = function() M.step_province(S, 1) end })
 	local sub = F("cl.prov.owner_line", "%s · %s · %s", fmt.country(owner), fmt.terrain(p.terrain), fmt.culture(p.culture))
 	local subt = kit.text({ parent = P, x = LEFT + 40, y = top - 25, w = PW - 80, h = 18, text = sub, color = theme.ink_soft })
 	kit.fit_text(subt, PW - 80, 1, 0.6)
@@ -1417,8 +1459,13 @@ local function army_panel(S, cv, P)
 	local own = a.country == cv.player_country
 	local top = CARD_TOP - 24
 	kit.standard(P, { x = LEFT + 22, y = top - 20, w = 48, country = c })
-	local title = kit.text({ parent = P, x = LEFT + 56, y = top, w = PW - 120, h = 30, font = "heading", scale = 0.76, text = fmt.army(a, a.id), color = theme.gold_soft })
-	kit.fit_text(title, PW - 128, 0.76, 0.5)
+	local title = kit.text({ parent = P, x = LEFT + 56, y = top, w = PW - 190, h = 30, font = "heading", scale = 0.76, text = fmt.army(a, a.id), color = theme.gold_soft })
+	kit.fit_text(title, PW - 190, 0.76, 0.5)
+	local can_turn = #army_ring(cv, a) > 1
+	kit.arrow_button({ id = "army_prev", parent = P, x = PX + PW - 98, y = CARD_TOP - 26, w = 28, h = 28, left = true, enabled = can_turn,
+		on_click = function() M.step_army(S, -1) end })
+	kit.arrow_button({ id = "army_next", parent = P, x = PX + PW - 64, y = CARD_TOP - 26, w = 28, h = 28, enabled = can_turn,
+		on_click = function() M.step_army(S, 1) end })
 	kit.text({ parent = P, x = LEFT + 56, y = top - 23, w = PW - 90, h = 18, color = theme.ink_soft,
 		text = string.format("%s · %s", fmt.country(c), fmt.province(province(cv, a.province))) })
 	kit.icon(P, LEFT + 64, top - 45, 20, "recruits")
@@ -1872,6 +1919,45 @@ function M.select_army(S, army_id)
 	if a then M.show_point(S, center_of(S, a.province)) end
 end
 
+-- Arrow on the card of a province: the next / previous city of the same realm.
+function M.step_province(S, by)
+	local cv = cv_of(S)
+	local p = S.map_cv and S.sel_prov and province(S.map_cv, S.sel_prov)
+	if not cv or not p then return end
+	local id = ring_step(province_ring(S, p), p.id, by)
+	if not id or id == p.id then return end
+	S.sel_army, S.sel_prov, S.march, S.way = nil, id, nil, nil
+	M.refresh(S)
+	M.show_point(S, center_of(S, id))
+end
+
+-- Arrow on the card of an army: the next / previous army of the same side.
+function M.step_army(S, by)
+	local cv = S.map_cv
+	local a = cv and S.sel_army and selected_army(S, cv)
+	if not a or not a.alive then return end
+	local id = ring_step(army_ring(cv, a), a.id, by)
+	if id and id ~= a.id then
+		S.sel_prov = nil
+		M.select_army(S, id)
+	end
+end
+
+-- Left / right keys: turn the page of the open city window or of the card.
+function M.arrow_key(S, by)
+	if kit.modal_open() then
+		return S.window == "city" and realm_ui.turn_city(S, by) or false
+	end
+	if S.sel_army then
+		M.step_army(S, by)
+		return true
+	elseif S.sel_prov then
+		M.step_province(S, by)
+		return true
+	end
+	return false
+end
+
 -- The view a campaign opens with: everything, or on a phone and on a map larger than the screen our capital from close by.
 function M.home(S)
 	local cv = cv_of(S)
@@ -2212,15 +2298,16 @@ local function modal(S, w, h, title, icon, quiet, o)
 	S.modal_win, S.modal_size = win, { w, h }
 	kit.panel(win, 0, 0, w, h)
 	if icon then kit.icon(win, -w / 2 + 40, h / 2 - 36, 40, icon) end
-	local tt = kit.text({ parent = win, x = icon and (-w / 2 + 68) or (-w / 2 + 28), y = h / 2 - 36, w = w - 100, h = 34, font = "heading",
+	local title_w = o.title_w or (w - 100)
+	local tt = kit.text({ parent = win, x = icon and (-w / 2 + 68) or (-w / 2 + 28), y = h / 2 - 36, w = title_w, h = 34, font = "heading",
 		scale = 0.95, text = title })
-	kit.fit_text(tt, w - 110, 0.95, 0.5)
+	kit.fit_text(tt, o.title_w or (w - 110), 0.95, 0.5)
 	if not quiet then
 		kit.pop_in(win, 0.22, scale)
 		kit.fade_in(win, 0.16)
 	end
 	kit.push_modal("modal")
-	return win
+	return win, tt
 end
 
 -- Moves the open window to its place after the adviser came or left, or the screen was turned.

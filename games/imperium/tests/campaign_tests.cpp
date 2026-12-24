@@ -4350,6 +4350,48 @@ SIM_TEST(storm_takes_a_city_or_leaves_the_siege) {
     for (const CampaignArmyView& a : broken.view().armies) SIM_CHECK(a.country != kRome || !a.alive || a.province != city);
 }
 
+SIM_TEST(a_single_foot_regiment_keeps_the_ram_when_towers_stand_ready) {
+    std::string text = storm_slice("ai_sally", "0");
+    auto parsed = sim::content::Json::parse(text);
+    SIM_CHECK(parsed.ok());
+    if (!parsed.ok()) return;
+    sim::content::Json doc = std::move(parsed.value());
+    sim::content::Json legio = doc["armies"][0];
+    for (auto& kv : legio.members()) {
+        if (kv.first != "regiments") continue;
+        auto& regiments = kv.second.items();
+        regiments.resize(2);
+        regiments[1].set("unit", sim::content::Json("base:ballista"));  // siege engines finish the works twice as fast
+        regiments[1].set("men", sim::content::Json(30));
+    }
+    sim::content::Json armies = sim::content::Json::make_array();
+    armies.push_back(std::move(legio));
+    doc.set("armies", std::move(armies));
+    auto created = Campaign::create(doc.dump(), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const std::uint32_t city = before_the_walls(c);
+    SIM_CHECK(city != 0);
+    if (city == 0) return;
+    const CampaignProvinceView was = c.view().provinces[city - 1];
+    SIM_CHECK(was.controller != kRome && was.works >= 2 && was.works_by == kRome && was.can_storm);
+    SIM_CHECK(c.storm_city(city, true).ok() && until_storm(c));
+    if (!c.battle_ready()) return;
+    auto built = c.build_battle();
+    SIM_CHECK(built.ok());
+    if (!built.ok()) return;
+    const CampaignBattle& b = built.value();
+    SIM_CHECK(b.spec.field.wall.enabled && b.spec.field.wall.ram);
+    bool breaker = false;
+    for (const RegimentSpec& r : b.spec.regiments) {
+        if (r.side != Side::A || r.siege_tower) continue;
+        if (r.traits & (kTraitCavalry | kTraitChariot | kTraitRanged | kTraitArtillery | kTraitDogs)) continue;
+        breaker = true;
+    }
+    SIM_CHECK(breaker);  // somebody keeps the ram, even when the sole foot regiment could have a tower
+}
+
 SIM_TEST(the_ai_storms_a_city_of_the_player) {
     auto created = Campaign::create(storm_slice("ai_ratio", "1"), 54);
     SIM_CHECK(created.ok());

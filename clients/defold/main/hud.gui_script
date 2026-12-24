@@ -482,6 +482,9 @@ function on_input(self, action_id, action)
 	end
 	if app.screen == "campaign" then
 		local c = app.campaign
+		if action_id == A.left or action_id == A.right then
+			if campaign.arrow_key(c, action_id == A.left and -1 or 1) then return true end
+		end
 		if action_id == A.next_army then
 			if not kit.modal_open() then campaign.next_army(c) end
 			return true

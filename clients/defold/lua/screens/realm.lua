@@ -219,6 +219,14 @@ local function needs_text(cv, me, p, level, chain)
 	return table.concat(out, ", ")
 end
 
+local function own_city_ids(cv)
+	local ids = {}
+	for _, p in ipairs(cv.provinces or {}) do
+		if p.owner == cv.player_country then ids[#ids + 1] = p.id end
+	end
+	return ids
+end
+
 function M.open_city(S, pid, sel, quiet)
 	local cv = api.cv_of(S)
 	local p = cv and api.province(cv, pid)
@@ -228,10 +236,18 @@ function M.open_city(S, pid, sel, quiet)
 	local mine = p.owner == cv.player_country and p.controller == cv.player_country
 	local owner = api.country_by_id(cv, p.owner)
 	if not sel or not find(realm.buildings, sel) then sel = p.buildings[1] or realm.buildings[1].key end
-	S.city_sel = sel
-	local win = api.modal(S, 1100, 640, fmt.province(p) .. (mine and "" or " · " .. fmt.country(owner)), "capital", quiet, { pages = { { -552, -192 }, { -190, 548 } } })
+	S.city_sel, S.city_pid = sel, pid
+	local W, H = 1100, 640
+	local win, heading_node = api.modal(S, W, H, fmt.province(p) .. (mine and "" or " · " .. fmt.country(owner)), "capital", quiet,
+		{ pages = { { -552, -192 }, { -190, 548 } }, title_w = W - 240 })
 	S.modal_enter = function() api.close(S) end
 	S.window = "city"
+	local can_turn = #own_city_ids(cv) > 1
+	local ax = gui.get_position(heading_node).x + kit.text_width(heading_node) + 26
+	for _, side in ipairs({ -1, 1 }) do
+		kit.arrow_button({ id = side < 0 and "city_prev" or "city_next", parent = win, x = ax + (side < 0 and 0 or 40), y = H / 2 - 36, w = 36, h = 36,
+			left = side < 0, enabled = can_turn, group = "modal", on_click = function() M.turn_city(S, side) end })
+	end
 	city_status(S, cv, realm, p, win, mine)
 
 	-- what stands in the city
@@ -311,6 +327,22 @@ function M.open_city(S, pid, sel, quiet)
 		end)
 	end
 	if not kit.view.tall then button(win, x + w / 2 - 176, -288, 200, 40, T("cl.btn.close", "Close"), "dark", true, function() api.close(S) end, nil, "close") end
+end
+
+-- Left / right arrow beside a city name or the arrow keys: the next own city.
+function M.turn_city(S, by)
+	local cv = api.cv_of(S)
+	local ids = cv and own_city_ids(cv) or {}
+	if #ids < 2 then return false end
+	local at
+	for i, id in ipairs(ids) do
+		if id == S.city_pid then at = i break end
+	end
+	if not at then return false end
+	local pid = ids[((at - 1 + by) % #ids) + 1]
+	if pid == S.city_pid then return false end
+	M.open_city(S, pid, S.city_sel, true)
+	return true
 end
 
 -- ---------------------------------------------------------------------- realm
