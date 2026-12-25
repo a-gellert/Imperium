@@ -55,7 +55,7 @@ function findBrowser() {
   return cands.find(p => fs.existsSync(p));
 }
 
-const W = 1280, H = 720, K = 1.5;  // script coordinates -> 1920x1080 pixels
+const K = 1.5;  // 1280x720 script coordinates -> 1920x1080 pixels
 const r = n => Math.round(n * K);
 const at = (x, y) => `${r(x)},${r(y)}`;
 
@@ -76,12 +76,9 @@ function spot(scenario, key, tokens = 0) {
   return [Math.trunc(x), Math.trunc(y)];
 }
 const clickSpot = (scenario, key, tokens = 0) => { const [x, y] = spot(scenario, key, tokens); return `click:${at(x, y)}`; };
-const rclickSpot = (scenario, key, tokens = 0) => { const [x, y] = spot(scenario, key, tokens); return `rclick:${at(x, y)}`; };
 
 const W_END = at(1135, 677);
-const W_MENU_NEW = at(306, 314);
 const W_MENU_CONTINUE = at(306, 244);
-const W_START = at(972, 618);
 const W_TO_MENU = `key:Escape;wait:0.6;click:${at(640, 517)};wait:1`;
 const NEXT_TURN = `click:${W_END};wait:3.5;key:Escape;wait:0.5`;
 
@@ -170,32 +167,6 @@ const scenes = {
   },
 };
 
-// Optional extra scenes used to pick the final composition.
-scenes.city = {
-  seed: 42,
-  shots: { city: 'city' },
-  steps: [
-    'until:SMOKE:READY,60', 'wait:1.5', 'key:S', 'wait:1.6',
-    clickSpot('italy_slice', 'roma'), 'wait:0.7',
-    `click:${at(98, 421)}`, 'wait:0.9', `click:${at(688, 288)}`, 'wait:0.7', 'shot:city',
-  ],
-};
-scenes.worldmap = {
-  seed: 42,
-  shots: { worldmap: 'worldmap' },
-  steps: ['until:SMOKE:READY,60', 'wait:1.4', 'key:O', 'wait:2.2', 'shot:worldmap'],
-};
-scenes.command = {
-  seed: 54,
-  shots: { field_action: 'field_action' },
-  steps: [
-    'until:SMOKE:READY,60', 'wait:1.5', 'key:S', 'wait:1.5',
-    `click:${W_END}`, 'wait:3.2', 'key:Enter', 'wait:2.6',
-    `click:${at(1090, 677)}`, 'wait:1.6', 'key:Space', 'wait:1.0',
-    `drag:${at(340, 470)},${at(800, 625)}`, 'wait:0.4', `rdclick:${at(437, 180)}`, 'wait:0.4', 'shot:field_action',
-  ],
-};
-
 function buildSteps(scene, lang) {
   const steps = scene.steps.slice();
   if (steps[0].startsWith('until:SMOKE:READY')) {
@@ -226,6 +197,8 @@ function runScene(lang, name) {
         if (fs.existsSync(from)) { fs.copyFileSync(from, to); fs.unlinkSync(from); renamed.push(rawName); }
       }
       if (!ok) return reject(new Error(`${lang}/${name} failed (exit ${code})`));
+      const expected = Object.keys(scene.shots).length;
+      if (renamed.length !== expected) return reject(new Error(`${lang}/${name}: expected ${expected} shots, got ${renamed.length}`));
       resolve(renamed);
     });
   });
