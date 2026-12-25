@@ -12,6 +12,7 @@
     482,
     63
    ],
+   "snow": true,
    "mask": {
     "image": "italy_slice_p1",
     "x": 428,
@@ -34,6 +35,7 @@
     514,
     126
    ],
+   "snow": true,
    "mask": {
     "image": "italy_slice_p2",
     "x": 450,
@@ -144,6 +146,7 @@
     403,
     81
    ],
+   "snow": true,
    "mask": {
     "image": "italy_slice_p7",
     "x": 352,
@@ -408,6 +411,7 @@
     619,
     68
    ],
+   "snow": true,
    "mask": {
     "image": "italy_slice_p19",
     "x": 536,
@@ -496,6 +500,7 @@
     997,
     467
    ],
+   "snow": true,
    "mask": {
     "image": "italy_slice_p23",
     "x": 950,
@@ -606,6 +611,7 @@
     844,
     414
    ],
+   "snow": true,
    "mask": {
     "image": "italy_slice_p28",
     "x": 808,
@@ -1281,6 +1287,36 @@
     830,
     170
    ]
+  ]
+ ],
+ "waters": [
+  [
+   "tyrrhenian",
+   650,
+   480,
+   250,
+   24
+  ],
+  [
+   "adriatic",
+   960,
+   190,
+   230,
+   31
+  ],
+  [
+   "ligurian",
+   300,
+   250,
+   130,
+   0
+  ],
+  [
+   "ionian",
+   1170,
+   560,
+   150,
+   0
   ]
  ],
  "pick": {

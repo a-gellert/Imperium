@@ -19,6 +19,8 @@ local function v3(x, y) return vmath.vector3(x, y, 0) end
 
 -- What every arm can be told; the core refuses the rest (suits() of battle.cpp).
 local ARM = { slingers = "shot", archers = "shot", javelineers = "shot", velites = "shot", peltasts = "shot", cretan_archers = "shot", balearic_slingers = "shot",
+	persian_bows = "shot", rhodian_slingers = "shot", thracian_peltasts = "shot", camel_archers = "horseshot",
+	thessalian_cavalry = "horse", companions = "horse", cataphracts = "horse",
 	horse_archers = "horseshot", numidian_cavalry = "horseshot", scythian_archers = "horseshot",
 	light_cavalry = "horse", shock_cavalry = "horse", noble_cavalry = "horse", chariots = "horse",
 	war_elephants = "beast", war_dogs = "beast", ballista = "engine" }

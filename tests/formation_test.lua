@@ -44,8 +44,17 @@ u = line()
 u.moved, u.y = true, -8
 drill.update(u, dt, true)
 local m = u.soldiers[1]
-drill.step(u, m, m.x, m.y - 8, 1, dt, true)
-assert(u.backing and m.y < 8 and m.facing == u.heading)
+local from = m.y
+drill.step(u, m, m.x, from - 8, 1, dt, true)
+assert(u.backing and m.y == from and m.hold > 0, "the word has not reached him yet")
+local top = 0
+for frame = 1, 120 do
+	local y = m.y
+	drill.step(u, m, m.x, from - 8, 1, dt, true)
+	top = math.max(top, (y - m.y) / dt)
+end
+assert(math.abs(m.y - from + 8) < 0.5 and m.facing == u.heading)
+assert(top > 4 and top < 14, "a man walks, he does not jump")
 -- The simulation still knows the direction when the camera clamps the centre.
 u.stepping_back, u.contact = true, true
 u.backing = false
@@ -60,6 +69,28 @@ u.rows, u.cols = 2, 18
 drill.ranks(u)
 assert(#u.soldiers == 36 and m.row < 2)
 
+-- A gap in the first rank is filled from behind, file by file.
+u = line()
+local gone = table.remove(u.soldiers, 4)
+drill.close(u, gone)
+local ranks = { 0, 0, 0 }
+for _, s in ipairs(u.soldiers) do ranks[s.row + 1] = ranks[s.row + 1] + 1 end
+assert(ranks[1] == 12 and ranks[2] == 12 and ranks[3] == 11)
+
+-- The picture of the regiment gathers way instead of jumping from tick to tick.
+u = line()
+drill.follow(u, dt, true)
+local last, jump = u.sy, 0
+for tick = 1, 40 do
+	u.y = u.y + 0.25
+	for frame = 1, 3 do
+		drill.follow(u, dt, true)
+		jump, last = math.max(jump, u.sy - last), u.sy
+	end
+end
+assert(jump < 0.1 and u.y - u.sy < 1 and math.abs(u.vy - 5) < 0.6)
+
+m = { facing = 0, response = 8, pace = 1 }
 m.facing = math.rad(359)
 drill.face(m, math.rad(1), dt)
 assert(m.facing > math.rad(359) and m.facing < math.rad(361))

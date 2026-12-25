@@ -68,11 +68,15 @@ end
 
 local function entry_of(S) return LIST[S.new.i] end
 
+-- Small states live on the map, but the core refuses them to the player.
+local function playable(d, key) return d.by_key[key] ~= nil and not d.by_key[key].minor end
+
 local function country_of(S)
 	local e = entry_of(S)
 	if e.player then return e.player end
 	local d = scenario_of(e)
-	return S.new.country[e.key] or d.victory.player_country
+	local key = S.new.country[e.key]
+	return playable(d, key) and key or d.victory.player_country
 end
 
 function M.step(S, by)
@@ -108,7 +112,11 @@ local function draw_map(S, G, e, d, chosen)
 		key_of[p.id], center[p.key] = p.key, p.center
 		local owner = d.owner[p.key]
 		local col = theme.country_color(d.by_key[owner])
-		put(p.mask, theme.with_alpha(owner == chosen and theme.lighten(col, 0.12) or theme.darken(col, 0.1), owner == chosen and 0.8 or 0.46))
+		if playable(d, owner) then
+			put(p.mask, theme.with_alpha(owner == chosen and theme.lighten(col, 0.12) or theme.darken(col, 0.1), owner == chosen and 0.8 or 0.46))
+		else
+			put(p.mask, theme.rgb(44, 38, 32, 0.5))  -- nobody to choose here
+		end
 	end
 	for _, b in ipairs(L.borders or {}) do
 		if d.owner[key_of[b.a]] ~= d.owner[key_of[b.b]] then put(b, theme.rgb(58, 14, 10, 0.92)) end
@@ -154,9 +162,13 @@ function M.click(S, x, y)
 	local id = theme.map_cell(pick, math.floor(fx * d.map.width / pick.cell) + 1, math.floor(fy * d.map.height / pick.cell) + 1)
 	if not id then return end
 	for _, p in ipairs(d.map.provinces) do
-		if p.id == id and d.owner[p.key] then
-			S.new.country[e.key] = d.owner[p.key]
-			S.refresh()
+		local owner = p.id == id and d.owner[p.key]
+		if owner then
+			print("SMOKE:PICK " .. (playable(d, owner) and owner or "refused"))
+			if playable(d, owner) then
+				S.new.country[e.key] = owner
+				S.refresh()
+			end
 		end
 	end
 end
@@ -168,7 +180,8 @@ local function goal_text(e, d)
 	if e.tutorial then return T("cl.camp.goal_learn", "Learn to march, besiege, build and negotiate.") end
 	if v.mode == "glory" then
 		local n = #d.countries
-		return F("cl.camp.goal_glory", "The most glory when turn %d ends, or earlier: hold %d of the %d capitals for 8 turns in a row.", v.seasons or 0, math.ceil(2 * n / 3), n)
+		local need, turns = fmt.early_win(v.glory, n)
+		return F("cl.camp.goal_glory", "The most glory when turn %d ends, or earlier: hold %d of the %d capitals for %d turns in a row.", v.seasons or 0, need, n, turns)
 	end
 	local names = {}
 	for _, k in ipairs(v.fortresses or {}) do names[#names + 1] = fmt.province({ key = k, name_key = d.name_key[k] }) end

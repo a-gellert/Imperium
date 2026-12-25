@@ -128,6 +128,7 @@ struct VolleySpec {
     std::int64_t power_milli = 0;  // shot power, thousandths (7 -> 7000)
     std::int32_t volleys = 0;
     std::int32_t interval_ticks = 100;  // 5 s
+    bool fire = false;  // extended rules: bowmen who can shoot burning arrows when told to
 };
 
 struct RegimentSpec {
@@ -251,6 +252,8 @@ struct OrderView {
     bool run = false;
     std::int32_t volleys_left = 0;
     std::int64_t fatigue_milli = 0;
+    bool can_burn = false;  // has burning arrows
+    bool burning = false;   // shoots them now
 };
 
 enum class UnitOutcome : std::uint8_t {
@@ -332,7 +335,9 @@ struct FrameItem {
     // bit 0: in contact, bit 1: moved this tick, bit 2: charging, bit 3: pushed back, bit 4: surrounded,
     // bit 5: still waits for its moment (a delay or a reserve), bit 6: an order is on its way to it,
     // bit 7: shields together, bit 8: stepping back in formation, bit 9: on the wall, bit 10: climbs,
-    // bit 11: breaks the gate, bit 12: has a siege tower, bit 13: passes through the gate or a breach
+    // bit 11: breaks the gate, bit 12: has a siege tower, bit 13: passes through the gate or a breach,
+    // bit 14: shoots burning arrows, bits 16-19: how many volleys it has shot, modulo 16, bits 20-27: at whom
+    // the last one went, his place among the items of this frame counted from 1 (0 = at the wall or he is gone)
     std::uint32_t flags = 0;
     Ranks ranks = Ranks::Normal;
 };
@@ -374,6 +379,9 @@ public:
     // The general heartens this regiment and those around it.
     Status cheer(Side side, std::uint64_t token);
     std::int32_t cheers_left(Side side) const;
+    // Burning arrows: shorter (not from a wall) and weaker shots that frighten, horse and beasts most of all, everybody more by
+    // night; the boards of a siege tower are no cover from them. Lighting the first ones takes a few seconds.
+    Status burn_arrows(Side side, std::uint64_t token, bool on);
     // Hands a side over to its general, or takes it back.
     Status let_general_lead(Side side, bool on);
     bool led_by_general(Side side) const;

@@ -45,7 +45,8 @@ function M.influence(me)
 		note = T("cl.why.influence.note", "A capital in our hands, buildings and reforms bring it. Spent on embassies, treaties, claims and work with the houses.") }
 end
 
-function M.glory(cv, me)
+-- known = { [country id] = true }: nobody tells us the names of those we have never met.
+function M.glory(cv, me, known)
 	local list, rows = {}, {}
 	for _, c in ipairs(cv.countries or {}) do
 		if not c.eliminated then list[#list + 1] = c end
@@ -54,7 +55,7 @@ function M.glory(cv, me)
 		if (a.glory or 0) ~= (b.glory or 0) then return (a.glory or 0) > (b.glory or 0) end
 		return a.id < b.id
 	end)
-	for i, c in ipairs(list) do rows[i] = { i .. ". " .. fmt.country(c), tostring(c.glory or 0), good = c.id == me.id or nil } end
+	for i, c in ipairs(list) do rows[i] = { i .. ". " .. ((not known or known[c.id]) and fmt.country(c) or T("cl.fog.somebody", "A distant power")), tostring(c.glory or 0), good = c.id == me.id or nil } end
 	return { title = T("cl.why.glory", "Glory"), rows = rows, note = T("cl.why.glory.note", "Won by victories, captured cities, great buildings and ambitions; every 4th turn it is also given for the state of the realm.") }
 end
 

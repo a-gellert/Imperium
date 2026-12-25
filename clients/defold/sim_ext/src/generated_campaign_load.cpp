@@ -131,6 +131,10 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             t.volley.power_milli = power;
             t.volley.volleys = static_cast<std::int32_t>(volleys);
             t.volley.interval_ticks = static_cast<std::int32_t>(interval);
+            if (vj.contains("fire")) {
+                if (!vj["fire"].is_bool()) return err(ptr + "/volley/fire", "expected_bool", "");
+                t.volley.fire = vj["fire"].as_bool();
+            }
         }
         const auto quality = [&](const char* name, std::int64_t lo, std::int64_t hi, auto& out) {
             std::int64_t x = 0;
@@ -945,7 +949,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             {"passage_influence", &d.passage_influence, 0, 50}, {"passage_relation", &d.passage_relation, -100, 100},
             {"call_influence", &d.call_influence, 0, 50},      {"call_relation", &d.call_relation, -100, 100},
             {"leader_lead", &d.leader_lead, 100, 1000},        {"leader_step", &d.leader_step, 0, 100},
-            {"leader_prize", &d.leader_prize, 0, 400},
+            {"leader_prize", &d.leader_prize, 0, 400},         {"held_city", &d.held_city, 0, 100}, {"broken_army", &d.broken_army, 0, 100},
         };
         std::int64_t v = 0;
         for (const Field& f : fields) {
@@ -1086,7 +1090,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 {"capital_value", &st.capital_value, 0, 100},     {"weak_value", &st.weak_value, 0, 100},
                 {"regiments_per_province", &st.regiments_per_province, 0, 1000}, {"gold_reserve", &st.gold_reserve, 0, 1000},
                 {"trades", &st.trades, 0, 8},                     {"alliances", &st.alliances, 0, 2},
-                {"fleet", &st.fleet, 0, 100},
+                {"fleet", &st.fleet, 0, 100},                     {"siege_train", &st.siege_train, 0, 16},
             };
             for (const Field& f : fields) {
                 if (!sj.contains(f.name)) continue;
@@ -1101,6 +1105,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             st.claims = sj["claims"].as_bool(false);
             st.sacks = sj["sacks"].as_bool(false);
             st.tall = sj["tall"].as_bool(false);
+            st.wits = sj["wits"].as_bool(false);
             st.fleet_raids = sj["fleet_raids"].as_bool(false);
             if (sj.contains("battle")) {
                 const std::string& b = sj["battle"].as_string();
@@ -1331,6 +1336,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             {"city", &g.city},       {"capital", &g.capital},           {"annexed_city", &g.annexed_city},
             {"annexed_capital", &g.annexed_capital}, {"great_work", &g.great_work},
             {"flourishing_max", &g.flourishing_max}, {"flourishing_from", &g.flourishing_from},
+            {"conquest", &g.conquest}, {"conquest_max", &g.conquest_max},
         };
         for (const auto& [name, value] : fields) {
             std::int64_t v = 0;
@@ -1338,6 +1344,26 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 return err(std::string("/victory/glory/") + name, "out_of_range", "");
             }
             *value = static_cast<std::int32_t>(v);
+        }
+        // These keep the usual rules when they are left out.
+        std::int64_t v = 0;
+        for (const auto& [name, value] : {std::pair<const char*, std::int32_t*>{"trades_max", &g.trades_max}, {"stable", &g.stable}}) {
+            if (!gj.contains(name)) continue;
+            if (!read_int(gj, name, 0, 1000, v)) return err(std::string("/victory/glory/") + name, "out_of_range", "0..1000");
+            *value = static_cast<std::int32_t>(v);
+        }
+        if (gj.contains("early_capitals")) {
+            const auto great = std::count_if(impl->countries.begin(), impl->countries.end(), [](const CampaignCountryState& c) { return !c.minor; });
+            if (!read_int(gj, "early_capitals", 2, great, v)) return err("/victory/glory/early_capitals", "out_of_range", "2.." + std::to_string(great));
+            g.early_capitals = static_cast<std::uint32_t>(v);
+        }
+        if (gj.contains("early_seasons")) {
+            if (!read_int(gj, "early_seasons", 1, 1000, v)) return err("/victory/glory/early_seasons", "out_of_range", "1..1000");
+            g.early_seasons = static_cast<std::uint32_t>(v);
+        }
+        if (g.conquest > 0) {
+            impl->start_cities.assign(impl->countries.size(), 0);
+            for (const CampaignProvinceState& p : impl->provinces) ++impl->start_cities[p.owner - 1];
         }
     }
     {

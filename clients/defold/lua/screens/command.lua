@@ -201,6 +201,27 @@ function M.turn(S, by)
 		or record(p.token, p.order == "brace" and "brace" or "hold", 0, nil, nil, face) }, "turn x1")
 end
 
+-- Burning arrows: who of the picked has them, and whether they all shoot them already.
+function M.flames(S)
+	local can, lit = {}, true
+	for _, r in ipairs(picked(S)) do
+		if r.can_burn then can[#can + 1], lit = r.token, lit and r.burning end
+	end
+	return can, lit and #can > 0
+end
+
+function M.set_fire(S, on)
+	local can = M.flames(S)
+	if #can == 0 then return false end
+	for i, token in ipairs(can) do can[i] = string.format("%.0f", token) end
+	local ok = submit(S, { flame = (on and "1 " or "0 ") .. table.concat(can, " ") }, (on and "fire x" or "plain x") .. #can)
+	if ok and on then
+		S.notice = T("cl.order.fire.note", "Shorter and weaker shots, but they frighten")
+		S.refresh()
+	end
+	return ok
+end
+
 -- At a run or in step: also for those who are on their way.
 function M.set_haste(S, on)
 	S.haste = on
@@ -363,6 +384,9 @@ function M.key(S, name, shift)
 		-- the way of their arm: marksmen shoot and draw back, horse strikes and rides off
 		if not M.give(S, "skirmish") then M.give(S, "raid") end
 	elseif name == "run" then M.set_haste(S, not S.haste)
+	elseif name == "fire" then
+		local _, lit = M.flames(S)
+		M.set_fire(S, not lit)
 	elseif name == "turn_left" then M.turn(S, 15000)
 	elseif name == "turn_right" then M.turn(S, -15000)
 	else return false end
@@ -489,6 +513,8 @@ function M.panel(S, P, x, y, w)
 			end }
 		end
 	end
+	local can, lit = M.flames(S)
+	if #can > 0 then buttons[#buttons + 1] = { T("cl.order.fire", "Fire arrows"), lit, function() M.set_fire(S, not lit) end } end
 	y = deploy.row(P, x, y, w, buttons, #buttons > 6 and 3 or 2) - 2
 	local ranks = {}
 	for _, k in ipairs({ { 1, "wide" }, { 0, "normal" }, { 2, "deep" } }) do

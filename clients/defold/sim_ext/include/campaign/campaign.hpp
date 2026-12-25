@@ -283,6 +283,13 @@ struct CampaignWarView {
     std::uint32_t truce_until = 0;
     std::int32_t score = 0;          // a's perspective, -100..+100
     std::int32_t battle_balance = 0; // a's perspective, capped at +-20
+    // Wars of the player: how ready the enemy is to give up (0..100) and what that is made of.
+    bool ours = false;
+    std::int32_t yields = 0;
+    std::int32_t weariness = 0, defeats = 0, cities = 0, strength = 0;
+    bool white_peace = false;        // peace without gains would be accepted now
+    std::uint32_t demand_left = 0;   // turns until the enemy enforces its terms, 0 = no terms announced
+    std::vector<std::uint32_t> demands;  // our cities it would take now
 };
 
 struct CampaignRelationView {
@@ -336,12 +343,13 @@ struct CampaignEventView {
 
 struct CampaignView {
     bool finished = false;
+    bool played_on = false;  // the result is known, the player goes on without a turn limit
     std::uint32_t winner_country = 0;
     std::string end_reason;
     std::uint32_t season = 1;
     std::uint32_t seasons_total = 16;
     std::string season_name;  // spring, summer, autumn, winter
-    std::int32_t year = 0;    // before Christ, 0 = the scenario has no calendar
+    std::int32_t year = 0;    // before Christ, negative = after Christ, 0 = the scenario has no calendar
     std::int32_t teach_gold = 0;
     SeasonStage stage = SeasonStage::Planning;
     std::uint32_t player_country = 1;
@@ -429,6 +437,7 @@ public:
     foundation::Status sack_city(std::uint32_t province_id);
     // Freezes orders, generates the AI movement orders and opens P2 (stage becomes Diplomacy).
     foundation::Status commit_orders();
+    foundation::Status play_on();  // after the end of the campaign, while the player's state still exists
     // Queues a peace offer with the AI; its effects (and refusal check) apply at P2. A refusal
     // at P2 is logged as a cancelled draft; validation errors are reported immediately.
     foundation::Status propose_peace(bool cede, std::uint32_t province_id);

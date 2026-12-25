@@ -73,6 +73,7 @@ function M.season_lines(cv, opts)
 	for i = start, stop do
 		local p = split(log[i])
 		local kind = p[1]
+		if opts and opts.news and not opts.news(p) then kind = nil end  -- the far side of the world
 		if kind == "retreat" then
 			our_retreat = army_country[tonumber(p[2])] == me
 			retreat_to = p[3]

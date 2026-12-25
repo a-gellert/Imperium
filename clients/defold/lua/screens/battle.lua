@@ -20,6 +20,7 @@ local hand = require("lua.screens.hand")
 local drill = require("lua.screens.drill")
 local sounds = require("lua.sounds")
 local siege = require("lua.screens.siege")
+local lights = require("lua.screens.lights")
 
 local M = {}
 
@@ -46,7 +47,9 @@ local WEAPON = {
 	war_dogs = "dog", bodyguard = "guard", engineers = "sword", ballista = "ballista", hastati = "sword", principes = "sword", triarii = "spear",
 	velites = "javelin", samnite_warriors = "sword", mountain_infantry = "spear", hoplites = "spear", peltasts = "javelin", gaesatae = "sword",
 	noble_cavalry = "horse", cretan_archers = "bow", balearic_slingers = "bow", numidian_cavalry = "horsebow", iberian_swordsmen = "sword",
-	scythian_archers = "horsebow",
+	scythian_archers = "horsebow", camel_archers = "horsebow", persian_bows = "bow", rhodian_slingers = "bow", thracian_peltasts = "javelin",
+	spartiates = "spear", sacred_band = "spear", argive_thousand = "spear", marines = "spear", libyan_spears = "spear", frame_spears = "spear",
+	thessalian_cavalry = "horse", companions = "horse", cataphracts = "horse", phalangites = "pike", falxmen = "sword",
 }
 -- how many figures a regiment has at most, their rows and size, when it is not ordinary foot
 local FIGURES = {
@@ -55,14 +58,17 @@ local FIGURES = {
 }
 local FOOT, FOOT_TOUCH = { 60, 4, 20, 28 }, { 40, 3, 20, 28 }  -- a phone draws fewer men
 local FAST = { horse = true, horsebow = true, chariot = true, elephant = true }
--- range in millimetres and how long the missiles last, in ticks (content of the unit types)
-local MISSILES = {
-	slingers = { range = 70000, ticks = 1000, stone = true }, archers = { range = 100000, ticks = 1200 },
-	javelineers = { range = 45000, ticks = 500 }, velites = { range = 45000, ticks = 600 }, peltasts = { range = 48000, ticks = 600 },
-	horse_archers = { range = 75000, ticks = 1400 }, scythian_archers = { range = 85000, ticks = 1600 }, numidian_cavalry = { range = 48000, ticks = 800 },
-	cretan_archers = { range = 115000, ticks = 1300 }, balearic_slingers = { range = 88000, ticks = 1200, stone = true },
-	ballista = { range = 130000, ticks = 2400, shots = 2 },
+-- What a volley looks like: how many fly, their picture and size, how fast they go (pixels a second) and how
+-- high they climb. When a regiment shoots, and at whom, the core says (flags of the frame).
+local SHOTS = {
+	arrow = { n = 24, anim = "arrow_shaft", nw = 18, nh = 72, w = 4, h = 16, speed = 270, rise = 0.17 },
+	javelin = { n = 18, anim = "javelin_shaft", nw = 18, nh = 84, w = 4.4, h = 20, speed = 210, rise = 0.1 },
+	stone = { n = 22, anim = "sling_stone", nw = 24, nh = 48, w = 4.4, h = 10, speed = 330, rise = 0.08 },
+	bolt = { n = 3, anim = "javelin_shaft", nw = 18, nh = 84, w = 6, h = 27, speed = 430, rise = 0.04 },
+	rock = { n = 1, anim = "sling_stone", nw = 24, nh = 48, w = 11, h = 15, speed = 260, rise = 0.14 },
 }
+local THROWS = { slingers = "stone", balearic_slingers = "stone", rhodian_slingers = "stone", numidian_cavalry = "javelin", ballista = "bolt" }
+local function shot_of(kind) return THROWS[kind] or WEAPON[kind] == "javelin" and "javelin" or "arrow" end
 
 local rnd = math.random
 
@@ -95,7 +101,7 @@ local function sync_view(S)
 		x = FX0 + FW / 2, y = 332,
 		w = S.field_w or (FW + 4), h = S.field_h or 640,
 		flip = S.field_flip == true,
-		tint = S.field_tint or theme.white,
+		tint = siege.shade(S, S.field_tint or theme.white),
 	})
 end
 
@@ -305,6 +311,8 @@ local function clear_units(S)
 	S.fleeing, S.fallen, S.effects = {}, {}, {}
 	S.fx = 0
 	S.time = 0
+	S.flying = 0
+	lights.wipe(S)
 	kit.delete(S.front_group)
 	S.front_group, S.front = nil, nil
 	kit.delete(S.order_marks)
@@ -331,15 +339,23 @@ local LAND = { plains = "plains", forest = "forest", hills = "hills", mountains 
 
 -- The ground of the province where the armies met: its terrain, the sea for a coastal plain, snow in
 -- winter, yellowed grass in autumn. Half of the provinces see the picture mirrored.
+-- Does snow lie on the fields of this province in winter? The map knows (tools/art/gen_art.js).
+function M.snowy(S, p)
+	local at = S.ground and S.ground.provinces[p.id]
+	return not at or at.snow == true
+end
+
 local function set_landscape(S, p, season)
-	local name = "meadow"
+	local name, snow = "meadow", false
 	if p then
 		name = LAND[p.terrain] or "plains"
 		if p.coast and name == "plains" then name = "coast" end
-		if season == "winter" then name = name .. "_winter" end
+		snow = season == "winter" and M.snowy(S, p)
+		if snow then name = name .. "_winter" end
 	end
 	S.field_anim = "field_" .. name
-	S.field_tint = season == "autumn" and theme.rgb(255, 238, 206) or theme.white
+	-- the ground a little darker than the picture: the armies stand out on it
+	S.field_tint = season == "autumn" and theme.rgb(232, 212, 178) or snow and theme.rgb(226, 230, 236) or season == "winter" and theme.rgb(208, 204, 190) or theme.rgb(214, 218, 200)
 	S.field_flip = p ~= nil and p.id % 2 == 1
 	sync_view(S)
 	print("SMOKE:FIELD " .. name)
@@ -539,17 +555,42 @@ end
 
 -- ---------------------------------------------------------------------- frame
 
-local ROUTED = theme.rgb(141, 138, 128)  -- who runs has thrown the colours away
+local ROUTED = theme.rgb(196, 190, 176)  -- who runs has thrown the colours away
 
 -- One picture for all states; the "soldier" material paints its marked part (main/soldier.fp).
 local function sprite_of(u) return "soldier_" .. (WEAPON[u.type] or "spear") end
+
+-- The colour of the coats: the colour of the state, but full and light enough to stand out on the grass. When
+-- both armies would look alike, the enemy wears a lighter one.
+local function vivid(c, light)
+	local hi, lo = math.max(c.x, c.y, c.z), math.min(c.x, c.y, c.z)
+	local k = 1.45  -- away from grey
+	local mid = (hi + lo) / 2
+	local r, g, b = mid + (c.x - mid) * k, mid + (c.y - mid) * k, mid + (c.z - mid) * k
+	local up = light / math.max(0.01, r, g, b)
+	return vmath.vector4(math.max(0.04, r * up), math.max(0.04, g * up), math.max(0.04, b * up), 1)
+end
+local function coat(S, side, color)
+	local mine = (side == 1) == (S.flip == true)
+	local own, foe = vivid(color, 0.9), nil
+	if mine then return own end
+	local info = S.ctx.sides[1 - side] or {}
+	if info.color then
+		foe = vivid(info.color, 0.9)
+		if math.abs(foe.x - own.x) + math.abs(foe.y - own.y) + math.abs(foe.z - own.z) < 0.55 then
+			return vmath.vector4(own.x * 0.4 + 0.58, own.y * 0.4 + 0.58, own.z * 0.4 + 0.58, 1)
+		end
+	end
+	return own
+end
 
 local function new_unit(S, token, side, men)
 	local info = S.ctx.sides[side] or {}
 	local u = { token = token, side = side, low = (side == 0) ~= (S.flip == true), type = S.ctx.types[token] or "spearmen", key = S.ctx.keys[token] or info.key,
 		exp = S.ctx.exp[token] or 0, color = S.ctx.colors[token] or info.color or theme.COUNTRY.rome, start = math.max(1, men),
-		phase = rnd() * 6.28, soldiers = {}, dust = rnd(), volley = rnd() * 1.5 }
+		phase = rnd() * 6.28, soldiers = {}, dust = rnd() }
 	local figure = FIGURES[WEAPON[u.type]] or (kit.view.touch and FOOT_TOUCH or FOOT)
+	u.coat = coat(S, side, u.color)
 	u.horse = FAST[WEAPON[u.type]] == true
 	u.file, u.fw, u.fh = figure[2], figure[3], figure[4]
 	local cap = math.floor(1000 / math.max(1, S.count))
@@ -558,11 +599,11 @@ local function new_unit(S, token, side, men)
 	local g = kit.group(S.labels_group, 0, 0)
 	u.tag = g
 	gui.set_scale(g, vmath.vector3(0.56, 0.56, 1))
-	kit.box({ parent = g, x = 0, y = 0, w = 64, h = 96, image = "banner", color = u.color })
-	kit.box({ parent = g, x = 0, y = 0, w = 64, h = 96, image = "banner_rim" })
-	kit.box({ parent = g, x = 0, y = 27, w = 26, h = 26, image = theme.emblem({ key = u.key }), color = theme.gold_soft })
-	kit.box({ parent = g, x = 0, y = 1, w = 34, h = 34, image = "troop_" .. u.type })
-	kit.rank(g, 0, -25, u.exp, 1)
+	kit.cloth(g, "banner", { key = u.key }, u.color)
+	kit.box({ parent = g, x = 0, y = 28, w = 25, h = 25, image = theme.emblem({ key = u.key }), color = theme.gold_soft })
+	kit.box({ parent = g, x = 1, y = -6, w = 36, h = 36, image = "troop_" .. u.type, color = theme.rgb(20, 12, 8, 0.6) })
+	kit.box({ parent = g, x = 0, y = -5, w = 36, h = 36, image = "troop_" .. u.type })
+	kit.rank(g, 0, -28, u.exp, 1)
 	kit.box({ parent = g, x = 0, y = -57, w = 60, h = 10, image = "white", color = theme.rgb(24, 14, 8, 0.85) })
 	u.morale = kit.box({ parent = g, x = -28, y = -57, w = 56, h = 6, image = "white", color = theme.gold, pivot = gui.PIVOT_W })
 	return u
@@ -590,7 +631,8 @@ function M.refresh_frame(S)
 	S.tick, S.count = tick, count
 	local totals = { [0] = { men = 0, start = 0, morale = 0, n = 0 }, [1] = { men = 0, start = 0, morale = 0, n = 0 } }
 	local idx = 4
-	for _ = 1, count do
+	local shown, aimed = {}, {}
+	for k = 1, count do
 		local token = flat[idx]
 		local side, status, men, flags = flat[idx + 5], flat[idx + 6], flat[idx + 7], flat[idx + 9]
 		if S.initial[token] == nil then S.initial[token] = men end
@@ -621,6 +663,11 @@ function M.refresh_frame(S)
 		u.charging, u.pushed = math.floor(flags / 4) % 2 == 1, math.floor(flags / 8) % 2 == 1
 		u.stepping_back = math.floor(flags / 256) % 2 == 1
 		siege.flags(u, flags)
+		shown[k] = u
+		u.burning = math.floor(flags / 16384) % 2 == 1
+		local shots = math.floor(flags / 65536) % 16
+		if u.shots and u.shots ~= shots then aimed[u] = math.floor(flags / 1048576) % 256 end
+		u.shots = shots
 		if status == 1 and not u.routed then M.broke(S, u) end
 		u.routed = status == 1
 		local fights = S.view and S.view.phase == "fighting" and not u.routed
@@ -641,6 +688,7 @@ function M.refresh_frame(S)
 			end
 		end
 	end
+	if not S.skipping then for u, at in pairs(aimed) do u.salvo = shown[at] end end
 	siege.read(S, flat, idx)
 	S.totals = totals
 	S.finished_frame = finished == 1
@@ -650,7 +698,7 @@ end
 -- ---------------------------------------------------------------------- soldiers (sprites)
 
 local function add_effect(S, e)
-	S.fx = S.fx + 1
+	if e.kind ~= "missile" then S.fx = S.fx + 1 end
 	S.effects[#S.effects + 1] = e
 	return e
 end
@@ -663,29 +711,79 @@ local function dust(S, x, y, size, alpha, life)
 	add_effect(S, { kind = "dust", it = it, t = 0, dur = life, w0 = size, h0 = size, alpha0 = alpha * 0.85 })
 end
 
-local function missile(S, x0, y0, x1, y1, stone)
-	if S.fx >= 150 then return end
-	local it
-	if stone then
-		it = sprites.spawn({ proto = "ui", anim = "circle", nw = 64, nh = 64, x = x0, y = y0,
-			w = 3, h = 3, z = sprites.Z.missile, tint = theme.rgb(60, 52, 44) })
-	else
-		it = sprites.spawn({ proto = "fx", anim = "arrow_shaft", nw = 6, nh = 24, x = x0, y = y0,
-			w = 3.4, h = 13, rot = math.atan2(y1 - y0, x1 - x0) - math.pi / 2, z = sprites.Z.missile })
-	end
+-- `kind`: a row of SHOTS; `wait`: it is loosed that much later and is not seen before; `fire`: it burns.
+local function missile(S, x0, y0, x1, y1, kind, wait, fire)
+	if S.flying >= (kit.view.touch and 170 or 320) then return end
+	local k = SHOTS[kind or "arrow"]
 	local far = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)
-	add_effect(S, { kind = "missile", it = it, t = 0, delay = rnd() * 0.45, dur = 0.35 + far / 300, stone = stone,
-		x0 = x0, y0 = y0, x1 = x1, y1 = y1, rise = far * (stone and 0.1 or 0.17), w0 = it.w, h0 = it.h })
+	local it = sprites.spawn({ proto = "fx", anim = k.anim, nw = k.nw, nh = k.nh, x = x0, y = y0, w = k.w, h = k.h,
+		rot = math.atan2(y1 - y0, x1 - x0) - math.pi / 2, z = sprites.Z.missile, tint = vmath.vector4(1, 1, 1, 0) })
+	S.flying = S.flying + 1
+	local e = add_effect(S, { kind = "missile", it = it, t = 0, delay = wait or 0, dur = 0.25 + far / k.speed, what = kind or "arrow",
+		x0 = x0, y0 = y0, x1 = x1, y1 = y1, rise = far * k.rise, w0 = k.w, h0 = k.h })
+	if fire then
+		e.fire = sprites.spawn({ proto = "fx", anim = "fire_trail", nw = 36, nh = 108, x = x0, y = y0, w = 6.5, h = 28, rot = it.rot, z = sprites.Z.missile + 0.01, tint = vmath.vector4(1, 1, 1, 0) })
+		e.glow = lights.glow(x0, y0, lights.night(S) and 44 or 26, 0)
+	end
+end
+
+-- The way of a missile: it climbs and comes down, from above a little nearer to the eye and off the straight line.
+local function fly(S, e, p)
+	local it, up = e.it, math.sin(p * math.pi)
+	it.x = e.x0 + (e.x1 - e.x0) * p
+	it.y = e.y0 + (e.y1 - e.y0) * p + up * e.rise
+	it.w, it.h = e.w0 * (1 + up * 0.5), e.h0 * (1 + up * 0.35)
+	it.rot = math.atan2(e.y1 - e.y0 + math.cos(p * math.pi) * math.pi * e.rise, e.x1 - e.x0) - math.pi / 2
+	local seen = e.t >= e.delay and 1 or 0
+	if it.tint.w ~= seen then it.tint = vmath.vector4(1, 1, 1, seen) end
+	if e.fire then
+		local f, a = e.fire, it.rot + math.pi / 2
+		local shake = 0.9 + rnd() * 0.25
+		-- the flame sits on the head and trails behind it
+		f.x, f.y, f.rot = it.x - math.cos(a) * 5, it.y - math.sin(a) * 5, it.rot
+		f.w, f.h = 6.5 * (1 + up * 0.4), 28 * shake * (1 + up * 0.3)
+		f.tint = vmath.vector4(1, 1, 1, seen)
+		e.glow.x, e.glow.y = it.x, it.y
+		e.glow.tint = vmath.vector4(1, 0.56, 0.2, seen * (lights.night(S) and 0.5 or 0.2) * shake)
+	end
 end
 
 M.dust, M.missile = dust, missile
 
--- An arrow that has hit the ground stays in it for a while.
-local function stick(S, x, y, rot)
-	local it = sprites.spawn({ proto = "ground", anim = "arrow_stuck", nw = 8, nh = 20, x = x, y = y, w = 2.6, h = 7, rot = rot, z = sprites.Z.ground + 0.02,
-		tint = vmath.vector4(1, 1, 1, 0.9) })
-	S.stuck[#S.stuck + 1] = it
+-- An arrow that has hit the ground stays in it for a while; a stone only raises dust; what burns goes on burning.
+local function land(S, e)
+	S.flying = S.flying - 1
+	if e.fire then
+		sprites.kill(e.fire)
+		sprites.kill(e.glow)
+		if rnd() < 0.45 then lights.burn(S, e.x1, e.y1) end
+	end
+	if e.what == "stone" or e.what == "rock" then
+		if rnd() < 0.3 then dust(S, e.x1, e.y1, 9 + rnd(6), 0.5, 0.5) end
+		return
+	end
+	if rnd() < 0.5 then return end
+	local long = e.what ~= "arrow"
+	S.stuck[#S.stuck + 1] = sprites.spawn({ proto = "ground", anim = "arrow_stuck", nw = 24, nh = 60, x = e.x1, y = e.y1, w = long and 3.4 or 3, h = long and 11 or 8, rot = e.it.rot,
+		z = sprites.Z.ground + 0.02, tint = vmath.vector4(1, 1, 1, 0.9) })
 	if #S.stuck > 90 then sprites.kill(table.remove(S.stuck, 1)) end
+end
+
+-- One volley of the core: not all loose at once, and nobody aims at the same man.
+local function volley(S, u, foe)
+	local kind = shot_of(u.type)
+	local k = SHOTS[kind]
+	S.hear("volley", u, 0.6, 0.08)
+	if S.eye.z > 1.4 then S.hear("arrows_hit", foe, 0.4, 0.1) end
+	if u.burning then S.hear("blaze", u, 0.25, 0.1) end
+	local n = math.max(1, math.ceil(k.n * (kit.view.touch and 0.6 or 1) * math.min(1, #u.soldiers / 24)))
+	if kind == "bolt" then n = math.min(k.n, #u.soldiers) end
+	local ch, sh = math.cos(foe.heading), math.sin(foe.heading)
+	for _ = 1, n do
+		local m = u.soldiers[rnd(#u.soldiers)]
+		local along, deep = (rnd() * 2 - 1) * foe.hw * 0.95, (rnd() * 2 - 1) * foe.hd * 1.15
+		missile(S, m.x or u.x, m.y or u.y, foe.x + ch * deep + sh * along, foe.y + sh * deep - ch * along, kind, rnd() * 0.75, u.burning)
+	end
 end
 
 -- A ring on the ground: here the order points.
@@ -721,8 +819,9 @@ local function lay_down(S, x, y, u)
 end
 
 local function muster(S, u)
-	local k = u.horse and 0.7 or u.fw > 20 and 0.72 or u.file > 3 and 0.5 or 0.58
+	local k = u.horse and 0.74 or u.fw > 20 and 0.76 or u.file > 3 and 0.56 or 0.62
 	local image = sprite_of(u)
+	u.image, u.poses = image, u.fw == 20 and WEAPON[u.type] ~= "dog"
 	local nw, nh = 60, 84  -- the pictures are three times larger than the figures they were designed for
 	if u.fw > 20 then nw, nh = 120, 156 end  -- elephants, chariots, ballistae are drawn larger than their box
 	local n = math.max(1, math.ceil(u.full * math.min(1, u.men / u.start)))
@@ -730,10 +829,10 @@ local function muster(S, u)
 		local col, row = (i - 1) % u.cols, math.floor((i - 1) / u.cols)
 		local seed = rnd() * 6.28
 		u.soldiers[i] = {
-			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = seed, jx = (rnd() - 0.5) * 2.2, jy = (rnd() - 0.5) * 2.2,
-			pace = 1 + 0.16 * math.cos(seed), response = 8 + 3 * math.sin(seed),
+			fx = (col + 0.5) / u.cols * 2 - 1, row = row, seed = seed, jx = (rnd() - 0.5) * 2.6, jy = (rnd() - 0.5) * 2.6,
+			pace = 1 + 0.14 * math.cos(seed * 3), response = 6 + 2.5 * math.sin(seed),
 			spr = sprites.spawn({ proto = "soldier", anim = image, nw = nw, nh = nh, x = u.x, y = u.y,
-				w = u.fw * k, h = u.fh * k, rot = u.heading - math.pi / 2, z = sprites.Z.unit, tint = u.color }),
+				w = u.fw * k, h = u.fh * k, rot = u.heading - math.pi / 2, z = sprites.Z.unit, tint = u.coat }),
 		}
 	end
 end
@@ -743,11 +842,12 @@ local function scatter(S, u)
 	local back = u.low and -math.pi / 2 or math.pi / 2
 	for _, m in ipairs(u.soldiers) do
 		local ang = back + (rnd() - 0.5) * 1.9
-		local v = (u.horse and 62 or 34) * (0.7 + rnd() * 0.6)
+		local v = (u.horse and 40 or 19) * (0.75 + rnd() * 0.5)
 		if u.fw == 20 then m.spr.tint = ROUTED end  -- beasts and engines keep their looks
 		m.x, m.y, m.facing = m.x or u.x, m.y or u.y, m.facing or u.heading
 		m.spr.x, m.spr.y, m.spr.rot = m.x, m.y, m.facing - math.pi / 2
-		m.escape, m.speed, m.life, m.wait = ang, v, 4 + rnd() * 4, rnd() * 0.6
+		m.escape, m.speed, m.life, m.wait = ang, v, 6 + rnd() * 6, rnd() * 0.9
+		m.of, m.row = u, nil
 		S.fleeing[#S.fleeing + 1] = m
 	end
 	u.soldiers = {}
@@ -775,12 +875,7 @@ local function update_effects(S, dt)
 			it.w, it.h = e.w0 * sc, e.h0 * sc
 			it.tint = vmath.vector4(it.tint.x, it.tint.y, it.tint.z, e.alpha0 * (1 - p * p))
 		elseif e.kind == "missile" then
-			-- it climbs and comes down: from above a little nearer to the eye and off the straight line
-			local up = math.sin(p * math.pi)
-			it.x = e.x0 + (e.x1 - e.x0) * p
-			it.y = e.y0 + (e.y1 - e.y0) * p + up * e.rise
-			it.w, it.h = e.w0 * (1 + up * 0.5), e.h0 * (1 + up * 0.35)
-			if not e.stone then it.rot = math.atan2(e.y1 - e.y0 + math.cos(p * math.pi) * math.pi * e.rise, e.x1 - e.x0) - math.pi / 2 end
+			fly(S, e, p)
 		elseif e.kind == "spark" then
 			local sc = 1 - 0.8 * p * p
 			it.w, it.h = e.w0 * sc, e.h0 * sc
@@ -788,8 +883,7 @@ local function update_effects(S, dt)
 		if e.t >= (e.delay or 0) + e.dur then
 			sprites.kill(it)
 			table.remove(S.effects, i)
-			S.fx = S.fx - 1
-			if e.kind == "missile" and not e.stone and rnd() < 0.5 then stick(S, e.x1, e.y1, it.rot) end
+			if e.kind == "missile" then land(S, e) else S.fx = S.fx - 1 end
 		end
 	end
 end
@@ -846,6 +940,22 @@ function M.set_banner(S, u)
 	gui.set_scale(u.tag, vmath.vector3(0.56 * S.ui, 0.56 * S.ui, 1))
 end
 
+-- The picture of a man: he steps, he strikes, he stands. `fights`: his regiment is at blows.
+local function pose(u, m, fights, t)
+	local it = m.spr
+	if not it then return end
+	local rot, name = m.facing - math.pi / 2, u.image
+	if u.poses then
+		if fights and m.row and m.row < 2 and math.sin(t * 7 + m.seed) > 0.35 then name = name .. "_hit"
+		elseif (m.stride or 0) > 1.2 then
+			local s = math.sin(m.gait)
+			if s > 0.3 then name = name .. "_a" elseif s < -0.3 then name = name .. "_b" end
+			rot = rot + s * (u.horse and 0.03 or 0.07)
+		end
+	end
+	it.x, it.y, it.rot, it.anim = m.x, m.y, rot, name
+end
+
 local function animate_unit(S, u, dt, active)
 	if u.routed then
 		if not u.fled then
@@ -869,8 +979,12 @@ local function animate_unit(S, u, dt, active)
 		local m = table.remove(u.soldiers, i)
 		lay_down(S, m.x or u.x, m.y or u.y, u)
 		sprites.kill(m.spr)
+		m.gone = true
+		formation.close(u, m)
 	end
 	local ch, sh = math.cos(u.heading), math.sin(u.heading)
+	u.tempo = S.tempo or 1
+	formation.follow(u, dt, active)
 	formation.update(u, dt, active)
 	local loose = (100 - u.pct) / 100
 	local follow = fresh and 1 or 1 - math.exp(-dt * (u.contact and 6 or 8))
@@ -909,28 +1023,37 @@ local function animate_unit(S, u, dt, active)
 			end
 			if m.row == 0 and active then depth = depth + math.max(0, math.sin(t * 7 + m.seed)) * 5 * z end
 		elseif active and (u.moved or u.gather > 0) then
-			local stride = t * (u.backing and 7 or 9) * m.pace + m.seed
+			-- on the march the ranks breathe: the line bends a little, and a charge pulls it apart
 			local weight = u.moved and 1 or u.gather
-			depth = depth + math.sin(stride) * (u.backing and 0.85 or 1.1) * weight * z
-			along = along + math.sin(m.fx * 4 + u.phase + t * 0.6) * (u.backing and 0.4 or 1.5) * weight * z
+			depth = depth + (math.sin(m.fx * 3.1 + u.phase + t * 0.5) * 1.6 + math.sin(t * 0.8 * m.pace + m.seed * 5) * 0.9) * weight * (u.backing and 0.5 or 1) * z
+			along = along + math.sin(m.fx * 4 + u.phase + t * 0.6) * (u.backing and 0.4 or 1.3) * weight * z
+			if u.charging then depth = depth + (math.sin(m.seed * 9) * 5 + 2) * z end
 			along = along * (1 - u.gather * 0.32)
 			depth = depth + u.gather * (depth * 0.25 + m.jy * 2 * z)
 		end
-		local tx = u.x + u.line_cos * depth + u.line_sin * along
-		local ty = u.y + u.line_sin * depth - u.line_cos * along
+		local tx = u.sx + u.line_cos * depth + u.line_sin * along
+		local ty = u.sy + u.line_sin * depth - u.line_cos * along
 		if m.kx then
 			tx, ty = tx + m.kx, ty + m.ky
 			m.kx, m.ky = m.kx * fade, m.ky * fade
 			if m.kx * m.kx + m.ky * m.ky < 0.2 then m.kx, m.ky = nil, nil end
 		end
 		if S.siege then ty = siege.fence(S, u, ty) end
-		formation.step(u, m, tx, ty, z, dt, active)
+		-- in the fight a man looks at the enemy before him, at rest now and then to the side
+		local aim
+		if meets then
+			local side = math.max(-wide, math.min(wide, along - right))
+			local fx = foe.x + sh * side - (m.x or tx)
+			local fy = foe.y - ch * side - (m.y or ty)
+			aim = math.atan2(fy, fx)
+		elseif active and not u.contact and not u.moved then
+			local glance = math.sin(t * 0.45 * m.pace + m.seed * 5)
+			aim = u.heading + (glance > 0.8 and (glance - 0.8) * 3.5 or glance < -0.85 and (glance + 0.85) * 3.5 or 0) + math.sin(t * 0.9 + m.seed) * 0.05
+		end
+		formation.step(u, m, tx, ty, z, dt, active, aim)
 	end
 	formation.space(u, z, dt)
-	for _, m in ipairs(u.soldiers) do
-		local it = m.spr
-		if it then it.x, it.y, it.rot = m.x, m.y, m.facing - math.pi / 2 end
-	end
+	for _, m in ipairs(u.soldiers) do pose(u, m, meets and active, t) end
 	-- the banner stands behind the regiment, on the side of its own camp
 	local _, tall = drill.reach(u.hw, u.hd, math.deg(u.heading) * 1000)
 	local by = u.y + (u.low and -1 or 1) * (math.min(tall, u.hw * 0.8) + 32 * S.ui)
@@ -965,28 +1088,9 @@ local function animate_unit(S, u, dt, active)
 			u.dust = 0.3
 		end
 	end
-	local shot = MISSILES[u.type]
-	if shot and not u.contact and not u.stepping_back and not siege.is_shooting_at_wall(S, u) then
-		u.volley = u.volley - dt
-		if u.volley <= 0 then
-			u.volley = 1.1 + rnd() * 0.5
-			local best, foe
-			for _, e in ipairs(S.order) do
-				if e.side ~= u.side and not e.routed then
-					local d = math.sqrt((e.mx - u.mx) ^ 2 + (e.my - u.my) ^ 2)
-					if d <= shot.range and (not best or d < best) then best, foe = d, e end
-				end
-			end
-			if foe then u.first_shot = u.first_shot or S.tick end
-			if foe and S.tick - u.first_shot < shot.ticks then
-				S.hear("volley", u, 0.6, 0.08)
-				if S.eye.z > 1.4 then S.hear("arrows_hit", foe, 0.4, 0.1) end
-				for _ = 1, shot.shots or 11 do
-					local m = u.soldiers[rnd(#u.soldiers)]
-					missile(S, m.x, m.y, foe.x + (rnd() * 2 - 1) * foe.hw * 0.9, foe.y + (rnd() * 2 - 1) * foe.hd, shot.stone)
-				end
-			end
-		end
+	if u.salvo then
+		if #u.soldiers > 0 and not u.salvo.routed then volley(S, u, u.salvo) end
+		u.salvo = nil
 	end
 end
 
@@ -1073,6 +1177,8 @@ local function animate(S, dt)
 	if not S.units or S.paused then return end
 	local fighting = S.view and S.view.phase == "fighting" and not S.skipping
 	local quick = fighting and math.min(2, 0.6 + 0.4 * S.speed) or 1
+	-- legs go with the clock of the battle, the rest of the picture a little slower
+	S.tempo = fighting and S.speed / quick or 1
 	dt = math.min(dt, 0.05) * quick
 	S.time = S.time + dt
 	-- banners of neighbours step aside from each other
@@ -1088,6 +1194,7 @@ local function animate(S, dt)
 	end
 	for _, u in ipairs(S.order) do animate_unit(S, u, dt, fighting) end
 	siege.animate(S, dt, fighting)
+	lights.animate(S, dt)
 	animate_front(S, dt, S.view and S.view.phase == "fighting" and not S.siege)
 	update_effects(S, dt)
 	for i = #S.fleeing, 1, -1 do
@@ -1096,8 +1203,12 @@ local function animate(S, dt)
 		if m.wait <= 0 then
 			m.life = m.life - dt
 			formation.face(m, m.escape, dt)
-			local step = m.speed * dt * math.max(0, math.cos(m.escape - m.facing))
-			m.x, m.y = m.x + math.cos(m.facing) * step, m.y + math.sin(m.facing) * step
+			-- he turns, gathers speed and does not run quite straight
+			m.run = math.min(1, (m.run or 0) + dt * 1.6)
+			local way = m.facing + math.sin(S.time * 1.7 + m.seed * 4) * 0.25
+			local step = m.speed * (S.tempo or 1) * m.run * dt * math.max(0, math.cos(m.escape - m.facing))
+			m.x, m.y = m.x + math.cos(way) * step, m.y + math.sin(way) * step
+			m.gait, m.stride = (m.gait or 0) + step * (m.of.horse and 0.55 or 1.05), 9
 		end
 		local out = m.x < FX0 - 30 or m.x > FX0 + FW + 30 or m.y < FY0 - 30 or m.y > FY0 + FH + 30
 		if m.life <= 0 or out then
@@ -1106,7 +1217,7 @@ local function animate(S, dt)
 		else
 			local it = m.spr
 			if it then
-				it.x, it.y, it.rot = m.x, m.y, m.facing - math.pi / 2
+				pose(m.of, m, false, S.time)
 				if m.life < 1.2 then it.tint = vmath.vector4(1, 1, 1, m.life / 1.2) end
 			end
 		end

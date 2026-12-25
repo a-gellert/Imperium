@@ -206,6 +206,8 @@ struct Unit {
     std::int32_t next_volley_tick = 0;
     std::int32_t volleys_fired = 0;
     bool ammo_exhausted = false;
+    bool burning = false;  // burning arrows
+    int shot_at = -1;      // whom the last volley went to
     bool has_fallback = false;
     Vec2 fallback_point{0, 0};
 
@@ -367,7 +369,13 @@ struct Battle::Impl {
     }
     // Per cent of the missiles that find their men: half of them stay in the boards of a siege tower.
     static std::int64_t covered(const Unit& t) { return t.siege_tower && t.place == Place::Outside ? 50 : 100; }
-    std::int64_t range_of(const Unit& u) const { return walled() && u.place == Place::OnWall ? u.volley.range_mm * 5 / 4 : u.volley.range_mm; }
+    std::int64_t range_of(const Unit& u) const {
+        // From above fire flies as far; in a sally the camp with its lamps is seen from the wall and within reach.
+        if (walled() && u.place == Place::OnWall) return u.volley.range_mm * (sally() ? 6 : 5) / 4;
+        return u.burning ? u.volley.range_mm * 85 / 100 : u.volley.range_mm;
+    }
+    void light(Unit& u, bool on);
+    void choose_fire(Side side);
     std::int64_t foot_of_wall(const Unit& u) const { return outer_face() - u.rect.half_d - 500; }
     bool wall_allows(int i, const Rect& r) const;
     bool storm(int i, Vec2 to);
@@ -2110,6 +2118,21 @@ bool Battle::Impl::reform(int i, Ranks ranks) {
     return true;
 }
 
+void Battle::Impl::light(Unit& u, bool on) {
+    if (u.burning == on) return;
+    u.burning = on;
+    if (on) u.next_volley_tick = std::max(u.next_volley_tick, tick + 3 * kTicksPerSecond);
+}
+
+// The general at a wall: fire by night, and by day against towers on wheels, horse and beasts.
+void Battle::Impl::choose_fire(Side side) {
+    for (Unit& u : units) {
+        if (u.side != side || !u.volley.fire || u.status != UnitOutcome::Active || u.fire_target < 0) continue;
+        const Unit& t = units[u.fire_target];
+        light(u, sally() || t.siege_tower || (t.traits & (kMounted | kTraitElephant | kTraitDogs)) != 0);
+    }
+}
+
 void Battle::Impl::hearten(Side side, int i) {
     cheers_left[static_cast<int>(side)] -= 1;
     events.push_back(BattleEvent{tick, units[i].token, "cheer", "", 0});
@@ -2142,6 +2165,7 @@ void Battle::Impl::lead(Side side) {
         return o;
     };
 
+    if (walled()) choose_fire(side);
     // Shot at from afar without an answer: no use standing any longer.
     if (sally()) {
         if (side == Side::A) lead_camp(side);
@@ -2525,6 +2549,7 @@ void Battle::Impl::accumulate_combat() {
                 if (broken(u.aim)) collapse(u.aim);
                 u.volleys_left -= 1;
                 u.volleys_fired += 1;
+                u.shot_at = -1;
                 u.next_volley_tick = tick + u.volley.interval_ticks;
                 u.fought = true;
                 if (u.volleys_left <= 0) exhaust_ammo(i);
@@ -2540,7 +2565,7 @@ void Battle::Impl::accumulate_combat() {
             std::int64_t power = u.volley.power_milli;
             if (!open) power = power * 3 / 5;  // over the heads of its own, by guess
             if (walled() && u.place == Place::Outside && t.place != Place::Outside) power = power * (t.place == Place::OnWall ? 55 : 35) / 100;  // battlements
-            power = power * covered(t) / 100;
+            power = u.burning ? power * 7 / 10 : power * covered(t) / 100;
             if (t.ranks != Ranks::Normal) power = t.ranks == Ranks::Deep ? power * 5 / 4 : power * 4 / 5;
             if ((u.traits & kTraitArtillery) && (t.formation != Formation::Line || (t.traits & (kTraitPike | kTraitElephant)))) power = power * 3 / 2;
             if (t.order.type == OrderType::Brace) power = power * 13 / 20;
@@ -2548,6 +2573,8 @@ void Battle::Impl::accumulate_combat() {
             t.pending_damage_micro += micro;
             u.dealt_micro += micro;
             if (t.traits & kTraitElephant) add_morale(t, -1500, "missiles", token_text(u.token));
+            if (u.burning) add_morale(t, -((sally() ? 1500 : 1000) + ((t.traits & (kMounted | kTraitElephant | kTraitDogs)) ? 1500 : 0)), "fire", token_text(u.token));
+            u.shot_at = u.fire_target;
             u.volleys_left -= 1;
             u.volleys_fired += 1;
             u.next_volley_tick = tick + u.volley.interval_ticks;
@@ -3235,6 +3262,18 @@ Status Battle::cheer(Side side, std::uint64_t token) {
     return Status::success();
 }
 
+Status Battle::burn_arrows(Side side, std::uint64_t token, bool on) {
+    Impl& s = *impl_;
+    auto it = s.token_index.find(token);
+    if (!s.spec.extended || s.finished || it == s.token_index.end() || s.units[it->second].side != side || !s.effective(it->second)) {
+        return Status::err(make_error(ErrorCode::InvalidReference, "token", "regiment_out_of_battle", std::to_string(token)));
+    }
+    Unit& u = s.units[it->second];
+    if (!u.volley.fire) return Status::err(make_error(ErrorCode::ValidationFailed, "flame", "order_not_for_this_arm", ""));
+    s.light(u, on);
+    return Status::success();
+}
+
 Status Battle::let_general_lead(Side side, bool on) {
     if (!impl_->spec.extended || impl_->finished) return Status::err(make_error(ErrorCode::ValidationFailed, "battle", "no_orders_now", ""));
     const std::uint32_t bit = 1u << static_cast<int>(side);
@@ -3262,6 +3301,8 @@ OrderView Battle::order_view(std::size_t index) const {
     v.fatigue_milli = u.fatigue_milli;
     v.face_mdeg = o.face_mdeg;
     v.run = o.run;
+    v.can_burn = u.volley.fire && u.volleys_left > 0;
+    v.burning = u.burning;
     return v;
 }
 
@@ -3282,6 +3323,12 @@ void Battle::write_frame(Frame& out) const {
     out.tick = impl_->tick;
     out.finished = impl_->finished;
     out.items.clear();
+    std::vector<std::uint32_t> place(impl_->units.size(), 0);
+    std::uint32_t shown = 0;
+    for (std::size_t i = 0; i < impl_->units.size(); ++i) {
+        const UnitOutcome st = impl_->units[i].status;
+        if (st != UnitOutcome::Destroyed && st != UnitOutcome::Escaped) place[i] = ++shown;
+    }
     for (int i = 0; i < static_cast<int>(impl_->units.size()); ++i) {
         const Unit& u = impl_->units[i];
         if (u.status == UnitOutcome::Destroyed || u.status == UnitOutcome::Escaped) continue;
@@ -3303,6 +3350,8 @@ void Battle::write_frame(Frame& out) const {
         if (impl_->walled() && u.status == UnitOutcome::Active) {
             it.flags |= (u.place == Place::OnWall ? 512u : 0u) | (u.climb > 0 ? 1024u : 0u) | (u.batters ? 2048u : 0u) | (u.siege_tower ? 4096u : 0u) | (u.place == Place::Gateway ? 8192u : 0u);
         }
+        it.flags |= (u.burning ? 16384u : 0u) | (static_cast<std::uint32_t>(u.volleys_fired & 15) << 16);
+        if (u.shot_at >= 0 && place[u.shot_at] < 256) it.flags |= place[u.shot_at] << 20;
         it.ranks = u.ranks;
         out.items.push_back(it);
     }

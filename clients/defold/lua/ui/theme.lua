@@ -145,6 +145,43 @@ function M.emblem(country)
 	return "emblem_" .. (M.SIGN[key] or key)
 end
 
+-- The arms of a state: the cut of its cloth (tools/art/banners.js), the pattern and the second colour.
+local WHITE, STRAW, INK, RED, BLUE = c(240, 234, 218), c(236, 190, 84), c(44, 30, 30), c(168, 36, 30), c(38, 70, 122)
+local CUT = {
+	vexillum = "rome samnium etruria lucania rebels_league rebels_crown rebels_generals",
+	pennon = "tarentum athens sparta thebes argos thessaly macedon epirus achaea egypt seleucids massalia byzantium aetolia bosporus olbia pergamon cyrene bactria",
+	hide = "senones celtiberia arverni britons suebi veneti ligures insubres aedui helvetii belgae vascones lusitani boii norici hiberni caledonii venedae gutones lugii bastarnae scordisci galatia ardiaei liburni",
+	tongue = "dacia scythia parthia sarmatians dahae odrysians",
+	lobes = "pontus armenia media bithynia cappadocia colchis iberia albania atropatene",
+	point = "carthage numidia nabataea gerrha lihyan qedar mauri",
+}
+local cut_of = {}
+for cut, list in pairs(CUT) do for key in list:gmatch("%S+") do cut_of[key] = cut end end
+local ARMS = {  -- the states a player can lead; the others draw theirs by name
+	rome = { "border", STRAW }, samnium = { "bars", WHITE }, etruria = { "stripes", STRAW }, lucania = { "corners", WHITE }, tarentum = { "zigzag", BLUE }, senones = { "bars", STRAW },
+	athens = { "border", WHITE }, sparta = { "base", INK }, thebes = { "zigzag", WHITE }, argos = { "bars", WHITE }, thessaly = { "corners", INK }, macedon = { "border", STRAW }, epirus = { "stripes", WHITE },
+	carthage = { "border", STRAW }, numidia = { "bars", WHITE }, celtiberia = { "zigzag", INK }, arverni = { "corners", STRAW }, britons = { "zigzag", WHITE }, suebi = { "bars", INK },
+	dacia = { "zigzag", STRAW }, scythia = { "stripes", RED }, achaea = { "stripes", WHITE }, pontus = { "corners", STRAW }, egypt = { "border", BLUE }, seleucids = { "bars", STRAW },
+	armenia = { "corners", WHITE }, media = { "stripes", STRAW }, parthia = { "border", STRAW }, nabataea = { "zigzag", WHITE },
+}
+local PATTERNS = { "bars", "base", "border", "corners", "zigzag", "stripes" }
+local known_arms = {}
+
+function M.arms(country)
+	local key = country and country.key or "other"
+	local a = known_arms[key]
+	if a then return a end
+	local own = ARMS[key]
+	local n = 7
+	for i = 1, #key do n = (n * 31 + key:byte(i)) % 9973 end
+	local col = M.country_color(country or {})
+	local light = col.x * 0.3 + col.y * 0.59 + col.z * 0.11
+	local trims = light > 0.5 and { INK, RED, BLUE } or { WHITE, STRAW, INK }
+	a = { cut = cut_of[key] or "vexillum", pattern = own and own[1] or PATTERNS[n % #PATTERNS + 1], trim = own and own[2] or trims[math.floor(n / 7) % 3 + 1] }
+	known_arms[key] = a
+	return a
+end
+
 function M.with_alpha(color, a)
 	return vmath.vector4(color.x, color.y, color.z, a)
 end

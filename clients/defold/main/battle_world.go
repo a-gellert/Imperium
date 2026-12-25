@@ -15,6 +15,10 @@ components {
   component: "/main/sprites/fx.factory"
 }
 components {
+  id: "glow_factory"
+  component: "/main/sprites/glow.factory"
+}
+components {
   id: "ui_factory"
   component: "/main/sprites/ui.factory"
 }

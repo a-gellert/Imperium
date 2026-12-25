@@ -178,6 +178,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
     lua_newtable(L);
     lua_pushboolean(L, cv.finished ? 1 : 0);
     lua_setfield(L, -2, "finished");
+    lua_pushboolean(L, cv.played_on ? 1 : 0);
+    lua_setfield(L, -2, "played_on");
     lua_pushinteger(L, static_cast<lua_Integer>(cv.winner_country));
     lua_setfield(L, -2, "winner_country");
     push_string_field(L, "end_reason", cv.end_reason);
@@ -636,6 +638,22 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_setfield(L, -2, "score");
         lua_pushinteger(L, static_cast<lua_Integer>(w.battle_balance));
         lua_setfield(L, -2, "battle_balance");
+        if (w.ours) {
+            const std::pair<const char*, std::int32_t> mood[] = {{"yields", w.yields}, {"weariness", w.weariness}, {"defeats", w.defeats},
+                                                                 {"cities", w.cities}, {"strength", w.strength}, {"demand_left", static_cast<std::int32_t>(w.demand_left)}};
+            for (const auto& [name, value] : mood) {
+                lua_pushinteger(L, static_cast<lua_Integer>(value));
+                lua_setfield(L, -2, name);
+            }
+            lua_pushboolean(L, w.white_peace ? 1 : 0);
+            lua_setfield(L, -2, "white_peace");
+            lua_newtable(L);
+            for (std::size_t k = 0; k < w.demands.size(); ++k) {
+                lua_pushinteger(L, static_cast<lua_Integer>(w.demands[k]));
+                lua_rawseti(L, -2, static_cast<int>(k + 1));
+            }
+            lua_setfield(L, -2, "demands");
+        }
         lua_rawseti(L, -2, static_cast<int>(i + 1));
     }
     lua_setfield(L, -2, "wars");
@@ -1218,6 +1236,10 @@ int l_battle_orders(lua_State* L) {
         push_int_field(L, "face", o.face_mdeg);  // -1 = looks at the enemy by itself
         lua_pushboolean(L, o.run ? 1 : 0);
         lua_setfield(L, -2, "run");
+        lua_pushboolean(L, o.can_burn ? 1 : 0);
+        lua_setfield(L, -2, "can_burn");
+        lua_pushboolean(L, o.burning ? 1 : 0);
+        lua_setfield(L, -2, "burning");
         lua_newtable(L);
         int k = 1;
         for (const sim::math::Vec2& w : o.waypoints) {

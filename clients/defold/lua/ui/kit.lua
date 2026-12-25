@@ -214,15 +214,26 @@ function M.rank(parent, x, y, experience, scale)
 	end
 end
 
--- Standard of a country: tinted cloth in a bronze frame with the emblem; o = { x, y, w, country }.
+-- The cloth of a state in its two colours: name = "token" (60x80) or "banner" (72x108). The cut comes from
+-- the people, the pattern and the second colour from the state (theme.arms). Returns the cloth node.
+function M.cloth(parent, name, country, color)
+	local arms, w, h = theme.arms(country), name == "banner" and 72 or 60, name == "banner" and 108 or 80
+	local base = name .. "_" .. arms.cut
+	local cloth = M.box({ parent = parent, x = 0, y = 0, w = w, h = h, image = base, color = color or theme.country_color(country) })
+	if arms.pattern then M.box({ parent = parent, x = 0, y = 0, w = w, h = h, image = base .. "_" .. arms.pattern, color = arms.trim }) end
+	M.box({ parent = parent, x = 0, y = 0, w = w, h = h, image = base .. "_rim" })
+	return cloth
+end
+
+-- Standard of a country with its arms; o = { x, y, w, country }, `w` is the width of the cloth.
 -- `parent` gets a group scaled to the width; returns the group and the cloth node.
 function M.standard(parent, o)
 	local g = M.group(parent, o.x, o.y)
 	local s = (o.w or 48) / 48
 	gui.set_scale(g, vmath.vector3(s, s, 1))
-	local cloth = M.box({ parent = g, x = 0, y = 0, w = 48, h = 60, image = "token", color = theme.country_color(o.country) })
-	M.box({ parent = g, x = 0, y = 0, w = 48, h = 60, image = "token_rim" })
-	M.box({ parent = g, x = 0, y = 9, w = 34, h = 34, image = theme.emblem(o.country), color = theme.rgb(255, 238, 200) })
+	local cloth = M.cloth(g, "token", o.country)
+	M.box({ parent = g, x = 0, y = 7, w = 33, h = 33, image = theme.emblem(o.country), color = theme.rgb(20, 12, 8, 0.55) })
+	M.box({ parent = g, x = 0, y = 8, w = 33, h = 33, image = theme.emblem(o.country), color = theme.rgb(255, 240, 206) })
 	return g, cloth
 end
 

@@ -479,6 +479,55 @@ SIM_TEST(skirmishers_draw_back_and_shoot) {
     SIM_CHECK_EQ(battle.unit_view(0).men, 80);
 }
 
+SIM_TEST(burning_arrows_frighten_but_kill_less_and_fly_shorter) {
+    // After a while: men lost and morale of the target.
+    struct Hit { std::int32_t lost; std::int64_t morale; std::int32_t left; };
+    auto shoot = [](bool burning, std::int64_t range, std::uint32_t traits) {
+        Duel d;
+        d.spec.extended = true;
+        RegimentSpec& bows = d.add(Side::A, 2, {150 * kM, 60 * kM}, hold_order());
+        bows.volley.range_mm = range;
+        bows.volley.fire = true;
+        RegimentSpec& target = d.add(Side::B, 1, {150 * kM, 130 * kM}, hold_order());
+        target.traits = traits;
+        Battle battle = d.start();
+        SIM_CHECK(!battle.burn_arrows(Side::B, 1, true).ok());
+        SIM_CHECK(!battle.burn_arrows(Side::B, 2, true).ok());
+        SIM_CHECK(battle.burn_arrows(Side::A, 1, burning).ok());
+        SIM_CHECK_EQ(battle.order_view(0).burning, burning);
+        SIM_CHECK(battle.order_view(0).can_burn);
+        for (int i = 0; i < 900; ++i) battle.step();
+        return Hit{100 - battle.unit_view(1).men, battle.unit_view(1).morale_milli, battle.unit_view(0).volleys_left};
+    };
+    const std::uint32_t foot = Duel{}.add(Side::B, 1, {150 * kM, 130 * kM}, hold_order()).traits;
+    const Hit plain = shoot(false, 90 * kM, foot), fire = shoot(true, 90 * kM, foot), horse = shoot(true, 90 * kM, foot | kTraitCavalry);
+    SIM_CHECK(plain.lost > fire.lost && fire.lost > 0);
+    SIM_CHECK(fire.morale < plain.morale);
+    SIM_CHECK(horse.morale < fire.morale);
+    const Hit far = shoot(false, 75 * kM, foot), short_of = shoot(true, 75 * kM, foot);  // 70 m between them, fire carries 64
+    SIM_CHECK(far.lost > 0);
+    SIM_CHECK(short_of.lost == 0);
+}
+
+SIM_TEST(the_frame_tells_who_shoots_at_whom) {
+    Duel d;
+    d.spec.extended = true;
+    d.add(Side::A, 2, {150 * kM, 60 * kM}, hold_order()).volley.range_mm = 90 * kM;
+    d.add(Side::B, 1, {250 * kM, 220 * kM}, hold_order());
+    d.add(Side::B, 1, {150 * kM, 130 * kM}, hold_order());
+    Battle battle = d.start();
+    Frame frame;
+    battle.write_frame(frame);
+    SIM_CHECK_EQ(frame.items[0].flags >> 16, 0u);
+    const std::int32_t full = battle.unit_view(0).volleys_left;
+    for (int i = 0; i < 700; ++i) battle.step();
+    battle.write_frame(frame);
+    const std::int32_t shot = full - battle.unit_view(0).volleys_left;
+    SIM_CHECK(shot > 0);
+    SIM_CHECK_EQ((frame.items[0].flags >> 16) & 15u, static_cast<std::uint32_t>(shot & 15));
+    SIM_CHECK_EQ((frame.items[0].flags >> 20) & 255u, 3u);
+}
+
 SIM_TEST(heavy_regiments_push_the_light_back) {
     auto place = [](std::int32_t mass) {
         Duel d;

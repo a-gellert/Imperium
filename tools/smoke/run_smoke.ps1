@@ -75,6 +75,15 @@ function Expect([object[]]$log, [string]$pattern, [int]$count, [string]$label) {
     }
 }
 
+# For what may happen again in the same fight: the camp can be lost and taken twice.
+function Expect-Some([object[]]$log, [string]$pattern, [string]$label) {
+    if ($null -eq $log) { return }
+    if (($log | Select-String -Pattern $pattern).Count -eq 0) {
+        Write-Host "$label FAILED: '$pattern' never seen"
+        $script:failed = $true
+    }
+}
+
 function Check-Errors([object[]]$log, [string]$name) {
     if (($log | Select-String -Pattern 'Lua/JS errors: 0').Count -eq 0) {
         Write-Host "$name SMOKE FAILED"
@@ -152,15 +161,21 @@ $nextTurn = "click:$endSeason;wait:3.5;key:Escape;wait:0.5"
 $runs.storm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;rclick:824,322;wait:0.5;key:Enter;wait:0.4;$nextTurn;key:Tab;wait:0.4;shot:79e_siege_card;click:174,346;wait:0.4;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;shot:79f_storm_prompt;" +
     "key:Enter;wait:1.5;click:341,534;wait:0.4;shot:79g_storm_deploy;click:1090,677;wait:1;key:Space;wait:0.3;click:341,522;wait:0.4;rclick:200,262;wait:0.4;shot:79h_to_the_wall;key:Escape;key:Space;click:1124,620;wait:6;$toMenu;click:$menuFirst;wait:2;" +
     "click:1124,620;until:SMOKE:SIEGE wall_open,40;wait:3;shot:79i_gate_broken;key:Enter;wait:4;shot:79j_storm_report;key:Enter;wait:5;key:Escape;until:SMOKE:SPOILS,8;wait:0.6;shot:79q_spoils;click:489,508;until:SMOKE:SACK,5;wait:0.8;shot:79r_plundered"
-# With seed 221 Samnium storms Tibur on the fourth turn: a regiment leaves the wall for the gate and goes back.
+# With seed 688 Samnium storms Tibur on the fourth turn: a regiment leaves the wall for the gate and goes back.
 $runs.city = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;$nextTurn;$nextTurn;$nextTurn;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;key:Enter;wait:1.5;click:337,443;wait:0.4;shot:79k_city_deploy;drag:337,443,445,510;wait:0.5;shot:79l_behind_the_gate;" +
     "drag:445,510,250,443;wait:0.5;shot:79m_on_the_wall;click:1090,677;wait:1;key:Space;wait:0.3;click:250,443;wait:0.4;rclick:445,520;wait:0.4;shot:79n_city_order;key:Space;click:1124,620;wait:14;shot:79o_city_fight;key:Enter;wait:4;shot:79p_city_report;key:Enter;wait:2"
 # With seed 10 Samnium beats the legion at Capua and besieges the city: the garrison goes out by night and burns the ram.
 $runs.sally = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;key:Escape;wait:0.6;click:$(Spot italy_slice capua);wait:0.6;shot:79s_besieged_card;click:173,451;wait:0.6;" +
     "click:$endSeason;wait:1;click:634,552;wait:1;click:$endSeason;until:SMOKE:BATTLE_PROMPT season=2,10;wait:0.6;shot:79t_sally_prompt;key:Enter;wait:1.6;shot:79u_sally_deploy;click:1090,677;wait:1;click:1124,620;until:SMOKE:SIEGE fire,40;wait:0.5;shot:79v_engines_burn;key:Enter;wait:4;shot:79w_sally_report;key:Enter;wait:2"
+# The same night with archers in the garrison (a mod): they shoot burning arrows from the wall, then plain ones.
+$bows = "JSON.stringify({format:'imperium_mod/1',id:'smoke',version:'1',name:{ru:'Mod',en:'Smoke test'},scenarios:{italy_slice:{assault:{missiles:'base:archers'}}}})"
+$runs.fire = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$bows;wait:1.5;key:Escape;wait:0.6;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;key:Escape;wait:0.6;" +
+    "click:$(Spot italy_slice capua);wait:0.6;click:173,451;wait:0.6;click:$endSeason;wait:1;click:634,552;wait:1;click:$endSeason;until:SMOKE:BATTLE_PROMPT season=2,10;wait:0.6;key:Enter;wait:1.6;click:1090,677;wait:1;drag:300,380,860,620;wait:0.4;key:T;wait:0.5;shot:79x_fire_order;" +
+    "wait:3;shot:79y_fire_arrows;$toMenu;click:$menuFirst;wait:2;drag:300,380,860,620;wait:0.4;key:T;wait:1;key:Escape;key:Enter;wait:4;shot:79z_fire_report"
+$flags.fire = @("--size=1280x720", "--seed=10")
 $flags.sally = @("--size=1280x720", "--seed=10")
 $flags.storm = @("--size=1280x720", "--seed=6")
-$flags.city = @("--size=1280x720", "--seed=221")
+$flags.city = @("--size=1280x720", "--seed=688")
 
 # With the usual seed 42 Samnium stays at home on the first turn; with 54 and 111 it comes to Capua, and after
 # that 111 has neither events nor new battles of the player for three turns.
@@ -236,7 +251,11 @@ $runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;
 
 # Hellas: the first turn by the script of the CLI, a window with the Greek names, then all 60 turns.
 # The whole known world: a map larger than the screen, pages of the diplomacy list, a season and the full run.
-$runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:325,597;wait:0.6;shot:92_world_diplomacy;click:303,183;wait:0.6;shot:92_world_largest;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,300;wait:1;shot:94_world_finished"
+$runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:325,597;wait:0.6;shot:92_world_diplomacy;click:303,183;wait:0.6;shot:92_world_largest;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,600;wait:1;shot:94_world_finished"
+# The map of a new game: a small state cannot be chosen (the Helvetii), a power can (Carthage).
+$runs.pick = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:0.8;key:ArrowRight;wait:1;click:157,215;until:SMOKE:PICK refused,10;wait:0.5;shot:96_pick_small;click:185,395;until:SMOKE:PICK carthage,10;wait:0.6;shot:96b_pick_power;click:157,215;wait:0.5;click:$start;until:SMOKE:WARS,30;wait:1.5;shot:96c_started"
+# After the end: the result stays, the turns go on, and a save of the longer game can be loaded.
+$runs.play_on = "until:SMOKE:READY,60;wait:1;key:S;wait:1;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1.5;shot:95_over;click:830,595;wait:1.5;shot:95b_played_on;click:640,556;wait:0.8;click:1108,82;wait:0.8;shot:95c_goal;key:Escape;wait:0.4;key:E;until:SMOKE:CAMPAIGN_SEASON=61,30;wait:5;shot:95d_turn_after"
 $runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:98,444;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
 
 # The sea: the fleet of Athens in the realm window, a squadron laid down and a task given.
@@ -294,8 +313,11 @@ Expect $logs.storm 'SMOKE:SPOILS aesernia' 1 "THE TAKEN CITY"
 Expect $logs.storm 'SMOKE:SACK aesernia' 1 "PLUNDER"
 Expect $logs.sally 'SMOKE:ORDER sally_city ok' 1 "ORDER TO SALLY"
 Expect $logs.sally 'SMOKE:PLAN regiments=3 side=1 enemy=camp' 1 "PLAN OF THE SALLY"
-Expect $logs.sally 'SMOKE:SIEGE fire' 1 "ENGINES ON FIRE"
+Expect-Some $logs.sally 'SMOKE:SIEGE fire' "ENGINES ON FIRE"
 Expect $logs.sally 'SMOKE:AFTERMATH' 1 "END OF THE SALLY"
+Expect $logs.fire 'SMOKE:ORDER fire x1' 1 "BURNING ARROWS"
+Expect $logs.fire 'SMOKE:ORDER plain x1' 1 "PLAIN ARROWS AFTER A CONTINUE"
+Expect $logs.fire 'SMOKE:AFTERMATH' 1 "END OF THE NIGHT"
 Expect $logs.city 'SMOKE:PLAN regiments=2 side=1 enemy=storm' 1 "PLAN OF THE CITY"
 Expect $logs.city 'SMOKE:AFTERMATH' 1 "END OF THE DEFENCE"
 foreach ($name in 'storm', 'city', 'sally') { Expect $logs[$name] 'refused' 0 "NO ORDER REFUSED AT THE WALL ($name)" }

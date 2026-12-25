@@ -234,7 +234,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
     }
     if (d.method === 'Runtime.consoleAPICalled') {
       const line = d.params.args.map(a => a.value !== undefined ? a.value : a.description).join(' ');
-      if (/ERROR:SCRIPT|ERROR:GAMEOBJECT|ERROR:GUI|ERROR:ENGINE|stack traceback|attempt to (index|call|perform|compare|concatenate)/.test(line)) {
+      if (/ERROR:SCRIPT|ERROR:GAMEOBJECT|ERROR:GUI|ERROR:ENGINE|stack traceback|attempt to (index|call|perform|compare|concatenate)|Out of \w+ resources/.test(line)) {
         errors++;
         console.log('[lua-err]', line.trim());
       } else if (/SMOKE:/.test(line)) { seen.push(line); console.log('[smoke]', line.trim()); }
@@ -317,7 +317,7 @@ srv.listen(PORT, '127.0.0.1', async () => {
         let step;
         for (let k = 0; k < (count === 'all' ? 45 : n[0] || 1); k++) {
           if (seen.some(l => l.includes('SMOKE:TUTORIAL done'))) break;
-          const stop = Date.now() + 8000;
+          const stop = Date.now() + 25000; // software rendering gives 3-5 frames a second
           const last = () => { for (let i = seen.length - 1; i >= followed; i--) if (seen[i].includes('SMOKE:GUIDE ')) return seen[i]; };
           while (!last() && Date.now() < stop) await sleep(100);
           const m = /SMOKE:GUIDE (\S+) (\S+) (\S+) (\S+)/.exec(last() || '');

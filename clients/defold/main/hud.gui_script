@@ -9,6 +9,7 @@ local kit = require("lua.ui.kit")
 local pages = require("lua.ui.pages")
 local menu = require("lua.screens.menu")
 local campaign = require("lua.screens.campaign")
+local fog = require("lua.screens.fog")
 local battle = require("lua.screens.battle")
 local overlay = require("lua.screens.overlay")
 local saves = require("lua.saves")
@@ -147,6 +148,7 @@ end
 
 function App:open_campaign_battle(cv)
 	self:show("battle")
+	self.battle.ground = self.campaign.layout
 	battle.open_campaign(self.battle, cv, function()
 		self:show("campaign")
 		campaign.continue_after_battle(self.campaign)
@@ -190,13 +192,13 @@ function App:save_to(id)
 	local blob = self.gateway:save()
 	if not blob then return false end
 	local data = { scenario = c.scenario, season = cv.season, blob = blob, finished = cv.finished,
-		before = c.prev_cv, mods = mods.in_force(), routes = {}, guided = c.guided, tutorial = self.guide.step, difficulty = c.difficulty }
+		before = c.prev_cv, mods = mods.in_force(), routes = {}, guided = c.guided, tutorial = self.guide.step, difficulty = c.difficulty, heard = fog.pack(c.heard) }
 	for army, r in pairs(c.routes or {}) do data.routes[#data.routes + 1] = { army = army, path = r.path, fight = r.fight } end
 	local country
 	for _, k in ipairs(cv.countries or {}) do
 		if k.id == cv.player_country then country = k.key end
 	end
-	return saves.store(id, { scenario = c.scenario, season = cv.season, total = cv.seasons_total, finished = cv.finished,
+	return saves.store(id, { scenario = c.scenario, season = cv.season, total = not cv.played_on and cv.seasons_total or nil, finished = cv.finished,
 		country = country, difficulty = c.difficulty, time = os.time(), mods = mods.in_force() ~= nil or nil }, data)
 end
 
@@ -225,7 +227,7 @@ function App:load_game(id)
 	print("SMOKE:CONTINUE season=" .. tostring(view.campaign and view.campaign.season) .. " phase=" .. tostring(view.phase) .. " slot=" .. id)
 	local routes = {}
 	for _, r in ipairs(t.routes or {}) do routes[r.army] = { path = r.path, fight = r.fight } end
-	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes, guided = t.guided, difficulty = t.difficulty })
+	campaign.open(self.campaign, t.scenario, view, { before = t.before, routes = routes, guided = t.guided, difficulty = t.difficulty, heard = fog.unpack(t.heard) })
 	if t.tutorial then self.guide:start(t.tutorial) end
 	return true
 end
@@ -299,7 +301,7 @@ local A = {
 local BATTLE_KEYS = {
 	[hash("left")] = "left", [hash("right")] = "right", [hash("up")] = "up", [hash("down")] = "down",
 	[hash("alliance")] = "left", [hash("key_d")] = "right", [hash("war")] = "up", [hash("slice_campaign")] = "down",
-	[hash("key_q")] = "turn_left", [hash("run_season")] = "turn_right", [hash("restart")] = "run",
+	[hash("key_q")] = "turn_left", [hash("run_season")] = "turn_right", [hash("restart")] = "run", [hash("trade")] = "fire",
 	[hash("campaign")] = "charge", [hash("build_order")] = "brace", [hash("key_h")] = "hold", [hash("finish_campaign")] = "withdraw",
 	[hash("cancel_build_order")] = "loose", [hash("greece_campaign")] = "all", [hash("next_army")] = "next",
 	[hash("plan_a")] = "1", [hash("plan_b")] = "2",

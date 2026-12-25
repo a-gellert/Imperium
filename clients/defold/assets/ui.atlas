@@ -44,16 +44,292 @@ images {
   image: "/assets/ui/tab.png"
 }
 images {
-  image: "/assets/ui/token.png"
+  image: "/assets/ui/banner_vexillum.png"
 }
 images {
-  image: "/assets/ui/token_rim.png"
+  image: "/assets/ui/banner_vexillum_rim.png"
 }
 images {
-  image: "/assets/ui/banner.png"
+  image: "/assets/ui/banner_vexillum_bars.png"
 }
 images {
-  image: "/assets/ui/banner_rim.png"
+  image: "/assets/ui/banner_vexillum_base.png"
+}
+images {
+  image: "/assets/ui/banner_vexillum_border.png"
+}
+images {
+  image: "/assets/ui/banner_vexillum_corners.png"
+}
+images {
+  image: "/assets/ui/banner_vexillum_zigzag.png"
+}
+images {
+  image: "/assets/ui/banner_vexillum_stripes.png"
+}
+images {
+  image: "/assets/ui/banner_pennon.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_rim.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_bars.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_base.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_border.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_corners.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_zigzag.png"
+}
+images {
+  image: "/assets/ui/banner_pennon_stripes.png"
+}
+images {
+  image: "/assets/ui/banner_hide.png"
+}
+images {
+  image: "/assets/ui/banner_hide_rim.png"
+}
+images {
+  image: "/assets/ui/banner_hide_bars.png"
+}
+images {
+  image: "/assets/ui/banner_hide_base.png"
+}
+images {
+  image: "/assets/ui/banner_hide_border.png"
+}
+images {
+  image: "/assets/ui/banner_hide_corners.png"
+}
+images {
+  image: "/assets/ui/banner_hide_zigzag.png"
+}
+images {
+  image: "/assets/ui/banner_hide_stripes.png"
+}
+images {
+  image: "/assets/ui/banner_tongue.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_rim.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_bars.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_base.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_border.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_corners.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_zigzag.png"
+}
+images {
+  image: "/assets/ui/banner_tongue_stripes.png"
+}
+images {
+  image: "/assets/ui/banner_lobes.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_rim.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_bars.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_base.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_border.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_corners.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_zigzag.png"
+}
+images {
+  image: "/assets/ui/banner_lobes_stripes.png"
+}
+images {
+  image: "/assets/ui/banner_point.png"
+}
+images {
+  image: "/assets/ui/banner_point_rim.png"
+}
+images {
+  image: "/assets/ui/banner_point_bars.png"
+}
+images {
+  image: "/assets/ui/banner_point_base.png"
+}
+images {
+  image: "/assets/ui/banner_point_border.png"
+}
+images {
+  image: "/assets/ui/banner_point_corners.png"
+}
+images {
+  image: "/assets/ui/banner_point_zigzag.png"
+}
+images {
+  image: "/assets/ui/banner_point_stripes.png"
+}
+images {
+  image: "/assets/ui/token_vexillum.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_rim.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_bars.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_base.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_border.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_corners.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_zigzag.png"
+}
+images {
+  image: "/assets/ui/token_vexillum_stripes.png"
+}
+images {
+  image: "/assets/ui/token_pennon.png"
+}
+images {
+  image: "/assets/ui/token_pennon_rim.png"
+}
+images {
+  image: "/assets/ui/token_pennon_bars.png"
+}
+images {
+  image: "/assets/ui/token_pennon_base.png"
+}
+images {
+  image: "/assets/ui/token_pennon_border.png"
+}
+images {
+  image: "/assets/ui/token_pennon_corners.png"
+}
+images {
+  image: "/assets/ui/token_pennon_zigzag.png"
+}
+images {
+  image: "/assets/ui/token_pennon_stripes.png"
+}
+images {
+  image: "/assets/ui/token_hide.png"
+}
+images {
+  image: "/assets/ui/token_hide_rim.png"
+}
+images {
+  image: "/assets/ui/token_hide_bars.png"
+}
+images {
+  image: "/assets/ui/token_hide_base.png"
+}
+images {
+  image: "/assets/ui/token_hide_border.png"
+}
+images {
+  image: "/assets/ui/token_hide_corners.png"
+}
+images {
+  image: "/assets/ui/token_hide_zigzag.png"
+}
+images {
+  image: "/assets/ui/token_hide_stripes.png"
+}
+images {
+  image: "/assets/ui/token_tongue.png"
+}
+images {
+  image: "/assets/ui/token_tongue_rim.png"
+}
+images {
+  image: "/assets/ui/token_tongue_bars.png"
+}
+images {
+  image: "/assets/ui/token_tongue_base.png"
+}
+images {
+  image: "/assets/ui/token_tongue_border.png"
+}
+images {
+  image: "/assets/ui/token_tongue_corners.png"
+}
+images {
+  image: "/assets/ui/token_tongue_zigzag.png"
+}
+images {
+  image: "/assets/ui/token_tongue_stripes.png"
+}
+images {
+  image: "/assets/ui/token_lobes.png"
+}
+images {
+  image: "/assets/ui/token_lobes_rim.png"
+}
+images {
+  image: "/assets/ui/token_lobes_bars.png"
+}
+images {
+  image: "/assets/ui/token_lobes_base.png"
+}
+images {
+  image: "/assets/ui/token_lobes_border.png"
+}
+images {
+  image: "/assets/ui/token_lobes_corners.png"
+}
+images {
+  image: "/assets/ui/token_lobes_zigzag.png"
+}
+images {
+  image: "/assets/ui/token_lobes_stripes.png"
+}
+images {
+  image: "/assets/ui/token_point.png"
+}
+images {
+  image: "/assets/ui/token_point_rim.png"
+}
+images {
+  image: "/assets/ui/token_point_bars.png"
+}
+images {
+  image: "/assets/ui/token_point_base.png"
+}
+images {
+  image: "/assets/ui/token_point_border.png"
+}
+images {
+  image: "/assets/ui/token_point_corners.png"
+}
+images {
+  image: "/assets/ui/token_point_zigzag.png"
+}
+images {
+  image: "/assets/ui/token_point_stripes.png"
 }
 images {
   image: "/assets/ui/chevron.png"

@@ -126,7 +126,7 @@ function M.houses(S, cv, realm, me, win)
 	local leaders = pol.leaders ~= nil
 	ui.text(win, -526, 184, 520, (ruler and F("cl.pol.ruler", "%s rules, %s", M.person_name(S, cv, me, ruler.house, ruler.name), when) or when) ..
 		(leaders and " · " .. F("cl.pol.authority_short", "authority %d", me.authority or 0) or ""), { color = theme.ink_soft })
-	if (cv.year or 0) > 0 and (me.next_election or 0) == 0 then
+	if (cv.year or 0) ~= 0 and (me.next_election or 0) == 0 then
 		local heir = person_by_id(me, me.heir or 0)
 		ui.button(win, -116, 206, 260, 24, heir and F("cl.fam.heir_short", "Heir: %s, %d", first_name(S, cv, me, heir.name), heir.years) or T("cl.fam.no_heir_short", "No heir!"),
 			heir and "normal" or "dark", true, function()
@@ -370,7 +370,7 @@ end
 function M.people(S, cv, realm, me, win)
 	local list = {}
 	local ruler = M.holder(me, "ruler")
-	local calendar = (cv.year or 0) > 0
+	local calendar = (cv.year or 0) ~= 0
 	local family = calendar and S.pol_family
 	local hereditary = (me.next_election or 0) == 0
 	for _, p in ipairs(me.people or {}) do
@@ -521,12 +521,16 @@ function M.open_event(S, cv)
 	for _, c in ipairs(cv.countries or {}) do
 		if data.with and c.key == data.with then other = c end
 	end
-	local h = 326 + #data.choices * 66
+	local story = fill(T(ev.title_key .. ".text", ""))
+	local probe = kit.text({ w = 600, h = 60, text = story, wrap = true, scale = 1.05 })
+	local more = math.max(0, math.ceil(kit.text_height(probe, 600)) - 49)  -- a long story makes the window taller
+	gui.delete_node(probe)
+	local h = 326 + #data.choices * 66 + more
 	local win = api.modal(S, 660, h, fill(T(ev.title_key, ev.event_key)), "influence")
 	S.modal_escape = nil
 	api.vase(win, h / 2 - 146, data.scene or SCENE[ev.event_key] or "council")
-	ui.text(win, -300, h / 2 - 240, 600, fill(T(ev.title_key .. ".text", "")), { wrap = true, h = 60, scale = 1.05 })
-	local y = h / 2 - 326
+	ui.text(win, -300, h / 2 - 240, 600, story, { wrap = true, h = 60 + more, scale = 1.05 })
+	local y = h / 2 - 326 - more
 	for i, o in ipairs(data.choices) do
 		local ok = ev.choice_available and ev.choice_available[i]
 		local b = kit.button({ parent = win, x = 0, y = y, w = 600, h = 58, text = "", group = "modal", enabled = ok == true, on_click = function()

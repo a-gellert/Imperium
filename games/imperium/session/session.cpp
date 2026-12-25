@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <functional>
 #include <set>
+#include <sstream>
 
 #include "content/json.hpp"
 #include "foundation/stable_hash.hpp"
@@ -370,6 +371,11 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
             }
         }
         if (!st.ok()) return st;
+    } else if (env.kind == "play_on") {
+        if (ctx.phase != SessionPhase::Finished) return Status::err(wrong_phase());
+        Status st = ctx.campaign.play_on();
+        if (!st.ok()) return st;
+        ctx.phase = SessionPhase::Planning;
     } else if (env.kind == "commit_orders") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         Status st = ctx.campaign.commit_orders();
@@ -408,12 +414,13 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         }
         if (env.kind != "deploy") ctx.phase = SessionPhase::Fighting;
     } else if (env.kind == "battle_order") {
-        // Exactly one of: orders (Campaign::parse_battle_orders), cheer = regiment, lead = 1|0.
+        // Exactly one of: orders (Campaign::parse_battle_orders), cheer = regiment, lead = 1|0,
+        // flame = "1|0 regiment regiment ..." (burning arrows).
         if (ctx.phase != SessionPhase::Fighting) return Status::err(wrong_phase());
         if (env.payload.size() != 1) return Status::err(make_err(ErrorCode::InvalidArgument, "payload", "invalid_battle_order", ""));
         const auto& what = *env.payload.begin();
         std::vector<tactics::BattleCommand> parsed;
-        if (what.first != "orders" && what.first != "cheer" && what.first != "lead") {
+        if (what.first != "orders" && what.first != "cheer" && what.first != "lead" && what.first != "flame") {
             return Status::err(make_err(ErrorCode::InvalidArgument, what.first, "invalid_battle_order", ""));
         }
         if (what.first == "orders" && !Campaign::parse_battle_orders(what.second, parsed)) {
@@ -454,7 +461,7 @@ struct BattleDeed {
     std::uint32_t tick = 0;
     std::string kind, text;
 };
-constexpr std::uint32_t kBattleRules = 2;  // grows whenever the same orders lead to another battle
+constexpr std::uint32_t kBattleRules = 3;  // grows whenever the same orders lead to another battle
 
 struct Session::Impl {
     std::string session_id;
@@ -492,6 +499,26 @@ struct Session::Impl {
                 if (std::to_string(r.token) == text) return battle->cheer(side, r.token);
             }
             return refuse("not_your_regiment", text);
+        }
+        if (kind == "flame") {
+            std::istringstream words(text);
+            std::string on, word;
+            std::vector<std::uint64_t> tokens;
+            if (text.size() > 400 || !(words >> on) || (on != "0" && on != "1")) return refuse("invalid_battle_order", "");
+            while (words >> word) {
+                std::uint64_t token = 0;
+                for (const tactics::RegimentPlan& r : plan_view.regiments) if (std::to_string(r.token) == word) token = r.token;
+                if (token == 0) return refuse("not_your_regiment", word);
+                tokens.push_back(token);
+            }
+            if (tokens.empty()) return refuse("invalid_battle_order", "");
+            foundation::Status last = foundation::Status::success();
+            std::size_t done = 0;
+            for (std::uint64_t token : tokens) {  // whoever can; refused only when nobody can
+                foundation::Status st = battle->burn_arrows(side, token, on == "1");
+                if (st.ok()) ++done; else last = st;
+            }
+            return done > 0 ? foundation::Status::success() : last;
         }
         std::vector<tactics::BattleCommand> orders;
         if (kind != "orders" || !Campaign::parse_battle_orders(text, orders)) return refuse("invalid_battle_order", "");

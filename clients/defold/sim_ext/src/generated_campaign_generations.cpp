@@ -47,7 +47,9 @@ const char* claim_grade(std::int32_t claim) { return claim >= 65 ? "strong" : cl
 
 std::int32_t Campaign::Impl::calendar_year() const {
     const PolGenerations& g = politics.generations;
-    return g.enabled ? g.year - static_cast<std::int32_t>((season - 1) / 4) * g.years : 0;
+    if (!g.enabled) return 0;
+    const std::int32_t year = g.year - static_cast<std::int32_t>((season - 1) / 4) * g.years;
+    return year > 0 ? year : year - 1;  // 1 BC is followed by 1 AD
 }
 
 bool Campaign::Impl::minor(const CampaignPerson& p) const { return politics.generations.enabled && p.age / 4 < politics.generations.adult; }

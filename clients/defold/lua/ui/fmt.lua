@@ -37,6 +37,13 @@ end
 function M.season(name) return l10n.text("ui.season." .. tostring(name), tostring(name)) end
 function M.terrain(t) return l10n.text("ui.terrain." .. tostring(t), tostring(t)) end
 function M.culture(c) return l10n.text("ui.culture." .. tostring(c), tostring(c)) end
+-- "Winter 162 BC"; a scenario without a calendar has only the season.
+function M.date(cv)
+	local year, season = cv.year or 0, M.season(cv.season_name)
+	if year == 0 then return season end
+	return year > 0 and M.f("cl.date.bc", "%s %d BC", season, year) or M.f("cl.date.ad", "%s AD %d", season, -year)
+end
+
 function M.reason(r) return l10n.text("ui.reason." .. tostring(r), tostring(r)) end
 
 function M.building(b)
@@ -97,6 +104,12 @@ local UPPER = {
 	["с"] = "С", ["т"] = "Т", ["у"] = "У", ["ф"] = "Ф", ["х"] = "Х", ["ц"] = "Ц", ["ч"] = "Ч", ["ш"] = "Ш",
 	["э"] = "Э", ["ю"] = "Ю", ["я"] = "Я", ["й"] = "Й", ["щ"] = "Щ", ["ъ"] = "Ъ", ["ы"] = "Ы", ["ь"] = "Ь", ["ё"] = "Ё",
 }
+
+-- Capitals to hold and turns in a row for an early victory, as the core counts them.
+function M.early_win(glory, capitals)
+	local need = glory and glory.early_capitals or 0
+	return need > 0 and need or math.ceil(2 * capitals / 3), glory and glory.early_seasons or 8
+end
 
 -- The whole string in capitals, Cyrillic included.
 function M.upper(s)

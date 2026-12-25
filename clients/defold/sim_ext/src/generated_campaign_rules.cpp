@@ -934,6 +934,7 @@ void Campaign::Impl::world_sync() {
 CampaignView Campaign::Impl::build_view() const {
     CampaignView v;
     v.finished = finished;
+    v.played_on = played_on();
     v.winner_country = winner_country;
     v.end_reason = end_reason;
     static const char* const kStances[] = {"standard", "attack", "hold", "flank", "generals"};
@@ -1247,6 +1248,21 @@ CampaignView Campaign::Impl::build_view() const {
         wv.truce_until = w.truce_until;
         wv.score = w.score;
         wv.battle_balance = w.battle_balance;
+        if (w.active && (w.a == player_country || w.b == player_country)) {
+            // Exactly what exec_propose_peace and run_ai_peace will decide by.
+            const std::uint32_t enemy = w.a == player_country ? w.b : w.a;
+            const PeaceMood m = peace_mood(enemy, player_country);
+            wv.ours = true;
+            wv.yields = m.sum();
+            wv.weariness = m.weariness;
+            wv.defeats = m.defeats;
+            wv.cities = m.cities;
+            wv.strength = m.strength;
+            const std::int32_t ahead = w.a == enemy ? w.score : -w.score;
+            wv.white_peace = ahead < 20 || country(enemy).war_exhaustion >= 5;
+            if (ahead > 0 && !ai_styles.empty()) wv.demands = peace_demands(enemy, player_country);
+            if (w.demand_season != 0) wv.demand_left = w.demand_season + 2 > season ? w.demand_season + 2 - season : 1;
+        }
         v.wars.push_back(wv);
     }
     // Legacy primary war summary: the first war of the player (active preferred), player perspective.

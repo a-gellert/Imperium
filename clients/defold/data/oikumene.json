@@ -6231,6 +6231,7 @@
     }
   },
   "diplomacy": {
+    "broken_army": 10,
     "threat_city": 15,
     "threat_capital": 10,
     "threat_unjust_war": 15,
@@ -6279,11 +6280,12 @@
     "leader_from": 20,
     "leader_lead": 112,
     "leader_step": 5,
-    "leader_prize": 50
+    "leader_prize": 50,
+    "held_city": 20
   },
   "assault": {
     "foot": "base:militia",
-    "missiles": "base:slingers",
+    "missiles": "base:archers",
     "base": 2,
     "people": 15000,
     "most": 6,
@@ -6448,6 +6450,7 @@
   "ai_styles": [
     {
       "key": "conqueror",
+      "wits": true,
       "attack_ratio": 118,
       "war_ratio": 135,
       "war_relation": 25,
@@ -6466,9 +6469,9 @@
         "farm",
         "barracks",
         "market",
+        "workshop",
         "roads",
         "temple_mars",
-        "workshop",
         "walls"
       ],
       "units": [
@@ -6489,11 +6492,11 @@
       "reforms": [
         "drill",
         "military_roads",
+        "siegecraft",
         "professional_army",
         "census",
         "veterans",
-        "coinage",
-        "siegecraft"
+        "coinage"
       ],
       "laws": [
         "army:paid",
@@ -6521,10 +6524,12 @@
         },
         "interest": "war"
       },
-      "fleet": 50
+      "fleet": 50,
+      "siege_train": 2
     },
     {
       "key": "raider",
+      "wits": true,
       "attack_ratio": 112,
       "war_ratio": 98,
       "war_relation": 40,
@@ -6595,10 +6600,12 @@
       },
       "fleet": 45,
       "fleet_raids": true,
-      "sacks": true
+      "sacks": true,
+      "siege_train": 0
     },
     {
       "key": "merchant",
+      "wits": true,
       "attack_ratio": 125,
       "war_ratio": 140,
       "war_relation": 10,
@@ -6675,10 +6682,12 @@
         },
         "interest": "trade"
       },
-      "fleet": 80
+      "fleet": 80,
+      "siege_train": 0
     },
     {
       "key": "guardian",
+      "wits": true,
       "attack_ratio": 160,
       "war_ratio": 130,
       "war_relation": 0,
@@ -6699,6 +6708,7 @@
         "farm",
         "aqueduct",
         "market",
+        "workshop",
         "theatre",
         "academy",
         "barracks",
@@ -6721,10 +6731,10 @@
         "engineering",
         "census",
         "citizenship",
+        "siegecraft",
         "tolerance",
         "public_games",
-        "drill",
-        "siegecraft"
+        "drill"
       ],
       "tall": true,
       "laws": [
@@ -6754,10 +6764,12 @@
         },
         "interest": "faith"
       },
-      "fleet": 60
+      "fleet": 60,
+      "siege_train": 1
     },
     {
       "key": "schemer",
+      "wits": true,
       "attack_ratio": 120,
       "war_ratio": 95,
       "war_relation": 35,
@@ -6781,9 +6793,9 @@
         "farm",
         "barracks",
         "roads",
+        "workshop",
         "academy",
         "theatre",
-        "workshop",
         "walls"
       ],
       "units": [
@@ -6803,6 +6815,7 @@
         "drill",
         "citizenship",
         "public_games",
+        "siegecraft",
         "tolerance",
         "military_roads",
         "professional_army"
@@ -6831,10 +6844,12 @@
         }
       },
       "fleet": 50,
-      "fleet_raids": true
+      "fleet_raids": true,
+      "siege_train": 1
     },
     {
       "key": "consular",
+      "wits": true,
       "attack_ratio": 125,
       "war_ratio": 135,
       "war_relation": 10,
@@ -6855,8 +6870,8 @@
         "roads",
         "market",
         "temple_jupiter",
-        "walls",
         "workshop",
+        "walls",
         "theatre",
         "academy"
       ],
@@ -6878,6 +6893,7 @@
         "census",
         "crop_rotation",
         "coinage",
+        "siegecraft",
         "citizenship",
         "military_roads",
         "professional_army",
@@ -6912,7 +6928,8 @@
         },
         "interest": "land"
       },
-      "fleet": 65
+      "fleet": 65,
+      "siege_train": 1
     }
   ],
   "unit_types": {
@@ -7103,7 +7120,8 @@
         "range_mm": 100000,
         "power_milli": 8000,
         "volleys": 12,
-        "interval_ticks": 100
+        "interval_ticks": 100,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 1000,
@@ -7395,7 +7413,8 @@
         "range_mm": 130000,
         "power_milli": 38000,
         "volleys": 15,
-        "interval_ticks": 160
+        "interval_ticks": 160,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 8000,
@@ -7704,7 +7723,8 @@
         "range_mm": 115000,
         "power_milli": 9000,
         "volleys": 13,
-        "interval_ticks": 100
+        "interval_ticks": 100,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 2000,
@@ -8090,7 +8110,8 @@
         "range_mm": 108000,
         "power_milli": 9000,
         "volleys": 15,
-        "interval_ticks": 100
+        "interval_ticks": 100,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 1000,
@@ -17038,11 +17059,17 @@
       "battle_min_men": 150,
       "city": 4,
       "capital": 8,
-      "annexed_city": 8,
-      "annexed_capital": 16,
+      "annexed_city": 12,
+      "annexed_capital": 24,
       "great_work": 2,
-      "flourishing_max": 3,
-      "flourishing_from": 115
+      "flourishing_max": 2,
+      "flourishing_from": 115,
+      "trades_max": 2,
+      "stable": 1,
+      "conquest": 1,
+      "conquest_max": 10,
+      "early_capitals": 4,
+      "early_seasons": 10
     }
   }
 }

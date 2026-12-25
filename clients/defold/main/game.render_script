@@ -21,6 +21,7 @@ function init(self)
 		bg = render.predicate({ "battle_bg" }),
 		ground = render.predicate({ "battle_ground" }),
 		unit = render.predicate({ "battle_unit" }),
+		glow = render.predicate({ "battle_glow" }),
 		fx = render.predicate({ "battle_fx" }),
 		gui = render.predicate({ "gui" }),
 	}
@@ -53,6 +54,7 @@ function update(self)
 	render.draw(self.predicates.bg)
 	render.draw(self.predicates.ground)
 	render.draw(self.predicates.unit)
+	render.draw(self.predicates.glow)  -- light of fires: added to what is there
 	render.draw(self.predicates.fx)
 
 	-- GUI pass: HUD, banners, deployment and battle overlays on top of the sprites

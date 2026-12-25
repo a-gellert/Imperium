@@ -4069,6 +4069,7 @@
     }
   },
   "diplomacy": {
+    "broken_army": 10,
     "threat_city": 15,
     "threat_capital": 10,
     "threat_unjust_war": 15,
@@ -4117,11 +4118,12 @@
     "leader_from": 20,
     "leader_lead": 112,
     "leader_step": 5,
-    "leader_prize": 50
+    "leader_prize": 50,
+    "held_city": 20
   },
   "assault": {
     "foot": "base:militia",
-    "missiles": "base:slingers",
+    "missiles": "base:archers",
     "base": 2,
     "people": 15000,
     "most": 6,
@@ -4197,6 +4199,7 @@
   "ai_styles": [
     {
       "key": "conqueror",
+      "wits": true,
       "attack_ratio": 118,
       "war_ratio": 135,
       "war_relation": 25,
@@ -4215,9 +4218,9 @@
         "farm",
         "barracks",
         "market",
+        "workshop",
         "roads",
         "temple_mars",
-        "workshop",
         "walls"
       ],
       "units": [
@@ -4235,11 +4238,11 @@
       "reforms": [
         "drill",
         "military_roads",
+        "siegecraft",
         "professional_army",
         "census",
         "veterans",
-        "coinage",
-        "siegecraft"
+        "coinage"
       ],
       "laws": [
         "army:paid",
@@ -4267,10 +4270,12 @@
         },
         "interest": "war"
       },
-      "fleet": 50
+      "fleet": 50,
+      "siege_train": 2
     },
     {
       "key": "raider",
+      "wits": true,
       "attack_ratio": 112,
       "war_ratio": 98,
       "war_relation": 40,
@@ -4339,10 +4344,12 @@
       },
       "fleet": 45,
       "fleet_raids": true,
-      "sacks": true
+      "sacks": true,
+      "siege_train": 0
     },
     {
       "key": "merchant",
+      "wits": true,
       "attack_ratio": 125,
       "war_ratio": 140,
       "war_relation": 10,
@@ -4418,10 +4425,12 @@
         },
         "interest": "trade"
       },
-      "fleet": 80
+      "fleet": 80,
+      "siege_train": 0
     },
     {
       "key": "guardian",
+      "wits": true,
       "attack_ratio": 160,
       "war_ratio": 130,
       "war_relation": 0,
@@ -4442,6 +4451,7 @@
         "farm",
         "aqueduct",
         "market",
+        "workshop",
         "theatre",
         "academy",
         "barracks",
@@ -4463,10 +4473,10 @@
         "engineering",
         "census",
         "citizenship",
+        "siegecraft",
         "tolerance",
         "public_games",
-        "drill",
-        "siegecraft"
+        "drill"
       ],
       "tall": true,
       "laws": [
@@ -4496,10 +4506,12 @@
         },
         "interest": "faith"
       },
-      "fleet": 60
+      "fleet": 60,
+      "siege_train": 1
     },
     {
       "key": "schemer",
+      "wits": true,
       "attack_ratio": 120,
       "war_ratio": 95,
       "war_relation": 35,
@@ -4523,9 +4535,9 @@
         "farm",
         "barracks",
         "roads",
+        "workshop",
         "academy",
         "theatre",
-        "workshop",
         "walls"
       ],
       "units": [
@@ -4544,6 +4556,7 @@
         "drill",
         "citizenship",
         "public_games",
+        "siegecraft",
         "tolerance",
         "military_roads",
         "professional_army"
@@ -4572,10 +4585,12 @@
         }
       },
       "fleet": 50,
-      "fleet_raids": true
+      "fleet_raids": true,
+      "siege_train": 1
     },
     {
       "key": "consular",
+      "wits": true,
       "attack_ratio": 125,
       "war_ratio": 135,
       "war_relation": 10,
@@ -4596,8 +4611,8 @@
         "roads",
         "market",
         "temple_jupiter",
-        "walls",
         "workshop",
+        "walls",
         "theatre",
         "academy"
       ],
@@ -4617,6 +4632,7 @@
         "census",
         "crop_rotation",
         "coinage",
+        "siegecraft",
         "citizenship",
         "military_roads",
         "professional_army",
@@ -4651,7 +4667,8 @@
         },
         "interest": "land"
       },
-      "fleet": 65
+      "fleet": 65,
+      "siege_train": 1
     }
   ],
   "unit_types": {
@@ -4842,7 +4859,8 @@
         "range_mm": 100000,
         "power_milli": 8000,
         "volleys": 12,
-        "interval_ticks": 100
+        "interval_ticks": 100,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 1000,
@@ -5133,7 +5151,8 @@
         "range_mm": 130000,
         "power_milli": 38000,
         "volleys": 15,
-        "interval_ticks": 160
+        "interval_ticks": 160,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 8000,
@@ -5469,7 +5488,8 @@
         "range_mm": 115000,
         "power_milli": 9000,
         "volleys": 13,
-        "interval_ticks": 100
+        "interval_ticks": 100,
+        "fire": true
       },
       "armour_milli": 0,
       "pierce_milli": 2000,
@@ -5733,7 +5753,7 @@
       "culture": "samnite",
       "capital": "beneventum",
       "player": false,
-      "gold": 200,
+      "gold": 170,
       "grain": 60,
       "recruits": 140,
       "influence": 8,
@@ -5779,7 +5799,7 @@
       "culture": "lucanian",
       "capital": "potentia",
       "player": false,
-      "gold": 160,
+      "gold": 220,
       "grain": 50,
       "recruits": 80,
       "influence": 6,
@@ -5880,7 +5900,7 @@
       "culture": "gallic",
       "capital": "senagallia",
       "player": false,
-      "gold": 260,
+      "gold": 340,
       "grain": 60,
       "recruits": 170,
       "influence": 7,
@@ -6007,10 +6027,12 @@
       ],
       "population": 35500,
       "loyalty": 83,
-      "autonomy": 25,
+      "autonomy": 11,
       "buildings": [
         "farm",
-        "market"
+        "market",
+        "barracks",
+        "walls"
       ],
       "goods": "timber",
       "fortress": false
@@ -6031,7 +6053,7 @@
       ],
       "population": 16500,
       "loyalty": 71,
-      "autonomy": 20,
+      "autonomy": 26,
       "buildings": [
         "farm",
         "market",
@@ -6080,7 +6102,7 @@
       ],
       "population": 18500,
       "loyalty": 74,
-      "autonomy": 30,
+      "autonomy": 35,
       "buildings": [
         "farm",
         "barracks"
@@ -6103,10 +6125,11 @@
       ],
       "population": 27500,
       "loyalty": 78,
-      "autonomy": 25,
+      "autonomy": 13,
       "buildings": [
         "farm",
-        "market"
+        "market",
+        "barracks"
       ],
       "goods": "horses",
       "fortress": false,
@@ -6125,7 +6148,7 @@
       ],
       "population": 24000,
       "loyalty": 75,
-      "autonomy": 20,
+      "autonomy": 34,
       "buildings": [
         "farm",
         "market"
@@ -6147,9 +6170,10 @@
       ],
       "population": 25000,
       "loyalty": 78,
-      "autonomy": 28,
+      "autonomy": 14,
       "buildings": [
-        "farm"
+        "farm",
+        "market"
       ],
       "goods": "timber",
       "fortress": false,
@@ -6169,7 +6193,7 @@
       ],
       "population": 15000,
       "loyalty": 74,
-      "autonomy": 20,
+      "autonomy": 26,
       "buildings": [
         "farm",
         "walls"
@@ -6217,7 +6241,7 @@
       ],
       "population": 34000,
       "loyalty": 84,
-      "autonomy": 12,
+      "autonomy": 17,
       "buildings": [
         "market",
         "temple_mars",
@@ -6242,7 +6266,7 @@
       ],
       "population": 20000,
       "loyalty": 78,
-      "autonomy": 28,
+      "autonomy": 16,
       "buildings": [
         "farm",
         "barracks"
@@ -6262,10 +6286,9 @@
       ],
       "population": 18000,
       "loyalty": 75,
-      "autonomy": 20,
+      "autonomy": 34,
       "buildings": [
-        "farm",
-        "market"
+        "farm"
       ],
       "goods": "salt",
       "fortress": false,
@@ -6286,11 +6309,12 @@
       ],
       "population": 38000,
       "loyalty": 78,
-      "autonomy": 15,
+      "autonomy": 1,
       "buildings": [
         "market",
         "temple_jupiter",
-        "walls"
+        "walls",
+        "farm"
       ],
       "goods": "grain",
       "fortress": true,
@@ -6310,7 +6334,7 @@
       ],
       "population": 23000,
       "loyalty": 78,
-      "autonomy": 12,
+      "autonomy": 18,
       "buildings": [
         "market",
         "temple_minerva",
@@ -6361,7 +6385,7 @@
       ],
       "population": 33000,
       "loyalty": 82,
-      "autonomy": 15,
+      "autonomy": 20,
       "buildings": [
         "market",
         "barracks",
@@ -6385,11 +6409,12 @@
       ],
       "population": 29500,
       "loyalty": 81,
-      "autonomy": 18,
+      "autonomy": 6,
       "buildings": [
         "market",
         "temple_ceres",
-        "walls"
+        "walls",
+        "farm"
       ],
       "goods": "wine",
       "fortress": true
@@ -6407,7 +6432,7 @@
       ],
       "population": 32000,
       "loyalty": 80,
-      "autonomy": 12,
+      "autonomy": 26,
       "buildings": [
         "barracks",
         "market",
@@ -6434,10 +6459,11 @@
       ],
       "population": 25000,
       "loyalty": 80,
-      "autonomy": 24,
+      "autonomy": 10,
       "buildings": [
         "farm",
-        "market"
+        "market",
+        "port"
       ],
       "goods": "wine",
       "fortress": false,
@@ -6458,10 +6484,9 @@
       ],
       "population": 16500,
       "loyalty": 74,
-      "autonomy": 18,
+      "autonomy": 24,
       "buildings": [
-        "farm",
-        "temple_minerva"
+        "farm"
       ],
       "goods": "wine",
       "fortress": false,
@@ -6507,7 +6532,7 @@
       ],
       "population": 26000,
       "loyalty": 78,
-      "autonomy": 22,
+      "autonomy": 27,
       "buildings": [
         "farm",
         "market"
@@ -6532,7 +6557,7 @@
       ],
       "population": 19000,
       "loyalty": 76,
-      "autonomy": 28,
+      "autonomy": 16,
       "buildings": [
         "farm",
         "barracks"
@@ -6554,7 +6579,7 @@
       ],
       "population": 20000,
       "loyalty": 74,
-      "autonomy": 22,
+      "autonomy": 36,
       "buildings": [
         "farm",
         "market"
@@ -6577,7 +6602,7 @@
       ],
       "population": 20500,
       "loyalty": 78,
-      "autonomy": 26,
+      "autonomy": 12,
       "buildings": [
         "farm",
         "market",
@@ -6605,7 +6630,7 @@
       ],
       "population": 14000,
       "loyalty": 72,
-      "autonomy": 22,
+      "autonomy": 28,
       "buildings": [
         "farm",
         "barracks"
@@ -6653,7 +6678,7 @@
       ],
       "population": 20000,
       "loyalty": 74,
-      "autonomy": 25,
+      "autonomy": 30,
       "buildings": [
         "farm",
         "barracks"
@@ -6675,9 +6700,10 @@
       ],
       "population": 18000,
       "loyalty": 74,
-      "autonomy": 30,
+      "autonomy": 18,
       "buildings": [
-        "farm"
+        "farm",
+        "market"
       ],
       "goods": "timber",
       "fortress": false,
@@ -6695,10 +6721,9 @@
       ],
       "population": 19000,
       "loyalty": 74,
-      "autonomy": 22,
+      "autonomy": 36,
       "buildings": [
-        "farm",
-        "market"
+        "farm"
       ],
       "goods": "silver",
       "fortress": false,
@@ -6900,6 +6925,12 @@
           "unit": "base:samnite_warriors",
           "men": 100,
           "experience": 0
+        },
+        {
+          "id": 58,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
         }
       ]
     },
@@ -6927,6 +6958,12 @@
           "id": 36,
           "unit": "base:light_cavalry",
           "men": 60,
+          "experience": 0
+        },
+        {
+          "id": 59,
+          "unit": "base:spearmen",
+          "men": 100,
           "experience": 0
         }
       ]
@@ -7009,6 +7046,12 @@
         },
         {
           "id": 53,
+          "unit": "base:swordsmen",
+          "men": 100,
+          "experience": 0
+        },
+        {
+          "id": 57,
           "unit": "base:swordsmen",
           "men": 100,
           "experience": 0
@@ -7155,11 +7198,17 @@
       "battle_min_men": 150,
       "city": 4,
       "capital": 8,
-      "annexed_city": 8,
-      "annexed_capital": 16,
+      "annexed_city": 12,
+      "annexed_capital": 24,
       "great_work": 2,
-      "flourishing_max": 3,
-      "flourishing_from": 115
+      "flourishing_max": 2,
+      "flourishing_from": 115,
+      "trades_max": 2,
+      "stable": 1,
+      "conquest": 1,
+      "conquest_max": 4,
+      "early_capitals": 3,
+      "early_seasons": 6
     }
   }
 }

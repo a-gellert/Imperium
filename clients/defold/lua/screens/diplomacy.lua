@@ -6,6 +6,7 @@ local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local politics_ui = require("lua.screens.politics")
+local war_ui = require("lua.screens.war")
 
 local M = {}
 local T, F = fmt.t, fmt.f
@@ -63,16 +64,21 @@ local function strength(S, cv, id)
 	return men, power
 end
 
+local seen_map  -- what the fog leaves of the world, set when the window opens
+local function known(id) return not seen_map or seen_map.known[id] == true end
+local function near(id) return not seen_map or seen_map.near[id] == true end
+
 -- Names of the powers bound to `id` by the given list of pairs.
 local function partners(cv, id, pairs_list, a, b, active)
-	local names = {}
+	local names, strangers = {}, 0
 	for _, p in ipairs(pairs_list or {}) do
 		if not active or p.active then
 			local other = p[a] == id and p[b] or (p[b] == id and p[a]) or nil
 			local c = other and api.country_by_id(cv, other)
-			if c then names[#names + 1] = fmt.country(c) end
+			if c and known(c.id) then names[#names + 1] = fmt.country(c) elseif c then strangers = strangers + 1 end
 		end
 	end
+	if strangers > 0 then names[#names + 1] = T("cl.fog.strangers", "people we do not know") end
 	return #names > 0 and table.concat(names, ", ") or nil
 end
 
@@ -211,11 +217,11 @@ end
 local function sizes(cv)
 	local out = {}
 	for _, c in ipairs(cv.countries or {}) do out[c.id] = { 0, 0 } end
-	for _, p in ipairs(cv.provinces or {}) do
+	for _, p in ipairs(seen_map and seen_map.provinces or cv.provinces or {}) do
 		if out[p.controller] then out[p.controller][1] = out[p.controller][1] + 1 end
 	end
 	for _, a in ipairs(cv.armies or {}) do
-		if a.alive and out[a.country] then out[a.country][2] = out[a.country][2] + api.army_men(a) end
+		if a.alive and out[a.country] and near(a.country) then out[a.country][2] = out[a.country][2] + api.army_men(a) end
 	end
 	return out
 end
@@ -291,7 +297,7 @@ local function draw_list(S, cv, win, others, chosen, tab, size)
 		kit.standard(b.node, { x = -LIST_W / 2 + 28, y = 0, w = 34, country = c })
 		text(b.node, -LIST_W / 2 + 52, 10, 134, fmt.country(c), { font = "label", scale = 1, color = dark and theme.rgb(44, 20, 6) or theme.ink })
 		local rel = api.relation(cv, me, c.id)
-		local line = tab == "big" and F("cl.diplo.size", "%d cities · %s men", size[c.id][1], fmt.int(size[c.id][2])) or F("cl.diplo.rel_short", "relations %s", fmt.signed(rel))
+		local line = tab == "big" and F("cl.diplo.size", "%d cities · %s men", size[c.id][1], near(c.id) and fmt.int(size[c.id][2]) or "?") or F("cl.diplo.rel_short", "relations %s", fmt.signed(rel))
 		text(b.node, -LIST_W / 2 + 52, -12, 134, line, { scale = 0.88, color = dark and theme.rgb(84, 48, 16) or (rel < 0 and theme.red_dark or theme.ink_soft) })
 		kit.icon(b.node, LIST_W / 2 - 24, 0, 28, icon)
 		y = y - ((tab or pages > 1) and 62 or 66)
@@ -302,7 +308,7 @@ local function draw_info(S, cv, win, c)
 	local me = cv.player_country
 	local x, w = INFO_X, INFO_W
 	local y = TOP - 8
-	kit.standard(win, { x = x + 34, y = y - 22, w = 68, country = c })
+	kit.standard(win, { x = x + 33, y = y - 21, w = 50, country = c })
 	text(win, x + 80, y, w - 80, fmt.country(c), { font = "heading", scale = 0.86, color = theme.gold_soft })
 	local gov = T("pol.gov." .. tostring(c.government), "")
 	if gov ~= "" then text(win, x + 80, y - 26, w - 80, gov, { color = theme.ink_soft }) end
@@ -323,13 +329,27 @@ local function draw_info(S, cv, win, c)
 		local will = c.ambition or -1
 		if will >= 65 then about = about .. " " .. T("cl.diplo.will.high", "The ruler is ambitious.")
 		elseif will >= 0 and will <= 35 then about = about .. " " .. T("cl.diplo.will.low", "The ruler is cautious.") end
+		if war_ui.of(cv, c.id) then about = fmt.capitalize(T("cl.style." .. c.ai_style, c.ai_style)) end
 		local n = text(win, x, y + 6, w, about, { wrap = true, h = 60, scale = 0.96 })
 		y = y - math.max(20, kit.text_height(n, w)) - 16
 	end
 
 	local caption, color, icon = status_of(cv, me, c)
+	local war = war_ui.of(cv, c.id)
+	if war then
+		section(win, x, y, w, T("cl.war.title", "The course of the war"))
+		y = war_ui.draw(S, cv, win, war, x, y - 27, w, text) - 7
+	end
 	section(win, x, y, w, T("cl.diplo.between", "Between us"))
 	y = y - 30
+	if war then
+		-- the war says the rest
+		local rel = api.relation(cv, me, c.id)
+		text(win, x, y, 100, T("cl.diplo.relations", "Relations"), { color = theme.ink_soft })
+		relation_bar(win, x + 104, y, w - 160, rel)
+		text(win, x + w, y, 46, fmt.signed(rel), { pivot = gui.PIVOT_E, scale = 1.1, color = rel < 0 and theme.red_dark or (rel > 0 and theme.good or theme.ink) })
+		y = y - 30
+	else
 	kit.icon(win, x + 11, y, 24, icon)
 	text(win, x + 30, y, 170, fmt.capitalize(caption), { color = color, scale = 1.08 })
 	local trade = api.trade_with(cv, me, c.id)
@@ -350,18 +370,19 @@ local function draw_info(S, cv, win, c)
 		y = y - 28
 	end
 	y = y - 8
+	end
 
 	section(win, x, y, w, T("cl.diplo.state", "The state"))
 	y = y - 28
 	local cities = 0
-	for _, p in ipairs(cv.provinces or {}) do
+	for _, p in ipairs(seen_map and seen_map.provinces or cv.provinces or {}) do
 		if p.controller == c.id then cities = cities + 1 end
 	end
 	local men, power = strength(S, cv, c.id)
 	local _, mine = strength(S, cv, me)
 	local cells = {
-		{ "city", T("cl.diplo.cities", "Cities"), tostring(cities) }, { "glory", T("cl.diplo.glory", "Glory"), fmt.int(c.glory or 0) },
-		{ "recruits", T("cl.diplo.soldiers", "Soldiers"), fmt.int(men) }, { "gold", T("cl.diplo.treasury", "Treasury"), fmt.milli(c.gold_milli) },
+		{ "city", T("cl.diplo.cities", "Cities"), tostring(cities) .. (near(c.id) and "" or "+") }, { "glory", T("cl.diplo.glory", "Glory"), fmt.int(c.glory or 0) },
+		{ "recruits", T("cl.diplo.soldiers", "Soldiers"), near(c.id) and fmt.int(men) or "?" }, { "gold", T("cl.diplo.treasury", "Treasury"), near(c.id) and fmt.milli(c.gold_milli) or "?" },
 	}
 	for i, cell in ipairs(cells) do
 		local cx, cy = x + ((i - 1) % 2) * (w / 2 + 6), y - math.floor((i - 1) / 2) * 27
@@ -372,6 +393,7 @@ local function draw_info(S, cv, win, c)
 	y = y - 56
 	if not c.eliminated then
 		local verdict, tone = api.odds(mine, power)
+		if not near(c.id) then verdict, tone = T("cl.fog.no_count", "Too far away to count their soldiers"), theme.ink_faint end
 		kit.icon(win, x + 11, y, 22, "battle")
 		text(win, x + 28, y, w - 28, verdict, { color = tone })
 		y = y - 27
@@ -380,7 +402,7 @@ local function draw_info(S, cv, win, c)
 	if ruler then
 		kit.icon(win, x + 11, y, 22, "capital")
 		text(win, x + 28, y, w - 28, F("cl.diplo.ruler", "Ruler: %s", politics_ui.person_name(S, cv, c, ruler.house, ruler.name)) ..
-			((cv.year or 0) > 0 and ", " .. F("cl.fam.years", "%d years", ruler.years) or "") .. ((c.regent or 0) ~= 0 and " · " .. T("cl.fam.regency", "regency") or ""))
+			((cv.year or 0) ~= 0 and ", " .. F("cl.fam.years", "%d years", ruler.years) or "") .. ((c.regent or 0) ~= 0 and " · " .. T("cl.fam.regency", "regency") or ""))
 		y = y - 21
 		local about = politics_ui.army.trait_names(ruler)
 		if (c.ruler_fame or 0) ~= 0 then about = about .. " · " .. F("cl.diplo.fame", "%s to relations", (c.ruler_fame > 0 and "+" or "") .. c.ruler_fame) end
@@ -458,10 +480,11 @@ function M.open(S, focus_id, same_page)
 	local cv = api.cv_of(S)
 	if not cv then return end
 	local me = cv.player_country
+	seen_map = S.map_cv
 	local others = {}
 	for _, c in ipairs(cv.countries or {}) do
 		-- flags that wait for a revolt are not powers yet
-		if c.id ~= me and not (c.eliminated and api.scenario_info(S, cv).reserve[c.key]) then others[#others + 1] = c end
+		if c.id ~= me and known(c.id) and not (c.eliminated and api.scenario_info(S, cv).reserve[c.key]) then others[#others + 1] = c end
 	end
 	local chosen = api.country_by_id(cv, focus_id or S.diplo_focus or 0)
 	if not chosen or chosen.id == me then

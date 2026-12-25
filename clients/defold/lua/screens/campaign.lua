@@ -23,6 +23,7 @@ local realm_ui = require("lua.screens.realm")
 local politics_ui = require("lua.screens.politics")
 local laws_ui = require("lua.screens.laws")
 local diplomacy_ui = require("lua.screens.diplomacy")
+local war_ui = require("lua.screens.war")
 local army_ui = require("lua.screens.army")
 local living = require("lua.screens.living_map")
 local fog = require("lua.screens.fog")
@@ -149,6 +150,7 @@ end
 local function no_way(cv, pid)
 	local _, may = barriers(cv)
 	local p = province(cv, pid)
+	if p and p.unknown then return T("cl.fog.no_road", "Nobody knows the road there") end
 	if p and not may(p) then return T("cl.err.border_closed", "A foreign border: a right of passage is needed") end
 	for _, l in ipairs(cv.closed_lanes or {}) do
 		if l.a == pid or l.b == pid then return T("cl.err.sea_closed", "An enemy fleet holds the crossing") end
@@ -235,7 +237,7 @@ function M.new(app)
 			local cv = cv_of(S)
 			local me = cv and player(cv)
 			if not me then return nil end
-			if k == "glory" then return breakdown.glory(cv, me) end
+			if k == "glory" then return breakdown.glory(cv, me, S.map_cv.known) end
 			return breakdown[k](me)
 		end)
 		chip_x = chip_x + 104
@@ -451,8 +453,9 @@ local function ui_scale(S) return S.layout and S.layout.ui_scale or 1 end
 local function build_map(S, scenario)
 	if S.built_for == scenario then return end
 	for _, n in ipairs(S.map_nodes or {}) do gui.delete_node(n) end
+	for _, n in pairs(S.shades or {}) do gui.delete_node(n) end
 	S.map_nodes = {}
-	S.tints = {}
+	S.tints, S.shades = {}, {}
 	S.labels = {}
 	S.layout = load_layout(scenario)
 	if not S.layout then return end
@@ -517,7 +520,7 @@ function M.open(S, scenario, restored_view, o)
 	S.turn_from, S.fought = nil, nil
 	S.life.sacked = {}
 	S.map_cv = nil
-	for _, lab in pairs(S.labels or {}) do lab.fogged = nil end
+	for _, lab in pairs(S.labels or {}) do lab.fogged, lab.clear = nil, nil end
 	for _, chip in pairs(S.top.chips) do chip.shown = nil end
 	S.way, S.peek, S.glide, S.card_rect = nil, nil, nil, nil
 	M.close_modals(S)
@@ -544,7 +547,8 @@ function M.open(S, scenario, restored_view, o)
 	end
 	S.view = view
 	mark_sieges(view.campaign)
-	S.map_cv = fog.project(view.campaign)
+	S.heard = o.heard or fog.memory()
+	S.map_cv = fog.project(view.campaign, S.heard)
 	S.app.store:apply(view.revision, view, scenario)
 	build_map(S, scenario)
 	local cv = cv_of(S)
@@ -573,7 +577,7 @@ function M.sync(S)
 		return nil
 	end
 	mark_sieges(view.campaign)
-	S.map_cv = fog.project(view.campaign)
+	S.map_cv = fog.project(view.campaign, S.heard)
 	S.app.store:apply(view.revision, view, S.scenario)
 	S.view = view
 	return view
@@ -606,8 +610,9 @@ local function refresh_top(S, cv)
 	kit.delete(S.top.standard)
 	S.top.standard = kit.standard(S.g_left, { x = 30, y = theme.TOP_Y + theme.TOP_H / 2 + 1, w = 36, country = me })
 	gui.set_text(S.top.name, me and fmt.country(me) or "-")
-	gui.set_text(S.top.season, (cv.year or 0) > 0 and F("cl.top.season_year", "%s, %d BC · turn %d of %d", fmt.season(cv.season_name), cv.year, cv.season, cv.seasons_total)
+	gui.set_text(S.top.season, cv.played_on and fmt.date(cv) .. " · " .. F("cl.top.turn_on", "turn %d", cv.season) or (cv.year or 0) ~= 0 and F("cl.top.season_year", "%s, %d BC · turn %d of %d", fmt.season(cv.season_name), cv.year, cv.season, cv.seasons_total)
 		or F("cl.top.season", "Season %d of %d · %s", cv.season, cv.seasons_total, fmt.season(cv.season_name)))
+	kit.fit_text(S.top.season, 180, 0.9, 0.7)
 	for k, chip in pairs(S.top.chips) do
 		local thousandths = k == "gold" or k == "grain"
 		chip.value = me and (thousandths and me[k .. "_milli"] or me[k]) or 0
@@ -872,9 +877,20 @@ end
 -- `fade`: seconds in which the colours and state borders flow to the new ones.
 local function refresh_map(S, cv, fade)
 	local me = cv.player_country
+	-- The engine holds 1024 animations and a colour takes four: a whole world cannot fade in at once.
+	local changed = 0
+	for _, p in ipairs(cv.provinces or {}) do
+		local lab = S.labels[p.id]
+		if lab and lab.fogged ~= nil and lab.fogged ~= (p.fogged == true) then changed = changed + 1 end
+	end
+	local calm = changed > 24
 	local function paint(node, col, seconds)
 		gui.cancel_animations(node, "color")
-		seconds = seconds or fade
+		seconds = not calm and (seconds or fade)
+		if seconds then
+			local c = gui.get_color(node)
+			if math.abs(c.x - col.x) + math.abs(c.y - col.y) + math.abs(c.z - col.z) + math.abs(c.w - col.w) < 0.004 then return end
+		end
 		if seconds then gui.animate(node, "color", col, gui.EASING_INOUTQUAD, seconds) else gui.set_color(node, col) end
 	end
 	local strangled = {}  -- whose harbours a hostile fleet has closed
@@ -882,6 +898,7 @@ local function refresh_map(S, cv, fade)
 	living.season(S, cv)
 	living.names(S, cv)
 	living.sieges(S, cv)
+	living.mist(S, cv)
 	for _, p in ipairs(cv.provinces or {}) do
 		local tint = S.tints[p.id]
 		local lab = S.labels[p.id]
@@ -893,8 +910,10 @@ local function refresh_map(S, cv, fade)
 			local a = p.id == S.hover_prov and 0.66 or 0.5
 			if hidden then
 				-- Reuse the province mask so fog follows the coastline at every zoom.
-				col = vmath.vector4(0.06 + col.x * 0.18, 0.09 + col.y * 0.18, 0.14 + col.z * 0.18, 1)
-				a = p.id == S.hover_prov and 0.64 or 0.78
+				-- What was heard is dim, old news dimmer, and a land without news has no colour at all.
+				local k = p.unknown and 0 or p.stale and 0.12 or 0.24
+				col = vmath.vector4(0.06 + col.x * k, 0.08 + col.y * k, 0.12 + col.z * k, 1)
+				a = (p.unknown and 0.88 or p.stale and 0.82 or 0.72) - (p.id == S.hover_prov and 0.12 or 0)
 			elseif S.reach then
 				if S.reach[p.id] then
 					col = theme.lighten(col, 0.22)
@@ -905,11 +924,28 @@ local function refresh_map(S, cv, fade)
 				end
 			end
 			paint(tint, theme.with_alpha(col, a), transition)
+			-- the drawn borders of an unknown land sink into the dark as well
+			local o, shade = S.layout.provinces[p.id].outline, S.shades[p.id]
+			if p.unknown and not shade and o then
+				local x, y = to_screen(S, o.x + o.w / 2, o.y + o.h / 2)
+				shade = kit.box({ parent = tint, x = 0, y = 0, w = o.w, h = o.h, image = o.image, texture = "map_" .. S.built_for, color = theme.rgb(20, 23, 34, 0.8) })
+				gui.set_parent(shade, S.tint_root)
+				gui.set_position(shade, v3(x, y))
+				S.shades[p.id] = shade
+			elseif shade and not p.unknown then
+				if calm then
+					gui.delete_node(shade)
+				else
+					gui.animate(shade, "color.w", 0, gui.EASING_OUTQUAD, 0.8, 0, function(_, gone) gui.delete_node(gone) end)
+				end
+				S.shades[p.id] = nil
+			end
 		end
 		if lab then
-			if lab.fogged ~= hidden then
-				lab.fogged = hidden
-				paint(lab.group, vmath.vector4(1, 1, 1, hidden and 0.54 or 1), transition)
+			local clear = p.unknown and 0 or p.stale and 0.38 or hidden and 0.6 or 1
+			if lab.clear ~= clear then
+				lab.fogged, lab.clear = hidden, clear
+				paint(lab.group, vmath.vector4(1, 1, 1, clear), transition)
 			end
 			gui.set_text(lab.name, fmt.province(p))
 			local icons = {}
@@ -936,7 +972,7 @@ local function refresh_map(S, cv, fade)
 	end
 	for _, b in ipairs(S.borders or {}) do
 		local pa, pb = province(cv, b.a), province(cv, b.b)
-		local on = pa ~= nil and pb ~= nil and living.ruler(S, pa) ~= living.ruler(S, pb)
+		local on = pa ~= nil and pb ~= nil and not pa.unknown and not pb.unknown and living.ruler(S, pa) ~= living.ruler(S, pb)
 		if on ~= b.on and fade then
 			gui.set_enabled(b.node, true)
 			gui.set_color(b.node, theme.rgb(58, 14, 10, on and 0 or 0.92))
@@ -1002,12 +1038,14 @@ local function refresh_tokens(S, cv)
 				gui.animate(glow, "scale", v3(1.22, 1.22), gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
 				S.token_glow = glow
 			end
-			local _, cloth = kit.standard(g, { x = 0, y = 0, w = 48, country = c })
+			kit.standard(g, { x = 0, y = 0, w = 48, country = c })
+			-- what answers a click: without the finial and the fringe, or it would cover the city above
+			local touch = kit.box({ parent = g, x = 0, y = 0, w = 48, h = 60, image = "white", color = theme.clear })
 			kit.text({ parent = g, x = 0, y = -20, w = 50, h = 16, font = "label", scale = 0.86, pivot = gui.PIVOT_CENTER,
 				text = fmt.men_short(army_men(a)), color = theme.cream, outline = theme.rgb(20, 12, 6) })
 			if not a.supplied then kit.icon(g, 20, 26, 20, "famine") end
 			if a.country == cv.player_country and ((a.has_order and #(a.path or {}) > 0) or S.routes[a.id]) then kit.icon(g, -20, 26, 20, "march") end
-			S.token_nodes[#S.token_nodes + 1] = { node = cloth, army = a }
+			S.token_nodes[#S.token_nodes + 1] = { node = touch, army = a }
 			-- slide from the previous position after a season
 			local old = S.token_pos and S.token_pos[a.id]
 			local walk = old and S.replay and S.replay.walks[a.id]
@@ -1200,8 +1238,17 @@ local function section(parent, y, title)
 end
 
 local function province_details(S, cv, P, p, y)
+	if p.unknown then
+		kit.text({ parent = P, x = LEFT, y = y - 22, w = PW - 38, h = 44, wrap = true, text = T("cl.fog.unknown_land", "Move closer or make friends in these parts.") })
+		return y - 62
+	end
 	if p.fogged then
 		section(P, y, T("cl.fog.title", "Fog of war"))
+		if p.stale then
+			kit.text({ parent = P, x = LEFT, y = y - 54, w = PW - 38, h = 70, wrap = true, scale = 0.94,
+				text = F("cl.fog.stale", "The last news is from turn %d. Whose land it is now, nobody can say.", p.stale) })
+			return y - 122
+		end
 		kit.text({ parent = P, x = LEFT, y = y - 54, w = PW - 38, h = 70, wrap = true, scale = 0.94,
 			text = T("cl.fog.explain", "Move an army here or to a neighbouring province to see local forces and the state of the city.") })
 		return y - 122
@@ -1377,15 +1424,16 @@ local function province_panel(S, cv, P)
 	local me = cv.player_country
 	local owner = country_by_id(cv, p.owner)
 	local top = CARD_TOP - 24
-	kit.standard(P, { x = LEFT + 15, y = top - 13, w = 34, country = owner })
-	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 174, h = 30, font = "heading", scale = 0.76, text = fmt.place(p), color = theme.gold_soft })
+	if not p.unknown then kit.standard(P, { x = LEFT + 15, y = top - 13, w = 34, country = owner }) else kit.icon(P, LEFT + 15, top - 12, 30, "globe") end
+	local title = kit.text({ parent = P, x = LEFT + 40, y = top, w = PW - 174, h = 30, font = "heading", scale = 0.76,
+		text = p.unknown and T("cl.fog.title.unknown", "Unknown land") or fmt.place(p), color = theme.gold_soft })
 	kit.fit_text(title, PW - 174, 0.76, 0.42)
 	local can_turn = #province_ring(S, p) > 1
 	kit.arrow_button({ id = "province_prev", parent = P, x = PX + PW - 98, y = CARD_TOP - 26, w = 28, h = 28, left = true, enabled = can_turn,
 		on_click = function() M.step_province(S, -1) end })
 	kit.arrow_button({ id = "province_next", parent = P, x = PX + PW - 64, y = CARD_TOP - 26, w = 28, h = 28, enabled = can_turn,
 		on_click = function() M.step_province(S, 1) end })
-	local sub = F("cl.prov.owner_line", "%s · %s · %s", fmt.country(owner), fmt.terrain(p.terrain), fmt.culture(p.culture))
+	local sub = p.unknown and T("cl.fog.no_news", "No news comes from here") or F("cl.prov.owner_line", "%s · %s · %s", fmt.country(owner), fmt.terrain(p.terrain), fmt.culture(p.culture))
 	local subt = kit.text({ parent = P, x = LEFT + 40, y = top - 25, w = PW - 80, h = 18, text = sub, color = theme.ink_soft })
 	kit.fit_text(subt, PW - 80, 1, 0.6)
 	local y = province_details(S, cv, P, p, top - 54)
@@ -1741,8 +1789,14 @@ local function refresh_tip(S, cv)
 	else
 		local p = S.hover_prov and province(cv, S.hover_prov)
 		if not p then return end
-		add(fmt.province(p) .. " · " .. fmt.country(country_by_id(cv, p.controller)), theme.gold_soft)
-		if p.fogged then add(T("cl.fog.unknown", "Enemy strength unknown"), theme.ink_soft) end
+		if p.unknown then
+			add(T("cl.fog.title.unknown", "Unknown land"), theme.gold_soft)
+			add(T("cl.fog.no_news", "No news comes from here"), theme.ink_soft)
+		else
+			add(fmt.province(p) .. " · " .. fmt.country(country_by_id(cv, p.controller)), theme.gold_soft)
+		end
+		if p.stale then add(F("cl.fog.stale_tip", "As of turn %d", p.stale), theme.ink_soft)
+		elseif p.fogged and not p.unknown then add(T("cl.fog.unknown", "Enemy strength unknown"), theme.ink_soft) end
 		local men, order, enemy = {}, {}, false
 		for _, a in ipairs(cv.armies or {}) do
 			if a.alive and a.province == p.id then
@@ -1803,6 +1857,7 @@ end
 -- Progress towards the scenario's victory conditions, for the line above "End season".
 local function goal_progress(S, cv)
 	local vic = scenario_info(S, cv).victory
+	if cv.played_on then vic = { mode = "glory" } end
 	local me = cv.player_country
 	if vic.mode == "glory" then
 		local mine = player(cv)
@@ -1813,6 +1868,7 @@ local function goal_progress(S, cv)
 				if mine and (c.glory or 0) > (mine.glory or 0) then place = place + 1 end
 			end
 		end
+		if cv.played_on then return F("cl.goal.line_on", "Playing on — you are %d of %d in glory", place, total) end
 		return F("cl.goal.line_glory", "Goal: most glory — you are %d of %d", place, total)
 	end
 	local held, wanted = 0, {}
@@ -1837,6 +1893,7 @@ function M.refresh(S)
 	kit.set_button(S.goal_btn, { text = warning or goal_progress(S, cv), style = warning and "primary" or "dark" })
 	S.goal_warning = warning ~= nil
 	refresh_top(S, cv)
+	war_ui.chips(S, cv)
 	refresh_map(S, cv)
 	refresh_paths(S, cv)
 	refresh_tokens(S, cv)
@@ -2333,6 +2390,7 @@ living.init(helpers)
 realm_ui.init(helpers)
 diplomacy_ui.init(helpers)
 army_ui.init(helpers, realm_ui)
+war_ui.init(helpers)
 politics_ui.army = army_ui
 
 local function modal_button(win, x, y, w, text, style, on_click, icon, enabled, id)
@@ -2349,9 +2407,9 @@ function M.open_report(S, before)
 	local lines = chronicle.season_lines(cv, {
 		house = function(i) return politics_ui.house_name(S, cv, me, i) end,
 		person = function(h, n) return politics_ui.person_name(S, cv, me, h, n) end,
-		law = laws_ui.title,
+		law = laws_ui.title, news = fog.news(S.map_cv),
 	})
-	local win = modal(S, 640, 520, (cv.year or 0) > 0 and F("cl.report.title_year", "%s %d BC, turn %d", fmt.season(cv.season_name), cv.year, cv.season)
+	local win = modal(S, 640, 520, (cv.year or 0) < 0 and fmt.date(cv) .. ", " .. F("cl.top.turn_on", "turn %d", cv.season) or (cv.year or 0) > 0 and F("cl.report.title_year", "%s %d BC, turn %d", fmt.season(cv.season_name), cv.year, cv.season)
 		or F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
 	S.window = "report"
 	local x0 = -290
@@ -2411,13 +2469,17 @@ function M.open_goal(S)
 		local n = 0
 		for _, c in ipairs(cv.countries or {}) do if not c.minor then n = n + 1 end end
 		rows[1] = { "glory", F("cl.goal.glory", "Have the most glory when season %d ends.", cv.seasons_total) }
-		rows[2] = { "hourglass", (vic.glory and vic.glory.great_work) and F("cl.goal.scoring_realm", "%d %d %d", vic.glory.flourishing_from or 100, vic.glory.flourishing_max or 0, vic.glory.great_work) or T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
+		rows[2] = { "hourglass", (vic.glory and vic.glory.great_work) and F("cl.goal.scoring_realm", "%d %d %d %d %d", vic.glory.trades_max or 3, vic.glory.stable or 2, vic.glory.flourishing_from or 100, vic.glory.flourishing_max or 0, vic.glory.great_work) or T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
 		local g = vic.glory
 		if g then
 			rows[3] = { "battle", F("cl.goal.deeds", "Deeds bring glory at once: %d for a victory, %d for a captured city, %d for a capital, and %d or %d more when peace makes them yours.",
 				g.battle or 0, g.city or 0, g.capital or 0, g.annexed_city or 0, g.annexed_capital or 0) }
 		end
-		rows[#rows + 1] = { "capital", F("cl.goal.early", "Or win early: hold %d of the %d regional capitals for 8 seasons in a row.", math.ceil(2 * n / 3), n) }
+		if g and (g.conquest or 0) > 0 then
+			rows[#rows + 1] = { "fort", F("cl.goal.conquest", "Every 4th turn: %d more for each city above those you started with (up to %d).", g.conquest, g.conquest_max or 0) }
+		end
+		local need, turns = fmt.early_win(vic.glory, n)
+		rows[#rows + 1] = { "capital", F("cl.goal.early", "Or win early: hold %d of the %d regional capitals for %d turns in a row.", need, n, turns) }
 	else
 		local names = {}
 		for _, k in ipairs(vic.fortresses or {}) do
@@ -2428,10 +2490,14 @@ function M.open_goal(S)
 		rows[1] = { "fort", F("cl.goal.forts", "When season %d ends, hold at least %d of these fortresses: %s.", cv.seasons_total, vic.fortresses_needed or 0, table.concat(names, ", ")) }
 		rows[2] = { "capital", T("cl.goal.capital", "Do not lose Rome: if it falls to the enemy for good, the campaign is over.") }
 	end
+	if cv.played_on then  -- the result is known, the rest is the player's own business
+		local winner = country_by_id(cv, cv.winner_country)
+		rows = { { "glory", F("cl.goal.result", "The campaign is over, the winner is %s. There is no turn limit any more: the game goes on for as long as your state stands.", winner and fmt.country(winner) or "-") } }
+	end
 	if #(player(cv).ambitions or {}) > 0 then
 		rows[#rows + 1] = { "influence", T("cl.goal.ambitions", "Grand ambitions give the most glory. See them, the houses and their demands in Realm → Houses.") }
 	end
-	rows[#rows + 1] = { "march", fmt.by_hand("cl.goal.first_step", "First step: select one of your standards (left click), then right-click a highlighted province to march there.") }
+	if not cv.played_on then rows[#rows + 1] = { "march", fmt.by_hand("cl.goal.first_step", "First step: select one of your standards (left click), then right-click a highlighted province to march there.") } end
 	local h = 150 + #rows * 72
 	local win = modal(S, 600, h, T("cl.goal.title", "Your goal"), "glory")
 	S.window = "goal"
@@ -2641,15 +2707,26 @@ function M.open_game_over(S)
 		kit.text({ parent = win, x = 198, y = y, w = 60, h = 20, text = fmt.int(math.floor((c.gold_milli or 0) / 1000)) })
 		y = y - 30
 	end
-	modal_button(win, -125, -h / 2 + 40, 220, T("cl.btn.to_menu", "Main menu"), "normal", function()
+	local me = player(cv)
+	local on = me and not me.eliminated  -- a state that still stands may be played on
+	local w, x = on and 178 or 220, on and 190 or 125
+	modal_button(win, -x, -h / 2 + 40, w, T("cl.btn.to_menu", "Main menu"), "normal", function()
 		M.close_modals(S)
 		S.app:open_menu()
 	end)
-	modal_button(win, 125, -h / 2 + 40, 220, T("cl.btn.play_again", "Play again"), "primary", function()
+	modal_button(win, on and 0 or x, -h / 2 + 40, w, T("cl.btn.play_again", "Play again"), on and "normal" or "primary", function()
 		M.close_modals(S)
-		local me = player(cv_of(S))
 		S.app:new_campaign(S.scenario, me and me.key, S.difficulty, S.characters)
 	end)
+	if on then
+		modal_button(win, x, -h / 2 + 40, w, T("cl.btn.play_on", "Play on"), "primary", function()
+			M.close_modals(S)
+			if M.command(S, "play_on", {}, T("cl.msg.played_on", "There is no turn limit any more")) then
+				S.app:autosave()
+				M.check_event(S)
+			end
+		end, nil, nil, "play_on")
+	end
 end
 
 -- ---------------------------------------------------------------------- season flow
@@ -2873,7 +2950,7 @@ end
 function M.scripted_finish(S)
 	-- Many seasons in one frame: nodes are freed only when the frame ends, so nothing is redrawn meanwhile.
 	S.batch = true
-	for _ = 1, 80 do
+	for _ = 1, 400 do
 		local v = S.view
 		if not v or not v.campaign or v.campaign.finished or v.phase == "finished" then break end
 		local before = v.campaign.season

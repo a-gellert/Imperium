@@ -425,6 +425,19 @@ Result<CampaignBattle> Campaign::build_battle() const {
     std::map<std::uint32_t, WarEffects> war;  // what the commanders give, by army
     const bool rough = s.province(req.area + 1).terrain != "plains";
     const std::int64_t xs[6] = {60000, 110000, 160000, 210000, 260000, 310000};
+    // What the two armies are made of: a general with wits picks his tactic by it.
+    struct Make { std::int64_t men = 0, horse = 0, shot = 0; };
+    auto make_of = [&](const std::vector<Slot>& slots) {
+        Make m;
+        for (const Slot& sl : slots) {
+            const CampaignUnitType* u = s.unit(sl.reg->unit_key);
+            m.men += sl.reg->men;
+            if ((u->traits & kTraitCavalry) != 0) m.horse += sl.reg->men;
+            else if ((u->traits & kTraitSkirmisher) != 0) m.shot += sl.reg->men;
+        }
+        return m;
+    };
+    const Make make_a = make_of(a_slots), make_b = make_of(b_slots);
     auto fill_side = [&](const std::vector<Slot>& slots, Side side, BattlePlan& plan) {
         plan.side = side;
         int front_used = 0, back_used = 0;
@@ -516,7 +529,14 @@ Result<CampaignBattle> Campaign::build_battle() const {
             // The player's tactic and the AI's battle style replace the default orders of their own
             // regiments only.
             const CampaignAiStyle* style = s.style_of(sl.army->country);
-            const std::uint8_t tactic = sl.army->country == s.player_country && !style ? s.battle_stance : style ? style->battle : 0;
+            std::uint8_t tactic = sl.army->country == s.player_country && !style ? s.battle_stance : style ? style->battle : 0;
+            if (style && style->wits) {
+                const Make& own = side == Side::A ? make_a : make_b;
+                const Make& foe = side == Side::A ? make_b : make_a;
+                if (own.horse * 6 >= own.men && own.horse * 4 >= foe.horse * 5) tactic = 3;         // the wings are ours
+                else if (own.men * 4 >= foe.men * 5) tactic = 1;                                    // weight of numbers
+                else if (side == Side::B && own.shot >= foe.shot) tactic = 2;                       // let them come under the missiles
+            }
             if (tactic != 0 && tactic != 4) {
                 const bool cavalry = (u->traits & kTraitCavalry) != 0;
                 if (tactic == 1) {  // attack: the whole line advances

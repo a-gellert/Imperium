@@ -93,10 +93,17 @@ end
 
 -- ---------------------------------------------------------------------- picture
 
+-- By night the ground and the stones grow dark; the men only a little, or the sides could not be told apart.
+function M.shade(S, tint)
+	if not (S.siege and S.siege.built and S.siege.sally) then return tint end
+	return vmath.vector4(tint.x * 0.40, tint.y * 0.47, tint.z * 0.74, tint.w)
+end
+
 local function put(S, anim, x, y, w, h, z, o)
 	-- what stands among the men is drawn with them
 	local it = { proto = z >= sprites.Z.unit - 0.1 and "soldier" or "ground", anim = anim, x = x, y = y, w = w, h = h, z = z, tint = theme.white, rot = S.flip and math.pi or 0 }
 	for k, v in pairs(o or {}) do it[k] = v end
+	it.tint = M.shade(S, it.tint)
 	return sprites.spawn(it)
 end
 
@@ -160,18 +167,23 @@ local function build(S)
 		if k > 0 and k < SECTIONS then g.towers[#g.towers + 1] = { x = x, y = y, at = PART * k, wait = rnd() * 2 } end
 	end
 	g.shown = {}
+	g.tents = nil
 	if g.sally then
 		g.flames = {}
 		local ex, ey = S.to_px(FIELD_W / 2, CAMP_Y)
+		g.fire_at = { ex, ey }
 		put(S, "siege_ram", ex, ey, 30, 62, GROUND + 0.02, { nw = 30 * SHARP, nh = 62 * SHARP })
 		local dir = S.flip and -1 or 1
 		for i = 2, g.works or 1 do put(S, "siege_tower", ex + (i == 2 and -52 or 52), ey + dir * 4, 46, 50, GROUND + 0.02, { nw = 46 * SHARP, nh = 50 * SHARP }) end
 		for i = 0, 17 do
 			local x, y = S.to_px(14000 + i * 20000 + (i * 7919 % 9) * 1000, 5000 + (i * 104729 % 3) * 9500)
+			g.tents = g.tents or {}
+			g.tents[#g.tents + 1] = { x, y }
 			put(S, "camp_tent", x, y, 40, 34, GROUND + 0.01, { nw = 40 * SHARP, nh = 34 * SHARP, rot = (S.flip and math.pi or 0) + ((i * 31 % 7) - 3) * 0.09 })
 		end
-		g.night = kit.box({ parent = S.plan_root, x = 448, y = 332, w = 4000, h = 4000, image = "white", color = theme.rgb(8, 16, 58, 0.6) })
+		g.night = kit.box({ parent = S.plan_root, x = 448, y = 332, w = 4000, h = 4000, image = "white", color = theme.rgb(8, 16, 58, 0.14) })
 		gui.move_below(g.night, nil)
+		if sprites.field then sprites.field.tint = M.shade(S, S.field_tint or theme.white) end
 	end
 end
 
@@ -410,7 +422,7 @@ local function towers_shoot(S, dt)
 			end
 			if foe then
 				S.hear("volley", t, 0.25, 0.1)
-				for _ = 1, 3 do S.shoot(t.x + rnd(16) - 8, t.y + rnd(12) - 6, foe.x + (rnd() * 2 - 1) * foe.hw * 0.9, foe.y + (rnd() * 2 - 1) * foe.hd) end
+				for _ = 1, 3 do S.shoot(t.x + rnd(16) - 8, t.y + rnd(12) - 6, foe.x + (rnd() * 2 - 1) * foe.hw * 0.9, foe.y + (rnd() * 2 - 1) * foe.hd, "arrow", rnd() * 0.4, foe.siege_tower or S.siege.sally) end
 			end
 		end
 	end
@@ -429,11 +441,10 @@ local function stones(S)
 					if not best or d < best then best, who = d, u end
 				end
 			end
-			if who then who.at_wall = S.time end
 			if who and S.time - (who.thrown or -9) > 0.9 then
 				who.thrown = S.time
 				local tx = x + (rnd() * 2 - 1) * 26
-				S.shoot(who.x, who.y, tx, y, true)
+				S.shoot(who.x, who.y, tx, y, "rock")
 				S.puff(tx, y, 26, 0.9, 1)
 				S.hear("arrows_hit", { x = tx }, 0.7, 0.2)
 			end
@@ -455,7 +466,5 @@ function M.animate(S, dt, active)
 		stones(S)
 	end
 end
-
-function M.is_shooting_at_wall(S, u) return u.at_wall ~= nil and S.time - u.at_wall < 3 end
 
 return M

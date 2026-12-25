@@ -615,14 +615,17 @@ void Campaign::Impl::run_summary() {
                     loyalty_sum += p.loyalty;
                 }
             }
-            if (own_controlled >= 3 && loyalty_sum >= static_cast<i64>(own_controlled) * 70) pts += 2;
+            if (own_controlled >= 3 && loyalty_sum >= static_cast<i64>(own_controlled) * 70) pts += glory.stable;
             int32_t active_trades = 0;
             for (const CampaignTradeState& t : trades) {
                 // A trade earns its glory point only in a season whose P5 payment succeeded;
                 // it still counts in the season it expires after the final payment.
                 if (t.last_paid_season == season && (t.buyer == c.id || t.seller == c.id)) ++active_trades;
             }
-            pts += std::min<std::int32_t>(3, active_trades);
+            pts += std::min(glory.trades_max, active_trades);
+            if (glory.conquest > 0) {
+                pts += std::min(glory.conquest_max, glory.conquest * std::max(0, own_controlled - start_cities[c.id - 1]));
+            }
             if (realm.enabled) {
                 std::int32_t flourishing = 0;
                 for (const CampaignProvinceState& p : provinces) {
@@ -672,7 +675,8 @@ void Campaign::Impl::run_summary() {
     if (victory.mode == "glory") {
         const int32_t capitals_total = static_cast<int32_t>(
             std::count_if(countries.begin(), countries.end(), [](const CampaignCountryState& c) { return !c.minor; }));
-        const int32_t capitals_needed = (2 * capitals_total + 2) / 3;  // ceil(2/3 * N)
+        const int32_t capitals_needed = glory.early_capitals > 0 ? static_cast<int32_t>(glory.early_capitals)
+                                                                : (2 * capitals_total + 2) / 3;  // ceil(2/3 * N)
         for (CampaignCountryState& c : countries) {
             if (c.eliminated || c.minor || capitals_held(c.id) < capitals_needed) {
                 c.early_victory_streak = 0;
@@ -711,7 +715,13 @@ void Campaign::Impl::run_summary() {
         end_reason = reason;
         add_log("finished:" + reason + ":" + country(winner).key);
     };
-    if (victory.mode == "glory") {
+    if (played_on()) {
+        // The result stands; only the fall of the player's own state ends a game that is played on.
+        if (player.eliminated) {
+            const std::uint32_t leader = leader_by_glory();
+            finish(leader != 0 ? leader : enemy_id, "elimination");
+        }
+    } else if (victory.mode == "glory") {
         if (player.eliminated) {
             std::uint32_t leader = leader_by_glory();
             if (leader == 0) leader = enemy_id;
@@ -719,7 +729,7 @@ void Campaign::Impl::run_summary() {
         } else {
             std::uint32_t early = 0;
             for (const CampaignCountryState& c : countries) {
-                if (c.eliminated || c.early_victory_streak < 8) continue;
+                if (c.eliminated || c.early_victory_streak < static_cast<std::int32_t>(glory.early_seasons)) continue;
                 if (early == 0) {
                     early = c.id;
                     continue;
@@ -764,10 +774,27 @@ void Campaign::Impl::run_summary() {
         stage = SeasonStage::Summary;
         return;
     }
+    next_season();
+}
+
+void Campaign::Impl::next_season() {
     season += 1;
     add_log("season:" + std::to_string(season));
     open_season();
     stage = SeasonStage::Planning;
+}
+
+// After the last turn: the winner stays on record, and the turns go on without a limit.
+foundation::Status Campaign::play_on() {
+    Impl& s = *impl_;
+    if (!s.finished || s.country(s.player_country).eliminated) {
+        return foundation::Status::err(foundation::make_error(foundation::ErrorCode::WrongPhase, "phase", "wrong_phase", "play_on"));
+    }
+    s.finished = false;
+    s.seasons_total = kEndlessSeasons;
+    s.add_log("played_on");
+    s.next_season();
+    return foundation::Status::success();
 }
 
 }  // namespace sim::imperium

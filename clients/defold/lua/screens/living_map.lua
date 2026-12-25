@@ -5,6 +5,7 @@
 local theme = require("lua.ui.theme")
 local kit = require("lua.ui.kit")
 local fmt = require("lua.ui.fmt")
+local l10n = require("lua.l10n")
 
 local M = {}
 local api  -- helpers of the campaign screen
@@ -28,7 +29,7 @@ function M.look(cv)
 	if not cv then return nil end
 	local s = { rulers = {}, armies = {}, log = #(cv.log or {}), last = cv.log and cv.log[#cv.log] }
 	for _, p in ipairs(cv.provinces or {}) do
-		if not p.fogged then s.rulers[p.id] = p.controller end
+		if not p.unknown and not p.stale then s.rulers[p.id] = p.controller end
 	end
 	for _, a in ipairs(cv.armies or {}) do
 		if a.alive then
@@ -455,6 +456,46 @@ local function spine(cells, group)
 	}
 end
 
+-- Clouds over the lands nobody has told us about.
+function M.mist(S, cv)
+	local L = S.life
+	if L.seas and L.sea_lang ~= l10n.lang() then
+		L.sea_lang = l10n.lang()
+		for _, sea in ipairs(L.seas) do
+			gui.set_text(sea.node, fmt.t(sea.key, sea.key))
+			kit.fit_text(sea.node, sea.w, 1.5, 0.3)
+		end
+	end
+	if not L.sky_root then return end
+	local want, n = {}, 0
+	for _, p in ipairs(cv.provinces or {}) do
+		if p.unknown and n < 48 then
+			want[p.id] = true
+			n = n + 1
+		end
+	end
+	L.mist = L.mist or {}
+	for id, node in pairs(L.mist) do
+		if not want[id] then
+			gui.cancel_animations(node)
+			gui.animate(node, "color.w", 0, gui.EASING_OUTQUAD, 0.8, 0, function(_, gone) gui.delete_node(gone) end)
+			L.mist[id] = nil
+		end
+	end
+	for id in pairs(want) do
+		local at = S.layout.provinces[id]
+		if not L.mist[id] and at then
+			local x, y = api.to_screen(S, at.center[1], at.center[2])
+			local w = clamp(math.max(at.mask.w, at.mask.h * 1.5) * 1.35, 90, 420)
+			local far = 6 + id % 5 * 3
+			local node = kit.box({ parent = L.sky_root, x = x - far, y = y, w = w, h = w * 0.6, image = "cloud", color = vmath.vector4(0.5, 0.54, 0.6, 0) })
+			gui.animate(node, "color.w", 0.3, gui.EASING_OUTQUAD, 0.8)
+			gui.animate(node, "position.x", x + far, gui.EASING_INOUTSINE, 9 + id % 7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+			L.mist[id] = node
+		end
+	end
+end
+
 function M.names(S, cv)
 	local L = S.life
 	local mode = S.map_mode or "politics"
@@ -574,7 +615,11 @@ function M.built(S, base, snow)
 	L.names = nil
 	for _, s in ipairs(L.ships) do kit.delete(s.node) end
 	for _, c in ipairs(L.clouds) do kit.delete(c.node) end
-	L.ships, L.clouds = {}, {}
+	for _, node in pairs(L.mist or {}) do
+		gui.cancel_animations(node)
+		gui.delete_node(node)
+	end
+	L.ships, L.clouds, L.mist = {}, {}, {}
 	for i, lane in ipairs(S.layout.lanes or {}) do
 		local pts, len = {}, 0
 		for k = 1, #lane + 1 do
@@ -588,6 +633,17 @@ function M.built(S, base, snow)
 		end
 		local node = kit.box({ parent = L.sea_root, x = pts[1][1], y = pts[1][2], w = 30, h = 27, image = "boat", color = vmath.vector4(1, 1, 1, 0.92) })
 		L.ships[i] = { node = node, pts = pts, len = len, at = len * (0.15 + 0.3 * i) % len, k = 1 }
+	end
+	L.seas, L.sea_lang = {}, nil
+	-- the names of the seas lie on the water, under everything that moves
+	for _, w in ipairs(S.layout.waters or {}) do
+		local x, y = api.to_screen(S, w[2], w[3])
+		local node = kit.text({ parent = L.sea_root, x = x, y = y, w = 600, h = 40, font = "heading", pivot = gui.PIVOT_CENTER, text = "",
+			color = vmath.vector4(0.66, 0.84, 0.9, 0.5), outline = vmath.vector4(0.02, 0.09, 0.16, 0.45) })
+		gui.set_tracking(node, 0.22)
+		gui.set_rotation(node, vmath.vector3(0, 0, -w[5]))
+		L.seas[#L.seas + 1] = { node = node, key = "cl.sea." .. w[1], w = w[4] }
+		S.map_nodes[#S.map_nodes + 1] = node
 	end
 	local spread = S.map_w / theme.MAP_W
 	L.map_w = S.map_w

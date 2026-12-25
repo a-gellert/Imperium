@@ -19,6 +19,8 @@
 
 namespace sim::imperium {
 
+constexpr std::uint32_t kEndlessSeasons = 1000000;  // seasons_total of a campaign that is played on
+
 struct CampaignUnitType {
     std::string key;
     std::int32_t men = 0;
@@ -325,6 +327,8 @@ struct CampaignDiplomacy {
     std::uint32_t leader_from = 0;  // season, 0 = never
     std::int32_t leader_lead = 130, leader_step = 3;
     std::int32_t leader_prize = 0;  // % more glory for land taken from him
+    std::int32_t broken_army = 0;   // more willing to give up with less than half of the enemy's soldiers
+    std::int32_t held_city = 0;     // every city the enemy holds makes the loser this much more willing to give land away
 };
 // --- the sea (scenario "naval", campaign_naval.cpp) ---
 enum class FleetTask : std::uint8_t { Guard = 0, Blockade, Raid };
@@ -644,6 +648,12 @@ struct CampaignGloryRules {
     std::int32_t great_work = 0;       // a building raised to its third level (realm layer)
     std::int32_t flourishing_max = 0;  // every fourth season: 1 per city at flourishing_from, up to this
     std::int32_t flourishing_from = 110;
+    std::int32_t trades_max = 3;       // every fourth season: 1 per paid trade agreement, up to this
+    std::int32_t stable = 2;           // every fourth season: for three loyal cities and more
+    std::int32_t conquest = 0;         // every fourth season: per city held above the number at the start
+    std::int32_t conquest_max = 0;     // ... up to this
+    std::uint32_t early_capitals = 0;  // capitals to win before the end; 0 = two thirds of them
+    std::uint32_t early_seasons = 8;   // ... held for so many seasons in a row
 };
 
 // How an AI country rules. All numbers come from the scenario's ai_styles.
@@ -661,6 +671,7 @@ struct CampaignAiStyle {
     std::int32_t weak_value = 0;                // appeal of an open, undefended city
     std::int32_t regiments_per_province = 130;  // ×100
     std::int32_t gold_reserve = 15;
+    std::int32_t siege_train = 0;               // regiments of engineers and engines it keeps
     std::int32_t trades = 0;
     std::int32_t alliances = 0;
     std::int32_t fleet = 60;                    // % of what its harbours can keep
@@ -672,6 +683,7 @@ struct CampaignAiStyle {
     bool embassies = false;
     bool claims = false;
     bool sacks = false;                         // plunders the cities it takes
+    bool wits = false;                              // presses a won war, buys peace in a lost one, spends idle gold and influence, fights by the make-up of the armies
     bool tall = false;                          // raise great buildings before spreading small ones
     std::uint8_t battle = 0;                    // tactic, same codes as battle_stance
     std::vector<std::string> build;
@@ -683,6 +695,12 @@ struct CampaignAiStyle {
     std::array<std::int32_t, 4> taste_skills{};
     std::vector<std::pair<std::string, std::int32_t>> taste_traits;
     std::int32_t taste_interest = -1;
+};
+
+// What makes a side ready to give up, point by point (CampaignWarView::yields is the sum, 0..100).
+struct PeaceMood {
+    std::int32_t weariness = 0, defeats = 0, cities = 0, strength = 0;
+    std::int32_t sum() const { return std::max(0, std::min(100, weariness + defeats + cities + strength)); }
 };
 
 // Characters of the AI powers (scenario "ai_character"): drawn anew for every ruler, by weights. Without
@@ -765,6 +783,9 @@ struct Campaign::Impl {
     std::uint32_t player_country = 1;
     std::uint32_t winner_country = 0;
     bool finished = false;
+    // The winner is written down once, at the end; a running campaign that has one is being played on.
+    bool played_on() const { return !finished && winner_country != 0; }
+    void next_season();
     std::string end_reason;
     SeasonStage stage = SeasonStage::Planning;
 
@@ -777,6 +798,7 @@ struct Campaign::Impl {
     std::vector<CampaignWarState> wars;  // sorted by (a, b) pair
     CampaignVictoryRules victory;
     CampaignGloryRules glory;
+    std::vector<std::int32_t> start_cities;  // by country: cities in the scenario, for glory.conquest
     CampaignRealm realm;
     CampaignPolitics politics;
     CampaignDiplomacy diplomacy;
@@ -884,6 +906,8 @@ struct Campaign::Impl {
     void run_ai_economy(std::uint32_t cid, const CampaignAiStyle& style);
     std::int32_t peace_limit(std::uint32_t loser, std::uint32_t winner) const;
     std::vector<std::uint32_t> peace_demands(std::uint32_t winner, std::uint32_t loser) const;
+    PeaceMood peace_mood(std::uint32_t loser, std::uint32_t winner) const;
+    bool losing_war(std::uint32_t loser, std::uint32_t winner) const;
     void conclude_peace(std::uint32_t winner, std::uint32_t loser, const std::vector<std::uint32_t>& ceded);
     // Treaty effects shared by the player's and the AI's peace (campaign_rules.cpp).
     void cede_province(std::uint32_t province_id, std::uint32_t to);
@@ -953,7 +977,7 @@ struct Campaign::Impl {
     // After a death: the heir (0 = nobody inherits) and the strength of his claim.
     void choose_ruler(CampaignCountryState& c, bool after_death, std::uint32_t heir = 0, std::int32_t claim = 0);
     // Generations (campaign_generations.cpp).
-    std::int32_t calendar_year() const;  // before Christ, 0 = the scenario does not say
+    std::int32_t calendar_year() const;  // before Christ, negative = after Christ, 0 = the scenario does not say
     bool minor(const CampaignPerson& p) const;
     const CampaignPerson* reigning(std::uint32_t country_id) const;
     bool regency(std::uint32_t country_id) const;

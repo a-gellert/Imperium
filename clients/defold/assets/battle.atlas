@@ -17,34 +17,118 @@ images {
   image: "/assets/battle/arrow_stuck.png"
 }
 images {
+  image: "/assets/battle/javelin_shaft.png"
+}
+images {
+  image: "/assets/battle/sling_stone.png"
+}
+images {
+  image: "/assets/battle/fire_trail.png"
+}
+images {
+  image: "/assets/battle/glow.png"
+}
+images {
   image: "/assets/battle/soldier_fallen.png"
 }
 images {
   image: "/assets/battle/soldier_spear.png"
 }
 images {
+  image: "/assets/battle/soldier_spear_a.png"
+}
+images {
+  image: "/assets/battle/soldier_spear_b.png"
+}
+images {
+  image: "/assets/battle/soldier_spear_hit.png"
+}
+images {
   image: "/assets/battle/soldier_sword.png"
+}
+images {
+  image: "/assets/battle/soldier_sword_a.png"
+}
+images {
+  image: "/assets/battle/soldier_sword_b.png"
+}
+images {
+  image: "/assets/battle/soldier_sword_hit.png"
 }
 images {
   image: "/assets/battle/soldier_bow.png"
 }
 images {
+  image: "/assets/battle/soldier_bow_a.png"
+}
+images {
+  image: "/assets/battle/soldier_bow_b.png"
+}
+images {
+  image: "/assets/battle/soldier_bow_hit.png"
+}
+images {
   image: "/assets/battle/soldier_horse.png"
+}
+images {
+  image: "/assets/battle/soldier_horse_a.png"
+}
+images {
+  image: "/assets/battle/soldier_horse_b.png"
+}
+images {
+  image: "/assets/battle/soldier_horse_hit.png"
 }
 images {
   image: "/assets/battle/soldier_pike.png"
 }
 images {
+  image: "/assets/battle/soldier_pike_a.png"
+}
+images {
+  image: "/assets/battle/soldier_pike_b.png"
+}
+images {
+  image: "/assets/battle/soldier_pike_hit.png"
+}
+images {
   image: "/assets/battle/soldier_javelin.png"
 }
 images {
+  image: "/assets/battle/soldier_javelin_a.png"
+}
+images {
+  image: "/assets/battle/soldier_javelin_b.png"
+}
+images {
+  image: "/assets/battle/soldier_javelin_hit.png"
+}
+images {
   image: "/assets/battle/soldier_horsebow.png"
+}
+images {
+  image: "/assets/battle/soldier_horsebow_a.png"
+}
+images {
+  image: "/assets/battle/soldier_horsebow_b.png"
+}
+images {
+  image: "/assets/battle/soldier_horsebow_hit.png"
 }
 images {
   image: "/assets/battle/soldier_dog.png"
 }
 images {
   image: "/assets/battle/soldier_guard.png"
+}
+images {
+  image: "/assets/battle/soldier_guard_a.png"
+}
+images {
+  image: "/assets/battle/soldier_guard_b.png"
+}
+images {
+  image: "/assets/battle/soldier_guard_hit.png"
 }
 images {
   image: "/assets/battle/soldier_elephant.png"

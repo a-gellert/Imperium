@@ -188,6 +188,7 @@
     583,
     490
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p9",
     "x": 524,
@@ -320,6 +321,7 @@
     527,
     300
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p15",
     "x": 482,
@@ -474,6 +476,7 @@
     624,
     149
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p22",
     "x": 570,
@@ -496,6 +499,7 @@
     569,
     206
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p23",
     "x": 500,
@@ -518,6 +522,7 @@
     507,
     166
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p24",
     "x": 450,
@@ -540,6 +545,7 @@
     599,
     259
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p25",
     "x": 534,
@@ -562,6 +568,7 @@
     644,
     56
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p26",
     "x": 562,
@@ -584,6 +591,7 @@
     571,
     89
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p27",
     "x": 524,
@@ -606,6 +614,7 @@
     488,
     73
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p28",
     "x": 410,
@@ -628,6 +637,7 @@
     761,
     74
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p29",
     "x": 684,
@@ -650,6 +660,7 @@
     872,
     44
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p30",
     "x": 792,
@@ -672,6 +683,7 @@
     423,
     139
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p31",
     "x": 384,
@@ -694,6 +706,7 @@
     360,
     154
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p32",
     "x": 296,
@@ -760,6 +773,7 @@
     452,
     304
    ],
+   "snow": true,
    "mask": {
     "image": "greece_p35",
     "x": 386,
@@ -1375,6 +1389,29 @@
     890,
     640
    ]
+  ]
+ ],
+ "waters": [
+  [
+   "aegean",
+   1010,
+   290,
+   210,
+   62
+  ],
+  [
+   "ionian",
+   250,
+   480,
+   190,
+   52
+  ],
+  [
+   "cretan",
+   870,
+   622,
+   150,
+   0
   ]
  ],
  "pick": {

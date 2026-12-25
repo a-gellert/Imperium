@@ -20,9 +20,9 @@ function M.height(S)
 end
 -- reasons of the core gathered into what a player would call them
 local CAUSE = { casualties = "casualties", flank_hit = "flank", flank = "flank", rear_hit = "rear", rear = "rear", ally_routed = "ally", surrounded = "surrounded",
-	pushed = "pushed", trampled = "trampled", missiles = "missiles", charged = "charged", broke_off = "broke_off" }
+	pushed = "pushed", trampled = "trampled", missiles = "missiles", fire = "fire", charged = "charged", broke_off = "broke_off" }
 local CAUSE_COLOR = { casualties = theme.rgb(178, 58, 44), flank = theme.rgb(222, 160, 60), rear = theme.rgb(240, 206, 110), ally = theme.rgb(110, 130, 170),
-	surrounded = theme.rgb(150, 90, 170), pushed = theme.rgb(120, 150, 90), trampled = theme.rgb(140, 104, 74), missiles = theme.rgb(90, 160, 170),
+	surrounded = theme.rgb(150, 90, 170), pushed = theme.rgb(120, 150, 90), trampled = theme.rgb(140, 104, 74), missiles = theme.rgb(90, 160, 170), fire = theme.rgb(255, 150, 60),
 	charged = theme.rgb(226, 120, 60), broke_off = theme.rgb(130, 130, 130) }
 
 local function mmss(tick)

@@ -232,6 +232,7 @@
     626,
     687
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p11",
     "x": 576,
@@ -584,6 +585,7 @@
     385,
     383
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p27",
     "x": 310,
@@ -650,6 +652,7 @@
     348,
     280
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p30",
     "x": 298,
@@ -672,6 +675,7 @@
     364,
     502
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p31",
     "x": 304,
@@ -694,6 +698,7 @@
     277,
     157
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p32",
     "x": 238,
@@ -738,6 +743,7 @@
     253,
     101
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p34",
     "x": 178,
@@ -782,6 +788,7 @@
     826,
     152
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p36",
     "x": 742,
@@ -804,6 +811,7 @@
     630,
     123
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p37",
     "x": 570,
@@ -826,6 +834,7 @@
     524,
     153
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p38",
     "x": 442,
@@ -848,6 +857,7 @@
     636,
     224
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p39",
     "x": 546,
@@ -870,6 +880,7 @@
     720,
     131
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p40",
     "x": 664,
@@ -892,6 +903,7 @@
     1304,
     339
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p41",
     "x": 1200,
@@ -914,6 +926,7 @@
     1102,
     302
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p42",
     "x": 996,
@@ -936,6 +949,7 @@
     1472,
     436
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p43",
     "x": 1390,
@@ -958,6 +972,7 @@
     1462,
     264
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p44",
     "x": 1380,
@@ -1002,6 +1017,7 @@
     1680,
     272
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p46",
     "x": 1626,
@@ -1024,6 +1040,7 @@
     1548,
     343
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p47",
     "x": 1468,
@@ -1046,6 +1063,7 @@
     1770,
     248
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p48",
     "x": 1702,
@@ -1068,6 +1086,7 @@
     1885,
     266
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p49",
     "x": 1800,
@@ -1134,6 +1153,7 @@
     1270,
     525
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p52",
     "x": 1202,
@@ -1244,6 +1264,7 @@
     1210,
     674
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p57",
     "x": 1162,
@@ -1310,6 +1331,7 @@
     1009,
     723
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p60",
     "x": 954,
@@ -1332,6 +1354,7 @@
     1780,
     662
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p61",
     "x": 1724,
@@ -1354,6 +1377,7 @@
     1698,
     622
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p62",
     "x": 1628,
@@ -1376,6 +1400,7 @@
     1873,
     677
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p63",
     "x": 1820,
@@ -1530,6 +1555,7 @@
     1579,
     847
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p70",
     "x": 1502,
@@ -1640,6 +1666,7 @@
     1704,
     840
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p75",
     "x": 1638,
@@ -1794,6 +1821,7 @@
     2038,
     672
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p82",
     "x": 1988,
@@ -1816,6 +1844,7 @@
     1904,
     783
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p83",
     "x": 1832,
@@ -1838,6 +1867,7 @@
     2017,
     788
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p84",
     "x": 1950,
@@ -1860,6 +1890,7 @@
     1957,
     661
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p85",
     "x": 1914,
@@ -2256,6 +2287,7 @@
     569,
     424
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p103",
     "x": 510,
@@ -2278,6 +2310,7 @@
     665,
     385
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p104",
     "x": 598,
@@ -2300,6 +2333,7 @@
     457,
     316
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p105",
     "x": 388,
@@ -2322,6 +2356,7 @@
     565,
     307
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p106",
     "x": 494,
@@ -2344,6 +2379,7 @@
     733,
     276
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p107",
     "x": 654,
@@ -2366,6 +2402,7 @@
     443,
     207
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p108",
     "x": 354,
@@ -2388,6 +2425,7 @@
     272,
     532
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p109",
     "x": 222,
@@ -2410,6 +2448,7 @@
     175,
     531
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p110",
     "x": 108,
@@ -2454,6 +2493,7 @@
     100,
     573
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p112",
     "x": 50,
@@ -2476,6 +2516,7 @@
     952,
     192
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p113",
     "x": 858,
@@ -2498,6 +2539,7 @@
     861,
     295
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p114",
     "x": 784,
@@ -2520,6 +2562,7 @@
     100,
     89
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p115",
     "x": 48,
@@ -2586,6 +2629,7 @@
     1237,
     190
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p118",
     "x": 1152,
@@ -2608,6 +2652,7 @@
     1164,
     108
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p119",
     "x": 1062,
@@ -2630,6 +2675,7 @@
     1066,
     166
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p120",
     "x": 972,
@@ -2652,6 +2698,7 @@
     1367,
     228
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p121",
     "x": 1260,
@@ -2674,6 +2721,7 @@
     1198,
     412
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p122",
     "x": 1124,
@@ -2696,6 +2744,7 @@
     1175,
     556
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p123",
     "x": 1106,
@@ -2718,6 +2767,7 @@
     1079,
     459
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p124",
     "x": 976,
@@ -2740,6 +2790,7 @@
     969,
     377
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p125",
     "x": 872,
@@ -2762,6 +2813,7 @@
     1411,
     574
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p126",
     "x": 1342,
@@ -2872,6 +2924,7 @@
     1922,
     410
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p131",
     "x": 1816,
@@ -2894,6 +2947,7 @@
     1581,
     243
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p132",
     "x": 1508,
@@ -2916,6 +2970,7 @@
     2020,
     307
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p133",
     "x": 1928,
@@ -2982,6 +3037,7 @@
     1683,
     721
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p136",
     "x": 1610,
@@ -3004,6 +3060,7 @@
     1796,
     768
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p137",
     "x": 1726,
@@ -3070,6 +3127,7 @@
     2078,
     506
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p140",
     "x": 2010,
@@ -3114,6 +3172,7 @@
     2119,
     825
    ],
+   "snow": true,
    "mask": {
     "image": "oikumene_p142",
     "x": 2056,
@@ -6122,6 +6181,92 @@
     2203,
     679
    ]
+  ]
+ ],
+ "waters": [
+  [
+   "ocean",
+   95,
+   500,
+   200,
+   80
+  ],
+  [
+   "tyrrhenian",
+   795,
+   722,
+   170,
+   24
+  ],
+  [
+   "iberian",
+   480,
+   880,
+   150,
+   0
+  ],
+  [
+   "inner",
+   1090,
+   940,
+   330,
+   6
+  ],
+  [
+   "adriatic",
+   990,
+   530,
+   170,
+   36
+  ],
+  [
+   "aegean",
+   1400,
+   700,
+   90,
+   70
+  ],
+  [
+   "euxine",
+   1720,
+   545,
+   270,
+   0
+  ],
+  [
+   "caspian",
+   2205,
+   610,
+   250,
+   84
+  ],
+  [
+   "germanic",
+   420,
+   40,
+   170,
+   0
+  ],
+  [
+   "suebian",
+   990,
+   45,
+   190,
+   0
+  ],
+  [
+   "erythraean",
+   1770,
+   1235,
+   120,
+   50
+  ],
+  [
+   "persian",
+   2235,
+   1185,
+   100,
+   48
   ]
  ],
  "pick": {

@@ -110,34 +110,8 @@ UI.tab = () => {
   img.paint(cov1(S.rect(32, 32, 30, 29, 6)), (x, y) => mix([255, 255, 255], [225, 225, 225], y / 64));
   return img;
 };
-// Army token on the map: a hanging standard with a dark foot for the number of men.
-const TOKEN = S.rect(24, 28, 21, 25, 2);
-UI.token = () => {
-  const img = new Img(48, 60);
-  img.paint(cov1(TOKEN), (x, y) => mix([255, 255, 255], [176, 176, 176], y / 60));
-  return img;
-};
-UI.token_rim = () => {
-  const img = new Img(48, 60);
-  img.paint(cov1(S.rect(24, 3.5, 23, 2.2, 1.5)), hex('#e2b56a'));
-  img.paint(cov1(S.rect(24, 45, 20, 8.5, 1)), [16, 10, 6], 0.92);
-  img.paint(cov1((x, y) => Math.abs(TOKEN(x, y)) - 1.4), (x, y) => mix(hex('#f0cd88'), hex('#8a6430'), y / 60));
-  img.paint(cov1((x, y) => Math.abs(TOKEN(x, y) - 2.2) - 0.8), [18, 10, 6]);
-  return img;
-};
-// Battle banner: the round head bears the arms, the pointed cloth the kind of troops.
-const BANNER = S.union(S.poly([[7, 24], [57, 24], [57, 72], [32, 90], [7, 72]]), S.circle(32, 21, 17));
-UI.banner = () => {
-  const img = new Img(64, 96);
-  img.paint(cov1(BANNER), (x, y) => mix([255, 255, 255], [170, 170, 170], y / 96));
-  return img;
-};
-UI.banner_rim = () => {
-  const img = new Img(64, 96);
-  img.paint(cov1((x, y) => Math.abs(BANNER(x, y) - 1.2) - 1.8), [250, 246, 236]);
-  img.paint(cov1((x, y) => Math.abs(BANNER(x, y) - 3.6) - 0.8), [20, 14, 10], 0.9);
-  return img;
-};
+// The standards of the states: see banners.js.
+Object.assign(UI, require('./banners.js').pictures());
 UI.chevron = () => new Img(32, 16).paint(cov1(S.union(S.line(4, 12, 16, 4.5, 4.4), S.line(16, 4.5, 28, 12, 4.4))), (x, y) => mix(hex('#ffe08a'), hex('#d79a2c'), y / 16));
 UI.bar = () => new Img(32, 16).paint(cov1(S.rect(16, 8, 15.5, 7.5, 7.5)), [255, 255, 255]);
 UI.bar_frame = () => new Img(32, 32).paint(cov1((x, y) => Math.abs(S.rect(16, 16, 14.5, 7.5, 7.5)(x, y)) - 0.9), [50, 36, 22]);
@@ -634,7 +608,8 @@ const LAYOUTS = {
       [[15.3, 41.0], [15.8, 41.2], [16.2, 41.35]],
       [[15.9, 40.4], [16.5, 40.35], [16.85, 40.3]],
     ],
-    fat: 9, relax: 14, ui: 0.78,
+    fat: 9, relax: 14, ui: 0.78, snowLine: [41.6, 44.6],
+    waters: [['tyrrhenian', 650, 480, 250, 24], ['adriatic', 960, 190, 230, 31], ['ligurian', 300, 250, 130, 0], ['ionian', 1170, 560, 150, 0]],
     lanes: [
       [[520, 330], [560, 420], [700, 470], [820, 505], [760, 560], [580, 590], [505, 480]],
       [[320, 300], [255, 290], [225, 400], [290, 620], [345, 600], [340, 420]],
@@ -671,7 +646,8 @@ const LAYOUTS = {
       [[22.15, 37.35], [21.85, 37.5], [21.45, 37.6]],
       [[22.3, 37.3], [22.5, 37.0], [22.72, 36.8]],
     ],
-    fat: 2, relax: 6, ui: 0.78,
+    fat: 2, relax: 6, ui: 0.78, snowLine: [38.6, 40.9],
+    waters: [['aegean', 1010, 290, 210, 62], ['ionian', 250, 480, 190, 52], ['cretan', 870, 622, 150, 0]],
     lanes: [
       [[130, 420], [240, 450], [330, 540], [260, 625], [120, 610]],
       [[880, 175], [945, 185], [1000, 250], [1030, 330], [1055, 430], [1000, 420], [985, 330], [975, 240]],
@@ -698,7 +674,8 @@ const LAYOUTS = {
     coast: COAST_WORLD, seas: SEAS_WORLD, land: ['mainland', 'britain', 'ireland', 'sicily', 'sardinia', 'corsica', 'balearis', 'creta', 'cyprus'], rough: 13, grain: 0.07,
     compass: [125, 392],
     // south of this line there is sand instead of woods; snow comes only north of the other
-    desert: [[-12, 32.6], [2, 34.2], [12, 33.6], [36, 32.2], [41, 34.4], [47, 31], [50, 28.5], [66, 27]], snowLine: [33.5, 43],
+    desert: [[-12, 32.6], [2, 34.2], [12, 33.6], [36, 32.2], [41, 34.4], [47, 31], [50, 28.5], [66, 27]], snowLine: [42, 48.5],
+    waters: [['ocean', 95, 500, 200, 80], ['tyrrhenian', 795, 722, 170, 24], ['iberian', 480, 880, 150, 0], ['inner', 1090, 940, 330, 6], ['adriatic', 990, 530, 170, 36], ['aegean', 1400, 700, 90, 70], ['euxine', 1720, 545, 270, 0], ['caspian', 2205, 610, 250, 84], ['germanic', 420, 40, 170, 0], ['suebian', 990, 45, 190, 0], ['erythraean', 1770, 1235, 120, 50], ['persian', 2235, 1185, 100, 48]],
     ferries: [['cantium', 'belgica'], ['dumnonia', 'armorica'], ['hibernia', 'brigantia'], ['hibernia', 'dumnonia'], ['gades', 'tingis'], ['balearis', 'edetania'], ['balearis', 'icosium'], ['sardinia', 'latium'], ['corsica', 'sardinia'], ['corsica', 'liguria'], ['sardinia', 'zeugitana'],
       ['lilybaeum', 'zeugitana'], ['syracusae', 'bruttium'], ['tarentum', 'ambracia'], ['creta', 'laconia'], ['creta', 'cyrenaica'], ['cyprus', 'cilicia'], ['cyprus', 'antiocheia'], ['attica', 'lydia'], ['thebais', 'hegra']],
     rivers: [
@@ -951,6 +928,22 @@ function buildMap(name, scenario) {
     adjacency[i].push(provs[j].key); adjacency[j].push(provs[i].key);
   }
   const img = new Img(W, H);
+  // Green strips along the rivers of hot countries: Nile, Euphrates, Tigris.
+  const green = [];
+  for (const line of L.rivers || []) {
+    for (let i = 0; i + 1 < line.length; i++) {
+      if (Math.max(line[i][1], line[i + 1][1]) < 36.5) green.push([...project(line[i]), ...project(line[i + 1])]);
+    }
+  }
+  const oasis = (x, y) => {
+    let d = 99;
+    for (const [ax, ay, bx, by] of green) {
+      if (x < Math.min(ax, bx) - 30 || x > Math.max(ax, bx) + 30 || y < Math.min(ay, by) - 30 || y > Math.max(ay, by) + 30) continue;
+      const t = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1), 0, 1);
+      d = Math.min(d, Math.hypot(x - ax - (bx - ax) * t, y - ay - (by - ay) * t));
+    }
+    return d > 40 ? 0 : 1 - smooth(5, 25, d + (fbm(x * 0.06, y * 0.06, 73, 2) - 0.5) * 16);
+  };
   // Sea: four depths with soft edges and engraved lines that follow the coast.
   const depths = [hex('#2f6d80'), hex('#1f4f66'), hex('#163b50'), hex('#0f2a3c')];
   const paper0 = hex('#e6d3a6'), paper1 = hex('#c9ae7c');
@@ -964,7 +957,14 @@ function buildMap(name, scenario) {
       if (isLand(k)) {
         const ter = isProv(k) ? TERRAIN_TINT[provs[owner[k]].terrain] || paper0 : hex('#b8a279');
         c = mix(mix(paper0, paper1, n1), ter, 0.6);
+        // the climate: damp green meadows in the north, bleached grass by the warm sea, a yellow steppe in the east
+        const [lon, lat] = degrees(x, y);
+        const damp = smooth(41.5, 49, lat + (fbm(x * 0.009, y * 0.009, 71, 3) - 0.5) * 6), steppe = damp * smooth(27, 36, lon);
+        c = mix(c, hex('#a9b06c'), damp * (1 - steppe) * 0.42);
+        c = mix(c, hex('#d3bb6a'), steppe * 0.4);
+        c = mix(c, hex('#c9c6b4'), smooth(52.5, 57, lat) * 0.45);
         if (L.desert) c = mix(c, hex('#e6c583'), sand(x, y) * 0.75);
+        c = mix(c, hex('#8fa257'), oasis(x, y) * 0.62);
         // the coast is lighter, valleys are shaded
         c = mix(c, hex('#f2e4bd'), (1 - smooth(0, 9, land[k])) * 0.4);
         c = mix(c, hex('#8d7350'), smooth(0.52, 0.75, fbm(x * 0.03, y * 0.03, 12, 4)) * 0.28);
@@ -1054,6 +1054,14 @@ function buildMap(name, scenario) {
         img.paint((px, py) => sd(px, py) * (0.25 + 0.75 * foot(py)), hex('#2f2012'), a, Math.min(pts[i][0], pts[i + 1][0]) - 2, Math.min(pts[i][1], pts[i + 1][1]) - 2, Math.max(pts[i][0], pts[i + 1][0]) + 2, Math.max(pts[i][1], pts[i + 1][1]) + 2);
       }
     };
+    // eternal snow on the high ones, the lower the farther north
+    const [, lat] = degrees(x, y);
+    const cap = clamp((s - lerpKnots([[34, 17], [40, 12.5], [47, 9], [56, 7]], lat)) / 3.5, 0, 1);
+    if (cap > 0) {
+      const edge = (px) => y - s + s * (0.34 + 0.34 * cap) + Math.sin(px * 1.7 + x) * s * 0.1;
+      img.paint((px, py) => lit(px, py) * clamp(edge(px) - py + 0.5, 0, 1), hex('#fbfaf4'), 0.96, ...box);
+      img.paint((px, py) => shade(px, py) * clamp(edge(px) - py + 0.5, 0, 1), hex('#b9c6d2'), 0.96, ...box);
+    }
     stroke(left, 1.1, 0.8);
     stroke(right, 1.5, 0.95);
     stroke(spine, 0.9, 0.6);
@@ -1083,6 +1091,44 @@ function buildMap(name, scenario) {
     img.paint(body, hex('#b98a4c'), 0.55, ...box);
     img.paint((px, py) => (Math.abs(px - x) > s * 1.25 ? 0 : clamp(1.1 - Math.abs(py - top(px)), 0, 1)), hex('#7a5528'), 0.6, ...box);
   };
+  // a leafy tree of the temperate lands, a slim cypress of the warm coasts, a palm, tufts of the steppe
+  const leafy = (x, y, s) => {
+    const box = [x - s * 1.4 - 2, y - s * 1.8, x + s * 1.4 + 2, y + s + 2];
+    img.paint(cov1(S.rect(x, y + s * 0.6, 0.8, s * 0.5)), hex('#3a2817'), 0.9, ...box);
+    const crown = S.union(S.circle(x - s * 0.42, y - s * 0.15, s * 0.58), S.circle(x + s * 0.42, y - s * 0.1, s * 0.56), S.circle(x, y - s * 0.68, s * 0.62));
+    img.paint(cov1((px, py) => crown(px, py) - 0.7), hex('#1f2a14'), 0.9, ...box);
+    img.paint(cov1(crown), (px, py) => mix(hex('#8d9d4c'), hex('#4c6130'), smooth(-0.7, 0.8, (px - x + (py - y)) / s)), 1, ...box);
+  };
+  const cypress = (x, y, s) => {
+    const box = [x - s - 2, y - s * 2.4, x + s + 2, y + s + 2];
+    img.paint(cov1(S.rect(x, y + s * 0.7, 0.7, s * 0.4)), hex('#3a2817'), 0.9, ...box);
+    const body = S.ellipse(x, y - s * 0.6, s * 0.4, s * 1.25);
+    img.paint(cov1((px, py) => body(px, py) - 0.7), hex('#1f2a14'), 0.9, ...box);
+    img.paint(cov1(body), (px) => (px < x ? hex('#5f7440') : hex('#3b5230')), 1, ...box);
+  };
+  const palm = (x, y, s) => {
+    const box = [x - s * 1.6 - 2, y - s * 2.2, x + s * 1.6 + 2, y + s + 2];
+    const top = [x + s * 0.2, y - s * 1.1];
+    img.paint(cov1(S.line(x, y + s * 0.9, top[0], top[1], 1.5)), hex('#5a3d1f'), 1, ...box);
+    for (const [dx, dy] of [[-1.15, 0.1], [-0.85, -0.6], [0, -0.95], [0.85, -0.6], [1.15, 0.1]]) {
+      const mid = [top[0] + dx * s * 0.6, top[1] + dy * s * 0.7 - s * 0.16], tip = [top[0] + dx * s, top[1] + dy * s * 0.7 + s * 0.24];
+      for (const [w, col] of [[2.5, '#1f2a14'], [1.4, '#6f8a3c']]) {
+        img.paint(cov1(S.line(...top, ...mid, w)), hex(col), 1, ...box);
+        img.paint(cov1(S.line(...mid, ...tip, w * 0.8)), hex(col), 1, ...box);
+      }
+    }
+  };
+  const grass = (x, y, s) => {
+    for (const d of [-0.55, 0, 0.55]) img.paint(cov1(S.line(x + d * s * 0.6, y + s * 0.4, x + d * s * 1.3, y - s * (0.55 - Math.abs(d) * 0.3), 0.9)), hex('#7c6b30'), 0.75, x - s * 1.4, y - s, x + s * 1.4, y + s);
+  };
+  // What grows here: by the climate, a little mixed.
+  const plant = (x, y) => {
+    const [lon, lat] = degrees(x, y), r = dec();
+    if (sand(x, y) > 0.35 || lat < 33 || oasis(x, y) > 0.4) return 'palm';
+    if (lat < 41.8) return r < 0.5 ? 'cypress' : r < 0.85 ? 'leafy' : 'tree';
+    if (lon > 31 && r < 0.55) return 'grass';
+    return lat > 50.5 ? (r < 0.72 ? 'tree' : 'leafy') : r < 0.62 ? 'leafy' : 'tree';
+  };
   const linked = new Set();
   provs.forEach((p, i) => (p.neighbors || []).forEach((nb) => key2id.has(nb) && linked.add(pairKey(i, key2id.get(nb)))));
   // Land outside the scenario: ranges where the ground rises (bands of noise), woods between them;
@@ -1095,7 +1141,8 @@ function buildMap(name, scenario) {
       const closed = bis[k] < 3 && nearPair.has(k) && shared.get(nearPair.get(k)) >= 18 && !linked.has(nearPair.get(k));
       const outside = isLand(k) && !isProv(k) && land[k] > 13 && bis[k] > 12;
       if (!closed && !outside) continue;
-      const high = Math.abs(fbm(x * 0.0085, y * 0.0085, 91, 3) - 0.5) < 0.075;
+      // far lands of the big map: a few ranges, not a field of peaks
+      const high = Math.abs(fbm(x * 0.0085, y * 0.0085, 91, 3) - 0.5) < (L.desert ? 0.026 : 0.075);
       const sandy = !high && sand(x, y) > 0.5;
       const wood = !high && !sandy && fbm(x * 0.016, y * 0.016, 92, 3) > 0.56;
       if (sandy) {
@@ -1107,7 +1154,7 @@ function buildMap(name, scenario) {
       if (!closed && !high && !wood) continue;
       if (spots.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.5) < (closed ? 14 : high ? 21 : 9))) continue;
       spots.push([x, y]);
-      relief.push(closed || high ? ['peak', x, y, closed ? 10 : 11 + dec() * 7] : ['tree', x, y, 4 + dec() * 1.6]);
+      relief.push(closed || high ? ['peak', x, y, closed ? 10 : 11 + dec() * 7] : [plant(x, y), x, y, 4 + dec() * 1.6]);
     }
   }
   for (let i = 0; i < n; i++) {
@@ -1133,7 +1180,7 @@ function buildMap(name, scenario) {
       if (near.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.6) < gap)) continue;
       near.push([x, y]);
       if (!rock && sand(x, y) > 0.5) relief.push(['dune', x, y, 6 + dec() * 3]);
-      else relief.push(mountainous ? ['peak', x, y, 9 + dec() * 5] : hilly ? ['peak', x, y, 6 + dec() * 2.5] : ['tree', x, y, 3.6 + dec() * 1.4]);
+      else relief.push(mountainous ? ['peak', x, y, 9 + dec() * 5] : hilly ? ['peak', x, y, 6 + dec() * 2.5] : [woody && !(sand(x, y) > 0.35) ? (dec() < 0.55 ? plant(x, y).replace('grass', 'leafy') : 'tree') : plant(x, y), x, y, 3.6 + dec() * 1.4]);
     }
   }
   relief.sort((p, q) => p[2] - q[2]);
@@ -1188,7 +1235,15 @@ function buildMap(name, scenario) {
       img.paint((x, y) => (land[Math.floor(y) * W + Math.floor(x)] > -1 ? 0 : sd(x, y)), hex('#f1dcae'), 0.85, Math.min(px, qx) - 3, Math.min(py, qy) - 3, Math.max(px, qx) + 3, Math.max(py, qy) + 3);
     }
   }
-  for (const [kind, x, y, size] of relief) ({ peak, tree, dune })[kind](x, y, size);
+  for (const [kind, x, y, size] of relief) ({ peak, tree, dune, leafy, cypress, palm, grass })[kind](x, y, size);
+  // short strokes of waves on the open sea
+  for (let tries = 0, set = []; tries < W * H / 900; tries++) {
+    const x = 20 + dec() * (W - 40), y = 20 + dec() * (H - 40), at = (dx) => land[Math.floor(y) * W + clamp(Math.floor(x + dx), 0, W - 1)];
+    if (at(-10) > -44 || at(0) > -44 || at(10) > -44 || set.some((q) => Math.hypot(q[0] - x, (q[1] - y) * 1.6) < 52)) continue;
+    set.push([x, y]);
+    const wave = (px) => y - 2.3 * Math.abs(Math.sin(((px - x) / 8) * Math.PI * 0.5));
+    img.paint((px, py) => clamp(1.15 - Math.abs(py - wave(px)), 0, 1) * (1 - smooth(5, 9, Math.abs(px - x))), [150, 200, 208], 0.34, x - 10, y - 5, x + 10, y + 4);
+  }
 
   // province borders (dark) and rivers along shared borders
   const riverPairs = new Set();
@@ -1300,8 +1355,23 @@ function buildMap(name, scenario) {
   const snow = new Img(W >> 1, H >> 1).fill((x, y) => {
     const k = Math.floor(y) * 2 * W + Math.floor(x) * 2;
     const deep = fbm(x * 0.05, y * 0.05, 63, 4) * 0.7 + (1 - (y * 2) / H) * 0.32 + high[Math.floor(y) * (W >> 1) + Math.floor(x)] * 0.55;
-    const cold = L.snowLine ? smooth(L.snowLine[0], L.snowLine[1], degrees(x * 2, y * 2)[1]) : 1;
-    return [244, 248, 252, smooth(0, 7, land[k]) * cold * (0.08 + 0.6 * smooth(0.42, 0.9, deep))];
+    // Snow lies where winters are cold: north of the line, and in the mountains wherever they are. The warm sea keeps the coast bare.
+    const [lon, lat] = degrees(x * 2, y * 2), up = high[Math.floor(y) * (W >> 1) + Math.floor(x)];
+    const [from, to] = L.snowLine;
+    const land_cold = smooth(from, to, lat + clamp((lon - 14) * 0.12, 0, 2.5) + (fbm(x * 0.03, y * 0.03, 64, 3) - 0.5) * 2.4) * (0.45 + 0.55 * smooth(4, 60, land[k]));
+    const alpine = smooth(0.25, 0.75, up) * smooth(from - 9, from - 3, lat);
+    return [244, 248, 252, smooth(0, 7, land[k]) * Math.max(land_cold * (0.2 + 0.58 * smooth(0.36, 0.85, deep)), alpine * 0.8)];
+  });
+  // provinces where a battle in winter is fought on snow
+  const snowy = provs.map((p, i) => {
+    const [x0, y0, x1, y1] = boxes[i];
+    let sum = 0, count = 0;
+    for (let y = y0; y <= y1; y += 4) for (let x = x0; x <= x1; x += 4) {
+      if (owner[y * W + x] !== i) continue;
+      sum += snow.d[((y >> 1) * (W >> 1) + (x >> 1)) * 4 + 3] || 0;
+      count += 1;
+    }
+    return count > 0 && sum / count > 0.27;
   });
   // sea lanes of the ships: always clear of the coast
   const lanes = (L.lanes || []).map((lane) => {
@@ -1345,11 +1415,13 @@ function buildMap(name, scenario) {
       id: i + 1,
       key: p.key,
       center: [Math.round(centers[i][0]), Math.round(centers[i][1])],
+      ...(snowy[i] ? { snow: true } : {}),
       mask: { image: `${name}_p${i + 1}`, x: masks[i].x, y: masks[i].y, w: masks[i].w, h: masks[i].h },
     })),
     borders: borders.map((b) => ({ a: b.pair[0], b: b.pair[1], image: `${name}_b${b.pair[0]}_${b.pair[1]}`, x: b.x, y: b.y, w: b.w, h: b.h })),
     snow: `${name}_snow`,
     lanes,
+    waters: L.waters || [],
     pick: { cell: PICK, ...(digits ? { digits } : {}), rows: pick },
   };
   layout.provinces.forEach((p, i) => {
@@ -1514,26 +1586,38 @@ function large(w, h) {
 const shade = (c, k) => (x, y) => mix(typeof c === 'function' ? c(x, y) : c, [0, 0, 0], clamp((y - 8) / 20, 0, 1) * k);
 const STEEL = '#b9bcc0', BRONZE = '#c89a4c', WOOD = '#6a4a2c';
 function helm(p, x, y, metal, crest) {
-  p.paint(S.circle(x, y + 0.3, 3.1), [26, 18, 12], 0.75);
-  p.paint(S.circle(x, y, 2.75), (px, py) => mix(hex(metal), [255, 255, 255], clamp(0.55 - Math.hypot(px - x + 0.9, py - y + 1) * 0.28, 0, 0.55)));
-  if (crest) p.paint(S.line(x, y - 2.4, x, y + 3, 1.15), hex(crest));
+  p.paint(S.circle(x, y + 0.3, 2.75), [26, 18, 12], 0.8);
+  p.paint(S.circle(x, y, 2.3), (px, py) => mix(hex(metal), [255, 255, 255], clamp(0.55 - Math.hypot(px - x + 0.9, py - y + 1) * 0.28, 0, 0.55)));
+  if (crest) p.paint(S.line(x, y - 2, x, y + 2.7, 1), hex(crest));
 }
+// The dark edge that lifts a small figure off the grass, and the shade it stands in.
+const EDGE = [30, 20, 12];
+const shadow = (p, x, y, rx, ry) => { for (let i = 0; i < 4; i++) p.paint(S.ellipse(x, y, rx + 2.1 - i * 0.7, ry + 2.1 - i * 0.7), [16, 14, 8], 0.13); };
 function pole(p, x, y0, y1, long) {
+  p.paint(S.line(x, y0 + 0.4, x, y1 - 0.6, long ? 1.9 : 2.1), EDGE, 0.75);
   p.paint(S.line(x, y0, x, y1, long ? 0.95 : 1.05), hex(WOOD));
   p.paint(S.poly([[x, y1 - 3.4], [x + 1.25, y1 + 0.6], [x, y1 + 1.8], [x - 1.25, y1 + 0.6]]), [226, 230, 234]);
 }
-function steed(p, coat, mane) {
-  const body = S.union(S.ellipse(10, 16.4, 3.9, 9.4), S.ellipse(10, 6.6, 2.1, 4.4));
-  p.rimmed(body, shade(hex(coat), 0.25));
+function steed(p, coat, mane, step) {
+  shadow(p, 10, 15.6, 3.9, 9.6);
+  // legs show beside the body while it trots
+  for (const [x, y, s] of [[6.6, 9.6, 1], [13.4, 9.6, -1], [6.7, 21.6, -1], [13.3, 21.6, 1]]) {
+    if (step) p.paint(S.line(x, y, x + (x < 10 ? -0.3 : 0.3), y - 2.6 * s * step, 1.7), EDGE);
+  }
+  const body = S.union(S.ellipse(10, 16.4, 3.9, 9.4), S.ellipse(10 + step * 0.35, 6.6, 2.1, 4.4));
+  p.rimmed(body, shade(hex(coat), 0.25), EDGE, 0.8);
   p.paint(S.line(10, 25, 10.6, 27.4, 1.5), hex(mane));
   p.paint(S.line(10, 4.6, 10, 11.4, 1.1), hex(mane));
   p.paint(S.union(S.line(8.7, 4.6, 8.3, 3.2, 0.8), S.line(11.3, 4.6, 11.7, 3.2, 0.8)), hex(mane));
   p.paint(S.rect(10, 16.6, 3.7, 3.2, 1.2), hex('#7c2f22'));
 }
-function soldier(weapon) {
+// pose: '' he stands, 'a' and 'b' the left and the right foot forward, 'hit' he strikes.
+function soldier(weapon, pose = '') {
   const p = large(20, 28);
   const { paint, rimmed } = p;
-  const cloth = (x, y) => mix(mix(MARK, [255, 255, 255], 0.16), MARK, clamp((y - 9) / 10, 0, 1));
+  const step = pose === 'a' ? 1 : pose === 'b' ? -1 : 0, hit = pose === 'hit' ? 1 : 0;
+  // lit from above left, darker behind: the coat stays full of colour
+  const cloth = (x, y) => (y < 14 ? mix(MARK, [255, 255, 255], clamp((14 - y) / 9, 0, 1) * 0.2) : mix(MARK, [0, 0, 0], clamp((y - 14) / 9, 0, 1) * 0.3));
   if (weapon === 'dog') {
     rimmed(S.union(S.ellipse(10, 16, 2.9, 7.2), S.ellipse(10, 7, 2.2, 3.7), S.line(10, 22, 12, 26.6, 1.2)), shade(hex('#5d4c3c'), 0.3));
     paint(S.union(S.poly([[8.2, 7.6], [7, 10], [9, 9]]), S.poly([[11.8, 7.6], [13, 10], [11, 9]])), hex('#2f251c'));
@@ -1541,34 +1625,47 @@ function soldier(weapon) {
     return p.img;
   }
   const mounted = weapon === 'horse' || weapon === 'horsebow';
-  if (mounted) steed(p, weapon === 'horse' ? '#6d4e36' : '#94714c', weapon === 'horse' ? '#2d2018' : '#54391f');
+  if (mounted) steed(p, weapon === 'horse' ? '#6d4e36' : '#94714c', weapon === 'horse' ? '#2d2018' : '#54391f', step);
+  else {
+    shadow(p, 10, 15.8, 5.2, 4.6);
+    for (const [x, s] of [[7.7, 1], [12.3, -1]]) {
+      const y = 15.6 - s * step * 4.3 + (step ? 0 : s * 0.6);
+      if (step || hit) rimmed(S.ellipse(x, y, 1.35, 2.3), hex('#6b4527'), EDGE, 0.5);
+    }
+  }
   // what is held behind or beside the body
-  if (weapon === 'spear') pole(p, 15.2, 25, 1.9);
-  if (weapon === 'guard') pole(p, 15.2, 25, 1.9);
+  if (weapon === 'spear' || weapon === 'guard') pole(p, hit ? 13.6 : 15.4, hit ? 21 : 27, hit ? 3.6 : 7.4);
   if (weapon === 'pike') { pole(p, 14.6, 27.4, 0.4, true); paint(S.line(12.6, 9, 12.6, 1.4, 0.7), hex(WOOD), 0.7); }
-  if (weapon === 'horse') pole(p, 14.8, 23, 1.9);
+  if (weapon === 'horse') pole(p, hit ? 13.8 : 14.8, hit ? 20 : 25, hit ? 3.6 : 6.4);
   if (weapon === 'javelin') { pole(p, 15.2, 20, 4.4); pole(p, 17, 21.6, 6.2); }
   if (weapon === 'sword') {
-    paint(S.line(15, 12.6, 16.2, 5, 1.5), [228, 232, 236]);
-    paint(S.line(13.7, 12.4, 16.5, 12.8, 1.2), hex('#8a6430'));
+    const [ax, ay, bx, by] = hit ? [13, 10.6, 9.6, 2.6] : [15, 13.6, 17, 6.6];
+    paint(S.line(ax, ay, bx, by, 2.6), EDGE, 0.8);
+    paint(S.line(ax, ay, bx, by, 1.5), [234, 238, 242]);
+    paint(S.line(ax - 1.4, ay - 0.2, ax + 1.5, ay + 0.2, 1.2), hex('#8a6430'));
   }
   // shoulders in the colour of the state inside a light rim: from afar a man is still a coloured dot
   const r = mounted ? 4.2 : 5.1;
-  const body = S.ellipse(10, 15.6, r + 0.6, r - 0.3);
-  rimmed(body, cloth, weapon === 'guard' ? [244, 200, 96] : [250, 247, 238], mounted ? 0.8 : 1.05);
+  // the shoulders turn against the step and into the blow
+  const turn = step * 0.16 - hit * 0.32, cs = Math.cos(turn), sn = Math.sin(turn);
+  const body = (x, y) => { const dx = x - 10, dy = y - 15.6; return S.ellipse(0, 0, r + 0.8, r - 0.5)(dx * cs + dy * sn, dy * cs - dx * sn); };
+  rimmed(body, cloth, EDGE, mounted ? 0.8 : 1);
+  if (weapon === 'guard') paint((x, y) => Math.abs(body(x, y) + 0.7) - 0.45, [244, 200, 96]);
   paint(S.arc(10, 15.6, r - 0.6, 0.9, 0.15 * Math.PI, 0.85 * Math.PI), [0, 0, 0], 0.16);
   // shields: tall and curved, round, small
   if (weapon === 'sword') {
-    rimmed(S.rect(5.4, 11.6, 3.5, 1.7, 0.9), cloth, [236, 206, 140], 0.6);
+    rimmed(S.rect(5.4, 11.6, 3.6, 1.8, 0.9), [240, 208, 136], EDGE, 0.55);
+    paint(S.rect(5.4, 11.6, 2.9, 1.15, 0.6), cloth);
     paint(S.circle(5.4, 11.4, 0.95), hex(STEEL));
   }
   if (weapon === 'spear' || weapon === 'guard') {
-    rimmed(S.ellipse(5.8, 11.8, 3.8, 2.1), cloth, weapon === 'guard' ? [255, 220, 130] : [226, 190, 112], 0.65);
+    rimmed(S.ellipse(5.8, 11.8, 3.9, 2.3), weapon === 'guard' ? [255, 224, 140] : [236, 200, 122], EDGE, 0.55);
+    paint(S.ellipse(5.8, 11.8, 3.1, 1.6), cloth);
     paint(S.circle(5.8, 11.6, 0.9), hex(BRONZE));
   }
-  if (weapon === 'pike') { rimmed(S.ellipse(6, 13.4, 2.6, 2), cloth, [226, 190, 112], 0.5); }
-  if (weapon === 'javelin') { rimmed(S.ellipse(5.8, 12.4, 2.9, 1.7), hex('#a8845a'), [240, 226, 190], 0.5); }
-  if (weapon === 'horse') { rimmed(S.circle(6, 14, 2.1), cloth, [226, 190, 112], 0.5); }
+  if (weapon === 'pike') { rimmed(S.ellipse(6, 13.4, 2.6, 2), cloth, EDGE, 0.6); }
+  if (weapon === 'javelin') { rimmed(S.ellipse(5.8, 12.4, 2.9, 1.8), hex('#d2b07c'), EDGE, 0.55); }
+  if (weapon === 'horse') { rimmed(S.circle(6, 14, 2.2), cloth, EDGE, 0.55); }
   if (weapon === 'bow' || weapon === 'horsebow') {
     const y = weapon === 'bow' ? 11.4 : 13;
     paint(S.arc(10, y, 7.4, 1.5, -0.84 * Math.PI, -0.16 * Math.PI), hex('#50341c'));
@@ -1600,7 +1697,7 @@ function beastOfWar(kind) {
   const { paint, rimmed } = p;
   if (kind === 'elephant') {
     const skin = '#85878c';
-    rimmed(S.union(S.ellipse(20, 30, 11, 17), S.ellipse(20, 13, 7, 8), S.ellipse(11, 14.5, 5.4, 6.4), S.ellipse(29, 14.5, 5.4, 6.4), S.line(20, 6, 21, 1.5, 3)), shade(hex(skin), 0.2), [250, 248, 240], 1.2);
+    rimmed(S.union(S.ellipse(20, 30, 11, 17), S.ellipse(20, 13, 7, 8), S.ellipse(11, 14.5, 5.4, 6.4), S.ellipse(29, 14.5, 5.4, 6.4), S.line(20, 6, 21, 1.5, 3)), shade(hex(skin), 0.2), EDGE, 1.1);
     paint(S.union(S.ellipse(11, 14.5, 3.6, 4.6), S.ellipse(29, 14.5, 3.6, 4.6)), hex('#9b8f90'));
     paint(S.union(S.line(15.5, 8, 14, 2, 1.8), S.line(24.5, 8, 26, 2, 1.8)), [252, 250, 240]);
     paint(S.rect(20, 30, 9.4, 11, 2), hex('#7c2f22'));
@@ -1834,9 +1931,53 @@ const dustGrains = () => {
   }
   return img;
 };
-const arrowShaft = () => new Img(6, 24).paint(cov1(S.union(S.line(3, 22, 3, 4, 1.3), S.poly([[3, 0.5], [5, 5], [1, 5]]))), [44, 36, 28]);
+// Missiles, head upwards, three times larger than they are shown: a dark rim, so that they are seen on grass, snow
+// and stone alike.
+function arrowShaft() {
+  const p = large(6, 24);
+  p.paint(S.union(S.line(3, 22, 3, 3, 2.2), S.poly([[3, 0], [5.4, 5.4], [0.6, 5.4]]), S.poly([[1, 23.6], [1, 17], [5, 17], [5, 23.6]])), [22, 15, 10], 0.9);
+  p.paint(S.line(3, 21, 3, 4, 1), hex('#c79a5c'));
+  p.paint(S.poly([[3, 1], [4.6, 4.8], [1.4, 4.8]]), hex('#e6e9ee'));
+  p.paint(S.union(S.poly([[1.5, 23], [1.5, 18.6], [2.6, 17.6], [2.6, 22]]), S.poly([[4.5, 23], [4.5, 18.6], [3.4, 17.6], [3.4, 22]])), hex('#f6efdc'));
+  return p.img;
+}
+function javelinShaft() {
+  const p = large(6, 28);
+  p.paint(S.union(S.line(3, 27, 3, 4, 2.3), S.poly([[3, 0], [5.2, 6.6], [0.8, 6.6]])), [22, 15, 10], 0.9);
+  p.paint(S.line(3, 26.6, 3, 6, 1.1), hex('#b98a50'));
+  p.paint(S.poly([[3, 1], [4.4, 6], [1.6, 6]]), hex('#eceff3'));
+  return p.img;
+}
+// A stone from a sling: the bullet and the streak of its flight.
+function slingStone() {
+  const p = large(8, 16);
+  p.paint(S.poly([[1.6, 4], [6.4, 4], [4.4, 16], [3.6, 16]]), hex('#efe9dc'), 0.38);
+  p.paint(S.ellipse(4, 4, 3.6, 3.9), [20, 16, 12], 0.95);
+  p.paint(S.ellipse(4, 4, 2.6, 2.9), hex('#cfcac0'));
+  p.paint(S.ellipse(3.3, 3, 1.1, 1.1), hex('#ffffff'), 0.9);
+  return p.img;
+}
+// The burning head of an arrow and the fire it draws behind.
+const fireTrail = () => new Img(36, 108).fill((x, y) => {
+  const v = y / 108, half = y < 24 ? 15 * Math.sqrt(clamp(1 - Math.pow((24 - y) / 24, 2), 0, 1)) : 15 * Math.pow(1 - (y - 24) / 84, 0.75);
+  const lick = fbm(x * 0.13, y * 0.06, 57, 3);
+  const d = half <= 0 ? 2 : Math.abs(x - 18 + (lick - 0.5) * 12 * v) / half;
+  const heat = clamp(1.15 - d, 0, 1) * clamp(1.25 - v, 0, 1);
+  const c = heat > 0.6 ? mix(hex('#ffb23c'), hex('#fff6cc'), clamp((heat - 0.6) / 0.35, 0, 1)) : mix(hex('#d6380f'), hex('#ffb23c'), heat / 0.6);
+  return [c[0], c[1], c[2], clamp(heat * 1.9, 0, 1) * clamp(1.08 - v * 0.9 + (lick - 0.5) * 0.5, 0, 1)];
+});
+// The light a fire throws round itself; it is added to the picture.
+const glowDisc = () => new Img(64, 64).fill((x, y) => {
+  const d = clamp(1 - Math.hypot(x - 31.5, y - 31.5) / 31, 0, 1);
+  return [255, 255, 255, d * d * (0.55 + 0.45 * d)];
+});
 // An arrow standing in the ground: the shaft and the feathers.
-const arrowStuck = () => new Img(8, 20).paint(cov1(S.line(4, 18, 4, 5, 1.2)), [58, 44, 30]).paint(cov1(S.union(S.line(4, 8, 2, 4.4, 1), S.line(4, 8, 6, 4.4, 1), S.line(4, 5, 2, 1.6, 1), S.line(4, 5, 6, 1.6, 1))), [226, 214, 188]);
+function arrowStuck() {
+  const p = large(8, 20);
+  p.paint(S.line(4, 18, 4, 5, 1.8), [40, 29, 19]);
+  p.paint(S.union(S.line(4, 8, 2, 4.4, 1.1), S.line(4, 8, 6, 4.4, 1.1), S.line(4, 5, 2, 1.6, 1.1), S.line(4, 5, 6, 1.6, 1.1)), [240, 230, 206]);
+  return p.img;
+}
 function waterTile() {
   return new Img(128, 32).fill((x, y) => {
     const w = Math.sin(x * 0.2 + Math.sin(y * 0.4) * 2) * 0.5 + 0.5;
@@ -1860,8 +2001,8 @@ function atlasText(images) {
 function battlePictures() {
   const bDir = path.join(ASSETS, 'battle');
   const files = [];
-  const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), arrow_stuck: arrowStuck(), soldier_fallen: fallenMan() };
-  for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) battle[`soldier_${weapon}`] = soldier(weapon);
+  const battle = { water: waterTile(), ford: fordTile(), dust: dustPuff(), grains: dustGrains(), arrow_shaft: arrowShaft(), arrow_stuck: arrowStuck(), javelin_shaft: javelinShaft(), sling_stone: slingStone(), fire_trail: fireTrail(), glow: glowDisc(), soldier_fallen: fallenMan() };
+  for (const weapon of ['spear', 'sword', 'bow', 'horse', 'pike', 'javelin', 'horsebow', 'dog', 'guard']) for (const pose of weapon === 'dog' ? [''] : ['', 'a', 'b', 'hit']) battle[`soldier_${weapon}${pose && '_' + pose}`] = soldier(weapon, pose);
   for (const kind of ['elephant', 'chariot', 'ballista']) battle[`soldier_${kind}`] = beastOfWar(kind);
   for (const kind of ['whole', 'gate', 'open', 'breach']) battle[`wall_${kind}`] = wallPart(kind);
   for (const kind of ['long', 'small', 'court', 'temple']) battle[`house_${kind}`] = house(kind);
