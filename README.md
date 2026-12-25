@@ -48,7 +48,7 @@
   также в P2. Снимок состояния v17 (читает v2–v16, хранит семьи, наследников и регентов, осадные работы, гарнизоны и вылазки, флоты, права прохода, следы расколов, характеры держав, черты людей, авторитет правителя, черновики, тактику боя и приказы отрядам, требования мира, державу, политику, законы, займы, цены, вассалов, коалиции и договоры). `Session::preview` в кампании
   проверяет черновики (включая отмену) на копии состояния без мутации. CLI: `--validate`,
   `--save/--load` между сезонами (8+8 = 16 подряд). Для seed 42 после первого сезона
-  получаем `0xc136ce9e188da923`, после восьмого — `0x2845f062a9ce8a09`, в конце — `0x4d2e6f7a1cd6318d`. Эталоны
+  получаем `0xc136ce9e188da923`, после восьмого — `0x2845f062a9ce8a09`, в конце — `0x8d18accdfe353d37`. Эталоны
   «Италии» `0x293141e04e9225cb` / `0x50959dd426b7304d` не изменились. Клиент Defold показывает
   срез и «Италию» на одном экране (сетка до 30 провинций, 6 стран, войны/дипломатия, очереди,
   действия `E/F/B/N/X/Y/M/T/A/W/K/I/S/C/R/L`, клик по провинции/стране), тексты кампании — из
@@ -57,7 +57,8 @@
   GDD — в [IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
 - **Люди и войска большой кампании**: полководцы с врождёнными и заслуженными чертами, правитель, чьи навыки
   действуют на державу прямо, а авторитет — через голоса, дома и соседей; 33 рода войск с 14 характеристиками,
-  национальные отряды и наёмники из-за моря. Окно набора показывает, что город может поднять и чего не хватает.
+  национальные отряды и наёмники из-за моря. Изредка к власти приходит гений войны или великий хитрец. Лишние
+  полки можно распустить. Окно набора показывает, что город может поднять и чего не хватает.
 - **Инструменты**: `battle_lab` (самостоятельный клиент тактики), `strategy_lab`
   (самостоятельный клиент стратегии), `packc` (проверка пакетов), `simulator`
   (сезон/партии кампании: `--scenario italy|italy_slice --seed N --runs N --seasons N [--json]
@@ -168,17 +169,17 @@ out\dev\simulator.exe --scenario italy --seed 42 --seasons 16 --json
 out\dev\simulator.exe --scenario italy --seed 42 --runs 10 --seasons 1
 out\dev\simulator.exe --scenario italy --seed 42 --seasons 1 --content content\base --content content\examples\campanian_guard
 
-# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x4d2e6f7a1cd6318d), проверка и сохранения
+# игровой срез: 30 провинций, 6 стран, до 60 сезонов (checksum 0x8d18accdfe353d37), проверка и сохранения
 out\dev\simulator.exe --scenario italy_slice --validate
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 16
 out\dev\simulator.exe --scenario italy_slice --seed 42 --seasons 8 --save out\slice.bin
 out\dev\simulator.exe --load out\slice.bin --seasons 8
 
-# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0x50fa548b1116217b); равновесие держав
+# «Эллада»: 35 провинций, 7 держав, 60 сезонов (checksum 0x5294654e5f756b14); равновесие держав
 out\dev\simulator.exe --scenario greece --seed 42 --seasons 60
 node tools\balance\balance.js --scenario greece --seeds 48 --rome merchant
 
-# «Античный мир», главная кампания: 150 провинций, 19 держав и 42 малых государства, 120 ходов (checksum 0xa98259cc0e57ebac, около 25 с)
+# «Античный мир», главная кампания: 150 провинций, 19 держав и 42 малых государства, 120 ходов (checksum 0x9bb242a3f390fddf, около 25 с)
 out\dev\simulator.exe --scenario oikumene --seed 42 --seasons 120
 node tools\balance\playtest.js --scenario oikumene --player rotate --seeds 38
 ```

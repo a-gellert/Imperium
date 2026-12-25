@@ -155,6 +155,7 @@ void Campaign::Impl::run_regency(CampaignCountryState& c) {
     if (!r || !minor(*r)) {
         if (c.regent != 0 && r) {
             c.regent = 0;
+            reveal_gift(c);
             new_ruler_authority(c);
             choose_character(c);
             add_house_log(c.id, "regency_over:" + c.key + ":" + std::to_string(r->house) + ":" + std::to_string(r->name));

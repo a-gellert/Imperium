@@ -286,7 +286,8 @@ struct CampaignWarView {
     // Wars of the player: how ready the enemy is to give up (0..100) and what that is made of.
     bool ours = false;
     std::int32_t yields = 0;
-    std::int32_t weariness = 0, defeats = 0, cities = 0, strength = 0;
+    std::int32_t weariness = 0, defeats = 0, cities = 0, strength = 0, dread = 0;
+    std::int32_t price_pct = 100;    // of the usual price of a captured city
     bool white_peace = false;        // peace without gains would be accepted now
     std::uint32_t demand_left = 0;   // turns until the enemy enforces its terms, 0 = no terms announced
     std::vector<std::uint32_t> demands;  // our cities it would take now
@@ -446,6 +447,7 @@ public:
     // Stage 5 commands.
     foundation::Status order_build(std::uint32_t province_id, const std::string& building);
     foundation::Status order_recruit(std::uint32_t province_id, const std::string& unit_key);
+    foundation::Status disband_regiment(std::uint32_t regiment_id);  // at home only; its men may be called up again
     foundation::Status cancel_build(std::uint32_t province_id);
     foundation::Status cancel_recruit(std::uint32_t province_id);
     foundation::Status set_claim(std::uint32_t province_id);

@@ -1439,6 +1439,99 @@
         "effects": {
           "build_discount": 4
         }
+      },
+      {
+        "key": "war_genius",
+        "skills": [
+          3,
+          0,
+          0,
+          1
+        ],
+        "effects": {
+          "morale": 3,
+          "loyalty": 1,
+          "recruits_pct": 50,
+          "upkeep_discount": 25
+        },
+        "war": {
+          "morale": 10,
+          "charge": 15,
+          "discipline": 12,
+          "siege": 5,
+          "march": 1,
+          "supply": 25,
+          "losses": 20
+        },
+        "authority": 15,
+        "relations": -4,
+        "boldness": 20,
+        "gift": {
+          "chance": 28,
+          "small": 15,
+          "oldest": 38,
+          "style": "conqueror",
+          "will": 95,
+          "dread": 35,
+          "price_pct": 45,
+          "mercy": 20,
+          "weary": 10,
+          "fear_pct": 40,
+          "truce": 1,
+          "guard": 10,
+          "purse": 250,
+          "walls": 2,
+          "empire": 50,
+          "surrender": 3,
+          "spoils": 3,
+          "levy": 1,
+          "unity": 100,
+          "legacy": 45,
+          "attack_pct": 85,
+          "war_pct": 70,
+          "army_pct": 140,
+          "wars": 10,
+          "relation": 200,
+          "exhaustion": 5
+        }
+      },
+      {
+        "key": "mastermind",
+        "skills": [
+          0,
+          1,
+          0,
+          3
+        ],
+        "effects": {
+          "influence": 2,
+          "trade": 2,
+          "tax_pct": 5
+        },
+        "war": {
+          "supply": 10
+        },
+        "authority": 8,
+        "relations": 6,
+        "gift": {
+          "chance": 36,
+          "small": 60,
+          "oldest": 50,
+          "style": "schemer",
+          "will": 75,
+          "dread": 10,
+          "price_pct": 80,
+          "mercy": 10,
+          "weary": 3,
+          "fear_pct": 50,
+          "vassal": 35,
+          "legacy": 15,
+          "war_pct": 90,
+          "relation": 15,
+          "exhaustion": 1,
+          "intrigue": 3,
+          "bribe": 70
+        }
       }
     ],
     "privileges": [
@@ -7208,7 +7301,7 @@
       "conquest": 1,
       "conquest_max": 4,
       "early_capitals": 3,
-      "early_seasons": 6
+      "early_seasons": 8
     }
   }
 }

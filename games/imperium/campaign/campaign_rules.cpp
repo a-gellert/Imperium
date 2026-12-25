@@ -667,8 +667,7 @@ Status Campaign::Impl::exec_propose_peace(std::uint32_t enemy_id, bool cede, std
         if (!s.ai_styles.empty()) {
             std::int32_t spent = cost;
             for (std::uint32_t other : s.peace_demands(s.player_country, enemy_id)) {
-                const std::int32_t price =
-                    other == ai.original_capital ? 40 : s.claim_cost_against(s.player_country, other);
+                const std::int32_t price = s.city_price(s.player_country, other);
                 if (other == province_id || spent + price > limit) continue;
                 spent += price;
                 also.push_back(other);
@@ -726,7 +725,8 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
     }
     const std::int32_t prize = 100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0);
     transfer_city(p, to);
-    p.loyalty = 35;
+    const PolGift* gift = gift_of(to);
+    p.loyalty = 35 + (gift ? gift->mercy : 0);
     p.autonomy = 40;
     p.conquered_season = season;
     p.resilience = p.max_resilience;
@@ -734,6 +734,7 @@ void Campaign::Impl::cede_province(std::uint32_t province_id, std::uint32_t to) 
     claims.erase(std::remove_if(claims.begin(), claims.end(), [&](const CampaignClaimState& c) {
         return c.country == to && c.province == province_id;
     }), claims.end());
+    raise_beaten(to, p);
     award_glory(to, (regional_capital ? glory.annexed_capital : glory.annexed_city) * prize / 100, "annexed", province_id);
 }
 
@@ -764,7 +765,11 @@ void Campaign::Impl::end_war(std::uint32_t a, std::uint32_t b) {
     CampaignWarState* w = find_war(a, b);
     w->active = false;
     w->ended_season = season;
-    w->truce_until = season + truce_seasons;
+    std::uint32_t truce = truce_seasons;
+    for (std::uint32_t id : {a, b}) {
+        if (const PolGift* g = gift_of(id); g && g->truce > 0) truce = std::min(truce, static_cast<std::uint32_t>(g->truce));
+    }
+    w->truce_until = season + truce;
     w->demand_season = 0;
 }
 
@@ -1258,6 +1263,8 @@ CampaignView Campaign::Impl::build_view() const {
             wv.defeats = m.defeats;
             wv.cities = m.cities;
             wv.strength = m.strength;
+            wv.dread = m.dread;
+            if (const PolGift* g = gift_of(player_country)) wv.price_pct = g->price_pct;
             const std::int32_t ahead = w.a == enemy ? w.score : -w.score;
             wv.white_peace = ahead < 20 || country(enemy).war_exhaustion >= 5;
             if (ahead > 0 && !ai_styles.empty()) wv.demands = peace_demands(enemy, player_country);

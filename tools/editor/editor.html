@@ -411,6 +411,7 @@ const Core = (() => {
     character: {
       home: ['История', 0, 1000, 'Насколько держава держится своего исторического стиля'], lot: ['Случай', 0, 1000, 'Шанс любого стиля, кем бы ни был правитель'], ruler: ['Правитель', 0, 1000, 'Насколько решают навыки, черты и дом правителя'], settled: ['Привычка', 0, 1000, 'Где правителя выбирают, нынешний стиль держится крепче'],
       rise_cities: ['Малое государство становится великим с городов', 0, 1000, '0 — никогда'], minor_ambition: ['Малое нападает само при честолюбии правителя от', 0, 1000, 'Честолюбие от 0 до 100'],
+      drive: ['Напор честолюбивых', 0, 100, 'Насколько дольше честолюбивый правитель ведёт войну. Больше 0: занятые города чаще остаются за тем, кто их держит'],
     },
     style: {
       fleet: ['Флот, % от возможного', 0, 100, 'Сколько эскадр держит из тех, что может содержать'], attack_ratio: ['Нападает армией при силе, %', 10, 1000, '100 — равные силы, больше — осторожнее'], war_ratio: ['Объявляет войну при силе, %', 10, 1000, ''], war_relation: ['Воюет при отношениях не выше', -100, 100, ''], max_wars: ['Войн сразу', 0, 8, ''],
@@ -421,11 +422,18 @@ const Core = (() => {
     glory: {
       battle: ['За победу', 0, 100000, ''], outnumbered: ['Ещё, если врагов больше', 0, 100000, ''], battle_min_men: ['Победа считается от, врагов', 0, 100000, ''], city: ['За взятый город', 0, 100000, ''], capital: ['За взятую столицу', 0, 100000, ''],
       annexed_city: ['Город по миру', 0, 100000, ''], annexed_capital: ['Столица по миру', 0, 100000, ''], great_work: ['За великую постройку', 0, 100000, 'Уровень III'], flourishing_max: ['За цветущие города, не больше', 0, 100000, ''], flourishing_from: ['Город цветёт с процветания', 0, 100000, ''],
-      trades_max: ['За торговые договоры, не больше', 0, 1000, 'Раз в 4 хода; без поля — 3'], stable: ['За лояльность трёх городов и больше', 0, 1000, 'Раз в 4 хода; без поля — 2'], conquest: ['За город сверх начальных', 0, 100000, 'Раз в 4 хода'], conquest_max: ['За завоёванное, не больше', 0, 100000, ''],
+      trades_max: ['За торговые договоры, не больше', 0, 1000, 'Раз в 4 хода; без поля — 3'], stable: ['За лояльность трёх городов и больше', 0, 1000, 'Раз в 4 хода; без поля — 2'], conquest: ['За город сверх начальных', 0, 100000, 'Раз в 4 хода'], conquest_max: ['За завоёванное, не больше', 0, 100000, ''], great_works_max: ['Великих построек со славой, не больше', 0, 100000, '0 — без предела'],
       early_capitals: ['Досрочная победа: столиц', 2, 100, 'Без поля — две трети'], early_seasons: ['Досрочная победа: ходов подряд', 1, 1000, 'Без поля — 8'],
     },
     government: { term: ['Выборы раз в, ходов', 0, 1000, '0 — выборов нет'], ruler_voice: ['Голос правителя, %', 0, 1000, '100 — как у обычного дома'], people_voice: ['Голос собрания', 0, 1000, '0 — собрания нет'] },
     trait: { boldness: ['Смелость', -100, 100, 'Больше — чаще нападает'], authority: ['Авторитет', -100, 100, ''], relations: ['Отношения с соседями', -100, 100, 'Когда человек правит'], chance: ['Вероятность получить, %', 0, 100, ''] },
+    gift: {
+      chance: ['Проявится при вступлении на престол, из 1000', 0, 1000, 'Одновременно в мире правит только один такой человек'], small: ['У малых государств, % от этого', 0, 1000, ''], oldest: ['Не старше, лет', 16, 100, ''],
+      will: ['Честолюбие', 0, 100, ''], attack_pct: ['Нападает при силе, % от обычной', 20, 300, 'Меньше 100 — смелее'], war_pct: ['Объявляет войну при силе, % от обычной', 20, 300, ''], army_pct: ['Войско, % от обычного', 20, 300, ''], wars: ['Ещё войн сразу', 0, 20, 'Больше 0: воюет, пока не возьмёт всё, и ни с кем не подписывает договоров'], relation: ['Нападает и на друзей: запас отношений', -100, 200, ''], exhaustion: ['Терпит усталости больше на', 0, 20, ''],
+      weary: ['Усталость растёт раз в, ходов', 1, 100, ''], dread: ['Уступчивость врага: страх', 0, 100, ''], price_pct: ['Цена города в мире, %', 10, 100, ''], truce: ['Перемирие, ходов', 0, 100, '0 — обычное'], empire: ['Сдаётся вся держава при войске не больше, %', 0, 100, 'Когда столица взята. Против игрока не действует'], surrender: ['Городов откроют ворота', 0, 5, 'Рядом со взятым, если в них нет войска'], walls: ['Осада быстрее на', 0, 10, ''],
+      guard: ['Полков в наследство', 0, 20, 'Ждут его, когда дар проявится'], purse: ['Золота в наследство', 0, 1000, ''], spoils: ['Добыча: золота с 1000 жителей', 0, 100, ''], levy: ['Полков от присоединённого города', 0, 5, ''], mercy: ['Лояльность присоединённых, добавка', 0, 65, ''], unity: ['Гасит раздор большой державы, %', 0, 100, ''], legacy: ['Согласия теряется с его смертью', 0, 100, ''],
+      fear_pct: ['Страх соседей, % от обычного', 0, 300, ''], vassal: ['Легче подчиняет вассалов', 0, 90, ''], intrigue: ['Интрига раз в, ходов', 0, 100, '0 — никогда. Только у ИИ'], bribe: ['Подкупает города с лояльностью до', 0, 100, 'Без войска внутри; город игрока — не выше 45'],
+    },
     event: { weight: ['Частота', 0, 1000, 'Обычно 10; 0 — только по цепочке'], min_season: ['Не раньше хода', 0, 1000, ''], favour_min: ['Расположение дома от', 0, 100, ''], favour_max: ['Расположение дома до', 0, 100, ''], concord_min: ['Согласие от', 0, 100, ''], concord_max: ['Согласие до', 0, 100, ''], max_season: ['Не позже хода', 0, 1000, '0 — без предела'] },
     generations: { year: ['Год первого хода, до н. э.', 1, 3000, 'Показывается в шапке игры'], years: ['Лет от весны до весны', 1, 12, '4 — примерно год за ход: люди стареют и дети растут быстрее'], adult: ['Совершеннолетие, лет', 10, 21, 'До этого за правителя правит регент'], birth: ['Рождение ребёнка, % в год', 0, 33, 'Для каждого взрослого от 18 до 50 лет'], ruler_birth: ['То же у правителя, %', 0, 33, 'Пока детей нет — вдвое больше'], house: ['Людей в доме, не больше', 3, 12, 'Вместе с детьми'], mortality: ['Смертность, на 1000 в год', 0, 100, 'Без старости; после 50 лет риск растёт сам'], teach_gold: ['Учитель для ребёнка, золото', 0, 1000, '+1 к навыку при совершеннолетии'] },
     schism: { cities: ['Раскол возможен с городов', 0, 100, '0 — расколов не бывает, иначе от 4'], concord: ['Согласие ниже', 0, 100, 'При нём часть домов готова отделиться'], chance: ['Вероятность, %', 0, 100, 'За ход, пока согласие низкое'], share: ['Уходит городов, %', 1, 80, 'Отпадают самые нелояльные, связанные между собой'] },
@@ -493,7 +501,7 @@ const Core = (() => {
         if (o.type === 'own') many(o, 'list', 'province', w, 'города');
       });
       (p.events || []).forEach(o => { const w = { sec: 'events', id: o.key }; many(o, 'governments', 'government', w, 'правления'); many(o, 'countries', 'country', w, 'чьё событие'); many(o, 'cultures', 'culture', w, 'народы'); one(o, 'with', 'country', w, 'другая страна'); (o.choices || []).forEach((c, i) => one(c, 'next', 'event', w, 'выбор ' + (i + 1) + ' ведёт к')); });
-      (p.traits || []).forEach(o => many(o, 'bars', 'trait', { sec: 'traits', id: o.key }, 'не вместе с'));
+      (p.traits || []).forEach(o => { many(o, 'bars', 'trait', { sec: 'traits', id: o.key }, 'не вместе с'); if (o.gift) one(o.gift, 'style', 'style', { sec: 'traits', id: o.key }, 'дар: стиль'); });
       keys(p, 'names', 'culture', { sec: 'names', id: null }, 'имена');
     }
     (d.countries || []).forEach(o => {
@@ -613,7 +621,7 @@ const Core = (() => {
       (p.governments || []).forEach(o => { num('government', o, 'governments', o.key); fx(o.effects, EFFECTS, 'governments', o.key, 'Действие'); });
       (p.privileges || []).forEach(o => fx(o.effects, EFFECTS, 'privileges', o.key, 'Действие'));
       (p.traits || []).forEach(o => {
-        num('trait', o, 'traits', o.key); fx(o.effects, EFFECTS, 'traits', o.key, 'Действие'); fx(o.war, WAR, 'traits', o.key, 'В бою');
+        num('trait', o, 'traits', o.key); if (o.gift) num('gift', o.gift, 'traits', o.key); fx(o.effects, EFFECTS, 'traits', o.key, 'Действие'); fx(o.war, WAR, 'traits', o.key, 'В бою');
         if (o.on && !MOMENTS.includes(o.on)) add('traits', o.key, `Игра не знает случая «${o.on}»`);
         if (o.on && !o.chance) add('traits', o.key, 'Вероятность 0: черту никто не получит', true);
       });
@@ -1213,7 +1221,7 @@ function words(key, label, { big, scoped = true, tip } = {}) {
 }
 
 // --- поля без отдельной формы: показываем всё, что есть в файле ---
-const LABEL = { key: 'Ключ', id: 'Номер', name: 'Имя', title: 'Название', notes: 'Заметки', side: 'Сторона', type: 'Тип', formation: 'Построение', pos: 'Место', order: 'Приказ', waypoints: 'Точки пути', heading_mdeg: 'Поворот, тысячные градуса', token: 'Номер', width_mm: 'Ширина, мм', height_mm: 'Высота, мм', deployment_depth_mm: 'Глубина расстановки, мм', max_ticks: 'Предел боя, тактов', defender_side: 'Обороняется сторона', rivers: 'Реки', fords: 'Броды', x_min_mm: 'От, мм', x_max_mm: 'До, мм', y_mm: 'Положение, мм', half_thickness_mm: 'Половина ширины, мм', description: 'Описание', overrides: 'Замена приказов', base_seed: 'Зерно случайности', fixture_version: 'Версия формата', format: 'Формат', volley: 'Стрельба', enabled: 'Включено', traits: 'Свойства', delay_ticks: 'Задержка, тактов', reserve: 'Резерв', line: 'Линия', name_key: 'Ключ названия', description_key: 'Ключ описания', unit_ids: 'Войска', roster: 'Набор войск', definitions: 'Файлы данных', locales: 'Файлы текстов', version: 'Версия', active: 'Идёт', started_season: 'Началась на ходу', a: 'Первая сторона', b: 'Вторая сторона', crisis: 'Кризис в начале', autoplay: 'Игра без человека', difficulty: 'Сложность по умолчанию' };
+const LABEL = { key: 'Ключ', distant_calm: 'Далёких соседей чужие победы не пугают', id: 'Номер', name: 'Имя', title: 'Название', notes: 'Заметки', side: 'Сторона', type: 'Тип', formation: 'Построение', pos: 'Место', order: 'Приказ', waypoints: 'Точки пути', heading_mdeg: 'Поворот, тысячные градуса', token: 'Номер', width_mm: 'Ширина, мм', height_mm: 'Высота, мм', deployment_depth_mm: 'Глубина расстановки, мм', max_ticks: 'Предел боя, тактов', defender_side: 'Обороняется сторона', rivers: 'Реки', fords: 'Броды', x_min_mm: 'От, мм', x_max_mm: 'До, мм', y_mm: 'Положение, мм', half_thickness_mm: 'Половина ширины, мм', description: 'Описание', overrides: 'Замена приказов', base_seed: 'Зерно случайности', fixture_version: 'Версия формата', format: 'Формат', volley: 'Стрельба', enabled: 'Включено', traits: 'Свойства', delay_ticks: 'Задержка, тактов', reserve: 'Резерв', line: 'Линия', name_key: 'Ключ названия', description_key: 'Ключ описания', unit_ids: 'Войска', roster: 'Набор войск', definitions: 'Файлы данных', locales: 'Файлы текстов', version: 'Версия', active: 'Идёт', started_season: 'Началась на ходу', a: 'Первая сторона', b: 'Вторая сторона', crisis: 'Кризис в начале', autoplay: 'Игра без человека', difficulty: 'Сложность по умолчанию' };
 for (const t of ['unit', 'volley']) for (const [k, v] of Object.entries(Core.NUM[t])) LABEL[k] ??= v[4] ? v[0] + ', тысячные' : v[0];
 function auto(o, k, deep = 0) {
   touch(o, k);
@@ -1331,6 +1339,14 @@ const removable = (list, i, title, label) => btn('Удалить', () => edit(la
 const levelNo = i => ['I', 'II', 'III', 'IV', 'V'][i] || i + 1;
 
 // Какой правитель выбирает этот стиль: вес за очко навыка и за черту.
+function gift(o) {
+  touch(o, 'gift');
+  if (!o.gift) return btn('Сделать редким даром правителя', () => edit('Дар', () => { o.gift = { chance: 10, will: 80 }; }, true));
+  const g = o.gift, part = (t, k) => group(t, grid(nums(g, 'gift', k, Object.fromEntries(k.map(x => [x, '']))))); touch(g, 'style');
+  return group('Дар правителя', hint('Такую черту не получают от рождения: она открывается, когда человек приходит к власти. Пустое поле — обычное поведение.'), text2(`pol.trait.${o.key}.text`, 'Что рассказать игроку'),
+    part('Кому достаётся', ['chance', 'small', 'oldest', 'guard', 'purse']), grid(pickOne(g, 'style', 'Стиль ИИ', 'style', { none: '— свой —' })), part('Как правит ИИ', ['will', 'attack_pct', 'war_pct', 'army_pct', 'wars', 'relation', 'exhaustion', 'intrigue', 'bribe']),
+    part('Война и мир', ['walls', 'surrender', 'empire', 'dread', 'price_pct', 'truce', 'weary', 'spoils', 'levy']), part('Держава', ['mercy', 'unity', 'legacy', 'fear_pct', 'vassal']), btn('Убрать дар', () => edit('Дар', () => { delete o.gift; }, true), 'link'), rest(g));
+}
 function taste(o) {
   touch(o, 'taste');
   if (!o.taste) return btn('Задать, какой правитель так правит', () => edit('Вкус', () => { o.taste = { skills: [0, 0, 0, 0], traits: {} }; }, true));
@@ -1470,7 +1486,7 @@ const SECTIONS = {
     return [hint('При каждом новом правителе держава выбирает стиль. Чем больше вес, тем сильнее он влияет: история тянет к своему стилю, случай уравнивает все, правитель ведёт туда, куда зовут его навыки и черты. Вкусы стилей — в разделе «Стили ИИ».'),
       group('По правителю — обычная игра', grid(nums(o, 'character', w))),
       (o.modes || []).map(m => { touch(m, 'key'); return group(text('cl.temper.' + m.key) || m.key, text2('cl.temper.' + m.key, 'Название'), text2(`cl.temper.${m.key}.text`, 'Описание'), grid(nums(m, 'character', w)), rest(m)); }),
-      group('Малые государства', grid(nums(o, 'character', ['rise_cities', 'minor_ambition']))), rest(o)];
+      group('Малые государства', grid(nums(o, 'character', ['rise_cities', 'minor_ambition']))), group('Честолюбие', grid(nums(o, 'character', ['drive'], { drive: 0 }))), rest(o)];
   } },
   styles: { g: 'Мир', t: 'Стили ИИ', when: d => d.ai_styles, ...L(() => D().ai_styles, 'style', {
     sub: o => D().countries.filter(c => c.ai_style === o.key).map(c => nameOf('country', c.key)).join(', ') || 'никто не играет',
@@ -1556,7 +1572,7 @@ const SECTIONS = {
     form: o => {
       touch(o, 'skills'); const sk = [1, 2, 3, 4].map(i => { const t = h('input', { type: 'number', value: o.skills?.[i - 1] ?? 0, onchange: () => edit('Навык', () => { o.skills ??= [0, 0, 0, 0]; o.skills[i - 1] = Math.round(+t.value); }) }); return field(text('cl.skill.' + i), t); });
       return [text2('pol.trait.' + o.key, 'Название'), group('Откуда берётся', grid(pickOne(o, 'on', 'За что получают', Core.MOMENTS.map(k => [k, RU.moment[k]]), { none: 'с рождения' }), num(o, 'chance', Core.NUM.trait.chance, 0), pickMany(o, 'bars', 'Не бывает вместе с', 'trait', { optional: true }))),
-        group('Навыки', grid(sk)), group('В характере', grid(nums(o, 'trait', ['boldness', 'authority', 'relations'], { boldness: 0, authority: 0, relations: 0 }))), group('Когда человек у власти', effects(o, 'effects', 'effect', 'cl.eff.')), group('Когда он ведёт войско', effects(o, 'war', 'war', 'cl.war.'))];
+        group('Навыки', grid(sk)), group('В характере', grid(nums(o, 'trait', ['boldness', 'authority', 'relations'], { boldness: 0, authority: 0, relations: 0 }))), group('Когда человек у власти', effects(o, 'effects', 'effect', 'cl.eff.')), group('Когда он ведёт войско', effects(o, 'war', 'war', 'cl.war.')), gift(o)];
     } }) },
   names: { g: 'Политика', t: 'Имена', when: d => d.politics?.names, kind: 'culture', noRename: true, list: () => Object.entries(P().names).map(([id, o]) => ({ id, o })), obj: () => P().names, sub: o => 'имён ' + (o.ru || []).length, fresh: () => ({ en: [], ru: [] }), askList: () => R().traditions.flatMap(t => t.cultures).filter(c => !P().names[c]),
     form: o => { const area = (l, t) => { touch(o, l); const a = h('textarea', { rows: 16, value: (o[l] || []).join('\n'), onchange: () => edit('Имена', () => { o[l] = a.value.split('\n').map(x => x.trim()).filter(Boolean); }) }); return field(t, a); }; return [hint('По одному имени в строке. Имя в одной и той же строке — один человек на двух языках.'), h('div', { className: 'two' }, area('ru', 'По-русски'), area('en', 'По-английски'))]; } },

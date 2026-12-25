@@ -22,6 +22,7 @@ add_library(imperium_game STATIC
     campaign/campaign_naval.cpp
     campaign/campaign_schism.cpp
     campaign/campaign_generations.cpp
+    campaign/campaign_gifts.cpp
     campaign/campaign_assault.cpp
     campaign/campaign_diplomacy.cpp
     campaign/campaign_io.cpp

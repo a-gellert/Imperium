@@ -396,6 +396,30 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 t.authority = num(o, "authority", 0);
                 t.relations = num(o, "relations", 0);
                 t.boldness = num(o, "boldness", 0);
+                if (o.contains("gift")) {
+                    const Json& gj = o["gift"];
+                    PolGift& g = t.gift;
+                    g.given = true;
+                    struct Field { const char* name; std::int32_t* value; std::int64_t lo, hi; };
+                    const Field fields[] = {
+                        {"chance", &g.chance, 0, 1000},       {"small", &g.small, 0, 1000},        {"oldest", &g.oldest, 16, 100},     {"will", &g.will, 0, 100},
+                        {"dread", &g.dread, 0, 100},          {"price_pct", &g.price_pct, 10, 100}, {"mercy", &g.mercy, 0, 65},        {"weary", &g.weary, 1, 100},
+                        {"fear_pct", &g.fear_pct, 0, 300},    {"vassal", &g.vassal, 0, 90},        {"legacy", &g.legacy, 0, 100},      {"attack_pct", &g.attack_pct, 20, 300},
+                        {"war_pct", &g.war_pct, 20, 300},     {"army_pct", &g.army_pct, 20, 300},  {"wars", &g.wars, 0, 20},           {"relation", &g.relation, -100, 200},
+                        {"exhaustion", &g.exhaustion, 0, 20}, {"truce", &g.truce, 0, 100},         {"empire", &g.empire, 0, 100},      {"walls", &g.walls, 0, 10},
+                        {"guard", &g.guard, 0, 20},           {"purse", &g.purse, 0, 1000},        {"surrender", &g.surrender, 0, 5},  {"spoils", &g.spoils, 0, 100},
+                        {"levy", &g.levy, 0, 5},              {"unity", &g.unity, 0, 100},         {"intrigue", &g.intrigue, 0, 100},  {"bribe", &g.bribe, 0, 100},
+                    };
+                    const std::string where = "/politics/traits/" + std::to_string(i) + "/gift";
+                    if (!gj.is_object() || !t.on.empty()) return err(where, "expected_object", t.key);
+                    std::int64_t v = 0;
+                    for (const Field& f : fields) {
+                        if (!gj.contains(f.name)) continue;
+                        if (!read_int(gj, f.name, f.lo, f.hi, v)) return err(where + "/" + f.name, "out_of_range", std::to_string(f.lo) + ".." + std::to_string(f.hi));
+                        *f.value = static_cast<std::int32_t>(v);
+                    }
+                    g.style = gj["style"].is_string() ? gj["style"].as_string() : "";
+                }
                 pol.traits.push_back(std::move(t));
             }
             if (pj.contains("leaders")) {
@@ -664,6 +688,11 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 if (rj.contains("years")) {
                     if (!read_int(rj, "years", 16, 90, n)) return err(ptr + "/ruler/years", "out_of_range", "16..90");
                     c.start_ruler_years = static_cast<std::int32_t>(n);
+                }
+                if (rj.contains("gift")) {
+                    c.start_ruler_gift = rj["gift"].as_string();
+                    const PolTrait* t = impl->politics.trait(c.start_ruler_gift);
+                    if (!t || !t->gift.given) return err(ptr + "/ruler/gift", "unknown_trait", c.start_ruler_gift);
                 }
                 if (rj["skills"].size() != c.start_ruler_skills.size()) return err(ptr + "/ruler/skills", "out_of_range", "4");
                 for (std::size_t k = 0; k < c.start_ruler_skills.size(); ++k) {
@@ -958,6 +987,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             *f.value = static_cast<std::int32_t>(v);
         }
         d.joint_sieges = dj["joint_sieges"].as_bool(false);
+        d.distant_calm = dj["distant_calm"].as_bool(false);
         for (const auto& [name, value] : {std::pair<const char*, std::uint32_t*>{"pact_seasons", &d.pact_seasons}, {"guarantee_seasons", &d.guarantee_seasons},
                                           {"passage_seasons", &d.passage_seasons}, {"leader_from", &d.leader_from}}) {
             if (!dj.contains(name)) continue;
@@ -1174,7 +1204,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         ch.enabled = true;
         auto read = [&](const Json& o, const std::string& ptr) -> std::string {
             for (const auto& [name, value] : {std::pair<const char*, std::int32_t*>{"home", &ch.home}, {"lot", &ch.lot}, {"ruler", &ch.ruler}, {"settled", &ch.settled},
-                                              {"rise_cities", &ch.rise_cities}, {"minor_ambition", &ch.minor_ambition}}) {
+                                              {"rise_cities", &ch.rise_cities}, {"minor_ambition", &ch.minor_ambition}, {"drive", &ch.drive}}) {
                 if (!o.contains(name)) continue;
                 std::int64_t v = 0;
                 if (!read_int(o, name, 0, 1000, v)) return ptr + "/" + name;
@@ -1197,6 +1227,12 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         bool known = c.ai_style.empty();
         for (const CampaignAiStyle& st : impl->ai_styles) known = known || st.key == c.ai_style;
         if (!known) return err("/countries/" + std::to_string(c.id - 1) + "/ai_style", "unknown_ai_style", c.ai_style);
+    }
+    for (std::size_t i = 0; i < impl->politics.traits.size(); ++i) {
+        const std::string& style = impl->politics.traits[i].gift.style;
+        bool known = style.empty() || impl->ai_styles.empty();
+        for (const CampaignAiStyle& st : impl->ai_styles) known = known || st.key == style;
+        if (!known) return err("/politics/traits/" + std::to_string(i) + "/gift/style", "unknown_ai_style", style);
     }
 
     // --- wars: "wars" array (multi-country) or legacy single "war" object ---
@@ -1336,7 +1372,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             {"city", &g.city},       {"capital", &g.capital},           {"annexed_city", &g.annexed_city},
             {"annexed_capital", &g.annexed_capital}, {"great_work", &g.great_work},
             {"flourishing_max", &g.flourishing_max}, {"flourishing_from", &g.flourishing_from},
-            {"conquest", &g.conquest}, {"conquest_max", &g.conquest_max},
+            {"conquest", &g.conquest}, {"conquest_max", &g.conquest_max}, {"great_works_max", &g.great_works_max},
         };
         for (const auto& [name, value] : fields) {
             std::int64_t v = 0;

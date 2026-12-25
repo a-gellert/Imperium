@@ -52,9 +52,11 @@ bool Campaign::Impl::borders(u32 a, u32 b) const {
 // A conquest frightens the victim and everybody next to the conqueror or the victim; the rest half as much.
 void Campaign::Impl::spread_fear(u32 aggressor, u32 victim, std::int32_t points) {
     if (!diplomacy.enabled || points <= 0) return;
+    if (const PolGift* g = gift_of(aggressor)) points = points * g->fear_pct / 100;
     for (const CampaignCountryState& c : countries) {
         if (c.id == aggressor || c.eliminated || allied(c.id, aggressor)) continue;
         const bool near = c.id == victim || borders(c.id, aggressor) || borders(c.id, victim);
+        if (!near && diplomacy.distant_calm) continue;  // on a map of the world the news does not get that far
         change_fear(c.id, aggressor, near ? points : points / 2);
     }
 }
@@ -102,6 +104,12 @@ bool Campaign::Impl::pact_active(u32 a, u32 b) const {
         if (p.a == std::min(a, b) && p.b == std::max(a, b) && season < p.until_season) return true;
     }
     return false;
+}
+
+// Is the war fought at all? Allies at the other end of the world only sent a letter.
+bool Campaign::Impl::real_war(const CampaignWarState& w) const {
+    if (!diplomacy.distant_calm || w.score != 0) return true;
+    return borders(w.a, w.b);
 }
 
 // Land taken by a country or by those who fight under it.
@@ -243,7 +251,7 @@ void Campaign::Impl::run_diplomacy_season() {
                 if (fear(a, g) < diplomacy.coalition_from + 10) change_fear(a, g, diplomacy.giant_step + (g == leader ? diplomacy.leader_step : 0));
                 continue;
             }
-            if (g == leader && a != g && !countries[who].eliminated && !countries[who].minor && !allied(a, g)) {
+            if (g == leader && a != g && !countries[who].eliminated && !countries[who].minor && !allied(a, g) && (!diplomacy.distant_calm || borders(a, g))) {
                 if (fear(a, g) < diplomacy.coalition_from + 10) change_fear(a, g, diplomacy.leader_step);
                 continue;
             }
@@ -373,7 +381,9 @@ Status Campaign::Impl::exec_diplomacy(u32 actor, CampaignPendingOrder::Kind kind
         case Kind::ProposePact: {
             if (pact_active(actor, other)) return derr(ErrorCode::InvalidArgument, "enemy", "pact_exists", std::to_string(other));
             if (allied(actor, other)) return derr(ErrorCode::InvalidArgument, "enemy", "already_allied", std::to_string(other));
-            if (rel < diplomacy.pact_relation || o.coalition == actor || c.coalition == other || fear(other, actor) >= diplomacy.coalition_from) {
+            const PolGift* his = gift_of(other);
+            if (rel < diplomacy.pact_relation || o.coalition == actor || c.coalition == other || fear(other, actor) >= diplomacy.coalition_from ||
+                (his && his->wars > 0 && other != player_country)) {  // a genius of war promises peace to nobody
                 return derr(ErrorCode::InsufficientResource, "enemy", "pact_refused", std::to_string(diplomacy.pact_relation));
             }
             if (Status st = spend(diplomacy.pact_influence); !st.ok()) return st;
@@ -397,9 +407,11 @@ Status Campaign::Impl::exec_diplomacy(u32 actor, CampaignPendingOrder::Kind kind
         case Kind::OfferVassal: {
             if (count_cities(other) > diplomacy.vassal_cities) return derr(ErrorCode::InvalidArgument, "enemy", "vassal_too_big", std::to_string(diplomacy.vassal_cities));
             // A free people bows only to a friend who is far stronger. The player's country is never signed away.
-            if (other == player_country || !style_of(other) || rel < diplomacy.vassal_relation || o.coalition == actor || allied(actor, other) ||
-                country_strength(actor) * 100 < country_strength(other) * diplomacy.vassal_ratio) {
-                return derr(ErrorCode::InsufficientResource, "enemy", "vassal_refused", std::to_string(diplomacy.vassal_relation));
+            const PolGift* gift = gift_of(actor);
+            const std::int32_t easier = gift ? gift->vassal : 0, wanted = diplomacy.vassal_relation - easier;
+            if (other == player_country || !style_of(other) || rel < wanted || o.coalition == actor || allied(actor, other) ||
+                country_strength(actor) * 10000 < country_strength(other) * diplomacy.vassal_ratio * (100 - easier)) {
+                return derr(ErrorCode::InsufficientResource, "enemy", "vassal_refused", std::to_string(wanted));
             }
             if (Status st = spend(diplomacy.vassal_influence); !st.ok()) return st;
             make_vassal(actor, other);

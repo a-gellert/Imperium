@@ -406,7 +406,11 @@ local function draw_info(S, cv, win, c)
 		y = y - 21
 		local about = politics_ui.army.trait_names(ruler)
 		if (c.ruler_fame or 0) ~= 0 then about = about .. " · " .. F("cl.diplo.fame", "%s to relations", (c.ruler_fame > 0 and "+" or "") .. c.ruler_fame) end
-		text(win, x + 28, y, w - 28, about, { color = theme.ink_soft, scale = 0.86 })
+		local gifted = false
+		for _, key in ipairs(politics_ui.army.traits(ruler)) do
+			gifted = gifted or politics_ui.army.trait_data(api.scenario_info(S, cv).politics, key).gift ~= nil
+		end
+		text(win, x + 28, y, w - 28, about, { color = gifted and theme.red_dark or theme.ink_soft, scale = 0.86 })
 		y = y - 25
 	end
 	local wars = partners(cv, c.id, cv.wars, "a", "b", true)

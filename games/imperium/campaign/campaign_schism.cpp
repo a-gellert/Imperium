@@ -197,12 +197,17 @@ void Campaign::Impl::contested_succession(CampaignCountryState& c) {
     const PolSchism& rules = politics.schism;
     if (rules.cities <= 0 || season < 4 || c.concord >= rules.concord || count_cities(c.id) < rules.cities || c.houses.size() < 2) return;
     Rng rng = Rng::derive(seed, RngTask::Ai, season, kSchismStream + c.id);
-    if (rng.bounded(100) >= static_cast<u32>(rules.chance)) return;
+    // An empire that one man put together rarely outlives him.
+    if (rng.bounded(100) >= static_cast<u32>(rules.chance + (count_cities(c.id) >= 24 ? 25 : 0))) return;
     u32 rival = c.ruling_house == 0 ? 1 : 0;
     for (std::size_t h = 0; h < c.houses.size(); ++h) {
         if (h != c.ruling_house && c.houses[h].influence - c.houses[h].favour > c.houses[rival].influence - c.houses[rival].favour) rival = static_cast<u32>(h);
     }
-    if (break_away(c.id, rival) > 0) c.concord = std::max(0, c.concord - 10);
+    // The wider the realm, the more generals want a crown of their own.
+    for (std::int32_t parts = 1 + (count_cities(c.id) >= 24 ? 1 : 0) + (count_cities(c.id) >= 40 ? 1 : 0); parts > 0; --parts) {
+        if (break_away(c.id, rival) == 0) break;
+        c.concord = std::max(0, c.concord - 10);
+    }
 }
 
 }  // namespace sim::imperium

@@ -27,6 +27,7 @@ local war_ui = require("lua.screens.war")
 local army_ui = require("lua.screens.army")
 local living = require("lua.screens.living_map")
 local fog = require("lua.screens.fog")
+local disband_ui = require("lua.screens.disband")
 local breakdown = require("lua.screens.breakdown")
 local tips = require("lua.ui.tips")
 
@@ -1561,10 +1562,12 @@ local function army_panel(S, cv, P)
 	section(P, y, T("cl.sec.regiments", "Regiments"))
 	y = y - 26
 	local most = (own and #(c.houses or {}) > 0 and 8 or 10) - (before ~= y + 26 and 3 or 0)
-	local shown = #(a.regiments or {}) > most and most - 1 or most
-	for i, r in ipairs(a.regiments or {}) do
+	local ranks = {}  -- a regiment without men is only a name in the core
+	for _, r in ipairs(a.regiments or {}) do if (r.men or 0) > 0 then ranks[#ranks + 1] = r end end
+	local shown = #ranks > most and most - 1 or most
+	for i, r in ipairs(ranks) do
 		if i > shown then
-			kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 16, text = F("cl.army.more", "... and %d more", #a.regiments - shown), color = theme.ink_soft })
+			kit.text({ parent = P, x = LEFT, y = y, w = PW - 40, h = 16, text = F("cl.army.more", "... and %d more", #ranks - shown), color = theme.ink_soft })
 			y = y - 23
 			break
 		end
@@ -1609,6 +1612,15 @@ local function army_panel(S, cv, P)
 				M.set_order(S, a, {}, a.siege)
 			end })
 		y = y - 40
+		kit.button({ id = "disband", parent = P, x = BX1, y = y, w = HALF, h = 32, icon = "recruits", text = T("cl.btn.disband", "Disband"),
+			enabled = can and disband_ui.at_home(cv, a), on_click = function() disband_ui.open(S, a.id) end })
+		kit.button({ parent = P, x = BX2, y = y, w = HALF, h = 32, text = T("cl.btn.to_city", "To the city"), style = "dark",
+			on_click = function()
+				S.sel_army = nil
+				S.sel_prov = a.province
+				M.refresh(S)
+			end })
+		return y - 14
 	end
 	kit.button({ parent = P, x = PX + PW / 2, y = y, w = PW - 36, h = 32, text = T("cl.btn.to_province", "Open the province"), style = "dark",
 		on_click = function()
@@ -2391,6 +2403,7 @@ realm_ui.init(helpers)
 diplomacy_ui.init(helpers)
 army_ui.init(helpers, realm_ui)
 war_ui.init(helpers)
+disband_ui.init(helpers)
 politics_ui.army = army_ui
 
 local function modal_button(win, x, y, w, text, style, on_click, icon, enabled, id)
@@ -2407,6 +2420,7 @@ function M.open_report(S, before)
 	local lines = chronicle.season_lines(cv, {
 		house = function(i) return politics_ui.house_name(S, cv, me, i) end,
 		person = function(h, n) return politics_ui.person_name(S, cv, me, h, n) end,
+		stranger = function(c, h, n) return politics_ui.person_name(S, cv, c, h, n) end,
 		law = laws_ui.title, news = fog.news(S.map_cv),
 	})
 	local win = modal(S, 640, 520, (cv.year or 0) < 0 and fmt.date(cv) .. ", " .. F("cl.top.turn_on", "turn %d", cv.season) or (cv.year or 0) > 0 and F("cl.report.title_year", "%s %d BC, turn %d", fmt.season(cv.season_name), cv.year, cv.season)
@@ -2476,7 +2490,8 @@ function M.open_goal(S)
 				g.battle or 0, g.city or 0, g.capital or 0, g.annexed_city or 0, g.annexed_capital or 0) }
 		end
 		if g and (g.conquest or 0) > 0 then
-			rows[#rows + 1] = { "fort", F("cl.goal.conquest", "Every 4th turn: %d more for each city above those you started with (up to %d).", g.conquest, g.conquest_max or 0) }
+			rows[#rows + 1] = { "fort", F("cl.goal.conquest", "Every 4th turn: %d more for each city above those you started with (up to %d).", g.conquest, g.conquest_max or 0)
+				.. ((g.great_works_max or 0) > 0 and " " .. F("cl.goal.works", "Buildings of level III bring glory while you have no more than %d of them.", g.great_works_max) or "") }
 		end
 		local need, turns = fmt.early_win(vic.glory, n)
 		rows[#rows + 1] = { "capital", F("cl.goal.early", "Or win early: hold %d of the %d regional capitals for %d turns in a row.", need, n, turns) }

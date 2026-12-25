@@ -186,6 +186,10 @@ $flags.living = @("--size=1280x720", "--seed=111")
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
 $runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;$toMenu;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
 
+# A regiment is sent home; the order lives through Menu and Continue and is carried out at the end of the turn.
+$runs.disband = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.6;click:97,529;wait:0.8;click:457,371;wait:0.5;shot:13c_disband;click:490,509;wait:0.8;$toMenu;click:$menuFirst;wait:1.5;key:Tab;wait:0.6;click:97,506;wait:0.8;shot:13d_going_home;" +
+    "key:Escape;wait:0.4;click:$endSeason;wait:4"
+
 # 30-province Italy: all 60 seasons.
 $runs.full = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:14_slice_finished"
 
@@ -331,6 +335,8 @@ if (-not (Check-Parity $logs.slice 'SMOKE:CAMPAIGN_CHECKSUM=(\S+)' "--scenario i
 Expect $logs.slice 'SMOKE:ORDER recruit' 1 "RECRUIT ORDER"
 Expect $logs.slice 'SMOKE:CONTINUE season=2' 1 "CONTINUE FROM SAVE"
 Expect $logs.leaders 'SMOKE:ORDER appoint ok' 1 "RULER LEADS"
+Expect $logs.disband 'SMOKE:ORDER disband ok' 1 "A REGIMENT SENT HOME"
+Expect $logs.disband 'SMOKE:DISBAND 3' 2 "THE ORDER AFTER A CONTINUE"
 Expect $logs.leaders 'SMOKE:ORDER recruit' 1 "RECRUIT IN A PORT"
 if (-not (Check-Parity $logs.full 'SMOKE:CAMPAIGN_FINAL_CHECKSUM=(\S+)' "--scenario italy_slice --seasons 60" "SLICE FULL")) { $failed = $true }
 foreach ($order in 'set_tax', 'set_reform', 'hold_rite', 'build') { Expect $logs.realm "SMOKE:ORDER $order ok" 1 "REALM ORDER $order" }

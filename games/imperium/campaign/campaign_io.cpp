@@ -964,6 +964,9 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 case CampaignPendingOrder::Kind::Disinherit:
                     valid = s.politics.generations.enabled && d.province == 0 && d.enemy == 0 && d.number > 0 && d.text.empty() && !d.cede;
                     break;
+                case CampaignPendingOrder::Kind::Disband:
+                    valid = d.province == 0 && d.enemy == 0 && d.number > 0 && d.text.empty() && !d.cede;
+                    break;
                 case CampaignPendingOrder::Kind::TeachHeir:
                     valid = s.politics.generations.enabled && d.province == 0 && d.enemy == 0 && d.number > 0 && skill_from(d.text) >= 0 && !d.cede;
                     break;

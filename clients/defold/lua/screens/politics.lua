@@ -5,6 +5,7 @@
 local kit = require("lua.ui.kit")
 local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
+local tips = require("lua.ui.tips")
 local l10n = require("lua.l10n")
 
 local M = {}
@@ -254,8 +255,16 @@ function traits_card(pol, p, win, x, y, w)
 		if t.effects and next(t.effects) then parts[#parts + 1] = F("cl.trait.state", "in power: %s", ui.effects_text(t.effects)) end
 		if p.office == "ruler" and (t.authority or 0) ~= 0 then parts[#parts + 1] = F("cl.trait.authority", "authority %s", signed(t.authority)) end
 		ui.text(win, x, y, w, T("pol.trait." .. key, key), { scale = 0.94, color = theme.gold_soft })
-		ui.text(win, x, y - 9, w, table.concat(parts, " · "), { color = theme.ink_soft, scale = 0.8, wrap = true, h = 30 })
-		y = y - 54
+		if t.gift then -- a gift is told in words, its long list of numbers waits under the cursor
+			ui.text(win, x, y - 9, w, T("pol.trait." .. key .. ".text", ""), { color = theme.ink_soft, scale = 0.8, wrap = true, h = 48 })
+			tips.area({ parent = win, x = x + w / 2, y = y - 24, w = w, h = 64, group = "modal" }, function()
+				return { title = T("pol.trait." .. key, key), note = table.concat(parts, " · ") }
+			end)
+			y = y - 70
+		else
+			ui.text(win, x, y - 9, w, table.concat(parts, " · "), { color = theme.ink_soft, scale = 0.8, wrap = true, h = 30 })
+			y = y - 54
+		end
 	end
 	return y
 end

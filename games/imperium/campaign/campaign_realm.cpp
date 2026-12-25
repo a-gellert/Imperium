@@ -613,6 +613,15 @@ Status Campaign::Impl::exec_realm_build(u32 actor, u32 province_id, const std::s
     return Status::success();
 }
 
+std::int32_t Campaign::Impl::great_works(u32 country_id) const {
+    std::int32_t n = 0;
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner != country_id) continue;
+        for (const auto& [key, level] : p.levels) n += level >= 3 ? 1 : 0;
+    }
+    return n;
+}
+
 void Campaign::Impl::finish_realm_building(CampaignProvinceState& p, const std::string& building) {
     const std::int32_t level = building_level(p, building) + 1;
     if (level == 1) {
@@ -623,7 +632,7 @@ void Campaign::Impl::finish_realm_building(CampaignProvinceState& p, const std::
     p.build_cost_milli = 0;
     if (building == "walls") p.has_walls = true;
     refresh_defence(p);
-    if (level >= 3) award_glory(p.owner, glory.great_work, "great_work", p.id);
+    if (level >= 3 && (glory.great_works_max == 0 || great_works(p.owner) <= glory.great_works_max)) award_glory(p.owner, glory.great_work, "great_work", p.id);
     add_house_log(p.owner, "build_done:" + p.key + ":" + building + ":" + std::to_string(level));
 }
 

@@ -310,7 +310,7 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
     } else if (env.kind == "appoint" || env.kind == "grant_privilege" || env.kind == "revoke_privilege" || env.kind == "back_house" ||
                env.kind == "hold_games" || env.kind == "marriage" || env.kind == "propose_law" || env.kind == "persuade" || env.kind == "take_loan" ||
                env.kind == "repay_loan" || env.kind == "repudiate_loan" || env.kind == "build_ships" || env.kind == "scrap_ships" || env.kind == "fleet_task" ||
-               env.kind == "name_heir" || env.kind == "disinherit" || env.kind == "teach_heir") {
+               env.kind == "name_heir" || env.kind == "disinherit" || env.kind == "teach_heir" || env.kind == "disband") {
         if (ctx.phase != SessionPhase::Planning) return Status::err(wrong_phase());
         auto number = [&](const char* field, std::uint32_t& out) {
             const std::string* p = payload_of(field);
@@ -329,6 +329,9 @@ Status apply_campaign_command(const CommandEnvelope& env, CampaignCommandContext
         } else if (env.kind == "name_heir" || env.kind == "disinherit") {
             if (!number("person", id)) return missing("person");
             st = env.kind == "name_heir" ? ctx.campaign.name_heir(id) : ctx.campaign.disinherit(id);
+        } else if (env.kind == "disband") {
+            if (!number("regiment", id)) return missing("regiment");
+            st = ctx.campaign.disband_regiment(id);
         } else if (env.kind == "teach_heir") {
             const std::string* skill = payload_of("skill");
             if (!number("person", id)) return missing("person");

@@ -3,6 +3,7 @@
 // pays the same prices as the player. Countries without a style keep the stage-4/5 behaviour.
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdint>
 #include <limits>
 #include <set>
@@ -116,6 +117,26 @@ CampaignAiStyle Campaign::Impl::tempered(const CampaignAiStyle& style, u32 count
             out.embassies = true;
             if (will < 70) out.careful = true;
         }
+        if (will >= 55) {
+            out.peace_exhaustion += characters.drive / 2;
+            out.war_exhaustion_limit += characters.drive / 4;
+        }
+        if (const PolGift* g = gift_of(country_id)) {
+            out.attack_ratio = out.attack_ratio * g->attack_pct / 100;
+            out.war_ratio = out.war_ratio * g->war_pct / 100;
+            out.regiments_per_province = out.regiments_per_province * g->army_pct / 100;
+            out.max_wars += g->wars;
+            out.war_relation += g->relation;
+            out.peace_exhaustion += g->exhaustion;
+            out.war_exhaustion_limit += g->exhaustion;
+            out.careful = false;
+            if (g->wars > 0) {
+                // He wants the land itself, and now, and signs nothing that would tie his hands.
+                out.claims = out.vassals = out.embassies = false;
+                out.alliances = out.pacts = 0;
+                out.capital_value += 40;
+            }
+        }
         return out;
     }
     foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, 0, country_id);
@@ -131,6 +152,7 @@ CampaignAiStyle Campaign::Impl::tempered(const CampaignAiStyle& style, u32 count
 std::int32_t Campaign::Impl::ambition(u32 country_id) const {
     const CampaignPerson* r = politics.enabled ? reigning(country_id) : nullptr;
     if (!r) return 40;
+    if (const PolGift* g = gift_of(country_id)) return g->will;
     std::int32_t v = 33 + 5 * (skill(*r, kCommand) - 3);
     for (const PolTrait* t : traits_of(*r)) v += 3 * t->boldness;
     foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, 0, kAmbitionStream + r->id);
@@ -172,6 +194,7 @@ void Campaign::Impl::choose_character(CampaignCountryState& c) {
             at -= weights[i];
         }
     }
+    if (const PolGift* g = gift_of(c.id); g && !g->style.empty()) chosen = g->style;
     if (c.character_known && chosen != c.ai_style) add_log("character:" + c.key + ":" + chosen);
     c.character_known = true;
     c.ai_style = chosen;
@@ -509,6 +532,7 @@ PeaceMood Campaign::Impl::peace_mood(u32 loser, u32 winner) const {
     const i64 own = country_strength(loser), other = country_strength(winner);
     if (own >= other) m.strength = -10;
     else if (own * 2 < other) m.strength = diplomacy.broken_army;
+    if (const PolGift* g = gift_of(winner)) m.dread = g->dread;
     return m;
 }
 
@@ -538,11 +562,18 @@ std::vector<u32> Campaign::Impl::peace_demands(u32 winner, u32 loser) const {
         return x->id < y->id;
     });
     const bool total_defeat = owned > 0 && static_cast<int>(held.size()) == owned;
-    const std::int32_t limit = total_defeat ? 100 : peace_limit(loser, winner);
+    std::int32_t limit = total_defeat ? 100 : peace_limit(loser, winner);
+    // Whoever sits in a city for years keeps it, whatever the tally of battles says.
+    if (characters.enabled && characters.drive > 0 && loser != player_country && !held.empty() && winner != player_country) {
+        const CampaignWarState* w = find_war(loser, winner);
+        const PolGift* gift = gift_of(winner);
+        if (gift && gift->wars > 0) limit = std::max(limit, 60);
+        else if (w && season - w->started_season >= 4) limit = std::max(limit, city_price(winner, held.back()->id));
+    }
     std::vector<u32> out;
     std::int32_t cost = 0;
     for (const CampaignProvinceState* p : held) {
-        const std::int32_t price = p->id == capital ? 40 : claim_cost_against(winner, p->id);
+        const std::int32_t price = city_price(winner, p->id);
         if (cost + price > limit) continue;
         cost += price;
         out.push_back(p->id);
@@ -577,21 +608,49 @@ void Campaign::Impl::run_ai_peace() {
         }
         const u32 duration = season - w.started_season;
         auto tired = [&](u32 id, const CampaignAiStyle* s) { return s && country(id).war_exhaustion >= s->peace_exhaustion; };
-        const u32 winner = w.score >= 0 ? a : b;
+        u32 winner = w.score >= 0 ? a : b;
+        if (characters.enabled && characters.drive > 0) {
+            // Cities in hand weigh more than a lost skirmish.
+            std::int32_t of_a = 0, of_b = 0;
+            for (const CampaignProvinceState& p : provinces) {
+                of_a += p.owner == b && holds(a, p);
+                of_b += p.owner == a && holds(b, p);
+            }
+            if (of_a != of_b && std::abs(w.score) < 30) winner = of_a > of_b ? a : b;
+        }
         const u32 loser = winner == a ? b : a;
         const CampaignAiStyle* ws = winner == a ? sa : sb;
-        const std::vector<u32> demands = ws && w.score != 0 ? peace_demands(winner, loser) : std::vector<u32>{};
+        std::vector<u32> demands = ws && (w.score != 0 || characters.drive > 0) ? peace_demands(winner, loser) : std::vector<u32>{};
         const bool has_capital = std::find(demands.begin(), demands.end(), country(loser).original_capital) != demands.end();
         const bool lost = diplomacy.enabled && (loser == a ? sa : sb) && (loser == a ? sa : sb)->wits && losing_war(loser, winner);
-        const bool settle = !demands.empty() && (has_capital || demands.size() >= 2 || duration >= 6 || tired(winner, ws));
+        const PolGift* genius = gift_of(winner);
+        const std::int32_t drive = characters.enabled ? characters.drive : 0;
+        // A conqueror is not bought off with a border town: he wants all of it, or as much as eight seasons bring.
+        const bool greedy = genius && genius->wars > 0;
+        const bool all = static_cast<std::int32_t>(demands.size()) == count_cities(loser);
+        // The capital is his and the army is broken: the whole realm bows to the new master.
+        // The player is never handed over like that and may go on fighting.
+        const bool bows = genius && genius->empire > 0 && loser != player_country && has_capital &&
+                          country_strength(loser) * 100 <= country_strength(winner) * genius->empire;
+        if (bows) {
+            bool more = false;
+            for (const CampaignProvinceState& p : provinces) {
+                if (p.owner != loser || (p.controller != loser && p.controller != winner)) continue;
+                if (std::find(demands.begin(), demands.end(), p.id) != demands.end()) continue;
+                demands.push_back(p.id);
+                more = true;
+            }
+            if (more) add_log("bows:" + country(loser).key + ":" + country(winner).key);
+        }
+        const bool settle = bows || (!demands.empty() && (greedy ? all || demands.size() >= 6 || duration >= 8 || (duration >= 4 && tired(winner, ws)) : has_capital || demands.size() >= (drive > 0 ? 3U : 2U) || duration >= static_cast<u32>(6 + drive) || tired(winner, ws)));
         // One vassal is worth more than a pile of burnt cities to some rulers.
-        if (ws && ws->vassals && w.score != 0 && duration >= 2 && can_subjugate(winner, loser)) {
+        if (ws && ws->vassals && !(genius && genius->wars > 0) && w.score != 0 && duration >= 2 && can_subjugate(winner, loser)) {
             make_vassal(winner, loser);
             continue;
         }
         if (sa && sb) {
             // Whoever sees that the war is lost offers gold early; a victor with another war to fight takes it.
-            const bool pays = diplomacy.enabled && demands.empty() && w.score != 0 &&
+            const bool pays = diplomacy.enabled && !(greedy && duration < 10) && demands.empty() && w.score != 0 &&
                               ((duration >= 4 && tired(winner, ws)) || (lost && duration >= 2 && (tired(winner, ws) || enemies_of(winner).size() >= 2 || duration >= 6))) &&
                               peace_limit(loser, winner) >= diplomacy.peace_gold_cost && peace_gold(loser) > 0;
             if (settle) conclude_peace(winner, loser, demands);
@@ -600,7 +659,7 @@ void Campaign::Impl::run_ai_peace() {
                 (void)ledger.post(strategy::Currency::Gold, country(loser).gold_account, country(winner).gold_account, gold, "contribution", season);
                 add_log("peace_gold:" + country(winner).key + ":" + country(loser).key + ":" + std::to_string(gold / 1000));
                 end_war(winner, loser);
-            } else if (duration >= 4 && tired(a, sa) && tired(b, sb)) conclude_peace(winner, loser, {});
+            } else if (duration >= 4 && (demands.empty() || drive == 0) && tired(a, sa) && tired(b, sb)) conclude_peace(winner, loser, {});
             continue;
         }
         // A war with the player: the demand is announced and enforced only if it still stands
@@ -628,7 +687,11 @@ void Campaign::Impl::run_ai_peace() {
 
 void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll) {
     const CampaignCountryState& c = country(cid);
-    const std::vector<u32> foes = enemies_of(cid);
+    std::vector<u32> foes = enemies_of(cid);
+    if (diplomacy.distant_calm) {
+        // A war on paper with somebody's faraway ally ties no hands.
+        foes.erase(std::remove_if(foes.begin(), foes.end(), [&](u32 e) { const CampaignWarState* w = find_war(cid, e); return w && !real_war(*w); }), foes.end());
+    }
     if (c.overlord != 0 || regency(cid) || (c.minor && (!characters.enabled || ambition(cid) < characters.minor_ambition))) return;
     if (foes.size() < 2 && c.war_exhaustion <= 5 && !c.crisis && ai_coalition_war(cid)) return;
     const bool busy = static_cast<int>(foes.size()) >= style.max_wars;  // still has a hand free for a small state
@@ -636,7 +699,8 @@ void Campaign::Impl::run_ai_war(u32 cid, const CampaignAiStyle& style, u32 roll)
     if (c.crisis || season < 3 || season + 3 > seasons_total) return;
 
     i64 own = country_strength(cid);
-    if (!foes.empty()) own = own * 6 / 10;
+    const PolGift* gift = gift_of(cid);
+    if (!foes.empty() && !(gift && gift->wars > 0)) own = own * 6 / 10;
     u32 target = 0;
     i64 best = std::numeric_limits<i64>::min();
     for (const CampaignCountryState& e : countries) {
@@ -765,6 +829,7 @@ void Campaign::Impl::run_ai_diplomacy(u32 cid, const CampaignAiStyle& style) {
 
 void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
     CampaignCountryState& c = country(cid);
+    run_ai_disband(cid);
     if (c.crisis) return;
     const i64 reserve = static_cast<i64>(style.gold_reserve) * 1000;
     auto gold = [&]() { return ledger.balance(c.gold_account); };
@@ -919,9 +984,13 @@ void Campaign::Impl::run_ai_policy() {
         foundation::Rng rng = foundation::Rng::derive(seed, foundation::RngTask::Ai, season, 1000 + cid);
         if (politics.enabled) run_ai_politics(cid, *style);
         run_ai_vassal(cid);
-        run_ai_war(cid, characters.enabled ? now : tempered(now, cid), rng.bounded(1000));
+        const std::uint32_t roll = rng.bounded(1000);
+        run_ai_war(cid, characters.enabled ? now : tempered(now, cid), roll);
+        // A genius of war opens a second front in the same breath.
+        if (const PolGift* g = gift_of(cid); g && g->wars > 0) run_ai_war(cid, now, roll + 500);
         run_ai_diplomacy(cid, *style);
         run_ai_treaties(cid, *style);
+        run_ai_intrigue(cid, *style);
         if (realm.enabled) run_ai_realm(cid, *style);
         run_ai_fleet(cid, *style);
         run_ai_economy(cid, *style);

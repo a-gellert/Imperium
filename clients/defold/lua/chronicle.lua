@@ -73,7 +73,27 @@ function M.season_lines(cv, opts)
 	for i = start, stop do
 		local p = split(log[i])
 		local kind = p[1]
-		if opts and opts.news and not opts.news(p) then kind = nil end  -- the far side of the world
+		local heard = not (opts and opts.news) or opts.news(p)
+		if kind == "genius" or kind == "great_death" then
+			-- the whole world talks of such men, even where nobody can name their country
+			local who = by_country[p[2]]
+			local war = kind == "great_death" or p[3] == "war_genius"
+			local h, n = p[kind == "genius" and 4 or 3], p[kind == "genius" and 5 or 4]
+			local name = who and names.stranger and names.stranger(who, tonumber(h) or 0, tonumber(n) or 0) or "?"
+			local line
+			if p[2] == my_key then
+				line = fmt.f(kind == "genius" and "cl.chr.genius_ours_" .. p[3] or "cl.chr.great_death_ours", "%s", name)
+			elseif heard then
+				line = fmt.f(kind == "genius" and "cl.chr.genius_" .. p[3] or "cl.chr.great_death", "%s: %s", cname(p[2]), name)
+			elseif war and kind == "genius" then
+				line = fmt.t("cl.chr.genius_far", "Merchants tell of a great conqueror beyond the known lands")
+			end
+			if line then
+				table.insert(lines, 1, { icon = "glory", tone = (p[2] == my_key) == (kind == "genius") and "good" or p[2] == my_key and "bad" or kind == "genius" and war and "bad" or "info", text = line })
+			end
+			kind = nil
+		end
+		if not heard then kind = nil end  -- the far side of the world
 		if kind == "retreat" then
 			our_retreat = army_country[tonumber(p[2])] == me
 			retreat_to = p[3]
@@ -106,6 +126,22 @@ function M.season_lines(cv, opts)
 			add("siege", burnt == ours and "good" or "bad", burnt and fmt.f("cl.chr.sally_won", "%s: the garrison has burnt the siege works", pname(p[4])) or fmt.f("cl.chr.sally_lost", "%s: the sally has failed", pname(p[4])))
 		elseif kind == "sack" then
 			add("gold", p[3] == my_key and "good" or mine_prov(p[2]) and "bad" or "info", fmt.f("cl.chr.sack", "%s plundered %s: %s gold", cname(p[3]), pname(p[2]), tostring(p[4])))
+		elseif kind == "gates" then
+			add("siege", p[3] == my_key and "good" or mine_prov(p[2]) and "bad" or "info", fmt.f("cl.chr.gates", "%s opens its gates to %s without a fight", pname(p[2]), cname(p[3])))
+		elseif kind == "bows" then
+			add("glory", p[3] == my_key and "good" or "info", fmt.f("cl.chr.bows", "%s has lost its capital and bows whole to %s", cname(p[2]), cname(p[3])))
+		elseif kind == "spoils" and p[2] == my_key then
+			add("gold", "good", fmt.f("cl.chr.spoils", "Spoils of %s: %s gold", pname(p[3]), tostring(p[4])))
+		elseif kind == "beaten_join" and p[2] == my_key then
+			add("recruits", "good", fmt.f("cl.chr.beaten_join", "%s gives soldiers to our ruler, regiments: %s", pname(p[3]), tostring(p[4])))
+		elseif kind == "disbanded" and p[2] == my_key then
+			add("recruits", "info", fmt.f("cl.chr.disbanded", "Sent home: %s, %s men", fmt.unit(p[3] .. ":" .. (p[4] or "")), tostring(p[5])))
+		elseif kind == "bribed" then
+			add("gold", p[3] == my_key and "bad" or "info", fmt.f("cl.chr.bribed", "%s has bought %s: its gates were opened from inside for %s gold", cname(p[2]), pname(p[4]), tostring(p[5])))
+		elseif kind == "discord" and p[3] == my_key then
+			add("influence", "bad", fmt.f("cl.chr.discord", "Agents of %s set our houses against each other: concord −12", cname(p[2])))
+		elseif kind == "quarrel" and (p[3] == my_key or p[4] == my_key) then
+			add("influence", "bad", fmt.f("cl.chr.quarrel", "%s has set us and %s at odds", cname(p[2]), cname(p[3] == my_key and p[4] or p[3])))
 		elseif kind == "capture" then
 			local prov, who = p[2], p[3]
 			local tone = who == my_key and "good" or (mine_prov(prov) and "bad" or "info")

@@ -175,8 +175,40 @@ using WarEffects = std::array<std::int32_t, kWarEffectCount>;
 WarEffects& operator+=(WarEffects& a, const WarEffects& b);
 const char* war_effect_name(int index);
 
+// A rare gift that shows only in power (campaign_gifts.cpp). It is a trait like the others, but nobody is born with it.
+struct PolGift {
+    bool given = false;
+    std::int32_t chance = 0;       // per mille, whenever a new man comes to power
+    std::int32_t small = 40;       // % of it in a small state
+    std::int32_t oldest = 40;      // years: later it is too late for great deeds
+    std::string style;             // how the AI rules with it, "" = as before
+    std::int32_t will = 90;        // ambition of the ruler
+    // For everybody, the player included.
+    std::int32_t dread = 0;        // enemies are so much more ready to give up
+    std::int32_t price_pct = 100;  // what a captured city costs in a peace
+    std::int32_t mercy = 0;        // loyalty of conquered cities on top of the usual
+    std::int32_t weary = 2;        // a point of war exhaustion every so many turns
+    std::int32_t fear_pct = 100;   // of the fear his conquests spread
+    std::int32_t vassal = 0;       // small states submit so much more readily
+    std::int32_t truce = 0;        // turns of truce after his wars, 0 = the usual
+    std::int32_t guard = 0;        // regiments and gold that wait for him when his gift is revealed
+    std::int32_t purse = 0;
+    std::int32_t walls = 0;        // more damage to the walls every turn of a real siege
+    std::int32_t empire = 0;       // with its capital taken and its army below this % of his, a realm yields whole
+    std::int32_t surrender = 0;    // enemy cities next to a taken one that open their gates
+    std::int32_t spoils = 0;       // gold for 1000 inhabitants of every city taken
+    std::int32_t levy = 0;         // regiments of the beaten that join him with every city ceded
+    std::int32_t unity = 0;        // % of the discord of a wide state that his name stills
+    std::int32_t legacy = 0;       // concord lost when he dies; his generals may divide the realm
+    // Only for the AI.
+    std::int32_t attack_pct = 100, war_pct = 100, army_pct = 100, wars = 0, relation = 0, exhaustion = 0;
+    std::int32_t intrigue = 0;     // an intrigue every so many turns, 0 = never
+    std::int32_t bribe = 0;        // cities up to this loyalty can be bought
+};
+
 struct PolTrait {
     std::string key;
+    PolGift gift;
     std::array<std::int32_t, kSkillCount> skills{};
     RealmEffects effects{};  // while ruling or sitting in the council
     WarEffects war{};        // while leading an army
@@ -328,6 +360,7 @@ struct CampaignDiplomacy {
     std::int32_t leader_lead = 130, leader_step = 3;
     std::int32_t leader_prize = 0;  // % more glory for land taken from him
     std::int32_t broken_army = 0;   // more willing to give up with less than half of the enemy's soldiers
+    bool distant_calm = false;      // a map of the world: conquests frighten only those nearby, and a war of allies far away tires nobody
     std::int32_t held_city = 0;     // every city the enemy holds makes the loser this much more willing to give land away
 };
 // --- the sea (scenario "naval", campaign_naval.cpp) ---
@@ -434,6 +467,7 @@ struct CampaignCountryState {
     std::int32_t start_ruler = -1;  // from the scenario: name of the first ruler (index in the culture's list), -1 = by lot
     std::uint32_t start_ruler_house = 0;
     std::array<std::int32_t, 4> start_ruler_skills{};
+    std::string start_ruler_gift;    // a gifted trait he already has
     std::int32_t start_ruler_years = 0;  // 0 = by lot
     bool minor = false;  // a small state: no contender, its capital is an ordinary city; it may rise (CampaignCharacters)
     std::int64_t scenario_gold_milli = 0;   // initial posting from the scenario
@@ -652,6 +686,7 @@ struct CampaignGloryRules {
     std::int32_t stable = 2;           // every fourth season: for three loyal cities and more
     std::int32_t conquest = 0;         // every fourth season: per city held above the number at the start
     std::int32_t conquest_max = 0;     // ... up to this
+    std::int32_t great_works_max = 0;  // only so many great works count, 0 = all
     std::uint32_t early_capitals = 0;  // capitals to win before the end; 0 = two thirds of them
     std::uint32_t early_seasons = 8;   // ... held for so many seasons in a row
 };
@@ -699,8 +734,8 @@ struct CampaignAiStyle {
 
 // What makes a side ready to give up, point by point (CampaignWarView::yields is the sum, 0..100).
 struct PeaceMood {
-    std::int32_t weariness = 0, defeats = 0, cities = 0, strength = 0;
-    std::int32_t sum() const { return std::max(0, std::min(100, weariness + defeats + cities + strength)); }
+    std::int32_t weariness = 0, defeats = 0, cities = 0, strength = 0, dread = 0;
+    std::int32_t sum() const { return std::max(0, std::min(100, weariness + defeats + cities + strength + dread)); }
 };
 
 // Characters of the AI powers (scenario "ai_character"): drawn anew for every ruler, by weights. Without
@@ -713,6 +748,7 @@ struct CampaignCharacters {
     std::int32_t settled = 30;       // the present style, where rulers are elected and power does not depend on one man
     std::int32_t rise_cities = 4;    // a small state with so many cities is a great power
     std::int32_t minor_ambition = 55;  // from this ambition of its ruler a small state starts wars
+    std::int32_t drive = 0;            // wars are fought for more than one city: so many turns longer
 };
 
 struct CampaignPendingEvent {
@@ -766,8 +802,9 @@ struct CampaignPendingOrder {
         NameHeir = 39,         // number: person, for the three below
         Disinherit = 40,
         TeachHeir = 41,        // text: skill
+        Disband = 42,          // number: regiment
     };
-    static constexpr std::uint8_t kLastKind = 41;
+    static constexpr std::uint8_t kLastKind = 42;
     Kind kind = Kind::OrderBuild;
     std::uint32_t province = 0;
     std::uint32_t enemy = 0;
@@ -880,6 +917,22 @@ struct Campaign::Impl {
     bool trade_route_exists(std::uint32_t buyer, std::uint32_t seller) const;
     bool has_good_access(std::uint32_t country_id, const std::string& good) const;
     bool has_active_claim(std::uint32_t country_id, std::uint32_t province_id) const;
+    // Great rulers and regiments sent home (campaign_gifts.cpp).
+    const PolGift* gift_of_person(const CampaignPerson& p) const;
+    const PolGift* gift_of(std::uint32_t country_id) const;
+    void reveal_gift(CampaignCountryState& c);
+    void run_ai_intrigue(std::uint32_t cid, const CampaignAiStyle& style);
+    void run_ai_disband(std::uint32_t cid);
+    bool opening_gates = false;  // only while open_gates runs
+    void open_gates(std::uint32_t cid, const CampaignProvinceState& taken, std::uint32_t enemy);
+    void take_spoils(std::uint32_t cid, const CampaignProvinceState& p);
+    std::uint32_t place_regiment(std::uint32_t cid, std::uint32_t province_id, const CampaignUnitType& u, std::int32_t experience);
+    void levy_plain(std::uint32_t cid, std::uint32_t province_id, std::int32_t number);
+    void raise_beaten(std::uint32_t cid, const CampaignProvinceState& p);
+    foundation::Status exec_disband(std::uint32_t actor, std::uint32_t regiment_id);
+    std::int32_t city_price(std::uint32_t winner, std::uint32_t province_id) const;  // in a peace treaty
+    std::int32_t great_works(std::uint32_t country_id) const;
+    bool real_war(const CampaignWarState& w) const;
     std::int32_t claim_cost_against(std::uint32_t country_id, std::uint32_t province_id) const;
     void apply_war_points(std::uint32_t a, std::uint32_t b, std::uint32_t winner, std::int32_t points, bool battle);
     void run_trade_payments();

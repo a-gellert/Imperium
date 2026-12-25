@@ -135,7 +135,7 @@ void Campaign::Impl::add_person(u32 country_id, u32 house, std::int32_t age, Rng
     p.skills[rng.bounded(4)] += 1;
     std::vector<const PolTrait*> born;
     for (const PolTrait& t : politics.traits) {
-        if (t.on.empty()) born.push_back(&t);
+        if (t.on.empty() && !t.gift.given) born.push_back(&t);
     }
     if (!born.empty()) p.trait = born[rng.bounded(static_cast<u32>(born.size()))]->key;
     people.push_back(std::move(p));
@@ -151,10 +151,17 @@ void Campaign::Impl::remove_person(u32 id, const std::string& why) {
     people.insert(people.begin(), gone);
     const u32 heir = gone.office == Office::Ruler ? heir_of(c) : 0;
     const std::int32_t claim = heir != 0 ? heir_claim(c, heir) : 0;
+    const PolGift* gift = gone.office == Office::Ruler ? gift_of_person(gone) : nullptr;
     people.erase(people.begin());
     if (c.named_heir == id) c.named_heir = 0;
     add_house_log(c.id, "died:" + c.key + ":" + std::to_string(gone.house) + ":" + std::to_string(gone.name) + ":" + why);
     if (gone.office == Office::Ruler) choose_ruler(c, true, heir, claim);
+    if (gift && gift->legacy > 0) {
+        // Everything hung on one man.
+        c.concord = std::max(0, c.concord - gift->legacy);
+        c.contested = politics.schism.cities > 0;
+        add_log("great_death:" + c.key + ":" + std::to_string(gone.house) + ":" + std::to_string(gone.name));
+    }
 }
 
 void Campaign::Impl::setup_politics() {
@@ -176,6 +183,7 @@ void Campaign::Impl::setup_politics() {
             it->name = static_cast<u32>(c.start_ruler);
             it->skills = c.start_ruler_skills;
             if (c.start_ruler_years > 0) it->age = 4 * c.start_ruler_years;
+            if (!c.start_ruler_gift.empty()) it->earned.push_back(c.start_ruler_gift);
             it->office = Office::Ruler;
             c.ruling_house = it->house;
             c.has_ruler = true;
@@ -247,7 +255,10 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death, u32
     Rng rng = Rng::derive(seed, RngTask::Ai, season, kPeopleStream + 100 * c.id + (after_death ? 1 : 0));
     u32 winner = 0;
     CampaignPerson* chosen = heir != 0 && gov && gov->hereditary ? person(heir) : nullptr;
-    if (chosen) {
+    // Nobody votes against a living legend.
+    if (!chosen && !after_death && old && gift_of_person(*old)) {
+        chosen = person(old_id);
+    } else if (chosen) {
         const std::string grade = claim_grade(claim);
         if (grade != "strong") c.concord = std::max(0, c.concord - (grade == "weak" ? 20 : 6));
         add_house_log(c.id, "crown:" + c.key + ":" + std::to_string(chosen->house) + ":" + std::to_string(chosen->name) + ":" + grade);
@@ -285,6 +296,7 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death, u32
     if (chosen) {
         chosen->office = Office::Ruler;
         chosen->target = 0;
+        const u32 ruler_id = chosen->id;
         c.regent = 0;
         run_regency(c);
         if (c.has_ruler) {
@@ -298,6 +310,8 @@ void Campaign::Impl::choose_ruler(CampaignCountryState& c, bool after_death, u32
         c.ruling_house = chosen->house;
         c.has_ruler = true;
         if (chosen->id != old_id) {
+            reveal_gift(c);
+            chosen = person(ruler_id);
             new_ruler_authority(c);
             if (heir != 0) c.authority = clamp32(c.authority + (claim - 50) / 5, 0, 100);
             choose_character(c);
@@ -693,7 +707,8 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
     for (const CampaignProvinceState& p : provinces) cities += p.owner == c.id ? 1 : 0;
     run_traits(c);
     run_authority(c);
-    const i64 harmony = 50 + (mood - 50) * 3 / 4 - 3 * c.war_exhaustion - 2 * std::max(0, cities - 7) + (c.piety - 40) / 8 +
+    const PolGift* gift = gift_of(c.id);
+    const i64 harmony = 50 + (mood - 50) * 3 / 4 - 3 * c.war_exhaustion - 2 * std::max(0, cities - 7) * (100 - (gift ? gift->unity : 0)) / 100 + (c.piety - 40) / 8 +
                         (politics.leaders.enabled ? (c.authority - 50) / 8 : 0);
     c.concord = step(c.concord, std::max<i64>(0, std::min<i64>(100, harmony)), 3);
 

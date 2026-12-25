@@ -967,7 +967,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x4d2e6f7a1cd6318dULL);
+    SIM_CHECK_EQ(sums[0], 0x8d18accdfe353d37ULL);
 }
 
 SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
@@ -982,7 +982,7 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
     SIM_CHECK(c.finished());
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(c.view().checksum, 0x50fa548b1116217bULL);
+    SIM_CHECK_EQ(c.view().checksum, 0x5294654e5f756b14ULL);
 }
 
 // Characters of the powers: drawn from history, chance and the person of the ruler.
@@ -1067,7 +1067,7 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     }
     SIM_CHECK(great_glory > 0);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(v.checksum, 0xf69f167d44571619ULL);
+    SIM_CHECK_EQ(v.checksum, 0x2e789c9d429c3d28ULL);
     // The player leads a great power.
     std::string wrong = text;
     const std::string small_state = "\"player\": false,\n      \"minor\": true";
@@ -4860,4 +4860,130 @@ SIM_TEST(campaign_can_be_played_on_after_the_end) {
     SIM_CHECK_EQ(v.checksum, copy.value().view().checksum);
     SIM_CHECK(v.season > end.season + 1);
     SIM_CHECK_EQ(v.finished ? v.end_reason : std::string("elimination"), std::string("elimination"));
+}
+
+// --- gifts of rulers, regiments sent home ---
+
+namespace {
+Change gifted_macedon(const std::string& gift) {
+    const std::string style = "\"ai_style\": \"schemer\"";
+    return {of("macedon"), style, "\"ruler\": {\"name\": 1, \"house\": \"argeads\", \"years\": 21, \"skills\": [5, 3, 2, 3], \"gift\": \"" + gift + "\"}, " + style};
+}
+std::size_t land_of(const CampaignView& v, const std::string& key) {
+    std::size_t n = 0;
+    for (const CampaignProvinceView& p : v.provinces) n += p.owner == by_key(v, key).id ? 1 : 0;
+    return n;
+}
+}  // namespace
+
+SIM_TEST(genius_of_war_conquers_and_the_save_keeps_him) {
+    std::size_t usual = 0, genius = 0;
+    bool gates = false, spoils = false, joined = false;
+    for (std::uint64_t seed = 1; seed <= 2; ++seed) {
+        for (int gifted = 0; gifted < 2; ++gifted) {
+            const std::string text = greece_with(gifted ? std::vector<Change>{gifted_macedon("war_genius")} : std::vector<Change>{});
+            auto created = Campaign::create(text, seed);
+            SIM_CHECK(created.ok());
+            if (!created.ok()) return;
+            Campaign c = std::move(created.value());
+            if (gifted) SIM_CHECK_EQ(by_key(c.view(), "macedon").ai_style, std::string("conqueror"));
+            std::size_t most = 0;
+            for (int turn = 0; turn < 24 && !c.finished(); ++turn) {
+                if (!next_season(c)) break;
+                const CampaignView v = c.view();
+                most = std::max(most, land_of(v, "macedon"));
+                if (!gifted) continue;
+                gates = gates || logged(v, "gates:");
+                spoils = spoils || logged(v, "spoils:macedon:");
+                joined = joined || logged(v, "beaten_join:macedon:");
+            }
+            (gifted ? genius : usual) += most;
+            if (gifted && seed == 1 && !c.finished()) {
+                auto copy = Campaign::decode_state(text, seed, {}, c.encode_state());
+                SIM_CHECK(copy.ok());
+                if (!copy.ok()) return;
+                for (int turn = 0; turn < 3 && !c.finished(); ++turn) {
+                    SIM_CHECK(next_season(c));
+                    SIM_CHECK(next_season(copy.value()));
+                }
+                SIM_CHECK_EQ(c.view().checksum, copy.value().view().checksum);
+            }
+        }
+    }
+    SIM_CHECK(genius >= usual + 4);
+    SIM_CHECK(gates);
+    SIM_CHECK(spoils);
+    SIM_CHECK(joined);
+}
+
+SIM_TEST(a_gift_shows_itself_on_the_throne_once_in_the_world) {
+    const std::string anchor = "\"key\": \"war_genius\"";
+    const std::string text = greece_with({{anchor, "\"chance\": 28", "\"chance\": 1000"}, {anchor, "\"small\": 15", "\"small\": 1000"}});
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    bool shown = false, died = false;
+    for (int turn = 0; turn < 50 && !c.finished(); ++turn) {
+        if (!next_season(c)) break;
+        const CampaignView v = c.view();
+        shown = shown || logged(v, "genius:");
+        died = died || logged(v, "great_death:");
+        int living = 0;
+        for (const CampaignCountryView& k : v.countries) {
+            for (const CampaignPersonView& p : k.people) {
+                living += p.office == "ruler" && std::find(p.traits.begin(), p.traits.end(), "war_genius") != p.traits.end() ? 1 : 0;
+            }
+        }
+        SIM_CHECK(living <= 1);
+    }
+    SIM_CHECK(shown);
+    SIM_CHECK(died);
+}
+
+SIM_TEST(gift_scenario_errors_are_reported) {
+    auto fails = [](const Change& change, const std::string& key) {
+        auto c = Campaign::create(greece_with({change}), 42);
+        SIM_CHECK(!c.ok());
+        if (!c.ok()) SIM_CHECK_EQ(c.error().key, key);
+    };
+    const std::string anchor = "\"key\": \"war_genius\"";
+    fails({anchor, "\"chance\": 28", "\"chance\": 2000"}, "out_of_range");
+    fails({anchor, "\"surrender\": 3", "\"surrender\": 9"}, "out_of_range");
+    fails({anchor, "\"style\": \"conqueror\"", "\"style\": \"dreamer\""}, "unknown_ai_style");
+    fails(gifted_macedon("brave"), "unknown_trait");
+}
+
+SIM_TEST(regiments_are_sent_home_and_called_up_again) {
+    const std::string text = macedon_with({});
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignView was = c.view();
+    std::uint32_t own = 0, foreign = 0;
+    std::int32_t men = 0;
+    for (const CampaignArmyView& a : was.armies) {
+        if (!a.alive || a.regiments.empty()) continue;
+        if (a.country != was.player_country) foreign = a.regiments.front().id;
+        else if (own == 0 && was.provinces[a.province - 1].owner == a.country) own = a.regiments.front().id, men = a.regiments.front().men;
+    }
+    SIM_CHECK(own != 0 && foreign != 0);
+    SIM_CHECK_EQ(c.disband_regiment(foreign).error().key, std::string("unknown_regiment"));
+    SIM_CHECK_EQ(c.disband_regiment(999999).error().key, std::string("unknown_regiment"));
+    SIM_CHECK(c.disband_regiment(own).ok());
+    SIM_CHECK_EQ(c.disband_regiment(own).error().key, std::string("unknown_regiment"));  // he is on his way already
+    // the order survives a save and does the same thing
+    auto copy = Campaign::decode_state(text, 42, {}, c.encode_state());
+    SIM_CHECK(copy.ok());
+    if (!copy.ok()) return;
+    SIM_CHECK(next_season(c));
+    SIM_CHECK(next_season(copy.value()));
+    const CampaignView v = c.view();
+    SIM_CHECK_EQ(v.checksum, copy.value().view().checksum);
+    SIM_CHECK(logged(v, "disbanded:macedon:"));
+    SIM_CHECK(mine(v).recruits >= mine(was).recruits + men / 2);
+    for (const CampaignArmyView& a : v.armies) {
+        for (const CampaignRegimentView& r : a.regiments) SIM_CHECK(!a.alive || r.id != own || r.men == 0);
+    }
 }

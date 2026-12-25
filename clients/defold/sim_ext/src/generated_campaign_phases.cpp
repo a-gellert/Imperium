@@ -69,6 +69,7 @@ void Campaign::Impl::capture_city(CampaignProvinceState& p, std::uint32_t besieg
         if (!style) p.spoils = besieger;  // the player decides when the turn is over
         else if (style->sacks) sack(p, besieger);
     }
+    take_spoils(besieger, p);
     const bool capital = !country(p.owner).minor && p.id == country(p.owner).original_capital;
     const std::int32_t pts = capital ? 25 : 10;
     award_glory(besieger, (capital ? glory.capital : glory.city) * (100 + (p.owner == glory_leader() ? diplomacy.leader_prize : 0)) / 100, capital ? "capital" : "city", p.id);
@@ -79,6 +80,7 @@ void Campaign::Impl::capture_city(CampaignProvinceState& p, std::uint32_t besieg
     if (!at_war(besieger, target) && at_war(besieger, old_ctrl)) target = old_ctrl;
     apply_war_points(besieger, target, besieger, pts, false);
     if (p.id == country(p.owner).original_capital) country(p.owner).capital_lost_this_season = true;
+    open_gates(besieger, p, old_ctrl);
 }
 
 void Campaign::Impl::run_siege() {
@@ -150,6 +152,7 @@ void Campaign::Impl::run_siege() {
         else if (qualifying >= 4) p.resilience -= 2;
         else if (qualifying >= 2) p.resilience -= 1;
         else p.resilience += 1;
+        if (const PolGift* g = qualifying >= 4 ? gift_of(besieger) : nullptr) p.resilience -= g->walls;
         if (p.resilience > p.max_resilience) p.resilience = p.max_resilience;
         if (p.resilience < 0) p.resilience = 0;
         if (p.resilience == 0) capture_city(p, besieger, helpers, strength_of);
@@ -558,13 +561,14 @@ void Campaign::Impl::run_politics() {
         std::uint32_t earliest_war = 0;
         bool in_war = false;
         for (const CampaignWarState& w : wars) {
-            if (!w.active || (w.a != c.id && w.b != c.id)) continue;
+            if (!w.active || (w.a != c.id && w.b != c.id) || !real_war(w)) continue;
             if (!in_war || w.started_season < earliest_war) earliest_war = w.started_season;
             in_war = true;
         }
         if (in_war) {
             const std::uint32_t war_seasons = season >= earliest_war ? season - earliest_war + 1 : 1;
-            if (war_seasons % 2 == 0) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
+            const PolGift* gift = gift_of(c.id);
+            if (war_seasons % static_cast<std::uint32_t>(gift ? gift->weary : 2) == 0) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
             if (c.capital_lost_this_season) c.war_exhaustion = std::min<std::int32_t>(10, c.war_exhaustion + 1);
         } else if (c.war_exhaustion > 0) {
             c.war_exhaustion -= 1;

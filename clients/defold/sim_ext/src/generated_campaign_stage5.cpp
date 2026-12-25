@@ -212,6 +212,12 @@ std::int32_t Campaign::Impl::claim_cost_against(std::uint32_t country_id, std::u
     return has_active_claim(country_id, province_id) ? 20 : 30;
 }
 
+std::int32_t Campaign::Impl::city_price(std::uint32_t winner, std::uint32_t province_id) const {
+    const PolGift* gift = gift_of(winner);
+    const std::int32_t usual = province_id == country(province(province_id).owner).original_capital ? 40 : claim_cost_against(winner, province_id);
+    return gift ? usual * gift->price_pct / 100 : usual;
+}
+
 // --- war score ---
 
 void Campaign::Impl::apply_war_points(std::uint32_t a, std::uint32_t b, std::uint32_t winner, std::int32_t points,
@@ -321,6 +327,8 @@ std::string Campaign::Impl::pending_order_label(const CampaignPendingOrder& draf
             return "name_heir:" + std::to_string(draft.number);
         case CampaignPendingOrder::Kind::Disinherit:
             return "disinherit:" + std::to_string(draft.number);
+        case CampaignPendingOrder::Kind::Disband:
+            return "disband:" + std::to_string(draft.number);
         case CampaignPendingOrder::Kind::TeachHeir:
             return "teach_heir:" + std::to_string(draft.number) + ":" + draft.text;
         case CampaignPendingOrder::Kind::FleetTask:
@@ -384,6 +392,8 @@ Status Campaign::Impl::execute_pending_order(const CampaignPendingOrder& draft) 
             return exec_disinherit(player_country, static_cast<std::uint32_t>(draft.number));
         case CampaignPendingOrder::Kind::TeachHeir:
             return exec_teach(player_country, static_cast<std::uint32_t>(draft.number), draft.text);
+        case CampaignPendingOrder::Kind::Disband:
+            return exec_disband(player_country, static_cast<std::uint32_t>(draft.number));
         case CampaignPendingOrder::Kind::Marriage:
             return exec_marriage(player_country, draft.enemy);
         case CampaignPendingOrder::Kind::ProposeLaw:
@@ -611,6 +621,13 @@ Status Campaign::disinherit(std::uint32_t person) {
     CampaignPendingOrder draft;
     draft.kind = CampaignPendingOrder::Kind::Disinherit;
     draft.number = static_cast<std::int32_t>(person);
+    return impl_->stage_pending_order(draft);
+}
+
+Status Campaign::disband_regiment(std::uint32_t regiment_id) {
+    CampaignPendingOrder draft;
+    draft.kind = CampaignPendingOrder::Kind::Disband;
+    draft.number = static_cast<std::int32_t>(regiment_id);
     return impl_->stage_pending_order(draft);
 }
 
@@ -1147,6 +1164,64 @@ void Campaign::Impl::run_trade_payments() {
 
 // --- P7 queues ---
 
+// A new regiment in a city: it joins the troops that stand there or forms an army of its own.
+std::uint32_t Campaign::Impl::place_regiment(std::uint32_t cid, std::uint32_t province_id, const CampaignUnitType& u, std::int32_t experience) {
+    // max_regiments_per_army = 12: join the first own army in the province with a free slot,
+    // otherwise a new army is raised.
+    auto regiment_count = [&](std::uint32_t army_id) {
+        std::uint32_t n = 0;
+        for (const CampaignRegimentState& r : regiments) {
+            if (r.army == army_id && r.men > 0) ++n;
+        }
+        return n;
+    };
+    CampaignArmyState* host = nullptr;
+    for (CampaignArmyState& a : armies) {
+        if (a.country != cid || a.province != province_id || !army_alive_check(a)) continue;
+        if (regiment_count(a.id) >= 12) continue;
+        host = &a;
+        break;
+    }
+    if (!host) {
+        CampaignArmyState na;
+        na.id = next_army_id++;
+        na.country = cid;
+        na.province = province_id;
+        na.key = "levy_" + std::to_string(na.id);
+        na.name_key = "army.new";
+        na.alive = true;
+        na.supplied = true;
+        na.next_supplied = true;
+        na.baggage_milli = 0;
+        na.baggage_account = ledger.open_account("army:" + na.key + ":baggage", strategy::Currency::Grain);
+        na.retreated_this_season = false;
+        na.fought_this_season = false;
+        na.has_order = false;
+        na.siege = true;
+        na.priority = 0;
+        na.path_index = 0;
+        na.move_points_left = 4;
+        na.order_done = true;
+        armies.push_back(na);
+        std::sort(armies.begin(), armies.end(), [](const CampaignArmyState& x, const CampaignArmyState& y) {
+            return x.id < y.id;
+        });
+        host = army(na.id);
+    }
+    CampaignRegimentState nr;
+    nr.id = next_regiment_id++;
+    nr.army = host ? host->id : 0;
+    nr.unit_key = u.key;
+    nr.men = u.men;
+    nr.experience = experience;
+    nr.hunger_remainder_milli = 0;
+    regiments.push_back(nr);
+    std::sort(regiments.begin(), regiments.end(), [](const CampaignRegimentState& x, const CampaignRegimentState& y) {
+        return x.id < y.id;
+    });
+    return nr.id;
+}
+
 void Campaign::Impl::run_queues() {
     const strategy::AccountId sys_gold = ledger.system_account(strategy::Currency::Gold);
     const strategy::AccountId sys_grain = ledger.system_account(strategy::Currency::Grain);
@@ -1195,60 +1270,9 @@ void Campaign::Impl::run_queues() {
             add_log("recruit_failed:" + p.key + ":" + unit_key);
             continue;
         }
-        // max_regiments_per_army = 12: join the first own army in the province with a free slot,
-        // otherwise a new army is raised.
-        auto regiment_count = [&](std::uint32_t army_id) {
-            std::uint32_t n = 0;
-            for (const CampaignRegimentState& r : regiments) {
-                if (r.army == army_id && r.men > 0) ++n;
-            }
-            return n;
-        };
-        CampaignArmyState* host = nullptr;
-        for (CampaignArmyState& a : armies) {
-            if (a.country != cid || a.province != p.id || !army_alive_check(a)) continue;
-            if (regiment_count(a.id) >= 12) continue;
-            host = &a;
-            break;
-        }
-        if (!host) {
-            CampaignArmyState na;
-            na.id = next_army_id++;
-            na.country = cid;
-            na.province = p.id;
-            na.key = "levy_" + std::to_string(na.id);
-            na.name_key = "army.new";
-            na.alive = true;
-            na.supplied = true;
-            na.next_supplied = true;
-            na.baggage_milli = 0;
-            na.baggage_account = ledger.open_account("army:" + na.key + ":baggage", strategy::Currency::Grain);
-            na.retreated_this_season = false;
-            na.fought_this_season = false;
-            na.has_order = false;
-            na.siege = true;
-            na.priority = 0;
-            na.path_index = 0;
-            na.move_points_left = 4;
-            na.order_done = true;
-            armies.push_back(na);
-            std::sort(armies.begin(), armies.end(), [](const CampaignArmyState& x, const CampaignArmyState& y) {
-                return x.id < y.id;
-            });
-            host = army(na.id);
-        }
-        CampaignRegimentState nr;
-        nr.id = next_regiment_id++;
-        nr.army = host ? host->id : 0;
-        nr.unit_key = unit_key;
-        nr.men = u->men;
-        nr.experience = realm.enabled && !u->mercenary ? std::max(0, std::min(100, u->experience + city_effect(p, RealmEffect::RecruitXp))) : u->experience;
-        nr.hunger_remainder_milli = 0;
-        regiments.push_back(nr);
-        std::sort(regiments.begin(), regiments.end(), [](const CampaignRegimentState& x, const CampaignRegimentState& y) {
-            return x.id < y.id;
-        });
-        add_log("recruit_done:" + p.key + ":" + unit_key + ":" + std::to_string(nr.id));
+        const std::int32_t experience = realm.enabled && !u->mercenary ? std::max(0, std::min(100, u->experience + city_effect(p, RealmEffect::RecruitXp))) : u->experience;
+        const std::uint32_t id = place_regiment(cid, p.id, *u, experience);
+        add_log("recruit_done:" + p.key + ":" + unit_key + ":" + std::to_string(id));
     }
     (void)sys_gold;
     (void)sys_grain;

@@ -47,11 +47,12 @@ function M.terms(S, cv, w)
 			end
 		end
 	end
+	local cheaper = (w.raw.price_pct or 100) / 100  -- a genius of war asks and is given
 	local function add(at, icon, name) out[#out + 1] = { at = at, icon = icon, name = name, ready = w.yields >= at } end
 	if (c.peace_gold_milli or 0) > 0 and rules.peace_gold_cost then add(rules.peace_gold_cost, "gold", F("cl.war.term.gold", "%s gold", fmt.milli(c.peace_gold_milli))) end
-	if city then add(city, "city", T("cl.war.term.city", "a captured city")) end
+	if city then add(math.floor(city * cheaper), "city", T("cl.war.term.city", "a captured city")) end
 	if (rules.vassal_cities or 0) >= cities and cities > 0 and (c.overlord or 0) == 0 then add(rules.vassal_cost or 100, "capital", T("cl.war.term.vassal", "submission")) end
-	if capital then add(CAPITAL, "capital", T("cl.war.term.capital", "their capital")) end
+	if capital then add(math.floor(CAPITAL * cheaper), "capital", T("cl.war.term.capital", "their capital")) end
 	table.sort(out, function(a, b) return a.at < b.at end)
 	return out
 end
@@ -77,6 +78,7 @@ function M.explain(S, cv, w)
 		row("weariness", "Tired of the war", r.weariness or 0),
 		row("strength", "Their army beside ours", r.strength or 0),
 	}
+	if (r.dread or 0) ~= 0 then rows[#rows + 1] = row("dread", "Dread of our ruler", r.dread) end
 	return { title = T("cl.war.why", "Ready to give up"), rows = rows, total = { T("cl.war.why.total", "Now"), F("cl.why.of", "%d of %d", w.yields, 100), good = true },
 		note = T("cl.war.why.note", "Beat them in the field and hold their cities: every city taken moves the bar most. A long war tires both sides.") }
 end

@@ -640,7 +640,7 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         lua_setfield(L, -2, "battle_balance");
         if (w.ours) {
             const std::pair<const char*, std::int32_t> mood[] = {{"yields", w.yields}, {"weariness", w.weariness}, {"defeats", w.defeats},
-                                                                 {"cities", w.cities}, {"strength", w.strength}, {"demand_left", static_cast<std::int32_t>(w.demand_left)}};
+                                                                 {"cities", w.cities}, {"strength", w.strength}, {"dread", w.dread}, {"price_pct", w.price_pct}, {"demand_left", static_cast<std::int32_t>(w.demand_left)}};
             for (const auto& [name, value] : mood) {
                 lua_pushinteger(L, static_cast<lua_Integer>(value));
                 lua_setfield(L, -2, name);
