@@ -22,7 +22,7 @@ using foundation::Result;
 
 namespace {
 
-constexpr std::uint32_t kStateVersion = 17;
+constexpr std::uint32_t kStateVersion = 18;
 constexpr std::uint32_t kMinStateVersion = 2;
 
 struct Writer {
@@ -513,6 +513,10 @@ std::vector<std::uint8_t> Campaign::Impl::encode() const {
             w.b(p.barred);
             w.u8(static_cast<std::uint8_t>(p.teaching + 1));
         }
+    }
+    // Version 18: old dreams of the great houses.
+    for (const CampaignCountryState& c : countries) {
+        for (const CampaignHouse& house : c.houses) w.b(house.fulfilled);
     }
 
     foundation::Fnv1a64 h;
@@ -1362,6 +1366,14 @@ Result<Campaign> Campaign::Impl::decode(const std::string& scenario_json, std::u
                 p.barred = r.b();
                 p.teaching = static_cast<std::int32_t>(r.u8()) - 1;
                 if (!r.ok || p.parent >= s.next_person_id || p.teaching >= kSkillCount) return io_error("invalid_family", std::to_string(p.id));
+            }
+        }
+    }
+    if (version >= 18) {
+        for (CampaignCountryState& c : s.countries) {
+            for (CampaignHouse& h : c.houses) {
+                h.fulfilled = r.b();
+                if (h.fulfilled && !h.dreams) return io_error("invalid_house", c.key + ":" + h.key);
             }
         }
     }

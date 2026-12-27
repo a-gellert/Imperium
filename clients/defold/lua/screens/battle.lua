@@ -50,6 +50,8 @@ local WEAPON = {
 	scythian_archers = "horsebow", camel_archers = "horsebow", persian_bows = "bow", rhodian_slingers = "bow", thracian_peltasts = "javelin",
 	spartiates = "spear", sacred_band = "spear", argive_thousand = "spear", marines = "spear", libyan_spears = "spear", frame_spears = "spear",
 	thessalian_cavalry = "horse", companions = "horse", cataphracts = "horse", phalangites = "pike", falxmen = "sword",
+	equites = "horse", thureophoroi = "sword", hypaspists = "guard", machimoi = "spear", oathsworn = "guard", painted_warriors = "sword", soliferrum = "javelin",
+	retinue = "guard", carthaginian_band = "spear", apple_bearers = "spear", scythed_chariots = "chariot", tarentine_cavalry = "horsebow",
 }
 -- how many figures a regiment has at most, their rows and size, when it is not ordinary foot
 local FIGURES = {
@@ -67,7 +69,7 @@ local SHOTS = {
 	bolt = { n = 3, anim = "javelin_shaft", nw = 18, nh = 84, w = 6, h = 27, speed = 430, rise = 0.04 },
 	rock = { n = 1, anim = "sling_stone", nw = 24, nh = 48, w = 11, h = 15, speed = 260, rise = 0.14 },
 }
-local THROWS = { slingers = "stone", balearic_slingers = "stone", rhodian_slingers = "stone", numidian_cavalry = "javelin", ballista = "bolt" }
+local THROWS = { slingers = "stone", balearic_slingers = "stone", rhodian_slingers = "stone", numidian_cavalry = "javelin", tarentine_cavalry = "javelin", ballista = "bolt" }
 local function shot_of(kind) return THROWS[kind] or WEAPON[kind] == "javelin" and "javelin" or "arrow" end
 
 local rnd = math.random
@@ -1603,6 +1605,7 @@ function M.update(S, dt)
 	local now = socket.gettime()
 	dt = math.max(dt, math.min(0.2, now - (S.clock_at or now)))
 	S.clock_at = now
+	if dt <= 0 then return end  -- two frames within one tick of the clock: speeds are divided by dt
 	S.wall = (S.wall or 0) + dt
 	hand.tick(dt)
 	advance(S, dt)

@@ -140,6 +140,10 @@ void push_string_list(lua_State* L, const char* key, const std::vector<std::stri
     lua_setfield(L, -2, key);
 }
 
+static void push_bool_field(lua_State* L, const char* name, bool value) {
+    lua_pushboolean(L, value ? 1 : 0);
+    lua_setfield(L, -2, name);
+}
 static void push_int_list(lua_State* L, const char* name, const std::vector<std::int32_t>& list) {
     lua_newtable(L);
     for (std::size_t i = 0; i < list.size(); ++i) {
@@ -333,6 +337,20 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
             push_int_field(L, "loan_milli", h.loan_milli);
             push_int_field(L, "loan_payment_milli", h.loan_payment_milli);
             push_int_field(L, "loan_offer_milli", h.loan_offer_milli);
+            push_int_field(L, "seat", h.seat);
+            push_int_field(L, "claim", h.claim);
+            push_bool_field(L, "content", h.content);
+            push_bool_field(L, "fulfilled", h.fulfilled);
+            push_int_field(L, "dream", h.dream);
+            push_int_field(L, "dream_goal", h.dream_goal);
+            lua_newtable(L);
+            for (std::size_t m = 0; m < h.mood.size(); ++m) {
+                lua_newtable(L);
+                push_string_field(L, "key", h.mood[m].first);
+                push_int_field(L, "value", h.mood[m].second);
+                lua_rawseti(L, -2, static_cast<int>(m + 1));
+            }
+            lua_setfield(L, -2, "mood");
             lua_rawseti(L, -2, static_cast<int>(k + 1));
         }
         lua_setfield(L, -2, "houses");
@@ -508,6 +526,8 @@ void push_campaign_view(lua_State* L, const sim::imperium::CampaignView& cv) {
         }
         lua_setfield(L, -2, "loyalty_parts");
         push_string_list(L, "troops", p.troops);
+        push_int_list(L, "troop_gold", p.troop_gold);
+        push_int_list(L, "troop_xp", p.troop_xp);
         if (cv.assaults) {
             lua_newtable(L);
             for (std::size_t k = 0; k < p.garrison.size(); ++k) {

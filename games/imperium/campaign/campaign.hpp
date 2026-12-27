@@ -87,6 +87,12 @@ struct CampaignHouseView {
     std::vector<std::string> privileges;
     std::int64_t gift_milli = 0;                                              // price of a gift before a vote
     std::int64_t loan_milli = 0, loan_payment_milli = 0, loan_offer_milli = 0;  // debt to it, what it would lend
+    std::uint32_t seat = 0;             // the city of their fathers, province id
+    std::int32_t claim = 0;             // the post they claim: 1 theirs, -1 the rival has it
+    bool content = false;               // its gift to the state is in force
+    bool fulfilled = false;             // the old dream has come true
+    std::int32_t dream = 0, dream_goal = 0;  // how far it is; goal 0 = they dream of nothing
+    std::vector<std::pair<std::string, std::int32_t>> mood;  // where the favour is heading: the sum; only for the player's country
 };
 struct CampaignPersonView {
     std::uint32_t id = 0, house = 0, name = 0, target = 0;
@@ -228,6 +234,7 @@ struct CampaignProvinceView {
     std::int64_t gold_milli = 0;       // the city's own balance per season
     std::int64_t grain_milli = 0;
     std::vector<std::string> troops;   // player's cities: "unit" that can be raised or "unit|reason|detail"
+    std::vector<std::int32_t> troop_gold, troop_xp;  // parallel to it: the price here and now in thousandths, experience of a new regiment
     // assaults
     std::vector<CampaignRegimentView> garrison;  // citizens who will defend the wall
     std::int32_t works = 0;            // of the besiegers: 1 ladders and a ram, 2 a tower, 3 two towers

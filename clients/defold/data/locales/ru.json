@@ -574,5 +574,17 @@
   "unit.persian_bows": "Персидские лучники",
   "country.rebels_league": "Союз отложившихся",
   "country.rebels_crown": "Новое царство",
-  "country.rebels_generals": "Держава полководцев"
+  "country.rebels_generals": "Держава полководцев",
+  "unit.equites": "Эквиты",
+  "unit.thureophoroi": "Туреофоры",
+  "unit.hypaspists": "Гипасписты",
+  "unit.machimoi": "Махимы",
+  "unit.oathsworn": "Солдурии",
+  "unit.painted_warriors": "Раскрашенные воины",
+  "unit.soliferrum": "Метатели солиферрума",
+  "unit.retinue": "Дружинники",
+  "unit.carthaginian_band": "Священная дружина",
+  "unit.apple_bearers": "Яблоконосцы",
+  "unit.scythed_chariots": "Серпоносные колесницы",
+  "unit.tarentine_cavalry": "Тарентинские всадники"
 }

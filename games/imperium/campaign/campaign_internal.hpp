@@ -42,6 +42,7 @@ struct CampaignUnitType {
     // Who can raise it and where; without "needs" the rules of the short scenarios apply.
     bool needs = false;
     std::vector<std::string> cultures;  // own culture of the state, empty = any
+    std::vector<std::string> countries; // or these states by name
     std::vector<std::string> regions;   // culture of the city
     std::string need_building;
     std::int32_t need_level = 1;
@@ -52,14 +53,21 @@ struct CampaignUnitType {
     std::string via;                    // mercenaries: culture through which they are hired, besides any port
     std::int32_t experience = 0;
     std::int32_t levy() const { return mercenary ? 0 : men; }  // recruits it takes
+    bool raised_by(const std::string& country, const std::string& culture) const;  // is it their kind of troops at all
 };
+
+// The three arms of an army; elephants, engines and engineers belong to none of them.
+enum { kFoot = 0, kMissile = 1, kHorse = 2, kArmCount = 3 };
+int arm_of(const CampaignUnitType& u);  // -1 = none
+int arm_from(const std::string& name);  // foot, missile, horse
 
 // --- realm layer (scenario "realm", campaign_realm.cpp) ---
 enum class RealmEffect : int {
     Gold = 0, Grain, Loyalty, Growth, Prosperity, Defence, RecruitXp, Faith, Research, Influence, Piety, Trade,
     TaxPct, RecruitsPct, Tolerance, BuildDiscount, RecruitDiscount, UpkeepDiscount, Morale,
+    FootXp, HorseXp, FootDiscount, HorseDiscount,  // of new regiments: all who go on foot, all who ride
 };
-constexpr int kRealmEffectCount = 19;
+constexpr int kRealmEffectCount = 23;
 using RealmEffects = std::array<std::int32_t, kRealmEffectCount>;
 RealmEffects& operator+=(RealmEffects& a, const RealmEffects& b);
 const char* realm_effect_name(int index);
@@ -77,10 +85,13 @@ struct RealmChain {
     std::string key;
     std::string group;  // only one building of a group per city ("temple")
     bool coast = false;
+    int arm = -1;       // whose troops are trained here: a people without a gift for them builds it no higher (RealmMuster)
     std::vector<RealmLevel> levels;
 };
 struct RealmReform {
     std::string key;
+    std::string pair;   // of all the reforms with the same mark only one can be adopted, "" = nothing stands against it
+    std::vector<std::string> cultures, countries;  // whose custom it is, both empty = anybody's
     std::int32_t cost = 0;
     std::vector<std::string> requires_reforms;
     RealmEffects effects{};
@@ -89,6 +100,14 @@ struct RealmGod {
     std::string key;
     std::string temple;  // building chain
     RealmEffects rite{};
+};
+// How a people fights: the arms it is good at and those it has no gift for.
+struct RealmMuster {
+    std::string key;
+    std::vector<std::string> cultures, countries;           // a country named here comes before its culture
+    std::array<std::int32_t, kArmCount> skill{3, 3, 3};     // 1..5
+    std::array<std::int32_t, kArmCount> mix{50, 30, 20};    // how the AI composes its armies, %
+    std::vector<std::string> reforms;                       // what the AI of this people adopts first
 };
 // How hard the game is for the player: lasting effects on his country and on all the others.
 struct RealmDifficulty {
@@ -102,6 +121,10 @@ struct CampaignRealm {
     std::vector<RealmChain> chains;
     std::vector<RealmReform> reforms;
     std::vector<RealmGod> gods;
+    std::vector<RealmMuster> musters;                              // empty = all peoples fight alike
+    std::array<std::int32_t, 5> muster_cost{100, 100, 100, 100, 100};  // % of the price, by skill
+    std::array<std::int32_t, 5> muster_xp{};                       // experience of new regiments
+    std::array<std::int32_t, 5> muster_level{5, 5, 5, 5, 5};       // how high the school of the arm can be built
     std::vector<std::string> traditions;
     std::map<std::string, int> culture_tradition;
     std::vector<std::pair<std::string, RealmEffects>> goods;
@@ -433,6 +456,16 @@ struct CampaignHouse {
     std::int32_t plot = 0;
     std::vector<std::string> privileges;  // sorted
     std::int64_t loan_milli = 0, loan_payment_milli = 0;  // what the state owes it
+    // Who they are (scenario countries[].houses[]); without these fields a house is only its interest.
+    RealmEffects perk{};                  // what a contented house gives to the state
+    std::uint32_t seat = 0;               // the city of their fathers, province id
+    Office claim = Office::None;          // the post they think theirs by right
+    std::int32_t rival = -1, kin = -1;    // houses of the same country
+    std::int32_t lean = -1;               // the skill they teach their sons
+    std::string temper;                   // the trait that runs in the family
+    bool dreams = false;
+    PolGoal dream;                        // what they have wanted for generations
+    bool fulfilled = false;               // and they got it: this is never forgotten
 };
 struct CampaignBill {
     std::int32_t law = -1, option = 0;    // law -1 = no bill
@@ -989,6 +1022,16 @@ struct Campaign::Impl {
     foundation::Status exec_set_reform(std::uint32_t actor, const std::string& key);
     foundation::Status exec_hold_rite(std::uint32_t actor, const std::string& key);
     std::int32_t reform_cost(const CampaignCountryState& c, const RealmReform& r) const;
+    bool has_reform(const CampaignCountryState& c, const std::string& any_of) const;     // "a" or "a|b"
+    bool reform_ours(const CampaignCountryState& c, const RealmReform& r) const;          // not a custom of other peoples
+    bool reform_settled(const CampaignCountryState& c, const std::string& key) const;    // it or its opposite is adopted
+    const RealmReform* reform_against(const CampaignCountryState& c, const RealmReform& r) const;  // the adopted opposite
+    // How the peoples fight: prices and training of new regiments.
+    const RealmMuster* muster_of(std::uint32_t country_id) const;
+    std::int32_t arm_skill(std::uint32_t country_id, int arm) const;
+    std::int32_t school_limit(std::uint32_t country_id, const RealmChain& chain) const;
+    std::int64_t recruit_cost(std::uint32_t actor, const CampaignProvinceState& p, const CampaignUnitType& u) const;
+    std::int32_t recruit_experience(std::uint32_t country_id, const CampaignProvinceState& p, const CampaignUnitType& u) const;
     // The market.
     int goods_index(const std::string& key) const;
     std::int64_t goods_output(const CampaignProvinceState& p) const;  // people at work
@@ -1059,6 +1102,10 @@ struct Campaign::Impl {
     bool pick_political_event(CampaignCountryState& c);
     void resolve_political_event(CampaignCountryState& c, std::size_t choice);
     void ai_political_event(CampaignCountryState& c);
+    std::vector<std::pair<std::string, std::int32_t>> house_mood(const CampaignCountryState& c, std::uint32_t h) const;  // where its favour is heading: the sum
+    int house_claim(const CampaignCountryState& c, std::uint32_t h) const;  // the post it claims: 1 its own man holds it, -1 a man of the rival
+    bool house_content(const CampaignHouse& h) const;
+    void run_dreams(CampaignCountryState& c);
     void run_political_season(CampaignCountryState& c);
     void run_demand(CampaignCountryState& c, foundation::Rng& rng);
     void civil_strife(CampaignCountryState& c, std::uint32_t h);
@@ -1087,6 +1134,10 @@ struct Campaign::Impl {
     void run_ai_politics(std::uint32_t cid, const CampaignAiStyle& style);
     void run_ai_realm(std::uint32_t cid, const CampaignAiStyle& style);
     void run_ai_realm_building(std::uint32_t cid, const CampaignAiStyle& style);
+    std::array<int, kArmCount> arms_under_flag(std::uint32_t cid) const;  // regiments by arm, those in training too
+    int scarce_arm(std::uint32_t cid, const std::array<int, kArmCount>& have, unsigned tried) const;
+    std::vector<const CampaignUnitType*> own_troops(std::uint32_t cid, int arm) const;  // the best first
+    std::string field_unit(std::uint32_t cid, std::size_t index) const;  // a sudden army in the custom of the people, "" = no custom
     void end_war(std::uint32_t a, std::uint32_t b);
     // --- schisms (campaign_schism.cpp) ---
     std::uint32_t rebel_flag(std::uint32_t cid, const std::string& culture) const;

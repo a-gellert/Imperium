@@ -26,6 +26,51 @@ Error err(const std::string& field, const std::string& key, const std::string& d
     return foundation::make_error(ErrorCode::ValidationFailed, field, key, detail);
 }
 
+bool read_int(const Json& obj, const char* name, std::int64_t lo, std::int64_t hi, std::int64_t& out);
+
+// What makes a great house more than its interest: gifts, claims, temper, an old dream. The city of
+// their fathers and the places they dream of are looked up later, when the map has been read.
+Error read_house(const Json& o, const CampaignRealm& realm, const CampaignPolitics& politics, const std::string& ptr, CampaignHouse& h) {
+    std::int64_t v = 0;
+    std::size_t found = 0;
+    for (int i = 0; i < kRealmEffectCount; ++i) {
+        const char* name = realm_effect_name(i);
+        if (!o["perk"].contains(name)) continue;
+        if (!read_int(o["perk"], name, -1000, 1000, v)) return err(ptr + "/perk/" + name, "out_of_range", "");
+        h.perk[static_cast<std::size_t>(i)] = static_cast<std::int32_t>(v);
+        ++found;
+    }
+    if (o["perk"].is_object() && found != o["perk"].size()) return err(ptr + "/perk", "unknown_effect", "");
+    if (o.contains("office") && (!office_from(o["office"].as_string(), h.claim) || h.claim == Office::Ruler)) return err(ptr + "/office", "unknown_office", o["office"].as_string());
+    if (o.contains("skill") && (h.lean = skill_from(o["skill"].as_string())) < 0) return err(ptr + "/skill", "unknown_skill", o["skill"].as_string());
+    if (o.contains("trait")) {
+        h.temper = o["trait"].as_string();
+        const PolTrait* t = politics.trait(h.temper);
+        if (!t || !t->on.empty() || t->gift.given) return err(ptr + "/trait", "unknown_trait", h.temper);
+    }
+    if (o.contains("dream")) {
+        const Json& dj = o["dream"];
+        h.dreams = true;
+        h.dream.key = h.key;
+        h.dream.type = dj["type"].as_string();
+        h.dream.param = dj["param"].is_string() ? dj["param"].as_string() : "";
+        for (std::size_t i = 0; i < dj["list"].size(); ++i) h.dream.list.push_back(dj["list"][i].as_string());
+        h.dream.count = static_cast<std::int32_t>(dj["count"].as_int(static_cast<std::int64_t>(std::max<std::size_t>(1, h.dream.list.size()))));
+        static const char* const kDreams[] = {"build", "own", "cities", "capitals", "flourishing", "great_works", "reforms", "trades", "alliances", "victories", "treasury", "piety", "concord"};
+        bool known = false;
+        for (const char* k : kDreams) known = known || h.dream.type == k;
+        if (!known) return err(ptr + "/dream/type", "unknown_goal", h.dream.type);
+        if (h.dream.type == "build" && !realm.chain(h.dream.param)) return err(ptr + "/dream/param", "unknown_building", h.dream.param);
+        if ((h.dream.type == "own") == h.dream.list.empty() || h.dream.count < 1) return err(ptr + "/dream", "out_of_range", "list/count");
+        auto give = [&](PolOut k, std::int32_t x) { h.dream.reward[static_cast<std::size_t>(k)] = x; };
+        give(PolOut::Favour, 30);
+        give(PolOut::Concord, 6);
+        give(PolOut::Glory, 8);
+        give(PolOut::HouseInfluence, 5);
+    }
+    return Error{};
+}
+
 bool read_int(const Json& obj, const char* name, std::int64_t lo, std::int64_t hi, std::int64_t& out) {
     const Json* v = obj.find(name);
     if (v == nullptr || !v->is_int()) return false;
@@ -162,6 +207,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             t.needs = true;
             const auto text = [](const Json& v) { return v.is_string() ? v.as_string() : std::string(); };
             for (std::size_t i = 0; i < nj["cultures"].size(); ++i) t.cultures.push_back(nj["cultures"][i].as_string());
+            for (std::size_t i = 0; i < nj["countries"].size(); ++i) t.countries.push_back(nj["countries"][i].as_string());
             for (std::size_t i = 0; i < nj["regions"].size(); ++i) t.regions.push_back(nj["regions"][i].as_string());
             t.need_building = text(nj["building"]);
             t.need_level = static_cast<std::int32_t>(nj["level"].as_int(1));
@@ -238,6 +284,9 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             std::int64_t v = 0;
             if (!read_int(o, "cost", 1, 10000, v)) return err(ptr + "/cost", "out_of_range", "");
             r.cost = static_cast<std::int32_t>(v);
+            r.pair = o["pair"].is_string() ? o["pair"].as_string() : "";
+            for (std::size_t k = 0; k < o["cultures"].size(); ++k) r.cultures.push_back(o["cultures"][k].as_string());
+            for (std::size_t k = 0; k < o["countries"].size(); ++k) r.countries.push_back(o["countries"][k].as_string());
             // Only earlier reforms can be required, so the tree has no cycles.
             for (std::size_t k = 0; k < o["requires"].size(); ++k) {
                 const std::string need = o["requires"][k].as_string();
@@ -255,6 +304,7 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             if (c.key.empty() || realm.chain(c.key)) return err(ptr + "/key", "duplicate_or_empty_key", c.key);
             c.group = o["group"].is_string() ? o["group"].as_string() : "";
             c.coast = o["coast"].as_bool(false);
+            if (o.contains("arm") && (c.arm = arm_from(o["arm"].as_string())) < 0) return err(ptr + "/arm", "unknown_arm", o["arm"].as_string());
             const Json& lj = o["levels"];
             if (!lj.is_array() || lj.size() < 1 || lj.size() > 5) return err(ptr + "/levels", "out_of_range", "1..5");
             for (std::size_t k = 0; k < lj.size(); ++k) {
@@ -270,7 +320,11 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 if (Error e = int_field(lj[k], "population", 0, 10000000, 0, lp, v); failed(e)) return e;
                 l.population = static_cast<std::int32_t>(v);
                 l.reform = lj[k]["reform"].is_string() ? lj[k]["reform"].as_string() : "";
-                if (!l.reform.empty() && !realm.reform(l.reform)) return err(lp + "/reform", "unknown_reform", l.reform);
+                for (std::size_t from = 0; !l.reform.empty() && from <= l.reform.size();) {  // "a" or "a|b"
+                    const std::size_t to = std::min(l.reform.find('|', from), l.reform.size());
+                    if (!realm.reform(l.reform.substr(from, to - from))) return err(lp + "/reform", "unknown_reform", l.reform);
+                    from = to + 1;
+                }
                 l.goods = lj[k]["goods"].is_string() ? lj[k]["goods"].as_string() : "";
                 if (Error e = read_effects(lj[k]["effects"], lp + "/effects", l.effects); failed(e)) return e;
                 c.levels.push_back(std::move(l));
@@ -278,6 +332,40 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
             realm.chains.push_back(std::move(c));
         }
         if (realm.chains.empty()) return err("/realm/buildings", "expected_non_empty_array", "");
+        const Json& ms = rj["musters"];
+        for (std::size_t i = 0; i < ms["peoples"].size(); ++i) {
+            const Json& o = ms["peoples"][i];
+            const std::string ptr = "/realm/musters/peoples/" + std::to_string(i);
+            RealmMuster m;
+            m.key = o["key"].as_string();
+            for (std::size_t k = 0; k < o["cultures"].size(); ++k) m.cultures.push_back(o["cultures"][k].as_string());
+            for (std::size_t k = 0; k < o["countries"].size(); ++k) m.countries.push_back(o["countries"][k].as_string());
+            std::int32_t all = 0;
+            for (std::size_t k = 0; k < kArmCount; ++k) {
+                m.skill[k] = static_cast<std::int32_t>(o["skill"][k].as_int(0));
+                m.mix[k] = static_cast<std::int32_t>(o["mix"][k].as_int(-1));
+                all += m.mix[k];
+                if (m.skill[k] < 1 || m.skill[k] > 5 || m.mix[k] < 0) return err(ptr, "out_of_range", "skill 1..5, mix 0..100");
+            }
+            if (m.key.empty() || all != 100) return err(ptr, "out_of_range", "the mix must make 100");
+            for (std::size_t k = 0; k < o["reforms"].size(); ++k) {
+                m.reforms.push_back(o["reforms"][k].as_string());
+                if (!realm.reform(m.reforms.back())) return err(ptr + "/reforms", "unknown_reform", m.reforms.back());
+            }
+            realm.musters.push_back(std::move(m));
+        }
+        if (!realm.musters.empty()) {
+            const std::tuple<const char*, std::array<std::int32_t, 5>*, std::int64_t, std::int64_t> scales[] = {
+                {"cost", &realm.muster_cost, 20, 500}, {"xp", &realm.muster_xp, 0, 100}, {"level", &realm.muster_level, 0, 5}};
+            for (const auto& [name, out, lo, hi] : scales) {
+                if (ms[name].size() != out->size()) return err(std::string("/realm/musters/") + name, "out_of_range", "5 numbers");
+                for (std::size_t k = 0; k < out->size(); ++k) {
+                    const std::int64_t x = ms[name][k].as_int(-1);
+                    if (x < lo || x > hi) return err(std::string("/realm/musters/") + name, "out_of_range", std::to_string(x));
+                    (*out)[k] = static_cast<std::int32_t>(x);
+                }
+            }
+        }
         for (std::size_t i = 0; i < rj["gods"].size(); ++i) {
             const Json& o = rj["gods"][i];
             const std::string ptr = "/realm/gods/" + std::to_string(i);
@@ -675,7 +763,17 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
                 const auto it = std::find(all.begin(), all.end(), hj[k]["interest"].as_string());
                 if (it == all.end()) return err(ptr + "/houses/" + std::to_string(k), "unknown_interest", hj[k]["interest"].as_string());
                 h.interest = static_cast<std::int32_t>(it - all.begin());
+                if (Error e = read_house(hj[k], impl->realm, impl->politics, ptr + "/houses/" + std::to_string(k), h); !e.key.empty()) return e;
                 c.houses.push_back(std::move(h));
+            }
+            for (std::size_t k = 0; k < hj.size(); ++k) {  // who stands against whom and with whom
+                for (const auto& [name, out] : {std::pair<const char*, std::int32_t*>{"rival", &c.houses[k].rival}, {"friend", &c.houses[k].kin}}) {
+                    if (!hj[k].contains(name)) continue;
+                    for (std::size_t o = 0; o < c.houses.size(); ++o) {
+                        if (o != k && c.houses[o].key == hj[k][name].as_string()) *out = static_cast<std::int32_t>(o);
+                    }
+                    if (*out < 0) return err(ptr + "/houses/" + std::to_string(k) + "/" + name, "unknown_house", hj[k][name].as_string());
+                }
             }
             if (cj.contains("ruler")) {  // a ruler known to history
                 const Json& rj = cj["ruler"];
@@ -863,6 +961,18 @@ Result<Campaign> Campaign::create(const std::string& scenario_json, std::uint64_
         }
         if (!c.reserve && impl->provinces[c.original_capital - 1].owner != c.id) {
             return err("/countries/" + std::to_string(i) + "/capital", "capital_not_owned", cap.as_string());
+        }
+        for (std::size_t k = 0; k < c.houses.size(); ++k) {
+            const std::string ptr = "/countries/" + std::to_string(i) + "/houses/" + std::to_string(k);
+            const Json& seat = countries[i]["houses"][k]["seat"];
+            if (seat.is_string()) {
+                const auto at = province_by_key.find(seat.as_string());
+                if (at == province_by_key.end()) return err(ptr + "/seat", "unknown_province", seat.as_string());
+                c.houses[k].seat = at->second;
+            }
+            for (const std::string& place : c.houses[k].dream.list) {
+                if (!province_by_key.count(place)) return err(ptr + "/dream/list", "unknown_province", place);
+            }
         }
     }
     {

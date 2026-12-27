@@ -298,6 +298,21 @@ srv.listen(PORT, '127.0.0.1', async () => {
         const stop = Date.now() + Number(secs) * 1000;
         while (!seen.some(l => l.includes(text)) && Date.now() < stop) await sleep(200);
       }
+      else if (cmd === 'play') {
+        // play:<text>,<secs> ends turns, answers events with the first choice and leaves battles to the generals until the line appears
+        const cut = arg.lastIndexOf(','), text = arg.slice(0, cut), stop = Date.now() + Number(arg.slice(cut + 1)) * 1000;
+        const click = async (x, y) => { await mouse('mouseMoved', x, y); await mouse('mousePressed', x, y); await sleep(70); await mouse('mouseReleased', x, y); await sleep(500); };
+        let told = 0;
+        while (!seen.some(l => l.includes(text)) && Date.now() < stop) {
+          const asks = seen.slice(told).some(l => l.includes('SMOKE:BATTLE_PROMPT'));
+          told = seen.length;
+          if (asks) { await click(830, 530); await sleep(2500); continue; }
+          await click(640, 432);  // an event, if there is one; Enter then closes the report or ends the turn
+          await key('Enter', 'keyDown'); await key('Enter', 'keyUp');
+          await sleep(2500);
+        }
+        if (!seen.some(l => l.includes(text))) { errors++; console.log('[play] never seen:', text); }
+      }
       else if (cmd === 'shot') await shot(arg || 'step');
       else if (cmd === 'click') {
         await mouse('mouseMoved', n[0], n[1]);

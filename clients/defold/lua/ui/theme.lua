@@ -39,6 +39,7 @@ M.button = {
 	active = { text = c(34, 16, 4), low = c(206, 152, 66) },
 	dark = { text = c(236, 216, 178), low = c(48, 34, 24) },
 	good = { text = c(244, 246, 226), low = c(66, 100, 46) },
+	ghost = { text = c(243, 228, 196), low = c(255, 226, 170, 0), hot = c(255, 226, 170, 0.13) },  -- a row of text that can be pressed
 	disabled = { text = c(146, 128, 104), low = c(44, 36, 30) },
 }
 

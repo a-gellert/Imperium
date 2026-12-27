@@ -740,6 +740,42 @@ images {
   image: "/assets/ui/troop_persian_bows.png"
 }
 images {
+  image: "/assets/ui/troop_equites.png"
+}
+images {
+  image: "/assets/ui/troop_thureophoroi.png"
+}
+images {
+  image: "/assets/ui/troop_hypaspists.png"
+}
+images {
+  image: "/assets/ui/troop_machimoi.png"
+}
+images {
+  image: "/assets/ui/troop_oathsworn.png"
+}
+images {
+  image: "/assets/ui/troop_painted_warriors.png"
+}
+images {
+  image: "/assets/ui/troop_soliferrum.png"
+}
+images {
+  image: "/assets/ui/troop_retinue.png"
+}
+images {
+  image: "/assets/ui/troop_carthaginian_band.png"
+}
+images {
+  image: "/assets/ui/troop_apple_bearers.png"
+}
+images {
+  image: "/assets/ui/troop_scythed_chariots.png"
+}
+images {
+  image: "/assets/ui/troop_tarentine_cavalry.png"
+}
+images {
   image: "/assets/ui/coin_1.png"
 }
 images {
@@ -1053,6 +1089,45 @@ images {
 }
 images {
   image: "/assets/ui/icon_persian_bows.png"
+}
+images {
+  image: "/assets/ui/icon_equites.png"
+}
+images {
+  image: "/assets/ui/icon_thureophoroi.png"
+}
+images {
+  image: "/assets/ui/icon_hypaspists.png"
+}
+images {
+  image: "/assets/ui/icon_machimoi.png"
+}
+images {
+  image: "/assets/ui/icon_oathsworn.png"
+}
+images {
+  image: "/assets/ui/icon_painted_warriors.png"
+}
+images {
+  image: "/assets/ui/icon_soliferrum.png"
+}
+images {
+  image: "/assets/ui/icon_retinue.png"
+}
+images {
+  image: "/assets/ui/icon_carthaginian_band.png"
+}
+images {
+  image: "/assets/ui/icon_apple_bearers.png"
+}
+images {
+  image: "/assets/ui/icon_scythed_chariots.png"
+}
+images {
+  image: "/assets/ui/icon_tarentine_cavalry.png"
+}
+images {
+  image: "/assets/ui/icon_stables.png"
 }
 images {
   image: "/assets/ui/icon_check.png"

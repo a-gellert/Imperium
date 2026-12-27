@@ -240,11 +240,19 @@ std::int32_t Campaign::Impl::ruler_boldness(u32 country_id) const {
 
 // The national troops a country raises instead of a common kind ("" = the common one).
 std::string Campaign::Impl::national_unit(u32 country_id, const std::string& unit_key) const {
-    const std::string& culture = country(country_id).culture;
+    const CampaignCountryState& c = country(country_id);
+    const CampaignUnitType* own = nullptr;
     for (const CampaignUnitType& u : unit_types) {
-        if (u.replaces == unit_key && std::find(u.cultures.begin(), u.cultures.end(), culture) != u.cultures.end()) return u.key;
+        if (u.replaces != unit_key || (u.cultures.empty() && u.countries.empty()) || !u.raised_by(c.key, c.culture)) continue;
+        // What belongs to this very state comes before what it shares with its kin.
+        if (!own || (own->countries.empty() && !u.countries.empty())) own = &u;
     }
-    return "";
+    return own ? own->key : "";
+}
+
+bool CampaignUnitType::raised_by(const std::string& country, const std::string& culture) const {
+    if (cultures.empty() && countries.empty()) return true;
+    return std::find(cultures.begin(), cultures.end(), culture) != cultures.end() || std::find(countries.begin(), countries.end(), country) != countries.end();
 }
 
 // Mercenary bands come and go every six seasons; the same country hires a band of a kind once in ten.
@@ -259,9 +267,9 @@ bool Campaign::Impl::mercenary_offer(u32 actor, const CampaignUnitType& u) const
 Status Campaign::Impl::can_raise(u32 actor, const CampaignProvinceState& p, const CampaignUnitType& u) const {
     const std::string& culture = country(actor).culture;
     auto has = [](const std::vector<std::string>& list, const std::string& key) { return std::find(list.begin(), list.end(), key) != list.end(); };
-    if (!u.cultures.empty() && !has(u.cultures, culture)) return refuse(ErrorCode::InvalidArgument, "unit", "foreign_troops", u.key);
-    if (!u.regions.empty() && !has(u.regions, p.culture)) return refuse(ErrorCode::InvalidArgument, "unit", "region_required", u.regions.front());
     if (const std::string own = national_unit(actor, u.key); !own.empty()) return refuse(ErrorCode::InvalidArgument, "unit", "replaced_by", own);
+    if (!u.raised_by(country(actor).key, culture)) return refuse(ErrorCode::InvalidArgument, "unit", "foreign_troops", u.key);
+    if (!u.regions.empty() && !has(u.regions, p.culture)) return refuse(ErrorCode::InvalidArgument, "unit", "region_required", u.regions.front());
     if (u.mercenary && !mercenary_offer(actor, u)) return refuse(ErrorCode::InvalidArgument, "unit", "no_mercenaries", u.key);
     if (u.mercenary && !p.coast && !u.via.empty() && u.via != culture && u.via != p.culture) {
         bool known = false;  // no port: somebody has to bring them
@@ -276,10 +284,12 @@ Status Campaign::Impl::can_raise(u32 actor, const CampaignProvinceState& p, cons
             return refuse(ErrorCode::InvalidArgument, "unit", "building_level_required", u.need_building + ":" + std::to_string(u.need_level));
         }
     }
-    if (!u.need_reform.empty() && !has(country(actor).reforms, u.need_reform)) {
+    if (!u.need_reform.empty() && !has_reform(country(actor), u.need_reform)) {
         return refuse(ErrorCode::InvalidArgument, "unit", "reform_required", u.need_reform);
     }
-    if (!u.need_goods.empty() && !has_good_access(actor, u.need_goods)) {
+    // Peoples of riders breed their own horses.
+    const bool herds = u.need_goods == "horses" && !realm.musters.empty() && arm_skill(actor, kHorse) >= 4;
+    if (!herds && !u.need_goods.empty() && !has_good_access(actor, u.need_goods)) {
         return refuse(ErrorCode::InsufficientResource, "unit", "resource_required", u.need_goods);
     }
     return Status::success();

@@ -9,6 +9,7 @@ local politics = require("lua.screens.politics")
 local laws = require("lua.screens.laws")
 local market = require("lua.screens.market")
 local fleet = require("lua.screens.fleet")
+local tips = require("lua.ui.tips")
 
 local M = {}
 local T, F = fmt.t, fmt.f
@@ -27,7 +28,7 @@ end
 local ROMAN = { "I", "II", "III", "IV", "V" }
 local EFFECTS = {
 	"gold", "grain", "trade", "tax_pct", "prosperity", "growth", "loyalty", "faith", "tolerance", "piety", "influence", "research",
-	"defence", "recruit_xp", "morale", "recruits_pct", "build_discount", "recruit_discount", "upkeep_discount",
+	"defence", "recruit_xp", "foot_xp", "horse_xp", "morale", "recruits_pct", "build_discount", "recruit_discount", "foot_discount", "horse_discount", "upkeep_discount",
 }
 local FAITH_COLOR = {
 	latin = theme.rgb(178, 46, 38), etruscan = theme.rgb(118, 78, 150), sabellic = theme.rgb(46, 112, 150),
@@ -62,6 +63,25 @@ local function has(list, key)
 	end
 	return false
 end
+
+-- "a" or "a|b": is any of these reforms adopted?
+local function has_reform(me, any_of)
+	for key in string.gmatch(any_of or "", "[^|]+") do
+		if has(me and me.reforms, key) then return true end
+	end
+	return false
+end
+M.has_reform = has_reform
+
+local function reform_name(key) return T("cl.reform." .. key, key) end
+
+-- "Military roads or Caravan ways"
+local function reform_names(any_of)
+	local out = {}
+	for key in string.gmatch(any_of or "", "[^|]+") do out[#out + 1] = reform_name(key) end
+	return table.concat(out, T("cl.need.or", " or "))
+end
+M.reform_names = reform_names
 
 local function level_of(p, key)
 	for i, b in ipairs(p.buildings or {}) do
@@ -214,7 +234,7 @@ local function needs_text(cv, me, p, level, chain)
 	local out = {}
 	if chain.coast and not p.coast then out[#out + 1] = T("cl.need.coast", "a sea coast") end
 	if (level.population or 0) > (p.population or 0) then out[#out + 1] = F("cl.need.population", "%s people", fmt.int(level.population)) end
-	if level.reform and not has(me and me.reforms, level.reform) then out[#out + 1] = F("cl.need.reform", "the reform “%s”", T("cl.reform." .. level.reform, level.reform)) end
+	if level.reform and not has_reform(me, level.reform) then out[#out + 1] = F("cl.need.reform", "the reform “%s”", reform_names(level.reform)) end
 	if level.goods then out[#out + 1] = F("cl.need.goods", "%s of your own or by trade", fmt.goods(level.goods) or level.goods) end
 	return table.concat(out, ", ")
 end
@@ -249,6 +269,9 @@ function M.open_city(S, pid, sel, quiet)
 			left = side < 0, enabled = can_turn, group = "modal", on_click = function() M.turn_city(S, side) end })
 	end
 	city_status(S, cv, realm, p, win, mine)
+	if mine then
+		button(win, 424, H / 2 - 36, 132, 36, T("cl.btn.recruit", "Recruit"), "normal", api.planning(S), function() api.campaign.open_recruit(S, pid) end, "recruits", "to_recruit")
+	end
 
 	-- what stands in the city
 	local x, w = -176, 704
@@ -345,6 +368,15 @@ function M.turn_city(S, by)
 	return true
 end
 
+-- Goods our own cities bring to the market: { [key] = true }.
+function M.goods_of(cv, me)
+	local out = {}
+	for _, p in ipairs(cv.provinces or {}) do
+		if p.owner == me.id and (p.goods or "") ~= "" then out[p.goods] = true end
+	end
+	return out
+end
+
 -- ---------------------------------------------------------------------- realm
 
 local function economy(S, cv, realm, me, win)
@@ -387,7 +419,10 @@ local function economy(S, cv, realm, me, win)
 	text(win, x, y - 24, w, T("cl.tax.hint." .. (me.tax_rate_bp or 10000), ""), { scale = 0.82, color = theme.ink_soft, wrap = true, h = 34 })
 
 	-- goods
-	local gx, gw = -170, 698
+	-- a phone held upright shows this half as a page of its own: narrower, so that the letters stay large
+	local tall = kit.view.tall
+	local gx, gw = -170, tall and 366 or 698
+	local per_row = tall and 3 or 5
 	heading(win, gx, 196, gw, T("cl.realm.goods", "Goods: your own and from trade partners"))
 	local mine, theirs, partners = {}, {}, {}
 	for _, t in ipairs(cv.trades or {}) do
@@ -403,100 +438,244 @@ local function economy(S, cv, realm, me, win)
 	local k = 0
 	for _, g in ipairs(realm.goods or {}) do
 		local own, got = mine[g.key], theirs[g.key]
-		local cx, cy = gx + (k % 5) * 140, 168 - math.floor(k / 5) * 42
+		local cx, cy = gx + (k % per_row) * (tall and 124 or 140), 168 - math.floor(k / per_row) * 42
 		kit.icon(win, cx + 11, cy - 6, 22, (own or got) and "check" or "cross")
-		text(win, cx + 26, cy, 110, fmt.goods(g.key) or g.key, { color = (own or got) and theme.ink or theme.ink_faint })
-		text(win, cx + 26, cy - 15, 110, next(g.effects or {}) and effects_text(g.effects) or T("cl.realm.goods_units", "special regiments"), { scale = 0.76, color = theme.ink_soft })
+		text(win, cx + 26, cy, tall and 96 or 110, fmt.goods(g.key) or g.key, { color = (own or got) and theme.ink or theme.ink_faint })
+		text(win, cx + 26, cy - 15, tall and 96 or 110, next(g.effects or {}) and effects_text(g.effects) or T("cl.realm.goods_units", "special regiments"), { scale = 0.76, color = theme.ink_soft })
 		k = k + 1
 	end
 
-	-- cities
-	heading(win, gx, 78, gw, T("cl.realm.cities", "Cities"))
-	local cols = { { 0, 190, "" }, { 250, 90, "loyalty" }, { 340, 100, "prosperity" }, { 430, 80, "gold" }, { 510, 80, "grain" }, { 540, 158, "building" } }
-	local icons = { loyalty = "temple_jupiter", prosperity = "prosperity", gold = "gold", grain = "grain" }
+	-- cities: every row leads to the city, its building and its recruits
+	local own = {}
+	for _, p in ipairs(cv.provinces or {}) do if p.owner == me.id then own[#own + 1] = p end end
+	local sorts = { loyalty = function(p) return p.loyalty or 0 end, prosperity = function(p) return p.prosperity or 0 end, gold = function(p) return -(p.gold_milli or 0) end,
+		grain = function(p) return p.grain_milli or 0 end }
+	local by = S.city_sort and sorts[S.city_sort]
+	if by then table.sort(own, function(p, q) local x, y = by(p), by(q) if x ~= y then return x < y end return p.id < q.id end) end
+	local top = 168 - (math.ceil(k / per_row) - 1) * 42 - 48
+	local most = tall and 9 or 10
+	local pages_n = math.max(1, math.ceil(#own / most))
+	S.city_page = math.max(1, math.min(S.city_page or 1, pages_n))
+	heading(win, gx, top, gw, F("cl.realm.cities_n", "Cities: %d", #own))
+	local at = tall and { 158, 206, 250, 292 } or { 214, 278, 344, 408 }
+	local cols = { { at[1], "loyalty", "temple" }, { at[2], "prosperity", "prosperity" }, { at[3], "gold", "gold" }, { at[4], "grain", "grain" } }
 	for _, c in ipairs(cols) do
-		if icons[c[3]] then kit.icon(win, gx + c[1] - 14, 54, 20, icons[c[3]]) end
+		local b = kit.button({ parent = win, x = gx + c[1] - 14, y = top - 24, w = 40, h = 25, text = "", group = "modal", style = S.city_sort == c[2] and "active" or "ghost", on_click = function()
+			S.city_sort = S.city_sort ~= c[2] and c[2] or nil
+			M.open(S, "economy", true)
+		end })
+		if b.style == "ghost" then kit.icon(win, gx + c[1] - 14, top - 24, 20, c[3]) else kit.icon(b.node, 0, 0, 20, c[3]) end
 	end
-	local ry = 28
-	for _, p in ipairs(cv.provinces or {}) do
-		if p.owner == me.id and ry > -236 then
-			button(win, gx + 95, ry, 190, 25, fmt.province(p), "normal", true, function() M.open_city(S, p.id) end)
-			local function cell(cx, str, color) text(win, gx + cx, ry, 80, str, { pivot = gui.PIVOT_E, color = color }) end
-			cell(250, tostring(p.loyalty), (p.loyalty or 0) < 40 and theme.red_dark or nil)
-			cell(340, tostring(p.prosperity) .. "%", (p.prosperity or 0) < 60 and theme.red_dark or nil)
-			cell(430, fmt.signed((p.gold_milli or 0) / 1000))
-			cell(510, fmt.signed((p.grain_milli or 0) / 1000), (p.grain_milli or 0) < 0 and theme.red_dark or nil)
-			local note, color = T("cl.realm.idle", "nothing is being built"), theme.ink_faint
-			if p.controller ~= me.id then note, color = T("cl.flag.occupied", "occupied"), theme.red_dark
-			elseif p.build_queued ~= "" then note, color = building_name(p.build_queued, level_of(p, p.build_queued) + 1), theme.ink_soft end
-			text(win, gx + 528, ry, 170, note, { color = color, scale = 0.86 })
-			ry = ry - 27
+	local ry = top - 50
+	for i = (S.city_page - 1) * most + 1, math.min(#own, S.city_page * most) do
+		local p = own[i]
+		local held = p.controller == me.id
+		button(win, gx + (tall and 60 or 82), ry, tall and 120 or 164, 25, fmt.province(p), "normal", true, function() M.open_city(S, p.id) end)
+		local function cell(cx, str, color) text(win, gx + cx, ry, 62, str, { pivot = gui.PIVOT_E, color = color }) end
+		cell(at[1], tostring(p.loyalty), (p.loyalty or 0) < 40 and theme.red_dark or nil)
+		cell(at[2], tostring(p.prosperity) .. "%", (p.prosperity or 0) < 60 and theme.red_dark or nil)
+		cell(at[3], fmt.signed((p.gold_milli or 0) / 1000))
+		cell(at[4], fmt.signed((p.grain_milli or 0) / 1000), (p.grain_milli or 0) < 0 and theme.red_dark or nil)
+		if not held then
+			text(win, gx + (tall and 298 or 424), ry, tall and 68 or 270, T("cl.flag.occupied", "occupied"), { color = theme.red_dark, scale = 0.86 })
+		elseif tall then
+			local built, raised = (p.build_queued or "") ~= "" and p.build_queued, (p.recruit_queued or "") ~= "" and p.recruit_queued
+			kit.button({ parent = win, x = gx + 316, y = ry, w = 32, h = 25, text = "", group = "modal", style = "ghost", on_click = function() M.open_city(S, p.id, built or nil) end })
+			kit.icon(win, gx + 316, ry, 22, built or "workshop", not built and vmath.vector4(1, 1, 1, 0.4) or nil)
+			kit.button({ parent = win, x = gx + 350, y = ry, w = 32, h = 25, text = "", group = "modal", style = "ghost", on_click = function() api.campaign.open_recruit(S, p.id) end })
+			kit.icon(win, gx + 350, ry, 22, raised and fmt.unit_suffix(raised) or "recruits", not raised and vmath.vector4(1, 1, 1, 0.4) or nil)
+		else
+			local busy = (p.build_queued or "") ~= ""
+			kit.button({ parent = win, x = gx + 492, y = ry, w = 140, h = 25, text = "", group = "modal", style = "ghost", on_click = function() M.open_city(S, p.id, busy and p.build_queued or nil) end })
+			kit.icon(win, gx + 434, ry, 20, busy and p.build_queued or "workshop", not busy and vmath.vector4(1, 1, 1, 0.4) or nil)
+			text(win, gx + 448, ry, 110, busy and building_name(p.build_queued, level_of(p, p.build_queued) + 1) or T("cl.realm.build_free", "nothing"), { scale = 0.84, color = busy and theme.ink_soft or theme.gold_soft })
+			local raising = (p.recruit_queued or "") ~= ""
+			kit.button({ parent = win, x = gx + 632, y = ry, w = 132, h = 25, text = "", group = "modal", style = "ghost", on_click = function() api.campaign.open_recruit(S, p.id) end })
+			kit.icon(win, gx + 578, ry, 20, raising and fmt.unit_suffix(p.recruit_queued) or "recruits", not raising and vmath.vector4(1, 1, 1, 0.4) or nil)
+			text(win, gx + 592, ry, 102, raising and fmt.unit(p.recruit_queued) or T("cl.realm.recruit_free", "nobody"), { scale = 0.84, color = raising and theme.ink_soft or theme.gold_soft })
 		end
+		ry = ry - 27
+	end
+	if pages_n > 1 then
+		for _, side in ipairs({ -1, 1 }) do
+			kit.arrow_button({ parent = win, x = gx + gw - 74 + (side > 0 and 58 or 0), y = tall and top + 6 or top - 22, w = 30, h = 28, left = side < 0, group = "modal", enabled = S.city_page + side >= 1 and S.city_page + side <= pages_n, on_click = function()
+				S.city_page = S.city_page + side
+				M.open(S, "economy", true)
+			end })
+		end
+		text(win, gx + gw - 45, tall and top + 6 or top - 22, 30, S.city_page .. "/" .. pages_n, { pivot = gui.PIVOT_CENTER, scale = 0.84, color = theme.ink_soft })
 	end
 end
 
-local function reforms(S, cv, realm, me, win)
-	local research = me.budget and me.budget.research or 0
-	local bank = me.reform_points or 0
-	local adopted = #(me.reforms or {})
-	local surcharge = (realm.reform_step_pct or 0) * adopted
+-- ---------------------------------------------------------------------- reforms
+
+-- Is it a custom of this country, or of nobody in particular?
+local function ours(cv, me, r)
+	if #(r.cultures or {}) + #(r.countries or {}) == 0 then return true end
+	return has(r.cultures, me.culture) or has(r.countries, me.key)
+end
+
+-- The questions the state has to answer: { pair, branch, first and second reform }, in the order of the scenario.
+-- Reforms of an older campaign have no opposites and come one by one.
+local function questions(cv, realm, me)
+	local out, by = {}, {}
+	for _, r in ipairs(realm.reforms) do
+		if ours(cv, me, r) then
+			local q = r.pair and by[r.pair]
+			if q then q[#q + 1] = r
+			else
+				q = { r, branch = r.branch }
+				out[#out + 1] = q
+				if r.pair then by[r.pair] = q end
+			end
+		end
+	end
+	return out
+end
+
+local function answer(me, q)
+	for _, r in ipairs(q) do if has(me.reforms, r.key) then return r end end
+end
+
+function M.reforms_left(cv, realm, me)
+	for _, q in ipairs(questions(cv, realm, me)) do if not answer(me, q) then return true end end
+	return false
+end
+
+-- What a reform makes possible: levels of buildings and kinds of troops.
+local function opens(S, cv, realm, key)
+	local out = {}
+	local function names(any_of)
+		for k in string.gmatch(any_of or "", "[^|]+") do if k == key then return true end end
+	end
+	for _, chain in ipairs(realm.buildings) do
+		for i, l in ipairs(chain.levels) do if names(l.reform) then out[#out + 1] = building_name(chain.key, i) end end
+	end
+	local me = api.player(cv)
+	for unit, u in pairs(api.scenario_info(S, cv).units or {}) do
+		local n = u.needs or {}
+		local free = #(n.cultures or {}) + #(n.countries or {}) == 0 or has(n.cultures, me.culture) or has(n.countries, me.key)
+		if names(n.reform) and free then out[#out + 1] = fmt.unit(unit) end
+	end
+	table.sort(out)
+	return out
+end
+
+-- One of the two answers, as a button; the whole story of it is under the cursor.
+local function reform_half(S, cv, realm, me, win, q, r, x, y, w, h)
+	local research, bank = me.budget and me.budget.research or 0, me.reform_points or 0
+	local adopted, step = #(me.reforms or {}), realm.reform_step_pct or 0
+	local chosen = answer(me, q)
+	local done, current, closed = chosen == r, me.reform == r.key, chosen ~= nil and chosen ~= r
+	-- every adopted reform makes the next one dearer (reform_cost in the core)
+	local cost = math.floor(r.cost * (100 + step * adopted) / 100)
+	if current and (me.reform_cost or 0) > 0 then cost = me.reform_cost end
+	local waits, wait = {}, nil
+	for _, need in ipairs(r.requires or {}) do
+		local settled, names = has(me.reforms, need), reform_name(need)
+		for _, other in ipairs(realm.reforms) do
+			local twin
+			for _, o in ipairs(realm.reforms) do if o.key == need then twin = o.pair end end
+			if twin and other.pair == twin and other.key ~= need and ours(cv, me, other) then
+				settled = settled or has(me.reforms, other.key)
+				names = names .. T("cl.need.or", " or ") .. reform_name(other.key)
+			end
+		end
+		if not settled then waits[#waits + 1], wait = names, wait or reform_name(need) end
+	end
+	local open = not chosen and #waits == 0
+	local b = kit.button({ id = open and not current and "reform" or nil, parent = win, x = x, y = y, w = w, h = h, text = "", group = "modal", enabled = (open and api.planning(S)) == true,
+		style = current and "active" or "normal", on_click = function()
+			if not current and api.campaign.command(S, "set_reform", { reform = r.key }) then M.open(S, "reforms", true) end
+		end })
+	if done then gui.set_color(b.node, theme.rgb(190, 214, 160)) elseif closed then gui.set_color(b.node, vmath.vector4(0.5, 0.45, 0.4, 0.55)) end
+	local ink = current and b.enabled and theme.button.active.text or closed and theme.with_alpha(theme.ink_faint, 0.7) or not open and not done and theme.ink_faint or nil
+	local l = -w / 2 + 9
+	if done then kit.icon(b.node, w / 2 - 15, h / 2 - 14, 18, "check") end
+	text(b.node, l, h / 2 - 12, w - (done and 40 or 18), reform_name(r.key), { scale = 0.92, color = ink })
+	local et = text(b.node, l, h / 2 - 20, w - 14, effects_text(r.effects), { scale = 0.72, color = ink or theme.ink_soft, wrap = true, h = 26 })
+	gui.set_leading(et, 0.86)
+	local got = math.min(bank, cost)
+	local turns = research > 0 and math.max(1, math.ceil((cost - got) / research)) or nil
 	local remaining = cv.seasons_total - cv.season + 1
-	text(win, -526, 216, 1050, F("cl.reforms.hint", "%d points saved   ·   +%d per turn   ·   %d of %d adopted   ·   Cost +%d%%",
-		bank, research, adopted, #realm.reforms, surcharge), { color = theme.ink })
-	text(win, -526, 195, 1050, T("cl.reforms.switch", "Switching keeps your points. Estimates use the current research rate."), { scale = 0.84, color = theme.ink_soft })
+	local late = turns and not cv.played_on and turns > remaining
+	if not done and not closed then
+		if current then
+			bar(b.node, l, -h / 2 + 10, w - 96, got / math.max(1, cost), ink or theme.gold)
+			text(b.node, w / 2 - 8, -h / 2 + 10, 72, string.format("%d/%d", got, cost), { pivot = gui.PIVOT_E, scale = 0.84, color = ink })
+		elseif open then
+			text(b.node, l, -h / 2 + 10, 60, F("cl.reforms.cost", "%d pts", cost), { scale = 0.82, color = theme.ink_soft })
+			if turns then text(b.node, w / 2 - 8, -h / 2 + 10, w - 74, late and T("cl.reforms.too_late", "too late") or F("cl.reforms.turns", "%d {turn|turns}", turns), { pivot = gui.PIVOT_E, scale = 0.82, color = late and theme.red_dark or theme.good }) end
+		else
+			text(b.node, l, -h / 2 + 10, w - 16, F("cl.reforms.first", "First: %s", wait), { scale = 0.74, color = theme.ink_faint })
+		end
+	elseif closed then
+		text(b.node, l, -h / 2 + 10, w - 16, T("cl.reforms.closed", "closed for good"), { scale = 0.78, color = ink })
+	end
+	tips.area({ parent = win, x = x, y = y, w = w, h = h, group = "modal" }, function()
+		local rows = {}
+		for _, k in ipairs(EFFECTS) do
+			local v = r.effects and r.effects[k]
+			if v and v ~= 0 then
+				local good = v > 0
+				rows[#rows + 1] = { T("cl.effname." .. k, k), (string.find(k, "discount") and "−" .. v or signed(v)) .. ((string.find(k, "pct") or string.find(k, "discount") or k == "tolerance") and "%" or ""), good = good }
+			end
+		end
+		local note = { T("cl.reform." .. r.key .. ".text", "") }
+		local new = opens(S, cv, realm, r.key)
+		if #new > 0 then note[#note + 1] = F("cl.reforms.opens", "Opens: %s.", table.concat(new, ", ")) end
+		for _, other in ipairs(q) do
+			if other ~= r and not chosen then note[#note + 1] = F("cl.reforms.closes", "Closes: %s.", reform_name(other.key)) end
+		end
+		if #waits > 0 and not chosen then note[#note + 1] = F("cl.reforms.after", "After %s", table.concat(waits, ", ")) .. "." end
+		return { title = reform_name(r.key), rows = rows, note = table.concat(note, " ") }
+	end)
+end
+
+local function reforms(S, cv, realm, me, win)
+	local research, bank = me.budget and me.budget.research or 0, me.reform_points or 0
+	local list = questions(cv, realm, me)
+	local all, adopted = 0, #(me.reforms or {})
+	for _, q in ipairs(list) do all = all + #q end
+	text(win, -526, 216, 1050, F("cl.reforms.head", "Adopted %d of %d   ·   +%d points per turn   ·   %d saved   ·   every reform makes the next one dearer: now +%d%%",
+		adopted, #list, research, bank, (realm.reform_step_pct or 0) * adopted), { color = theme.ink })
+	text(win, -526, 196, 1050, all > #list and F("cl.reforms.pairs", "%d reforms stand in pairs, one against another. Choose one of the two: the other is closed for good.", all)
+		or T("cl.reforms.switch", "Switching keeps your points. Estimates use the current research rate."), { scale = 0.88, color = theme.ink_soft })
+	local cw, h, pitch = 344, 66, 69
+	local custom
 	for ci, branch in ipairs({ "economy", "war", "state" }) do
 		local cx = -526 + (ci - 1) * 354
-		local count, total = 0, 0
-		for _, r in ipairs(realm.reforms) do
-			if r.branch == branch then
-				total = total + 1
-				if has(me.reforms, r.key) then count = count + 1 end
-			end
+		local mine, settled = {}, 0
+		for _, q in ipairs(list) do
+			if q.branch == branch then
+				mine[#mine + 1] = q
+				if answer(me, q) then settled = settled + 1 end
+			elseif q.branch == "custom" then custom = q end
 		end
-		heading(win, cx, 172, 338, T("cl.reforms." .. branch, branch) .. "   " .. count .. "/" .. total)
-		local y = 124
-		for _, r in ipairs(realm.reforms) do
-			if r.branch == branch then
-				local done, current = has(me.reforms, r.key), me.reform == r.key
-				-- every adopted reform makes the next one dearer (reform_cost in the core)
-				local cost = math.floor(r.cost * (100 + surcharge) / 100)
-				if current and (me.reform_cost or 0) > 0 then cost = me.reform_cost end
-				local locked = {}
-				for _, need in ipairs(r.requires or {}) do
-					if not has(me.reforms, need) then locked[#locked + 1] = T("cl.reform." .. need, need) end
-				end
-				local open = not done and #locked == 0
-				local b = kit.button({ id = not current and "reform" or nil, parent = win, x = cx + 169, y = y, w = 338, h = 70, text = "", group = "modal", enabled = (open and api.planning(S)) == true,
-					style = current and "active" or "normal", on_click = function()
-						if not current and api.campaign.command(S, "set_reform", { reform = r.key }) then M.open(S, "reforms", true) end
-					end })
-				if done then gui.set_color(b.node, theme.rgb(190, 214, 160)) end
-				kit.icon(b.node, -146, 0, 32, done and "check" or "reform", (open or done) and theme.white or vmath.vector4(1, 1, 1, 0.45))
-				local active_ink = current and b.enabled and theme.button.active.text or nil
-				text(b.node, -122, 20, current and 188 or 214, T("cl.reform." .. r.key, r.key), { scale = 1.02, color = active_ink })
-				text(b.node, -122, 1, 282, effects_text(r.effects), { scale = 0.84, color = active_ink or theme.ink_soft })
-				if not done then
-					local got = math.min(bank, cost)
-					text(b.node, 158, 20, current and 86 or 60, current and string.format("%d / %d", got, cost) or tostring(cost),
-						{ pivot = gui.PIVOT_E, scale = 0.9, color = active_ink })
-					if #locked > 0 then
-						text(b.node, -122, -20, 282, F("cl.reforms.after", "After %s", table.concat(locked, ", ")), { scale = 0.8, color = theme.ink_faint })
-					elseif research > 0 then
-						-- Even a fully funded reform is adopted only at the end of a turn.
-						local turns = math.max(1, math.ceil((cost - got) / research))
-						local late = turns > remaining
-						local eta = late and F("cl.reforms.late", "%d {turn|turns} past the end", turns - remaining)
-							or turns == 1 and T("cl.reforms.now", "End of this turn")
-							or F("cl.reforms.eta", "In %d {turn|turns}", turns)
-						if current then bar(b.node, -122, -20, 112, got / math.max(1, cost), active_ink or theme.gold) end
-						local warning = active_ink and theme.rgb(100, 20, 12) or theme.red_dark
-						text(b.node, 158, -20, current and 160 or 280, eta,
-							{ pivot = gui.PIVOT_E, scale = 0.84, color = late and warning or active_ink or theme.good })
-					end
-				end
-				y = y - 78
+		heading(win, cx, 173, cw, T("cl.reforms." .. branch, branch) .. "   " .. settled .. "/" .. #mine)
+		local y = 125
+		for _, q in ipairs(mine) do
+			if #q == 2 then
+				local w = (cw - 14) / 2
+				reform_half(S, cv, realm, me, win, q, q[1], cx + w / 2, y, w, h)
+				reform_half(S, cv, realm, me, win, q, q[2], cx + cw - w / 2, y, w, h)
+				kit.box({ parent = win, x = cx + cw / 2, y = y, w = 3, h = h - 22, image = "white", color = theme.rule })
+			else
+				reform_half(S, cv, realm, me, win, q, q[1], cx + cw / 2, y, cw, h)
 			end
+			y = y - pitch
 		end
+	end
+	if custom and #custom == 2 then
+		-- the custom of the people stands apart, under the middle column
+		local cx, y = -526 + 354, -232
+		heading(win, cx, -187, cw, T("cl.reforms.custom", "The way of our people"))
+		local w = (cw - 14) / 2
+		reform_half(S, cv, realm, me, win, custom, custom[1], cx + w / 2, y, w, h)
+		reform_half(S, cv, realm, me, win, custom, custom[2], cx + cw - w / 2, y, w, h)
+		kit.box({ parent = win, x = cx + cw / 2, y = y, w = 3, h = h - 22, image = "white", color = theme.rule })
+		text(win, -526, -202, cw, T("cl.reforms.half", "The whole campaign is just long enough for one half of the reforms. Academies hurry the work."), { scale = 0.86, color = theme.ink_soft, wrap = true, h = 60 })
+		text(win, -526 + 708, -202, cw, fmt.by_hand("cl.reforms.hover", "Point at a reform to see what it opens and what it closes. You can change your mind until it is adopted: the points stay."), { scale = 0.86, color = theme.ink_soft, wrap = true, h = 60 })
 	end
 end
 
@@ -560,9 +739,9 @@ local TABS = {
 
 -- The strips of the pages on a phone held upright.
 local LEAVES = {
-	economy = { { -552, -184 }, { -186, 548 } }, market = { { -552, 178 }, { 172, 548 } }, reforms = { { -552, -180 }, { -184, 176 }, { 172, 548 } },
+	economy = { { -552, -184 }, { -186, 212 } }, market = { { -552, 178 }, { 172, 548 } }, reforms = { { -552, -180 }, { -184, 176 }, { 172, 548 } },
 	religion = { { -552, 112 }, { -112, 548 } }, fleet = { { -552, -184 }, { -186, 184 }, { 180, 548 } }, laws = { { -552, -236 }, { -242, 548 } },
-	houses = { { -552, 178 }, { -180, 548 } }, people = { { -552, 148 }, { 144, 548 } },
+	houses = { { -552, 6 }, { -6, 552 } }, people = { { -552, 148 }, { 144, 548 } },
 }
 
 function M.open(S, tab, quiet)

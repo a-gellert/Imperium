@@ -812,11 +812,7 @@ Status Campaign::Impl::exec_order_recruit(std::uint32_t actor, std::uint32_t pro
         return Status::err(s5err(ErrorCode::InsufficientResource, "recruits", "insufficient_recruits", unit_key));
     }
     // Spring recruitment discount: 10% off gold (GDD §03).
-    std::int64_t cost_gold = u->cost_gold_milli;
-    if (s.is_spring()) cost_gold = cost_gold * 9 / 10;
-    if (s.realm.enabled && !u->mercenary) {
-        cost_gold = cost_gold * (100 - std::min(50, s.city_effect(p, RealmEffect::RecruitDiscount))) / 100;
-    }
+    const std::int64_t cost_gold = s.recruit_cost(actor, p, *u);
     if (s.ledger.balance(c.gold_account) < cost_gold) {
         return Status::err(s5err(ErrorCode::InsufficientResource, "gold", "insufficient_gold", unit_key));
     }
@@ -1270,7 +1266,7 @@ void Campaign::Impl::run_queues() {
             add_log("recruit_failed:" + p.key + ":" + unit_key);
             continue;
         }
-        const std::int32_t experience = realm.enabled && !u->mercenary ? std::max(0, std::min(100, u->experience + city_effect(p, RealmEffect::RecruitXp))) : u->experience;
+        const std::int32_t experience = recruit_experience(cid, p, *u);
         const std::uint32_t id = place_regiment(cid, p.id, *u, experience);
         add_log("recruit_done:" + p.key + ":" + unit_key + ":" + std::to_string(id));
     }

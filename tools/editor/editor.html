@@ -331,7 +331,9 @@ const Core = (() => {
   const ROLES = ['', 'spearmen', 'swordsmen', 'slingers', 'light_cavalry', 'light_infantry', 'heavy_infantry', 'pikemen', 'archers', 'javelins', 'heavy_cavalry', 'horse_archers', 'elephants', 'chariots', 'dogs', 'guard', 'engineers', 'ballista'];
   const MOMENTS = ['victory', 'defeat', 'outnumbered', 'cavalry', 'rough', 'storm', 'hunger', 'camp', 'ruler', 'treasurer', 'priest', 'envoy', 'governor'];
   const GOALS = ['build', 'own', 'cities', 'capitals', 'flourishing', 'great_works', 'reforms', 'trades', 'alliances', 'victories', 'treasury', 'piety', 'concord', 'low_tax', 'war', 'peace', 'council', 'law'];
-  const EFFECTS = ['gold', 'grain', 'tax_pct', 'trade', 'prosperity', 'growth', 'loyalty', 'defence', 'recruits_pct', 'recruit_xp', 'recruit_discount', 'upkeep_discount', 'build_discount', 'morale', 'research', 'influence', 'piety', 'faith', 'tolerance'];
+  const EFFECTS = ['gold', 'grain', 'tax_pct', 'trade', 'prosperity', 'growth', 'loyalty', 'defence', 'recruits_pct', 'recruit_xp', 'recruit_discount', 'upkeep_discount', 'build_discount', 'morale', 'research', 'influence', 'piety', 'faith', 'tolerance', 'foot_xp', 'horse_xp', 'foot_discount', 'horse_discount'];
+  const BRANCHES = ['economy', 'war', 'state', 'custom'], ARMS = ['foot', 'missile', 'horse'], OFFICES = ['treasurer', 'priest', 'envoy', 'general', 'governor'], SKILLS = ['command', 'stewardship', 'zeal', 'charm'];
+  const DREAMS = ['build', 'own', 'cities', 'capitals', 'flourishing', 'great_works', 'reforms', 'trades', 'alliances', 'victories', 'treasury', 'piety', 'concord'];
   const WAR = ['morale', 'infantry', 'cavalry', 'missiles', 'defence', 'charge', 'discipline', 'speed', 'stamina', 'rough', 'siege', 'march', 'supply', 'losses', 'experience'];
   const OUTCOMES = ['favour', 'concord', 'rivals', 'house_influence', 'gold', 'grain', 'recruits', 'influence', 'piety', 'reform_points', 'glory', 'loyalty', 'city_loyalty', 'prosperity', 'city_prosperity', 'command', 'death', 'relation', 'authority', 'exhaustion', 'ships'];
   const PLAYABLE = ['italy_slice', 'greece', 'oikumene'];  // кампании, которые можно менять модом
@@ -474,19 +476,22 @@ const Core = (() => {
       if (!o || !isObj(o[k])) return;
       for (const x of Object.keys(o[k])) cb(kind, x, { ...w, at, set: v => renameProp(o[k], x, v), del: () => { delete o[k][x]; } });
     };
+    // «Любая из двух»: реформы через черту, как в игре.
+    const either = (o, k, kind, w, at) => { if (o && typeof o[k] === 'string' && o[k] !== '') o[k].split('|').forEach((x, i) => cb(kind, x, { ...w, at, set: v => { const l = o[k].split('|'); l[i] = v; o[k] = l.join('|'); } })); };
     const pairs0 = list => { for (let i = (list || []).length - 1; i >= 0; i--) for (const k of [0, 1]) if (list[i]) { const row = list[i]; cb('province', row[k], { sec: 'naval', id: null, at: 'пролив', set: v => { row[k] = v; }, del: () => { const n = list.indexOf(row); if (n >= 0) list.splice(n, 1); } }); } };
     for (const [k, u] of Object.entries(d.unit_types || {})) {
       const w = { sec: 'units', id: k }, n = u.needs || {};
       many(u, 'traits', 'utrait', w, 'свойства'); one(u, 'tactics_role', 'role', w, 'место в строю'); one(u, 'replaces', 'unit', w, 'заменяет');
-      one(n, 'building', 'building', w, 'нужна постройка'); one(n, 'reform', 'reform', w, 'нужна реформа'); one(n, 'goods', 'goods', w, 'нужен товар'); one(n, 'via', 'culture', w, 'наёмники через'); many(n, 'cultures', 'culture', w, 'культуры'); many(n, 'regions', 'province', w, 'города');
+      one(n, 'building', 'building', w, 'нужна постройка'); either(n, 'reform', 'reform', w, 'нужна реформа'); one(n, 'goods', 'goods', w, 'нужен товар'); one(n, 'via', 'culture', w, 'наёмники через'); many(n, 'cultures', 'culture', w, 'культуры'); many(n, 'countries', 'country', w, 'страны'); many(n, 'regions', 'province', w, 'города');
     }
     if (d.assault) { const w = { sec: 'assault', id: null }; one(d.assault, 'foot', 'unit', w, 'пехота гарнизона'); one(d.assault, 'missiles', 'unit', w, 'стрелки гарнизона'); }
     pairs0(d.naval && d.naval.lanes);
     if (d.naval) { const w = { sec: 'naval', id: null }; keys(d.naval, 'cultures', 'culture', w, 'мореходы'); keys(d.naval, 'reforms', 'reform', w, 'реформы'); }
     const r = d.realm;
     if (r) {
-      (r.reforms || []).forEach(o => many(o, 'requires', 'reform', { sec: 'reforms', id: o.key }, 'требует'));
-      (r.buildings || []).forEach(o => (o.levels || []).forEach((l, i) => { const w = { sec: 'buildings', id: o.key }; one(l, 'reform', 'reform', w, 'уровень ' + (i + 1)); one(l, 'goods', 'goods', w, 'уровень ' + (i + 1)); }));
+      (r.reforms || []).forEach(o => { const w = { sec: 'reforms', id: o.key }; many(o, 'requires', 'reform', w, 'требует'); many(o, 'cultures', 'culture', w, 'чей обычай'); many(o, 'countries', 'country', w, 'чей обычай'); });
+      ((r.musters || {}).peoples || []).forEach(o => { const w = { sec: 'musters', id: o.key }; many(o, 'cultures', 'culture', w, 'народы'); many(o, 'countries', 'country', w, 'страны'); many(o, 'reforms', 'reform', w, 'любимые реформы'); });
+      (r.buildings || []).forEach(o => (o.levels || []).forEach((l, i) => { const w = { sec: 'buildings', id: o.key }; either(l, 'reform', 'reform', w, 'уровень ' + (i + 1)); one(l, 'goods', 'goods', w, 'уровень ' + (i + 1)); }));
       (r.gods || []).forEach(o => one(o, 'temple', 'building', { sec: 'gods', id: o.key }, 'храм'));
       (r.traditions || []).forEach(o => many(o, 'cultures', 'culture', { sec: 'traditions', id: o.key, defines: true }, 'народы'));
     }
@@ -507,7 +512,10 @@ const Core = (() => {
     (d.countries || []).forEach(o => {
       const w = { sec: 'countries', id: o.key };
       one(o, 'culture', 'culture', w, 'народ'); one(o, 'capital', 'province', w, 'столица'); one(o, 'ai_style', 'style', w, 'стиль ИИ'); one(o, 'government', 'government', w, 'правление');
-      (o.houses || []).forEach(x => one(x, 'interest', 'interest', w, 'дом ' + x.key));
+      (o.houses || []).forEach(x => {
+        const at = 'дом ' + x.key; one(x, 'interest', 'interest', w, at); one(x, 'seat', 'province', w, at + ': родовой город'); one(x, 'trait', 'trait', w, at + ': нрав');
+        if (x.dream) { if (x.dream.type === 'build') one(x.dream, 'param', 'building', w, at + ': мечта'); many(x.dream, 'list', 'province', w, at + ': мечта'); }
+      });
       for (const l of Object.keys(o.laws || {})) cb('lawopt', l + ':' + o.laws[l], { ...w, at: 'законы', set: v => { const [a, b] = v.split(':'); if (a !== l) renameProp(o.laws, l, a); o.laws[a] = b; }, del: () => { delete o.laws[l]; } });
     });
     (d.provinces || []).forEach(o => {
@@ -599,15 +607,26 @@ const Core = (() => {
       (r.reforms || []).forEach(o => {
         if (!Number.isInteger(o.cost) || o.cost < 1 || o.cost > 10000) add('reforms', o.key, 'Цена: от 1 до 10000');
         (o.requires || []).forEach(x => { if (sets.reform.has(x) && !before.has(x)) add('reforms', o.key, `«${x}» должна стоять в списке раньше`); });
-        if (!['economy', 'war', 'state'].includes(o.branch)) add('reforms', o.key, 'Ветвь: экономика, война или государство');
+        if (!BRANCHES.includes(o.branch)) add('reforms', o.key, 'Ветвь: экономика, война, государство или обычай');
+        if (o.pair && r.reforms.filter(x => x.pair === o.pair).length < 2) add('reforms', o.key, `В паре «${o.pair}» только одна реформа: выбирать не из чего`, true);
         fx(o.effects, EFFECTS, 'reforms', o.key, 'Действие'); before.add(o.key);
       });
       if (!(r.buildings || []).length) add('buildings', null, 'Нужна хотя бы одна постройка');
       (r.buildings || []).forEach(o => {
         const l = o.levels || [];
         if (l.length < 1 || l.length > 5) add('buildings', o.key, 'Уровней должно быть от 1 до 5');
+        if (o.arm !== undefined && !ARMS.includes(o.arm)) add('buildings', o.key, 'Чья школа: пехота, стрелки или конница');
         l.forEach((x, i) => { num('level', x, 'buildings', o.key, ['gold', 'seasons']); fx(x.effects, EFFECTS, 'buildings', o.key, 'Уровень ' + (i + 1)); });
       });
+      if (r.musters && (r.musters.peoples || []).length) {
+        const m = r.musters, whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+        dup(m.peoples, 'musters', 'Обычай войска');
+        m.peoples.forEach(o => {
+          if ((o.skill || []).length !== 3 || !o.skill.every(v => whole(v, 1, 5))) add('musters', o.key, 'Умение: три числа от 1 до 5');
+          if ((o.mix || []).length !== 3 || !o.mix.every(v => whole(v, 0, 100)) || o.mix.reduce((a, b) => a + b, 0) !== 100) add('musters', o.key, 'Доли пехоты, стрелков и конницы должны давать в сумме 100');
+        });
+        for (const [k, lo, hi, what] of [['cost', 20, 500, 'Цена'], ['xp', 0, 100, 'Опыт'], ['level', 0, 5, 'Предел школы']]) if ((m[k] || []).length !== 5 || !m[k].every(v => whole(v, lo, hi))) add('musters', null, `${what}: пять чисел от ${lo} до ${hi}`);
+      }
       (r.gods || []).forEach(o => { if (!o.temple) add('gods', o.key, 'Не выбран храм'); fx(o.rite, EFFECTS, 'gods', o.key, 'Обряд'); });
       (r.goods || []).forEach(o => { fx(o.effects, EFFECTS, 'goods', o.key, 'Действие'); if (o.price < 0 || o.price > 1000) add('goods', o.key, 'Цена: от 0 до 100 золота'); if (o.war < -50 || o.war > 50) add('goods', o.key, 'Спрос в войну: от −50 до 50'); });
     }
@@ -674,7 +693,21 @@ const Core = (() => {
         const n = (c.houses || []).length;
         if (n < 2 || n > 6) add('countries', c.key, 'Домов должно быть от 2 до 6');
         dup(c.houses, 'countries', 'Дом');
-        (c.houses || []).forEach(x => { if (!x.interest) add('countries', c.key, `Дом ${x.key}: не выбран интерес`); });
+        (c.houses || []).forEach(x => {
+          const bad = s => add('countries', c.key, `Дом ${x.key}: ${s}`), t = x.trait && (p.traits || []).find(y => y.key === x.trait), g = x.dream;
+          if (!x.interest) bad('не выбран интерес');
+          if (x.perk) fx(x.perk, EFFECTS, 'countries', c.key, `Дом ${x.key}: дар`);
+          if (x.office !== undefined && !OFFICES.includes(x.office)) bad(`игра не знает должности «${x.office}»`);
+          if (x.skill !== undefined && !SKILLS.includes(x.skill)) bad(`игра не знает навыка «${x.skill}»`);
+          if (t && (t.on || t.gift)) bad(`нрав «${x.trait}» не врождённый: такой получают за дела`);
+          for (const k of ['rival', 'friend']) if (x[k] !== undefined && (x[k] === x.key || !c.houses.some(y => y.key === x[k]))) bad(`${k === 'rival' ? 'соперник' : 'друг'} «${x[k]}» — не другой дом этой страны`);
+          if (g) {
+            if (!DREAMS.includes(g.type)) bad(`игра не знает мечты «${g.type}»`);
+            if (g.type === 'build' && !g.param) bad('мечта: не выбрана постройка');
+            if ((g.type === 'own') !== ((g.list || []).length > 0) || (g.count ?? 1) < 1) bad('мечта: города нужны только для «удерживать города», число — от 1');
+            if (g.type === 'own' && (g.count ?? 1) > (g.list || []).length) bad(`мечта: нужно ${g.count}, а городов в списке ${(g.list || []).length}`);
+          }
+        });
       }
       if (c.reserve && ps.some(x => x.owner === c.key)) add('countries', c.key, 'Флаг для мятежников не может владеть городом с начала');
       if (!c.reserve && !ps.some(x => x.owner === c.key)) add('countries', c.key, 'У страны нет ни одного города');
@@ -844,7 +877,7 @@ const Core = (() => {
     return clone(b);
   }
 
-  return { same, applyPatch, makePatch, PLAYABLE, parse, serialize, eq, clone, isObj, lua, NUM, TERRAINS, STANCES, UNIT_TRAITS, ROLES, MOMENTS, GOALS, EFFECTS, WAR, OUTCOMES, RU_KIND, eachRef, renameProp, known, check, holes, plural, insertKey };
+  return { same, applyPatch, makePatch, PLAYABLE, parse, serialize, eq, clone, isObj, lua, NUM, TERRAINS, STANCES, UNIT_TRAITS, ROLES, MOMENTS, GOALS, DREAMS, ARMS, OFFICES, SKILLS, EFFECTS, WAR, OUTCOMES, RU_KIND, eachRef, renameProp, known, check, holes, plural, insertKey };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1013,7 +1046,7 @@ const under = prefix => [...allKeys()].filter(k => k === prefix || k.startsWith(
 const tail = k => k.split(':').pop();
 const TEXTS = {
   country: k => ['country.' + k, 'cl.pick.' + k, 'ui.tag.' + k], province: k => ['province.' + k], unit: k => ['unit.' + tail(k)], army: () => [],
-  building: k => ['ui.building.' + k], reform: k => ['cl.reform.' + k], god: k => ['cl.god.' + k], goods: k => ['ui.goods.' + k], culture: k => ['ui.culture.' + k], tradition: k => ['cl.faith.' + k],
+  building: k => ['ui.building.' + k], reform: k => ['cl.reform.' + k], god: k => ['cl.god.' + k], goods: k => ['ui.goods.' + k], culture: k => ['ui.culture.' + k], tradition: k => ['cl.faith.' + k], muster: () => [],
   interest: k => ['pol.interest.' + k], government: k => ['pol.gov.' + k, 'pol.law.constitution.' + k], trait: k => ['pol.trait.' + k], event: k => ['pol.event.' + k], law: k => ['pol.law.' + k],
   privilege: k => ['pol.priv.' + k], demand: k => ['pol.demand.' + k], ambition: k => ['pol.amb.' + k], style: k => ['cl.style.' + k], difficulty: k => ['cl.diff.' + k],
 };
@@ -1023,8 +1056,10 @@ const RU = {
   stance: { standard: 'обычный строй', attack: 'наступает', hold: 'держит оборону', flank: 'обходит с фланга' },
   moment: { victory: 'победа в бою', defeat: 'поражение', outnumbered: 'победа над большим войском', cavalry: 'победа конного войска', rough: 'победа не на равнине', storm: 'взятие города', hunger: 'голод в походе', camp: 'ход во главе армии', ruler: 'ход у власти', treasurer: 'ход казначеем', priest: 'ход жрецом', envoy: 'ход послом', governor: 'ход наместником' },
   goal: { build: 'Построить или улучшить', own: 'Удерживать города из списка', cities: 'Городов в державе', capitals: 'Столиц в державе', flourishing: 'Цветущих городов', great_works: 'Построек уровня III', reforms: 'Принятых реформ', trades: 'Торговых договоров', alliances: 'Союзов', victories: 'Выигранных сражений', treasury: 'Золота в казне', piety: 'Благочестие', concord: 'Согласие', low_tax: 'Низкий налог', war: 'Вести войну', peace: 'Жить в мире', council: 'Место дому в совете', law: 'Принять закон' },
-  branch: { economy: 'Экономика', war: 'Война', state: 'Государство и вера' },
-  effect: { gold: 'Золото', grain: 'Зерно', tax_pct: 'Налоги, %', trade: 'Доход с торговли', prosperity: 'Процветание', growth: 'Рост населения, ‰', loyalty: 'Лояльность', defence: 'Оборона города', recruits_pct: 'Рекруты, %', recruit_xp: 'Опыт новобранцев', recruit_discount: 'Скидка на набор, %', upkeep_discount: 'Скидка на содержание войска, %', build_discount: 'Скидка на стройку, %', morale: 'Мораль в бою', research: 'Очки реформ', influence: 'Влияние', piety: 'Благочестие', faith: 'Распространение веры', tolerance: 'Терпимость, %' },
+  branch: { economy: 'Экономика', war: 'Война', state: 'Государство и вера', custom: 'Обычай народа' },
+  arm: { foot: 'Пехота', missile: 'Стрелки', horse: 'Конница' }, skill: { command: 'Полководство', stewardship: 'Хозяйство', zeal: 'Благочестие', charm: 'Обаяние' },
+  office: { treasurer: 'Казначей', priest: 'Жрец', envoy: 'Посол', general: 'Полководец', governor: 'Наместник' },
+  effect: { gold: 'Золото', grain: 'Зерно', tax_pct: 'Налоги, %', trade: 'Доход с торговли', prosperity: 'Процветание', growth: 'Рост населения, ‰', loyalty: 'Лояльность', defence: 'Оборона города', recruits_pct: 'Рекруты, %', recruit_xp: 'Опыт новобранцев', recruit_discount: 'Скидка на набор, %', upkeep_discount: 'Скидка на содержание войска, %', build_discount: 'Скидка на стройку, %', morale: 'Мораль в бою', research: 'Очки реформ', influence: 'Влияние', piety: 'Благочестие', faith: 'Распространение веры', tolerance: 'Терпимость, %', foot_xp: 'Опыт пехоты', horse_xp: 'Опыт конницы', foot_discount: 'Скидка на пехоту, %', horse_discount: 'Скидка на конницу, %' },
   war: { morale: 'Мораль', infantry: 'Удар пехоты, %', cavalry: 'Удар конницы, %', missiles: 'Стрелки, %', defence: 'Защита, %', charge: 'Натиск, %', discipline: 'Дисциплина', speed: 'Скорость, %', stamina: 'Выносливость', rough: 'В лесу и на холмах, %', siege: 'Осада', march: 'Дальность марша', supply: 'Бережливость обоза, %', losses: 'Спасено раненых, %', experience: 'Опыт после боя' },
   outcome: { favour: 'Расположение дома', concord: 'Согласие', rivals: 'Расположение остальных домов', house_influence: 'Влияние дома', gold: 'Золото', grain: 'Зерно', recruits: 'Рекруты', influence: 'Влияние державы', piety: 'Благочестие', reform_points: 'Очки реформ', glory: 'Слава', loyalty: 'Лояльность везде', city_loyalty: 'Лояльность города', prosperity: 'Процветание везде', city_prosperity: 'Процветание города', command: 'Полководство человека', death: 'Смерть человека (1)', relation: 'Отношения с другой страной', authority: 'Авторитет правителя', exhaustion: 'Усталость от войны', ships: 'Эскадры' },
 };
@@ -1035,6 +1070,7 @@ function nameOf(kind, key, lang = 'ru') {
   if (kind === 'terrain') return text('ui.terrain.' + key, lang) || key;
   if (kind === 'army') { const a = (D().armies || []).find(x => x.key === key); return a && text(a.name_key, lang) || key; }
   if (kind === 'country' || kind === 'province') { const o = (D()[kind === 'country' ? 'countries' : 'provinces'] || []).find(x => x.key === key); if (o && o.name_key) return text(o.name_key, lang) || key; }
+  if (kind === 'muster') { const o = (R()?.musters?.peoples || []).find(x => x.key === key), who = o && [...(o.countries || []).map(c => nameOf('country', c, lang)), ...(o.cultures || []).map(c => nameOf('culture', c, lang))]; return who && who.length ? cap(who.slice(0, 3).join(', ')) + (who.length > 3 ? '…' : '') : key; }
   const t = TEXTS[kind] && text(TEXTS[kind](key)[0], lang);
   return t || key;
 }
@@ -1161,6 +1197,18 @@ function pickOne(o, k, label, kind, { none, tip, redraw, then, link } = {}) {
   const f = field(label, sel, tip);
   if (link) f.append(btn('Открыть', () => o[k] && go(link, o[k]), 'link'));
   return f;
+}
+// Одна реформа или любая из двух: в данных «a|b».
+function pickEither(o, k, label, kind) {
+  touch(o, k);
+  const part = i => (o[k] || '').split('|')[i];
+  const draw = i => {
+    const view = {}; if (part(i)) view.x = part(i);
+    const f = pickOne(view, 'x', i ? '…или эта' : label, kind, { none: i ? '— только первая —' : '— не нужна —' }), s = f.querySelector('select');
+    s.onchange = () => edit(label, () => { const v = s.value === '\u0000' ? '' : s.value, l = [part(0), part(1)]; l[i] = v; const all = [...new Set(l.filter(Boolean))]; if (all.length) o[k] = all.join('|'); else delete o[k]; }, true);
+    return f;
+  };
+  return [draw(0), o[k] ? draw(1) : null];
 }
 function pickMany(o, k, label, kind, { tip, order, optional, then } = {}) {
   touch(o, k);
@@ -1298,9 +1346,9 @@ const L = (get, kind, extra = {}) => ({ kind, list: () => (get() || []).map(o =>
 const usual = (fresh, form, extra) => ({ fresh, form, ...extra });
 const text2 = (key, label, opt) => words(key, label, opt);
 
-function goal(o, demand) {
+function goal(o, demand, only = Core.GOALS) {
   touch(o, 'param'); touch(o, 'list'); touch(o, 'count');
-  const type = pickOne(o, 'type', 'Что нужно сделать', Core.GOALS.map(k => [k, RU.goal[k]]), { redraw: true, then: v => { delete o.param; if (v !== 'own') delete o.list; else o.list = []; } });
+  const type = pickOne(o, 'type', 'Что нужно сделать', only.map(k => [k, RU.goal[k]]), { redraw: true, then: v => { delete o.param; if (v !== 'own') delete o.list; else o.list = []; } });
   const plain = ['low_tax', 'war', 'peace', 'law'].includes(o.type);
   return grid(type,
     o.type === 'build' ? pickOne(o, 'param', 'Постройка', 'building') : null, o.type === 'law' ? pickOne(o, 'param', 'Закон', 'lawopt') : null,
@@ -1399,6 +1447,17 @@ const SECTIONS = {
         }))) : null,
         p ? group('Великие дома', hint('От 2 до 6. Интерес решает, какие законы и требования дому нравятся.'), h('div', { className: 'scroll' }, h('table', {}, h('tr', {}, ['Ключ', 'По-русски', 'По-английски', 'Интерес', ''].map(x => h('th', {}, x))),
           (o.houses || []).map((x, i) => { x.name ??= {}; const cell = (obj, k, w) => { const t = h('input', { value: obj[k] ?? '', style: `width:${w}px`, onchange: () => edit('Дом', () => { obj[k] = t.value; }) }); return h('td', {}, t); }; return h('tr', {}, cell(x, 'key', 120), cell(x.name, 'ru', 140), cell(x.name, 'en', 140), h('td', {}, pickOne(x, 'interest', '', 'interest').querySelector('select')), h('td', {}, removable(o.houses, i, '', 'Удалить дом'))); }))),
+          (o.houses || []).map(x => {
+            const others = o.houses.filter(y => y !== x).map(y => [y.key, y.name?.ru || y.key]);
+            ['key', 'name', 'interest'].forEach(k => touch(x, k)); touch(x, 'tale'); touch(x, 'dream');
+            const tale = l => { const t = h('textarea', { rows: 2, value: x.tale?.[l] ?? '', onchange: () => edit('Предание', () => { x.tale ??= {}; if (t.value) x.tale[l] = t.value; else delete x.tale[l]; if (!Object.keys(x.tale).length) delete x.tale; }) }); return field('Предание, ' + l.toUpperCase(), t, '', 'full'); };
+            return h('details', { className: 'card' }, h('summary', {}, x.name?.ru || x.key), grid(
+              pickOne(x, 'seat', 'Родовой город', 'province', { none: '— нет —', tip: 'Пока город свой, дом сильнее, а сам город вернее' }), pickOne(x, 'office', 'Считает своей должность', Object.entries(RU.office), { none: '— никакую —' }),
+              pickOne(x, 'rival', 'Соперник', others, { none: '— нет —' }), pickOne(x, 'friend', 'Друг', others, { none: '— нет —' }),
+              pickOne(x, 'skill', 'Сильны в', Object.entries(RU.skill), { none: '— ни в чём особо —' }), pickOne(x, 'trait', 'Родовой нрав', p.traits.filter(y => !y.on && !y.gift).map(y => [y.key, cap(nameOf('trait', y.key))]), { none: '— нет —' }), tale('ru'), tale('en')),
+              effects(x, 'perk', 'effect', 'cl.eff.', { title: 'Дар довольного дома' }),
+              x.dream ? group('Мечта', goal(x.dream, false, Core.DREAMS), btn('Убрать мечту', () => edit('Мечта', () => { delete x.dream; }, true), 'flat danger')) : btn('Добавить мечту', () => edit('Мечта', () => { x.dream = { type: 'cities', count: 6 }; }, true)), rest(x));
+          }),
           btn('Добавить дом', () => edit('Новый дом', () => { (o.houses ??= []).push({ key: 'house_' + (o.houses.length + 1), interest: p.interests[0].key, name: { en: '', ru: '' } }); }, true))) : null,
         group('Связано с этой страной', h('p', {}, `Города (${mine.length}): `, mine.map(x => [btn(nameOf('province', x.key), () => go('provinces', x.key), 'link'), ' '])), h('p', {}, 'Армии: ', D().armies.filter(a => a.country === o.key).map(a => [btn(nameOf('army', a.key), () => go('armies', a.key), 'link'), ' '])), p ? h('p', {}, 'Свои великие цели: ', amb.map(a => [btn(nameOf('ambition', a.key), () => go('ambitions', a.key), 'link'), h('br')])) : null)];
     } }) },
@@ -1507,19 +1566,31 @@ const SECTIONS = {
         group('В бою', grid(nums(o, 'unit', ['men', 'attack_milli', 'defense_milli', 'start_morale_milli', 'speed_mm_per_tick', ...(big ? ['armour_milli', 'pierce_milli', 'charge_pct', 'mass', 'discipline', 'stamina', 'agility', 'rough_pct', 'siege'] : [])], { rough_pct: 0, siege: 0 }), pickOne(o, 'tactics_role', 'Место в строю', Core.ROLES.map(k => [k, RU.role[k]]), { tip: 'Как армия сама ставит отряд' }), pickMany(o, 'traits', 'Свойства', 'utrait'))),
         group('Стрельба', h('label', { className: 'f check' }, shoot, h('span', {}, 'Стреляет')), o.volley ? grid(nums(o.volley, 'volley'), flag(o.volley, 'fire', 'Горящие стрелы'), rest(o.volley)) : null),
         group('Набор и содержание', grid(nums(o, 'unit', ['cost_gold_milli', 'upkeep_gold_milli', 'grain_milli', ...(big ? ['seasons', 'experience'] : [])], { experience: 0 }), big ? pickOne(o, 'replaces', 'Заменяет обычное войско', 'unit', { none: '— нет —', tip: 'У стран, где это войско доступно' }) : null, big ? flag(o, 'mercenary', 'Наёмники', 'Не пополняются, без денег уходят') : null)),
-        n ? group('Кому доступно', grid(pickOne(n, 'building', 'Нужна постройка', 'building', { none: '— не нужна —' }), num(n, 'level', ['Уровень постройки', 1, 5, ''], 1), pickOne(n, 'reform', 'Нужна реформа', 'reform', { none: '— не нужна —' }), pickOne(n, 'goods', 'Нужен товар', 'goods', { none: '— не нужен —' }), pickOne(n, 'via', 'Нанимают через народ', 'culture', { none: '— нет —', tip: 'Порт или торговля с этим народом' }), pickMany(n, 'cultures', 'Только для народов', 'culture', { optional: true, tip: 'Пусто — для всех' }), pickMany(n, 'regions', 'Только в городах', 'province', { optional: true })), rest(n)) : big ? btn('Задать условия набора', () => edit('Условия набора', () => { o.needs = {}; }, true)) : null];
+        n ? group('Кому доступно', grid(pickOne(n, 'building', 'Нужна постройка', 'building', { none: '— не нужна —' }), num(n, 'level', ['Уровень постройки', 1, 5, ''], 1), pickEither(n, 'reform', 'Нужна реформа', 'reform'), pickOne(n, 'goods', 'Нужен товар', 'goods', { none: '— не нужен —' }), pickOne(n, 'via', 'Нанимают через народ', 'culture', { none: '— нет —', tip: 'Порт или торговля с этим народом' }), pickMany(n, 'cultures', 'Только для народов', 'culture', { optional: true, tip: 'Пусто — для всех' }), pickMany(n, 'countries', 'И для этих стран', 'country', { optional: true, tip: 'Вдобавок к народам' }), pickMany(n, 'regions', 'Только в городах', 'province', { optional: true })), rest(n)) : big ? btn('Задать условия набора', () => edit('Условия набора', () => { o.needs = {}; }, true)) : null];
     } },
 
   buildings: { g: 'Хозяйство', t: 'Постройки', when: d => d.realm, ...L(() => R().buildings, 'building', { sub: o => 'уровней ' + o.levels.length, fresh: () => ({ levels: [{ gold: 40, seasons: 2, upkeep: 1, effects: {} }] }),
     form: o => {
       touch(o, 'levels');
-      return [text2('ui.building.' + o.key, 'Название'), grid(flag(o, 'coast', 'Только у моря'), pickOne(o, 'group', 'Вид', [['temple', 'храм']], { none: 'обычная постройка', tip: 'В городе может стоять один храм' })),
-        o.levels.map((l, i) => h('div', { className: 'card' }, h('div', { className: 'head' }, h('b', {}, 'Уровень ' + levelNo(i)), o.levels.length > 1 ? removable(o.levels, i, '', 'Удалить уровень') : null), grid(nums(l, 'level', undefined, { population: 0 }), pickOne(l, 'reform', 'Нужна реформа', 'reform', { none: '— не нужна —' }), pickOne(l, 'goods', 'Нужен товар', 'goods', { none: '— не нужен —' })), h('div', { style: 'height:10px' }), effects(l, 'effects', 'effect', 'cl.eff.', { title: 'Что даёт (всего на этом уровне)' }), rest(l))),
+      return [text2('ui.building.' + o.key, 'Название'), grid(flag(o, 'coast', 'Только у моря'), pickOne(o, 'group', 'Вид', [['temple', 'храм']], { none: 'обычная постройка', tip: 'В городе может стоять один храм' }), pickOne(o, 'arm', 'Чья школа', Object.entries(RU.arm), { none: '— ничья —', tip: 'Чем слабее народ в этом роде войск, тем ниже предел уровня: см. «Обычаи войска»' })),
+        o.levels.map((l, i) => h('div', { className: 'card' }, h('div', { className: 'head' }, h('b', {}, 'Уровень ' + levelNo(i)), o.levels.length > 1 ? removable(o.levels, i, '', 'Удалить уровень') : null), grid(nums(l, 'level', undefined, { population: 0 }), pickEither(l, 'reform', 'Нужна реформа', 'reform'), pickOne(l, 'goods', 'Нужен товар', 'goods', { none: '— не нужен —' })), h('div', { style: 'height:10px' }), effects(l, 'effects', 'effect', 'cl.eff.', { title: 'Что даёт (всего на этом уровне)' }), rest(l))),
         o.levels.length < 5 ? btn('Добавить уровень', () => edit('Новый уровень', () => { const l = Core.clone(o.levels[o.levels.length - 1]); l.gold = Math.round(l.gold * 1.7); o.levels.push(l); }, true)) : null];
     } }) },
   reforms: { g: 'Хозяйство', t: 'Реформы', when: d => d.realm, ...L(() => R().reforms, 'reform', { sub: o => `${RU.branch[o.branch] || o.branch} · ${o.cost}`, fresh: () => ({ branch: 'economy', cost: 30, requires: [], effects: {} }),
-    form: o => [text2('cl.reform.' + o.key, 'Название'), grid(pickOne(o, 'branch', 'Ветвь', Object.entries(RU.branch)), num(o, 'cost', ['Цена, очки реформ', 1, 10000, '']), pickMany(o, 'requires', 'Сначала нужны', 'reform', { tip: 'Нужная реформа должна стоять в списке раньше' })), group('Что даёт', effects(o, 'effects', 'effect', 'cl.eff.')),
+    form: o => [text2('cl.reform.' + o.key, 'Название'), grid(pickOne(o, 'branch', 'Ветвь', Object.entries(RU.branch)), num(o, 'cost', ['Цена, очки реформ', 1, 10000, '']), str(o, 'pair', 'Пара', 'Из реформ с одинаковой парой страна принимает только одну'), pickMany(o, 'cultures', 'Только у народов', 'culture', { optional: true, tip: 'Пусто — у всех' }), pickMany(o, 'countries', 'Только у стран', 'country', { optional: true, tip: 'Вдобавок к народам' }), pickMany(o, 'requires', 'Сначала нужны', 'reform', { tip: 'Нужная реформа должна стоять в списке раньше' })), group('Что даёт', effects(o, 'effects', 'effect', 'cl.eff.')),
+      o.pair ? h('p', {}, 'Закрывает реформы: ', R().reforms.filter(x => x !== o && x.pair === o.pair).map(x => [btn(nameOf('reform', x.key), () => go('reforms', x.key), 'link'), ' '])) : null,
       h('p', {}, 'Открывает реформы: ', R().reforms.filter(x => (x.requires || []).includes(o.key)).map(x => [btn(nameOf('reform', x.key), () => go('reforms', x.key), 'link'), ' ']))] }) },
+  musters: { g: 'Хозяйство', t: 'Обычаи войска', when: d => d.realm?.musters, ...L(() => R().musters.peoples, 'muster', { sub: o => (o.mix || []).join(' / '), fresh: () => ({ cultures: [], skill: [3, 3, 3], mix: [50, 25, 25], reforms: [] }),
+    empty: () => {
+      const m = R().musters, row = (k, what) => h('tr', {}, h('td', {}, what), [0, 1, 2, 3, 4].map(i => { const t = h('input', { type: 'number', value: m[k][i], style: 'width:70px', onchange: () => edit(what, () => { m[k][i] = Math.round(+t.value); }) }); return h('td', {}, t); }));
+      return [group('Что даёт умение', hint('Умение народа в пехоте, стрелках и коннице — от 1 до 5. Общая таблица для всех.'), h('table', {}, h('tr', {}, ['', 1, 2, 3, 4, 5].map(x => h('th', {}, '' + x))), row('cost', 'Цена отряда, %'), row('xp', 'Опыт новобранцев'), row('level', 'Предел казармы и конюшни')))];
+    },
+    form: o => {
+      ['skill', 'mix'].forEach(k => touch(o, k));
+      const three = (k, what, lo, hi) => Core.ARMS.map((a, i) => { const t = h('input', { type: 'number', min: lo, max: hi, value: o[k]?.[i] ?? 0, onchange: () => edit(what, () => { o[k] ??= [0, 0, 0]; o[k][i] = Math.round(+t.value); }) }); return field(RU.arm[a], t); });
+      return [group('Чей обычай', grid(pickMany(o, 'cultures', 'Народы', 'culture', { optional: true }), pickMany(o, 'countries', 'Отдельные страны', 'country', { optional: true, tip: 'Страна важнее народа' }))),
+        group('Умение, от 1 до 5', grid(three('skill', 'Умение', 1, 5))), group('Войско под управлением ИИ, %', hint('В сумме 100.'), grid(three('mix', 'Доли', 0, 100))), group('Реформы', grid(pickMany(o, 'reforms', 'Какие ИИ любит', 'reform', { order: true })))];
+    } }) },
   goods: { g: 'Хозяйство', t: 'Товары', when: d => d.realm, ...L(() => R().goods, 'goods', { sub: o => 'цена ' + (o.price ?? 10) / 10 + ' · городов ' + D().provinces.filter(p => p.goods === o.key).length, fresh: () => ({ effects: {}, price: 10, war: 0 }),
     form: o => [text2('ui.goods.' + o.key, 'Название'), grid(num(o, 'price', ['Цена, десятые доли золота', 0, 1000, '10 — один золотой'], 10), num(o, 'war', ['Спрос в войну, %', -50, 50, 'На сколько дорожает, когда вокруг воюют'], 0)), group('Что даёт державе', effects(o, 'effects', 'effect', 'cl.eff.')),
       h('p', {}, 'Где добывают: ', D().provinces.filter(p => p.goods === o.key).map(x => [btn(nameOf('province', x.key), () => go('provinces', x.key), 'link'), ' ']))] }) },
@@ -1532,7 +1603,7 @@ const SECTIONS = {
         btn('Добавить народ', async () => { const k = await askKey('Новый народ', '', R().traditions.flatMap(t => t.cultures)); if (k) edit('Новый народ', () => { o.cultures.push(k); if (P()?.names && !P().names[k]) P().names[k] = { en: [], ru: [] }; }, true); }))];
     } }) },
   economy: { g: 'Хозяйство', t: 'Числа хозяйства', when: d => d.realm, page: () => {
-    const r = R(), m = r.market; ['goods', 'reforms', 'buildings', 'gods', 'traditions', 'slots', 'market'].forEach(k => touch(r, k));
+    const r = R(), m = r.market; ['goods', 'reforms', 'buildings', 'gods', 'traditions', 'slots', 'market', 'musters'].forEach(k => touch(r, k));
     const pick = re => grid(nums(r, 'realm', Object.keys(Core.NUM.realm).filter(k => re.test(k))));
     const cell = (row, i, w) => { const t = h('input', { type: 'number', value: row[i], style: `width:${w}px`, onchange: () => edit('Места под постройки', () => { row[i] = Math.round(+t.value); }) }); return h('td', {}, t); };
     return [group('Реформы и торговля', pick(/^(research|reform|trade|expect)/)), group('Благочестие и обряды', pick(/^(piety|rite)/)), group('Большие запасы портятся', pick(/^(hoard|granary)/)), m ? group('Рынок', grid(nums(m, 'market')), rest(m)) : null,

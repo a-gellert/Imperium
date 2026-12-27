@@ -62,11 +62,12 @@
 УПРАВЛЯЙТЕ ДЕРЖАВОЙ
 • Стройте города, казармы, порты, храмы и укрепления; развивайте ремёсла, торговлю и флот.
 • Следите за казной, зерном, населением, лояльностью провинций и снабжением армий.
+• Проводите реформы: всего 32 реформы в 16 парах, из пары можно выбрать только одну.
 • Принимайте законы, меняйте строй, берите займы у знатных домов, назначайте полководцев и правителя.
 • Ведите переговоры: посольства, торговля, союзы, династические браки, претензии, дань, вассалы и коалиции. Соседи помнят страх и предательства.
 
 ВОЙНА И ТАКТИКА
-• 33 рода войск: пехота, конница, лучники, пращники, слоны, колесницы, боевые собаки, инженеры и наёмники из-за моря.
+• 51 род войск: пехота, конница, лучники, пращники, слоны, колесницы, боевые собаки, инженеры и наёмники из-за моря.
 • Полководцы с чертами характера, опытом и авторитетом; правитель может сам встать во главе армии.
 • Перед боем расставьте полки, выберите ширину строя и приказы: наступать, атаковать, держать строй, прикрывать, ждать в резерве, обходить с фланга.
 • В бою приказы отрядам можно менять на ходу; местность, реки, броды, усталость, мораль и охват решают исход. Можно доверить бой полководцу.
@@ -116,11 +117,12 @@ An adviser guides new players through marching, sieges, building, recruiting, re
 RULE YOUR REALM
 • Build cities, barracks, ports, temples and fortifications; develop crafts, trade and fleets.
 • Balance treasury, grain, population, provincial loyalty and army supplies.
+• 32 reforms in 16 pairs: adopt one, lose the other.
 • Pass laws, change your constitution, borrow from noble houses, appoint generals and a ruler.
 • Negotiate with neighbours: embassies, trade, alliances, marriages, claims, tribute, vassals and coalitions.
 
 WAR AND TACTICS
-• 33 unit types: infantry, cavalry, archers, slingers, elephants, chariots, war dogs, engineers and overseas mercenaries.
+• 51 unit types: infantry, cavalry, archers, slingers, elephants, chariots, war dogs, engineers and overseas mercenaries.
 • Commanders with traits, experience and authority; your ruler can take personal command of an army.
 • Before battle, deploy your regiments, choose formation width and orders.
 • Change orders during the fight: terrain, rivers, fords, fatigue, morale and flanking decide the outcome. Or let the commander handle the battle.
@@ -180,14 +182,16 @@ version_code = 1
 |---|---|---|
 | Иконка приложения | 512×512 px, PNG 32-bit, до 1 МБ, без прозрачности | Щит/орёл/лавровый венок на тёмном фоне; можно взять мотив `assets/ui/emblem_rome.png` и фирменных цветов `#140d08` / `#d8a654` |
 | Feature graphic | 1024×500 px, PNG/JPEG, до 15 МБ | Название, карта Италии/Средиземноморья, силуэты легионеров или сцена битвы |
-| Скриншоты телефона | 2–8 шт., PNG/JPEG, от 320 до 3840 px по стороне, 16:9 или 9:16 | Готовы 8 ASO-кадров 1920×1080 на язык: `google_play_screenshots/en/` и `google_play_screenshots/ru/` (карта «Античного мира», кампания «Италия», тактические бои, штурм стен, реформы, дипломатия, набор войск, событие). Запасные кадры (победа, выбор державы в «Италии») — в `google_play_screenshots/alternates/{en,ru}/` |
+| Скриншоты телефона | 2–8 шт., PNG/JPEG, от 320 до 3840 px по стороне, 16:9 или 9:16 | Текущий английский набор: 5 кадров 1920×1080 в `google_play_2026_12/screenshots/`. Папка `google_play_screenshots/` — прошлый набор, цифры в нём устарели |
 | Скриншоты 7″ tablet | 2–8 шт. | По возможности те же экраны в 16:10 / 4:3 |
 | Скриншоты 10″ tablet | 2–8 шт. | По возможности те же экраны |
-| Промо-видео | необязательно | YouTube-ссылка 30–60 с: карта → приказ → бой → итоги |
+| Промо-видео | необязательно | `google_play_2026_12/trailer_en.mp4` (30 с, 1920×1080). Его нужно загрузить на YouTube: Google Play принимает только ссылку |
 
 Что уже есть в репозитории:
 
-- `google_play_screenshots/{en,ru}/` — готовый набор из 8 ASO-скриншотов 1920×1080 (PNG, 16:9, до 2 МБ) для английской и русской карточек: 01 — «Античный мир», 02 — карта кампании, 03 — тактические бои, 04 — штурм стен, 05 — держава и реформы, 06 — дипломатия, 07 — набор войск, 08 — событие. В `google_play_screenshots/alternates/{en,ru}/` лежат запасные кадры: экран победы и выбор державы в «Италии».
+- `google_play_2026_12/screenshots/` — текущий английский набор из 5 скриншотов 1920×1080: мир, битва, штурм стен, реформы, знатные дома. Собирается командой `node tools/screenshots/render_store.js` из чистых кадров `out/trailer/stills/`.
+- `google_play_2026_12/trailer_en.mp4` — трейлер, 30 с, 1920×1080. Загрузите его на YouTube и укажите ссылку в Play Console.
+- `google_play_screenshots/{en,ru}/` — прошлый набор из 8 скриншотов на язык. Цифры в нём устарели. Запасные кадры лежат в `google_play_screenshots/alternates/{en,ru}/`.
 - Скриншоты собираются заново из чистых кадров игры: `node tools/screenshots/capture_raw.js --lang=all --jobs=2` (снимает `out/store_raw/<lang>/*.png` из `out/defold-web/Imperium` через `tools/smoke/web_smoke.js`) и `node tools/screenshots/render_aso.js --lang=all` (верстает подписи, рамку, медаль и бейдж; `--out=...` задаёт другую папку). Тексты и состав кадра правятся в `SLIDES` в `tools/screenshots/render_aso.js`.
 - `out/smoke/*_1280x720.png` — рабочие скриншоты смоук-тестов (меню, кампания, бой, дипломатия, отчёты). Их можно использовать как черновики, но для магазина лучше брать готовые кадры выше.
 - `docs/screenshots/imperium_icons.png` — лист игровых иконок, не является иконкой приложения 512×512.
@@ -229,7 +233,8 @@ The game Imperium does not collect, store on servers or share personal data with
 - [ ] Заменить плейсхолдеры: разработчик, e-mail, сайт, URL политики конфиденциальности.
 - [ ] Добавить `[android] package` и `version_code` в `clients/defold/game.project`, проверить `target_sdk_version`.
 - [ ] Собрать подписанный AAB в Defold, проверить запуск на реальном Android-устройстве (альбомная и портретная ориентация, сохранение/загрузка, бой).
-- [x] Подготовить 8 ASO-скриншотов 1920×1080 на русском и английском (`google_play_screenshots/{ru,en}/`).
+- [x] Подготовить 5 скриншотов 1920×1080 на английском (`google_play_2026_12/screenshots/`).
+- [ ] Загрузить трейлер на YouTube и добавить ссылку.
 - [ ] Подготовить иконку 512×512 и feature graphic 1024×500.
 - [ ] Заполнить основную карточку на русском и английском (тексты из §3–4).
 - [ ] Заполнить App content: рейтинг IARC, Data safety, отсутствие рекламы и покупок, аудитория 13+.

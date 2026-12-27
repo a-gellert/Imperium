@@ -161,6 +161,7 @@ std::int32_t Campaign::Impl::break_away(u32 cid, u32 house) {
         std::string key = style && !style->units.empty() ? style->units[i % style->units.size()] : unit_types.front().key;
         const std::string own = national_unit(flag, key);
         if (!own.empty()) key = own;
+        if (const std::string field = field_unit(flag, i); !field.empty()) key = field;
         const CampaignUnitType* u = unit(key);
         CampaignRegimentState nr;
         nr.id = next_regiment_id++;

@@ -29,6 +29,7 @@ local living = require("lua.screens.living_map")
 local fog = require("lua.screens.fog")
 local disband_ui = require("lua.screens.disband")
 local breakdown = require("lua.screens.breakdown")
+local duties = require("lua.screens.duties")
 local tips = require("lua.ui.tips")
 
 local M = {}
@@ -45,6 +46,9 @@ local T, F = fmt.t, fmt.f
 -- ---------------------------------------------------------------------- helpers over the view
 
 local function cv_of(S) return S.view and S.view.campaign end
+
+-- The adviser is leading through the first lessons: nothing on the screen may differ from what he says.
+function M.in_lesson(S) return S.app.guide ~= nil and S.app.guide.step ~= nil end
 
 local function country_by_id(cv, id)
 	for _, c in ipairs(cv.countries or {}) do
@@ -197,7 +201,7 @@ end
 function M.new(app)
 	local S = { app = app, gateway = app.gateway }
 	S.root = kit.layer()
-	kit.box({ parent = S.root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.rgb(24, 52, 70) })  -- open sea around the map
+	kit.box({ parent = S.root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.rgb(17, 42, 58) })  -- open sea around the map, as dark as its western edge
 	S.world = kit.layer(S.root)
 	S.map_w, S.map_h = theme.MAP_W, theme.MAP_H
 	S.cam = { x = theme.MAP_W / 2, y = theme.MAP_H / 2, z = 1 }
@@ -280,6 +284,7 @@ function M.new(app)
 	-- fingers have no Tab: the next army without an order
 	S.next_btn = kit.button({ parent = S.g_end, x = 1022, y = 40, w = 68, h = 60, icon = "march", text = "", style = "dark", on_click = function() M.next_army(S) end })
 	S.solid = {}
+	S.g_duties = kit.group(S.chrome_root)
 	M.layout(S)
 	gui.set_enabled(S.root, false)
 	return S
@@ -314,6 +319,7 @@ function M.layout(S)
 	-- clicks here never reach the map
 	S.solid = { { v.x0, S.top_y - 4, v.x1, v.y1 }, ends(1062, 4, 1274, 108) }
 	S.modes_rect = modes(4, 4, 228, 56)
+	kit.anchor(S.g_duties, 1280, 0, v.x1, v.y0, v.k)
 	kit.set_button(S.next_btn, { visible = v.touch })
 	if v.touch then S.solid[3] = ends(984, 6, 1062, 74) end
 	M.move_camera(S, S.cam.x, S.cam.y, S.cam.z)
@@ -364,9 +370,8 @@ function M.move_camera(S, x, y, z)
 	local x0, y0, x1, y1, least = map_area(S)
 	z = math.max(least, math.min(math.max(2.6, least * 2.6), z))
 	local hw, hh = (x1 - x0) / 2 / z, (y1 - y0) / 2 / z
-	-- the open card hides the west of the map: on a phone it can be pulled out from under it
-	local card = kit.view.touch and S.card_rect and (S.card_rect[3] - x0) / z or 0
-	S.cam.x = math.max(hw - card, math.min(S.map_w - hw, x))
+	-- the open card hides the west of the map: it can be pulled out from under it
+	S.cam.x = math.max(hw - (S.slack or 0) / z, math.min(S.map_w - hw, x))
 	S.cam.y = math.max(hh, math.min(S.map_h - hh, y))
 	S.cam.z = z
 	gui.set_position(S.world, v3((x0 + x1) / 2 - S.cam.x * z, (y0 + y1) / 2 - S.cam.y * z))
@@ -400,12 +405,17 @@ function M.zoom(S, x, y, factor)
 	M.move_camera(S, S.cam.x + mx - nx, S.cam.y + my - ny, S.cam.z)
 end
 
--- Slides the camera until the map point is well inside the free part of the screen.
-function M.show_point(S, x, y)
+-- Slides the camera until the map point is well inside the free part of the screen. `around` = half of
+-- the width and of the height to be seen with it, in units of the map.
+function M.show_point(S, x, y, around)
 	local x0, y0, x1, y1 = map_area(S)
 	if S.card_rect then x0 = S.card_rect[3] end
 	local px, py = map_to_plane(S, x, y)
 	local mx, my = math.min(150, (x1 - x0) / 4), math.min(130, (y1 - y0) / 4)
+	if around then
+		mx = math.min((x1 - x0) / 2, math.max(mx, around[1] * S.cam.z + 80))
+		my = math.min((y1 - y0) / 2, math.max(my, around[2] * S.cam.z + 40))
+	end
 	local dx = px < x0 + mx and px - x0 - mx or (px > x1 - mx and px - x1 + mx or 0)
 	local dy = py < y0 + my and py - y0 - my or (py > y1 - my and py - y1 + my or 0)
 	if dx ~= 0 or dy ~= 0 then S.glide = { x = S.cam.x + dx / S.cam.z, y = S.cam.y + dy / S.cam.z } end
@@ -425,6 +435,12 @@ end
 function M.update(S, dt)
 	roll_numbers(S, dt)
 	living.update(S, S.map_cv, dt)
+	-- the card has gone: the map comes back to its edge
+	if not S.card_rect and (S.slack or 0) > 0 then
+		S.slack = S.slack * math.max(0, 1 - dt * 9)
+		if S.slack < 1 then S.slack = 0 end
+		M.move_camera(S, S.cam.x, S.cam.y, S.cam.z)
+	end
 	local g = S.glide
 	if not g then return end
 	local k = math.min(1, dt * 9)
@@ -523,7 +539,7 @@ function M.open(S, scenario, restored_view, o)
 	S.map_cv = nil
 	for _, lab in pairs(S.labels or {}) do lab.fogged, lab.clear = nil, nil end
 	for _, chip in pairs(S.top.chips) do chip.shown = nil end
-	S.way, S.peek, S.glide, S.card_rect = nil, nil, nil, nil
+	S.way, S.peek, S.glide, S.card_rect, S.slack = nil, nil, nil, nil, 0
 	M.close_modals(S)
 	local g = S.gateway
 	local view = restored_view
@@ -1509,7 +1525,7 @@ local function army_panel(S, cv, P)
 	local top = CARD_TOP - 24
 	kit.standard(P, { x = LEFT + 22, y = top - 20, w = 48, country = c })
 	local title = kit.text({ parent = P, x = LEFT + 56, y = top, w = PW - 190, h = 30, font = "heading", scale = 0.76, text = fmt.army(a, a.id), color = theme.gold_soft })
-	kit.fit_text(title, PW - 190, 0.76, 0.5)
+	kit.fit_text(title, PW - 196, 0.76, 0.4)
 	local can_turn = #army_ring(cv, a) > 1
 	kit.arrow_button({ id = "army_prev", parent = P, x = PX + PW - 98, y = CARD_TOP - 26, w = 28, h = 28, left = true, enabled = can_turn,
 		on_click = function() M.step_army(S, -1) end })
@@ -1711,6 +1727,49 @@ function M.place_march(S)
 	S.march_rect = { x - 160 * s, y - 78 * s, x + 160 * s, y + 78 * s }
 end
 
+-- The folded card: a name, the numbers that matter every turn and the main orders.
+local function small_panel(S, cv, P)
+	local a = S.sel_army and selected_army(S, cv)
+	local p = not a and province(cv, S.sel_prov) or nil
+	if not a and not p then return nil end
+	local me, can = cv.player_country, planning(S)
+	local top = CARD_TOP - 24
+	local c = country_by_id(cv, a and a.country or p.owner)
+	if c then kit.standard(P, { x = LEFT + 12, y = top - 8, w = 28, country = c }) else kit.icon(P, LEFT + 12, top - 8, 26, "globe") end
+	local title = kit.text({ parent = P, x = LEFT + 34, y = top, w = PW - 130, h = 28, font = "heading", scale = 0.66, color = theme.gold_soft,
+		text = a and fmt.army(a, a.id) or p.unknown and T("cl.fog.title.unknown", "Unknown land") or fmt.province(p) })
+	kit.fit_text(title, PW - 134, 0.66, 0.4)
+	local y = top - 26
+	local line
+	if a then
+		line = F("cl.army.men", "%s men", fmt.int(army_men(a))) .. " · " .. F("cl.army.power", "strength %s", fmt.int(army_power(S, cv, a)))
+	elseif p.unknown or p.fogged then
+		line = T("cl.fog.no_news", "No news comes from here")
+	else
+		line = F("cl.card.city", "Loyalty %d · people %s", p.loyalty or 0, fmt.int(p.population or 0))
+	end
+	kit.fit_text(kit.text({ parent = P, x = LEFT + 34, y = y, w = PW - 60, h = 18, color = theme.ink_soft, text = line }), PW - 64, 1, 0.6)
+	y = y - 34
+	if a and a.country == me then
+		local has = (a.has_order and a.path and #a.path > 0) == true
+		local path = S.routes[a.id] and S.routes[a.id].path or a.path
+		local order = (has or S.routes[a.id]) and F("cl.army.order_march", "March: %s", fmt.province(province(cv, path[#path]))) or T("cl.card.no_order", "No order yet")
+		kit.fit_text(kit.text({ parent = P, x = LEFT, y = y, w = PW - 90, h = 18, text = order }), has and PW - 170 or PW - 40, 1, 0.6)
+		if has or S.routes[a.id] then
+			kit.button({ parent = P, x = PX + PW - 78, y = y, w = 124, h = 28, text = T("cl.btn.cancel", "Cancel"), icon = "cross", enabled = can == true, on_click = function()
+				S.routes[a.id] = nil
+				M.set_order(S, a, {}, a.siege)
+			end })
+		end
+		return y - 14
+	elseif p and p.owner == me and p.controller == me then
+		kit.button({ id = "city", parent = P, x = BX1, y = y, w = HALF, h = 32, icon = "capital", text = T("cl.btn.city", "City"), on_click = function() M.open_build(S, p.id) end })
+		kit.button({ id = "recruit", parent = P, x = BX2, y = y, w = HALF, h = 32, icon = "recruits", text = T("cl.btn.recruit", "Recruit"), enabled = can == true, on_click = function() M.open_recruit(S, p.id) end })
+		return y - 16
+	end
+	return y + 18
+end
+
 local function refresh_panel(S, cv)
 	kit.delete(S.panel_dyn_group)
 	S.panel_dyn_group = kit.group(S.panel_dyn, 0, 0)
@@ -1720,17 +1779,28 @@ local function refresh_panel(S, cv)
 	if S.sel_army or S.sel_prov then
 		local C = kit.group(P, 0, 0)
 		local fit = kit.card(C, PX + PW / 2, PW)
-		local bottom = S.sel_army and army_panel(S, cv, C) or province_panel(S, cv, C)
+		local small = S.app.settings.small_card == true and not M.in_lesson(S)
+		local bottom = small and small_panel(S, cv, C) or not small and (S.sel_army and army_panel(S, cv, C) or province_panel(S, cv, C))
 		bottom = (bottom or CARD_TOP - 60) - 12
 		fit(CARD_TOP, bottom)
+		if not M.in_lesson(S) then  -- the lessons point at places on the whole card
+			local fold = kit.arrow_button({ id = "fold_card", parent = C, x = PX + PW / 2, y = bottom + 1, w = 64, h = 18, on_click = function()
+				S.app.settings.small_card = not small
+				S.app:store_settings()
+				M.refresh(S)
+			end })
+			gui.set_rotation(fold.arrow_node, vmath.vector3(0, 0, small and -90 or 90))
+			bottom = bottom - 8
+		end
 		kit.button({ id = "close_card", parent = C, x = PX + PW - 28, y = CARD_TOP - 26, w = 32, h = 32, text = "×", style = "dark", scale = 1.3, on_click = function() close_card(S) end })
 		-- as big as the height of the screen allows
 		local s = math.min(v.k, (S.top_y - 18 - v.y0) / (CARD_TOP - bottom))
 		local place = kit.anchor(C, PX, CARD_TOP, v.x0 + PX, S.top_y - 12, s)
 		S.card_rect = place(PX, bottom, PX + PW, CARD_TOP)
+		S.slack = S.card_rect[3] - v.x0
 		-- another card slides in; the same one is only redrawn
 		local key = S.sel_army and "a" .. S.sel_army or "p" .. S.sel_prov
-		if key ~= S.card_key then
+		if key ~= S.card_key and not S.no_slide then
 			local at = gui.get_position(C)
 			gui.set_position(C, v3(at.x - 26, at.y))
 			gui.animate(C, "position", at, gui.EASING_OUTQUAD, 0.18)
@@ -1745,7 +1815,6 @@ local function refresh_panel(S, cv)
 	local modes = S.has_realm and (v.tall or not (v.touch and S.card_rect))
 	gui.set_enabled(S.g_modes, modes)
 	S.solid.modes = modes and S.modes_rect or nil
-	if v.touch then M.move_camera(S, S.cam.x, S.cam.y, S.cam.z) end  -- the card came or left
 	if S.march then march_popover(S, cv, P) end
 	-- orders summary + end-season button
 	local n = #(cv.pending_orders or {})
@@ -1910,6 +1979,7 @@ function M.refresh(S)
 	refresh_paths(S, cv)
 	refresh_tokens(S, cv)
 	refresh_panel(S, cv)
+	duties.refresh(S, cv)
 	refresh_tip(S, cv)
 	if S.tip_zone and not kit.view.touch then
 		M.hide_tip(S)
@@ -1985,7 +2055,27 @@ function M.select_army(S, army_id)
 	S.march, S.way = nil, nil
 	M.refresh(S)
 	local a = army_id and selected_army(S, S.map_cv)
-	if a then M.show_point(S, center_of(S, a.province)) end
+	if a then M.show_land(S, a.province, true) end
+end
+
+-- A province with the lands around it, clear of the card: what the next order is about.
+function M.show_land(S, pid, around)
+	local L = S.layout
+	if not L or not L.provinces[pid] then return end
+	local x, y = center_of(S, pid)
+	local w, h = 0, 0
+	for _, nb in ipairs(around and province(S.map_cv, pid) and province(S.map_cv, pid).neighbors or {}) do
+		local nx, ny = center_of(S, nb)
+		local dx, dy = math.abs(nx - x), math.abs(ny - y)
+		if dx < 260 and dy < 260 then w, h = math.max(w, dx), math.max(h, dy) end  -- not the far shore of a sea
+	end
+	M.show_point(S, x, y, { w, h })
+end
+
+function M.select_province(S, pid)
+	S.sel_army, S.sel_prov, S.march, S.way = nil, pid, nil, nil
+	M.refresh(S)
+	M.show_land(S, pid)
 end
 
 -- Arrow on the card of a province: the next / previous city of the same realm.
@@ -1997,7 +2087,7 @@ function M.step_province(S, by)
 	if not id or id == p.id then return end
 	S.sel_army, S.sel_prov, S.march, S.way = nil, id, nil, nil
 	M.refresh(S)
-	M.show_point(S, center_of(S, id))
+	M.show_land(S, id)
 end
 
 -- Arrow on the card of an army: the next / previous army of the same side.
@@ -2015,7 +2105,7 @@ end
 -- Left / right keys: turn the page of the open city window or of the card.
 function M.arrow_key(S, by)
 	if kit.modal_open() then
-		return S.window == "city" and realm_ui.turn_city(S, by) or false
+		return S.window == "city" and realm_ui.turn_city(S, by) or S.window == "recruit" and army_ui.turn_city(S, by) or false
 	end
 	if S.sel_army then
 		M.step_army(S, by)
@@ -2205,7 +2295,7 @@ function M.over_ui(S, x, y)
 	for _, r in ipairs(S.solid) do
 		if inside(r) then return true end
 	end
-	return inside(S.solid.modes) or inside(S.card_rect) or inside(S.march_rect) or false
+	return inside(S.solid.modes) or inside(S.solid.duties) or inside(S.card_rect) or inside(S.march_rect) or false
 end
 
 -- The army under (x, y); the second result tells whether it was hit exactly or only nearly (finger).
@@ -2249,7 +2339,7 @@ function M.map_click(S, x, y)
 	end
 	M.refresh(S)
 	local at = S.sel_army and army.province or S.sel_prov
-	if kit.view.touch and at then M.show_point(S, center_of(S, at)) end
+	if at then M.show_land(S, at, S.sel_army ~= nil) end
 	return true
 end
 
@@ -2404,6 +2494,7 @@ diplomacy_ui.init(helpers)
 army_ui.init(helpers, realm_ui)
 war_ui.init(helpers)
 disband_ui.init(helpers)
+duties.init(helpers, realm_ui, politics_ui, army_ui)
 politics_ui.army = army_ui
 
 local function modal_button(win, x, y, w, text, style, on_click, icon, enabled, id)
@@ -2411,80 +2502,124 @@ local function modal_button(win, x, y, w, text, style, on_click, icon, enabled, 
 		on_click = on_click, group = "modal", scale = 1.1, enabled = enabled })
 end
 
--- Season report: what changed for the player plus the chronicle lines.
-function M.open_report(S, before)
+-- Season report: what the turn has brought, what happened to us and next to us. News from afar wait behind
+-- a button; a line that has a place leads to it.
+function M.open_report(S, before, quiet)
 	local cv = cv_of(S)
 	if not cv then return end
 	local after = M.snapshot(cv)
 	local me = player(cv)
-	local lines = chronicle.season_lines(cv, {
+	local news = chronicle.season_news(cv, {
 		house = function(i) return politics_ui.house_name(S, cv, me, i) end,
 		person = function(h, n) return politics_ui.person_name(S, cv, me, h, n) end,
 		stranger = function(c, h, n) return politics_ui.person_name(S, cv, c, h, n) end,
-		law = laws_ui.title, news = fog.news(S.map_cv),
+		law = laws_ui.title, news = fog.news(S.map_cv), goods = realm_ui.goods_of(cv, me),
 	})
-	local win = modal(S, 640, 520, (cv.year or 0) < 0 and fmt.date(cv) .. ", " .. F("cl.top.turn_on", "turn %d", cv.season) or (cv.year or 0) > 0 and F("cl.report.title_year", "%s %d BC, turn %d", fmt.season(cv.season_name), cv.year, cv.season)
-		or F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass")
-	S.window = "report"
-	local x0 = -290
-	local y = 168
-	if before then
-		local deltas = {
-			{ "gold", (after.gold - before.gold) / 1000 },
-			{ "grain", (after.grain - before.grain) / 1000 },
-			{ "glory", after.glory - before.glory },
-			{ "recruits", after.recruits - before.recruits },
-		}
-		for i, d in ipairs(deltas) do
-			local x = x0 + 20 + (i - 1) * 145
-			kit.icon(win, x, y, 30, d[1])
-			kit.text({ parent = win, x = x + 22, y = y, w = 110, h = 22, text = fmt.signed(d[2]), scale = 1.25,
-				color = d[2] > 0 and theme.green or (d[2] < 0 and theme.red or theme.ink_soft) })
-		end
-		y = y - 34
-		local dp = after.provinces - before.provinces
-		if dp ~= 0 then
-			kit.text({ parent = win, x = x0, y = y, w = 580, h = 20, text = F("cl.report.provinces", "Provinces under control: %d (%s)", after.provinces, fmt.signed(dp)),
-				color = dp > 0 and theme.green or theme.red })
-			y = y - 26
-		end
-	end
-	if #lines == 0 then
-		kit.text({ parent = win, x = x0, y = y - 10, w = 580, h = 20, text = T("cl.report.quiet", "A quiet season."), color = theme.ink_soft })
-	end
-	local shown = 0
-	for _, ln in ipairs(lines) do
-		if shown >= 11 then
-			kit.text({ parent = win, x = x0, y = y - 10, w = 580, h = 20, text = F("cl.report.more", "... %d more entries", #lines - shown), color = theme.ink_soft })
-			break
-		end
-		kit.icon(win, x0 + 10, y - 10, 22, ln.icon)
-		local col = ln.tone == "good" and theme.good or (ln.tone == "bad" and theme.red_dark or theme.ink)
-		local t = kit.text({ parent = win, x = x0 + 30, y = y - 10, w = 550, h = 20, text = ln.text, color = col })
-		kit.fit_text(t, 550, 1, 0.65)
-		y = y - 27
-		shown = shown + 1
-	end
 	local function done()
 		M.close_modals(S)
 		M.after_report(S)
 	end
-	modal_button(win, 0, -214, 260, T("cl.btn.continue", "Continue"), "primary", done, nil, nil, "continue")
+	-- a quiet turn needs no window
+	if #news.us == 0 and #news.near == 0 and not M.in_lesson(S) and not quiet then
+		local gold = before and (after.gold - before.gold) / 1000 or 0
+		M.after_report(S)
+		if not kit.modal_open() then M.toast(S, F("cl.report.quiet_turn", "A quiet turn: %s gold", fmt.signed(gold))) end
+		print("SMOKE:REPORT quiet")
+		return
+	end
+	local rows = {}
+	local function part(title, list)
+		if #list == 0 then return end
+		rows[#rows + 1] = { title = title }
+		for _, ln in ipairs(list) do rows[#rows + 1] = ln end
+	end
+	part(T("cl.report.us", "With us"), news.us)
+	part(T("cl.report.near", "Next to us"), news.near)
+	if S.report_far then part(T("cl.report.far", "Far away"), news.far) end
+	local most = 15
+	local pages_n = math.max(1, math.ceil(#rows / most))
+	S.report_page = math.min(S.report_page or 1, pages_n)
+	if not quiet then S.report_page = 1 end
+	local shown = math.min(most, #rows)
+	local H = math.max(330, 236 + shown * 25)
+	local win = modal(S, 680, H, (cv.year or 0) < 0 and fmt.date(cv) .. ", " .. F("cl.top.turn_on", "turn %d", cv.season) or (cv.year or 0) > 0 and F("cl.report.title_year", "%s %d BC, turn %d", fmt.season(cv.season_name), cv.year, cv.season)
+		or F("cl.report.title", "%s, season %d", fmt.season(cv.season_name), cv.season), "hourglass", quiet)
+	S.window = "report"
+	local x0 = -312
+	local y = H / 2 - 92
+	if before then
+		local dp = after.provinces - before.provinces
+		local deltas = {
+			{ "gold", (after.gold - before.gold) / 1000 }, { "grain", (after.grain - before.grain) / 1000 }, { "recruits", after.recruits - before.recruits },
+			{ "glory", after.glory - before.glory }, dp ~= 0 and { "city", dp } or nil,
+		}
+		for i, d in ipairs(deltas) do
+			local x = x0 + 14 + (i - 1) * 128
+			kit.icon(win, x, y, 28, d[1])
+			kit.text({ parent = win, x = x + 20, y = y, w = 100, h = 22, text = fmt.signed(d[2]), scale = 1.2,
+				color = d[2] > 0 and theme.green or (d[2] < 0 and theme.red or theme.ink_soft) })
+		end
+	end
+	y = y - 34
+	if #rows == 0 then kit.text({ parent = win, x = x0, y = y, w = 580, h = 20, text = T("cl.report.quiet", "A quiet season."), color = theme.ink_soft }) end
+	for i = (S.report_page - 1) * most + 1, math.min(#rows, S.report_page * most) do
+		local ln = rows[i]
+		if ln.title then
+			kit.text({ parent = win, x = x0, y = y, w = 600, h = 16, text = fmt.upper(ln.title), color = theme.ink_faint, scale = 0.85 })
+			kit.box({ parent = win, x = 0, y = y - 11, w = 624, h = 1, image = "white", color = theme.rule })
+		else
+			if ln.at then  -- a click leads to the place
+				kit.button({ id = "news", parent = win, x = 0, y = y, w = 632, h = 24, text = "", group = "modal", style = "ghost", on_click = function()
+					M.close_modals(S)
+					M.after_report(S)
+					M.show_land(S, ln.at)
+				end })
+				kit.box({ parent = win, x = 306, y = y, w = 12, h = 12, image = "arrow", color = theme.with_alpha(theme.gold_soft, 0.6) })
+			end
+			kit.icon(win, x0 + 10, y, 21, ln.icon)
+			local col = ln.tone == "good" and theme.good or (ln.tone == "bad" and theme.red_dark or theme.ink)
+			local t = kit.text({ parent = win, x = x0 + 28, y = y, w = 584, h = 20, text = ln.text, color = col })
+			kit.fit_text(t, 580, 1, 0.62)
+		end
+		y = y - 25
+	end
+	local by = -H / 2 + 42
+	modal_button(win, 0, by, 220, T("cl.btn.continue", "Continue"), "primary", done, nil, nil, "continue")
+	if #news.far > 0 then
+		local b = modal_button(win, 226, by, 184, S.report_far and T("cl.report.hide_far", "Hide the far news") or F("cl.report.show_far", "From afar: %d", #news.far), "dark", function()
+			S.report_far = not S.report_far
+			M.open_report(S, before, true)
+		end, nil, nil, "far_news")
+		kit.fit_text(b.label, 168, 0.95, 0.6)
+	end
+	if pages_n > 1 then
+		for _, side in ipairs({ -1, 1 }) do
+			kit.arrow_button({ parent = win, x = -286 + (side > 0 and 84 or 0), y = by, w = 34, h = 34, left = side < 0, group = "modal", enabled = S.report_page + side >= 1 and S.report_page + side <= pages_n, on_click = function()
+				S.report_page = S.report_page + side
+				M.open_report(S, before, true)
+			end })
+		end
+		kit.text({ parent = win, x = -244, y = by, w = 50, h = 18, pivot = gui.PIVOT_CENTER, color = theme.ink_soft, text = S.report_page .. "/" .. pages_n })
+	end
 	S.modal_enter, S.modal_escape = done, done
+	print(string.format("SMOKE:REPORT us=%d near=%d far=%d", #news.us, #news.near, #news.far))
 end
 
 -- What it takes to win this scenario; opens at the start of a new campaign and from the goal line.
-function M.open_goal(S)
+function M.open_goal(S, full)
 	local cv = cv_of(S)
 	if not cv then return end
 	local vic = scenario_info(S, cv).victory
 	local rows = {}
+	local detailed = false
 	if vic.mode == "glory" then
 		local n = 0
 		for _, c in ipairs(cv.countries or {}) do if not c.minor then n = n + 1 end end
 		rows[1] = { "glory", F("cl.goal.glory", "Have the most glory when season %d ends.", cv.seasons_total) }
-		rows[2] = { "hourglass", (vic.glory and vic.glory.great_work) and F("cl.goal.scoring_realm", "%d %d %d %d %d", vic.glory.trades_max or 3, vic.glory.stable or 2, vic.glory.flourishing_from or 100, vic.glory.flourishing_max or 0, vic.glory.great_work) or T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") }
-		local g = vic.glory
+		detailed = vic.glory and vic.glory.great_work and not cv.played_on
+		if detailed and not full then rows[2] = { "battle", T("cl.goal.short", "Glory comes from victories, captured cities, great buildings and flourishing towns.") }
+		else rows[2] = { "hourglass", (vic.glory and vic.glory.great_work) and F("cl.goal.scoring_realm", "%d %d %d %d %d", vic.glory.trades_max or 3, vic.glory.stable or 2, vic.glory.flourishing_from or 100, vic.glory.flourishing_max or 0, vic.glory.great_work) or T("cl.goal.scoring", "Every 4th season brings glory: 2 for each regional capital you hold, 1 for each trade agreement (up to 3), 2 if you hold at least 3 provinces with average loyalty 70 or more.") } end
+		local g = (full or not detailed) and vic.glory or nil
 		if g then
 			rows[3] = { "battle", F("cl.goal.deeds", "Deeds bring glory at once: %d for a victory, %d for a captured city, %d for a capital, and %d or %d more when peace makes them yours.",
 				g.battle or 0, g.city or 0, g.capital or 0, g.annexed_city or 0, g.annexed_capital or 0) }
@@ -2514,7 +2649,7 @@ function M.open_goal(S)
 	end
 	if not cv.played_on then rows[#rows + 1] = { "march", fmt.by_hand("cl.goal.first_step", "First step: select one of your standards (left click), then right-click a highlighted province to march there.") } end
 	local h = 150 + #rows * 72
-	local win = modal(S, 600, h, T("cl.goal.title", "Your goal"), "glory")
+	local win = modal(S, 600, h, T("cl.goal.title", "Your goal"), "glory", full ~= nil)
 	S.window = "goal"
 	-- every row takes as many lines as its text needs; what is left is shared between the rows
 	local used, room = 0, h - 172
@@ -2535,7 +2670,10 @@ function M.open_goal(S)
 		M.close_modals(S)
 		M.check_event(S)
 	end
-	modal_button(win, 0, -h / 2 + 42, 260, T("cl.btn.continue", "Continue"), "primary", done)
+	modal_button(win, detailed and 118 or 0, -h / 2 + 42, detailed and 230 or 260, T("cl.btn.continue", "Continue"), "primary", done)
+	if detailed then
+		modal_button(win, -136, -h / 2 + 42, 230, full and T("cl.goal.less", "In short") or T("cl.goal.more", "How glory is counted"), "dark", function() M.open_goal(S, not full) end)
+	end
 	S.modal_enter, S.modal_escape = done, done
 end
 
@@ -2873,7 +3011,8 @@ end
 
 function M.open_battle_prompt(S)
 	local cv = cv_of(S)
-	print(string.format("SMOKE:BATTLE_PROMPT season=%d", cv and cv.season or 0))
+	local walls = cv and (cv.battle_city or 0) > 0 and province(cv, cv.battle_city)
+	print(string.format("SMOKE:BATTLE_PROMPT season=%d city=%s", cv and cv.season or 0, walls and walls.key or "-"))
 	local sides = battle_info(S, cv)
 	local function side_name(sd)
 		local c = sd.army and country_by_id(cv, sd.army.country)

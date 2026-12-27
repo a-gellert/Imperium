@@ -825,6 +825,65 @@ void Campaign::Impl::run_ai_diplomacy(u32 cid, const CampaignAiStyle& style) {
     }
 }
 
+// --- armies in the custom of the people ---
+
+std::array<int, kArmCount> Campaign::Impl::arms_under_flag(u32 cid) const {
+    std::array<int, kArmCount> have{};
+    auto count = [&](const std::string& key) {
+        const CampaignUnitType* u = unit(key);
+        const int arm = u ? arm_of(*u) : -1;
+        if (arm >= 0) ++have[static_cast<std::size_t>(arm)];
+    };
+    for (const CampaignProvinceState& p : provinces) {
+        if (p.owner == cid && !p.recruit_unit.empty()) count(p.recruit_unit);
+    }
+    for (const CampaignRegimentState& r : regiments) {
+        const CampaignArmyState* a = r.men > 0 ? army(r.army) : nullptr;
+        if (a && a->country == cid) count(r.unit_key);
+    }
+    return have;
+}
+
+// The arm that is furthest behind its share; `tried` = bits of those that cannot be raised now.
+int Campaign::Impl::scarce_arm(u32 cid, const std::array<int, kArmCount>& have, unsigned tried) const {
+    const RealmMuster* m = muster_of(cid);
+    int all = 1, best = -1;
+    for (int n : have) all += n;
+    std::int32_t most = std::numeric_limits<std::int32_t>::min();
+    for (int arm = 0; m && arm < kArmCount; ++arm) {
+        const std::size_t i = static_cast<std::size_t>(arm);
+        const std::int32_t lack = m->mix[i] * all - 100 * have[i];
+        if ((tried >> arm & 1U) != 0 || m->mix[i] == 0 || lack <= most) continue;
+        most = lack;
+        best = arm;
+    }
+    return best;
+}
+
+std::vector<const CampaignUnitType*> Campaign::Impl::own_troops(u32 cid, int arm) const {
+    const CampaignCountryState& c = country(cid);
+    std::vector<const CampaignUnitType*> out;
+    for (const CampaignUnitType& u : unit_types) {
+        if (u.mercenary || arm_of(u) != arm || !u.needs || !u.raised_by(c.key, c.culture) || !national_unit(cid, u.key).empty()) continue;
+        out.push_back(&u);
+    }
+    std::stable_sort(out.begin(), out.end(), [](const CampaignUnitType* x, const CampaignUnitType* y) { return x->cost_gold_milli > y->cost_gold_milli; });
+    return out;
+}
+
+std::string Campaign::Impl::field_unit(u32 cid, std::size_t index) const {
+    std::array<int, kArmCount> have{};
+    std::string key;
+    for (std::size_t i = 0; i <= index; ++i) {
+        const int arm = scarce_arm(cid, have, 0);
+        if (arm < 0) return "";
+        ++have[static_cast<std::size_t>(arm)];
+        const std::vector<const CampaignUnitType*> list = own_troops(cid, arm);
+        key = list.empty() ? "" : list[(i + 1) % list.size()]->key;
+    }
+    return key;
+}
+
 // --- P2: construction and recruitment ---
 
 void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
@@ -864,7 +923,9 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
     if (count < wanted && gold() >= 150000 + reserve) {
         std::vector<const CampaignUnitType*> best;
         for (const CampaignUnitType& u : unit_types) {
-            if (u.needs && !u.mercenary && u.siege == 0 && u.cost_gold_milli >= 50000) best.push_back(&u);
+            if (!u.needs || u.mercenary || u.siege != 0 || u.cost_gold_milli < 50000) continue;
+            if (!realm.musters.empty() && (!u.raised_by(c.key, c.culture) || arm_skill(cid, arm_of(u)) < 3)) continue;
+            best.push_back(&u);
         }
         for (std::size_t i = 0; i < best.size() && ordered == 0; ++i) {
             const CampaignUnitType& u = *best[(i + season + cid) % best.size()];
@@ -905,8 +966,40 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
             break;
         }
     }
+    // Can the treasury and the granary bear one more regiment of this kind?
+    const auto affordable = [&](const CampaignUnitType& u, i64 price) {
+        if (gold() - price < reserve) return false;
+        const i64 grain_left = grain_net - rations - u.grain_milli;
+        const i64 bought = grain_price_milli > 0 && grain_left < 0 ? -grain_left * grain_price_milli / 1000 : 0;
+        const i64 balance = income - upkeep - u.upkeep_gold_milli - bought;
+        return gold() - price + 6 * std::min<i64>(balance, 0) >= reserve && (grain_price_milli > 0 || ledger.balance(c.grain_account) + 8 * grain_left >= 0);
+    };
+    // Peoples with a custom of war raise the arm that is behind its share, good and plain troops by turns.
+    const bool custom = muster_of(cid) != nullptr;
+    unsigned tried = 0;
+    while (custom && count < wanted && ordered < orders_max) {
+        const int arm = scarce_arm(cid, arms_under_flag(cid), tried);
+        if (arm < 0) break;
+        const std::vector<const CampaignUnitType*> list = own_troops(cid, arm);
+        bool raised = false;
+        for (std::size_t i = 0; i < list.size() && !raised; ++i) {
+            // The three best kinds by turns; the others when these are beyond the means.
+            const std::size_t top = std::min<std::size_t>(3, list.size());
+            const CampaignUnitType& u = *list[i < top ? (i + static_cast<std::size_t>(count)) % top : i];
+            for (u32 pid : cities) {
+                if (!province(pid).recruit_unit.empty() || !affordable(u, recruit_cost(cid, province(pid), u)) || !exec_order_recruit(cid, pid, u.key).ok()) continue;
+                upkeep += u.upkeep_gold_milli;
+                rations += u.grain_milli;
+                ++count;
+                ++ordered;
+                raised = true;
+                break;
+            }
+        }
+        if (!raised) tried |= 1U << arm;
+    }
     for (u32 pid : cities) {
-        if (count >= wanted || ordered >= orders_max) break;
+        if (custom || count >= wanted || ordered >= orders_max) break;
         if (!province(pid).recruit_unit.empty()) continue;
         for (std::size_t i = 0; i < style.units.size(); ++i) {
             // Rotate the list so that armies are mixed.
@@ -936,6 +1029,7 @@ void Campaign::Impl::run_ai_economy(u32 cid, const CampaignAiStyle& style) {
         for (std::size_t i = 0; i < unit_types.size() && !hired; ++i) {
             const CampaignUnitType& u = unit_types[(i + season + cid) % unit_types.size()];
             if (!u.mercenary || gold() - u.cost_gold_milli < reserve + 120000) continue;
+            if (custom && arm_of(u) != scarce_arm(cid, arms_under_flag(cid), 0)) continue;  // strangers only fill the gaps
             for (u32 pid : cities) {
                 hired = exec_order_recruit(cid, pid, u.key).ok();
                 if (hired) break;

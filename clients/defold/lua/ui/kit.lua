@@ -249,7 +249,7 @@ local function apply_style(b)
 		local v = (hot or name == "active") and 1 or 0.9
 		gui.set_color(b.node, vmath.vector4(v, v, v, 1))
 	else
-		gui.set_color(b.node, hot and theme.lighten(st.low, 0.16) or st.low)
+		gui.set_color(b.node, hot and (st.hot or theme.lighten(st.low, 0.16)) or st.low)
 	end
 	if b.label then gui.set_color(b.label, st.text) end
 	if b.icon_node then gui.set_color(b.icon_node, b.enabled and theme.white or vmath.vector4(1, 1, 1, 0.45)) end

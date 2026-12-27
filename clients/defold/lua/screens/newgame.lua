@@ -7,6 +7,7 @@ local theme = require("lua.ui.theme")
 local fmt = require("lua.ui.fmt")
 local l10n = require("lua.l10n")
 local mods = require("lua.mods")
+local army = require("lua.screens.army")
 local LIST = require("lua.campaigns")
 
 local M = {}
@@ -45,7 +46,7 @@ local function scenario_of(entry)
 		local ok, t = pcall(json.decode, mods.scenario(name) or "{}")
 		t = ok and type(t) == "table" and t or {}
 		local d = { countries = t.countries or {}, by_key = {}, owner = {}, name_key = {}, levels = t.difficulty_levels or {}, tempers = t.ai_character and t.ai_character.modes,
-			victory = t.victory or {}, ambitions = t.politics and t.politics.ambitions or {} }
+			realm = t.realm, victory = t.victory or {}, ambitions = t.politics and t.politics.ambitions or {} }
 		local great = {}  -- small states are not for the player
 		for _, c in ipairs(d.countries) do
 			d.by_key[c.key] = c
@@ -216,8 +217,9 @@ local function draw_powers(S, G, e, d, chosen, y)
 			color = hard == 1 and theme.good or (hard == 3 and theme.red_dark or theme.ink_soft) })
 	end
 	if c.government then
+		local arms = army.draw_arms(G, RX + RW - 316, y - 158, d.realm, c, 100, nil)
 		local gov = kit.text({ parent = G, x = RX + 20, y = y - 158, w = 550, h = 18, scale = 0.95, color = theme.ink_soft, text = T("pol.gov." .. c.government, "") })
-		kit.fit_text(gov, 550, 0.95, 0.6)
+		kit.fit_text(gov, arms and RW - 350 or 550, 0.95, 0.55)
 	end
 	local about = kit.text({ parent = G, x = RX + 20, y = y - (c.government and 171 or 150), w = 554, h = 60, wrap = true, scale = 1, text = T("cl.pick." .. chosen, "") })
 	gui.set_pivot(about, gui.PIVOT_NW)

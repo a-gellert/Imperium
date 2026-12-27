@@ -63,7 +63,8 @@ $layouts = @{}
 # The same province on the small map of the "New game" screen.
 function Spot2([string]$scenario, [string]$key) {
     $x, $y = (Spot $scenario $key).Split(",")
-    return "{0},{1}" -f [int](14 + $x / 2), [int](138 + ($y - 56) / 2)
+    $k = 640 / $script:layouts[$scenario].width
+    return "{0},{1}" -f [int](14 + [int]$x * $k), [int](138 + ([int]$y - 56) * $k)
 }
 
 function Expect([object[]]$log, [string]$pattern, [int]$count, [string]$label) {
@@ -135,56 +136,56 @@ $flags = @{}   # another screen than the usual 1280x720 with a mouse
 $runs.stance = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;wait:3;shot:9_battle_prompt;key:Escape;wait:0.5;key:Enter;wait:1.2;" +
     "$toMenu;click:$menuFirst;wait:1.5;key:Enter;wait:1.2;key:Digit2;wait:0.5;shot:9b_stance_hold;click:1101,677;wait:6;" +
     "$toMenu;click:$menuFirst;wait:2;shot:9c_stance_fight;key:Enter;wait:3;shot:9d_stance_report;key:Enter;wait:2;shot:9e_after_battle"
-$flags.stance = @("--size=1280x720", "--seed=54")
+$flags.stance = @("--size=1280x720", "--seed=55")
 
 # Drawing up the army: Samnium attacks Capua in the slice. One regiment is dragged to the wing and sent round it
 # in wide ranks, one waits in deep ranks until its neighbour wavers; then a frame takes all three, they fall in
 # along a line drawn with the right button and turn; the fight and its statistics.
-$runs.deploy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:$endSeason;wait:3;key:Enter;wait:2.5;drag:493,502,259,552;wait:0.6;click:970,201;wait:0.4;" +
-    "click:998,302;wait:0.4;click:192,381;wait:0.3;click:211,249;wait:0.3;click:286,173;wait:0.6;shot:70_deploy_route;click:608,502;wait:0.4;click:1198,201;wait:0.4;click:1084,341;wait:0.4;" +
-    "click:998,440;wait:0.4;click:724,502;wait:0.6;shot:71_deploy_reserve;key:Escape;drag:150,440,800,600;wait:0.6;rdrag:380,560,800,520,71b_deploy_line;wait:0.6;key:Q;wait:0.4;shot:71c_deploy_turned;click:1090,677;wait:1;click:1114,620;wait:14;shot:72_deploy_fight;key:Enter;wait:4;shot:73_aftermath;key:Enter;wait:2;shot:74_after"
+$runs.deploy = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:$endSeason;wait:3;key:Enter;wait:2.5;drag:608,502,259,552;wait:0.6;click:970,201;wait:0.4;" +
+    "click:998,302;wait:0.4;click:192,381;wait:0.3;click:211,249;wait:0.3;click:286,173;wait:0.6;shot:70_deploy_route;click:724,502;wait:0.4;click:1198,201;wait:0.4;click:1084,341;wait:0.4;" +
+    "click:998,440;wait:0.4;click:725,607;wait:0.6;shot:71_deploy_reserve;key:Escape;drag:150,440,800,600;wait:0.6;rdrag:380,560,800,520,71b_deploy_line;wait:0.6;key:Q;wait:0.4;shot:71c_deploy_turned;click:1090,677;wait:1;click:1114,620;wait:14;shot:72_deploy_fight;key:Enter;wait:4;shot:73_aftermath;key:Enter;wait:2;shot:74_after"
 
 # Orders during the battle: pause, a frame round all, a double click at a chosen enemy, a front line, a group on
 # the digit 1, one regiment turned, at a run and in other ranks, a gesture from it to the enemy, the general's
 # command; the camera; a save in the middle and the end of the fight.
 $runs.command = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;wait:3;key:Enter;wait:2.5;click:1090,677;wait:1.5;key:Space;wait:1;drag:340,470,800,625;wait:0.4;rdclick:437,180;wait:0.4;shot:75_order_attack;" +
-    "rdrag:330,420,700,400,75b_order_line;wait:0.4;keydown:ShiftLeft;key:Digit1;keyup:ShiftLeft;key:Escape;key:Digit1;wait:0.3;shot:75c_group;key:Escape;click:564,561;wait:0.4;key:Q;wait:0.3;key:R;wait:0.3;rclick:600,440;wait:0.3;click:970,468;wait:0.3;" +
-    "drag:564,561,437,180,75d_gesture;wait:0.4;wheel:560,540,-300;wheel:560,540,-300;wait:1;shot:76_near;mdrag:300,300,420,360;wait:0.3;key:Escape;wait:0.3;click:1084,403;wait:0.4;shot:76_general_leads;key:Space;click:1124,620;wait:8;" +
+    "rdrag:330,420,700,400,75b_order_line;wait:0.4;keydown:ShiftLeft;key:Digit1;keyup:ShiftLeft;key:Escape;key:Digit1;wait:0.3;shot:75c_group;key:Escape;click:604,490;wait:0.4;key:Q;wait:0.3;key:R;wait:0.3;rclick:600,440;wait:0.3;click:970,468;wait:0.3;" +
+    "drag:604,490,437,180,75d_gesture;wait:0.4;wheel:560,540,-300;wheel:560,540,-300;wait:1;shot:76_near;mdrag:300,300,420,360;wait:0.3;key:Escape;wait:0.3;click:1084,403;wait:0.4;shot:76_general_leads;key:Space;click:1124,620;wait:8;" +
     "$toMenu;click:$menuFirst;wait:2;click:1124,620;wait:10;shot:77_melee;key:Enter;wait:4;shot:78_command_report;key:Enter;wait:2"
 
 # The same with fingers, upright: a frame, a line, the attack, a tap on a card, a pinch.
-$runs.touch_battle = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.5;key:Enter;wait:3;key:Enter;wait:2.5;swipe:120,185,385,262;wait:0.5;swipe:120,250,330,240;wait:0.5;shot:79_tall_line;key:Enter;wait:2;swipe:40,180,385,300;wait:0.4;tap:210,82;wait:0.6;shot:79b_tall_attack;pinch:200,150,80,160;wait:0.6;shot:79c_tall_near;key:Enter;wait:5;shot:79d_tall_report"
+$runs.touch_battle = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.5;key:Enter;wait:3;key:Enter;wait:2.5;swipe:120,185,385,285;wait:0.5;swipe:120,250,330,240;wait:0.5;shot:79_tall_line;key:Enter;wait:2;swipe:40,180,385,300;wait:0.4;tap:210,82;wait:0.6;shot:79b_tall_attack;pinch:200,150,80,160;wait:0.6;shot:79c_tall_near;key:Enter;wait:5;shot:79d_tall_report"
 
-# The storm of a city. With seed 6 Aesernia is besieged on the first turn and stormed on the second: one regiment is
+# The storm of a city. With seed 17 Aesernia is besieged on the first turn and stormed on the second: one regiment is
 # sent to another part of the wall, the game is left and continued in the middle, the square is taken.
 $nextTurn = "click:$endSeason;wait:3.5;key:Escape;wait:0.5"
 $runs.storm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;rclick:824,322;wait:0.5;key:Enter;wait:0.4;$nextTurn;key:Tab;wait:0.4;shot:79e_siege_card;click:174,346;wait:0.4;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;shot:79f_storm_prompt;" +
     "key:Enter;wait:1.5;click:341,534;wait:0.4;shot:79g_storm_deploy;click:1090,677;wait:1;key:Space;wait:0.3;click:341,522;wait:0.4;rclick:200,262;wait:0.4;shot:79h_to_the_wall;key:Escape;key:Space;click:1124,620;wait:6;$toMenu;click:$menuFirst;wait:2;" +
     "click:1124,620;until:SMOKE:SIEGE wall_open,40;wait:3;shot:79i_gate_broken;key:Enter;wait:4;shot:79j_storm_report;key:Enter;wait:5;key:Escape;until:SMOKE:SPOILS,8;wait:0.6;shot:79q_spoils;click:489,508;until:SMOKE:SACK,5;wait:0.8;shot:79r_plundered"
-# With seed 688 Samnium storms Tibur on the fourth turn: a regiment leaves the wall for the gate and goes back.
-$runs.city = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;$nextTurn;$nextTurn;$nextTurn;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;key:Enter;wait:1.5;click:337,443;wait:0.4;shot:79k_city_deploy;drag:337,443,445,510;wait:0.5;shot:79l_behind_the_gate;" +
+# With seed 333 Veii is stormed on the fifth turn, after a battle in the field and an event: a regiment leaves the wall for the gate and goes back.
+$runs.city = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;play:SMOKE:BATTLE_PROMPT season=5 city=veii,90;wait:0.8;key:Enter;wait:1.5;click:337,443;wait:0.4;shot:79k_city_deploy;drag:337,443,445,510;wait:0.5;shot:79l_behind_the_gate;" +
     "drag:445,510,250,443;wait:0.5;shot:79m_on_the_wall;click:1090,677;wait:1;key:Space;wait:0.3;click:250,443;wait:0.4;rclick:445,520;wait:0.4;shot:79n_city_order;key:Space;click:1124,620;wait:14;shot:79o_city_fight;key:Enter;wait:4;shot:79p_city_report;key:Enter;wait:2"
-# With seed 10 Samnium beats the legion at Capua and besieges the city: the garrison goes out by night and burns the ram.
-$runs.sally = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;key:Escape;wait:0.6;click:$(Spot italy_slice capua);wait:0.6;shot:79s_besieged_card;click:173,451;wait:0.6;" +
+# With seed 78 Samnium beats the legion at Capua and besieges the city: the garrison goes out by night and burns the ram.
+$runs.sally = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;click:$(Spot italy_slice capua);wait:0.6;shot:79s_besieged_card;click:173,451;wait:0.6;" +
     "click:$endSeason;wait:1;click:634,552;wait:1;click:$endSeason;until:SMOKE:BATTLE_PROMPT season=2,10;wait:0.6;shot:79t_sally_prompt;key:Enter;wait:1.6;shot:79u_sally_deploy;click:1090,677;wait:1;click:1124,620;until:SMOKE:SIEGE fire,40;wait:0.5;shot:79v_engines_burn;key:Enter;wait:4;shot:79w_sally_report;key:Enter;wait:2"
 # The same night with archers in the garrison (a mod): they shoot burning arrows from the wall, then plain ones.
 $bows = "JSON.stringify({format:'imperium_mod/1',id:'smoke',version:'1',name:{ru:'Mod',en:'Smoke test'},scenarios:{italy_slice:{assault:{missiles:'base:archers'}}}})"
-$runs.fire = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$bows;wait:1.5;key:Escape;wait:0.6;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;key:Escape;wait:0.6;" +
+$runs.fire = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$bows;wait:1.5;key:Escape;wait:0.6;key:S;wait:1.2;click:$endSeason;until:SMOKE:BATTLE_PROMPT,10;wait:0.5;click:636,526;wait:5;key:Escape;wait:0.6;" +
     "click:$(Spot italy_slice capua);wait:0.6;click:173,451;wait:0.6;click:$endSeason;wait:1;click:634,552;wait:1;click:$endSeason;until:SMOKE:BATTLE_PROMPT season=2,10;wait:0.6;key:Enter;wait:1.6;click:1090,677;wait:1;drag:300,380,860,620;wait:0.4;key:T;wait:0.5;shot:79x_fire_order;" +
     "wait:3;shot:79y_fire_arrows;$toMenu;click:$menuFirst;wait:2;drag:300,380,860,620;wait:0.4;key:T;wait:1;key:Escape;key:Enter;wait:4;shot:79z_fire_report"
-$flags.fire = @("--size=1280x720", "--seed=10")
-$flags.sally = @("--size=1280x720", "--seed=10")
-$flags.storm = @("--size=1280x720", "--seed=6")
-$flags.city = @("--size=1280x720", "--seed=688")
+$flags.fire = @("--size=1280x720", "--seed=78")
+$flags.sally = @("--size=1280x720", "--seed=78")
+$flags.storm = @("--size=1280x720", "--seed=17")
+$flags.city = @("--size=1280x720", "--seed=333")
 
-# With the usual seed 42 Samnium stays at home on the first turn; with 54 and 111 it comes to Capua, and after
+# With the usual seed 42 Samnium stays at home on the first turn; with 55 and 111 it comes to Capua, and after
 # that 111 has neither events nor new battles of the player for three turns.
-$flags.deploy = $flags.command = @("--size=1280x720", "--seed=54")
-$flags.touch_battle = @("--size=390x844", "--touch=1", "--dpr=1", "--seed=54")
+$flags.deploy = $flags.command = @("--size=1280x720", "--seed=55")
+$flags.touch_battle = @("--size=390x844", "--touch=1", "--dpr=1", "--seed=55")
 $flags.living = @("--size=1280x720", "--seed=111")
 
 # 30-province Italy: RU mode, scripted season 1, build and recruit pickers, militia order.
-$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;$toMenu;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
+$runs.slice = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;shot:10_slice;key:L;wait:0.6;shot:10_slice_ru;key:E;wait:5;shot:11_slice_season2;click:$(Spot italy_slice roma);wait:0.6;click:$city;wait:0.8;shot:12_slice_build_picker;key:Escape;wait:0.5;click:$recruit;wait:0.8;shot:12b_slice_recruit_picker;click:930,532;wait:0.8;shot:13_slice_recruit_order;key:Escape;wait:0.4;key:Escape;wait:0.4;$toMenu;shot:13b_menu_continue;click:$menuFirst;wait:1.5;shot:13c_continued;click:1001,28;wait:0.8;shot:13d_diplomacy;key:Escape;wait:0.4;click:$endSeason;wait:3;click:830,459;wait:4;shot:13e_season_report"
 
 # A regiment is sent home; the order lives through Menu and Continue and is carried out at the end of the turn.
 $runs.disband = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.6;click:97,529;wait:0.8;click:457,371;wait:0.5;shot:13c_disband;click:490,509;wait:0.8;$toMenu;click:$menuFirst;wait:1.5;key:Tab;wait:0.6;click:97,506;wait:0.8;shot:13d_going_home;" +
@@ -206,12 +207,12 @@ $runs.routes = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:Tab;wait:0.4;ke
 
 # The realm: choose a reform, raise the tax, hold a rite, found roads in Rome, look at the map of faiths;
 # everything must survive Menu and Continue, then the season is played.
-$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:389,512;wait:0.6;shot:20_realm_economy;click:558,76;wait:0.5;click:283,314;wait:0.6;shot:21_realm_reforms;" +
+$runs.realm = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:389,512;wait:0.6;shot:20_realm_economy;click:558,76;wait:0.5;click:196,300;wait:0.6;shot:21_realm_reforms;" +
     "click:662,76;wait:0.5;click:215,544;wait:0.6;shot:22_realm_religion;key:Escape;wait:0.4;click:$(Spot italy_slice roma);wait:0.5;click:$city;wait:0.8;click:688,288;wait:0.6;shot:23_city;click:1068,570;wait:0.8;shot:24_city_building;" +
     "key:Escape;wait:0.4;click:156,690;wait:0.6;shot:25_map_faith;key:Escape;wait:0.4;$toMenu;click:$menuFirst;wait:1.5;click:864,28;wait:0.8;shot:26_realm_continued;key:Escape;wait:0.3;key:E;wait:4;shot:27_after_season"
 
 # Politics: a privilege, games, a new treasurer; then a few seasons to meet events and reports.
-$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:30_houses;click:1068,166;wait:0.6;click:183,418;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;" +
+$runs.politics = "until:SMOKE:READY,60;wait:1.5;key:S;wait:1.2;key:L;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:30_houses;click:1068,148;wait:0.6;click:183,588;wait:0.6;shot:31_privileges;click:376,220;wait:0.6;shot:32_houses_after;click:1100,180;wait:0.6;shot:32b_goals;click:1040,180;wait:0.4;" +
     "click:1078,76;wait:0.6;click:444,196;wait:0.5;shot:33_people;click:898,341;wait:0.6;shot:34_people_after;key:Escape;wait:0.4;key:E;wait:4;shot:35_season2;key:E;wait:4;shot:36_season3;key:E;wait:4;shot:37_season4;key:E;wait:4;shot:38_season5"
 
 # Leaders and troops: the ruler takes the first legion himself, the army shows its new commander; a city with a port
@@ -244,7 +245,7 @@ $runs.phone = "until:SMOKE:READY,60;wait:1;tap:270,167;wait:0.8;tap:640,360;foll
 # Fingers without the tutorial: long press, a route with a second point, the adviser's note at the first look into a
 # window, then zoom and drag. The press is long because the game draws few frames per second here.
 $flags.fingers = $flags.phone
-$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,167;wait:0.8;swipe:300,150,120,150;wait:0.6;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:422,357;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
+$runs.fingers = "until:SMOKE:READY,60;wait:1;tap:270,167;wait:0.8;swipe:300,150,120,150;wait:0.6;swipe:300,150,120,150;wait:0.8;shot:66a_phone_new_game;tap:640,360;wait:1.5;shot:66_phone_goal;tap:509,351;wait:0.8;hold1:420,190,3,66b_phone_peek;tap:516,284;wait:0.8;tap:540,190;wait:0.8;tap:499,363;wait:0.8;tap:606,215;wait:0.8;shot:67_phone_route;tap:391,363;wait:0.8;" +
     "pinch:440,260,120,220;wait:0.4;swipe:560,260,440,200;wait:0.4;shot:68_phone_zoom;tap:590,20;wait:1;shot:69_phone_note"
 
 # "New game": the arrows, Hellas, a power chosen on the map, a difficulty; saved into a slot, from the menu loaded
@@ -258,7 +259,13 @@ $runs.slots = "until:SMOKE:READY,60;wait:1;click:$menuNew;wait:0.6;click:951,72;
 $runs.oikumene = "until:SMOKE:READY,60;wait:1;key:O;wait:2;key:L;wait:0.4;shot:91_world;click:1000,28;wait:0.8;click:325,597;wait:0.6;shot:92_world_diplomacy;click:303,183;wait:0.6;shot:92_world_largest;key:Escape;wait:0.4;key:E;wait:6;shot:93_world_turn2;key:F;until:SMOKE:CAMPAIGN_FINISHED,600;wait:1;shot:94_world_finished"
 # The map of a new game: a small state cannot be chosen (the Helvetii), a power can (Carthage).
 $runs.pick = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:0.8;key:ArrowRight;wait:1;click:157,215;until:SMOKE:PICK refused,10;wait:0.5;shot:96_pick_small;click:185,395;until:SMOKE:PICK carthage,10;wait:0.6;shot:96b_pick_power;click:157,215;wait:0.5;click:$start;until:SMOKE:WARS,30;wait:1.5;shot:96c_started"
+# Celtiberia, the edge of the world: the card of an army must not hide the army, the map can be pulled from under it.
+$iberia = "until:SMOKE:READY,60;wait:1.5;click:$menuNew;wait:0.8;key:ArrowRight;wait:1;click:$(Spot2 oikumene numantia);until:SMOKE:PICK celtiberia,10;wait:0.6;shot:45_iberia_pick;click:$start;until:SMOKE:WARS,30;wait:1.5;key:Enter;wait:0.8;key:L;wait:0.6;"
+$runs.iberia = $iberia + "shot:45b_map;key:Tab;wait:1;shot:45c_army;drag:700,400,1000,470;wait:0.6;shot:45d_pulled;key:Tab;wait:1;shot:45e_next_army;key:Escape;wait:0.4;key:E;wait:7;shot:45f_report;key:Escape;wait:0.6;shot:45g_after"
+$flags.iberia_phone = @("--size=844x390", "--touch=1", "--dpr=2")
+$runs.iberia_phone = "until:SMOKE:READY,60;wait:1;tap:270,167;wait:0.8;swipe:300,150,120,150;wait:0.8;tap:65,153;until:SMOKE:PICK celtiberia,10;wait:0.6;tap:647,362;until:SMOKE:WARS,30;wait:1.5;key:Enter;wait:0.8;key:L;wait:0.6;key:Tab;wait:1;shot:46_phone_army;key:Escape;wait:0.4;key:E;wait:7;shot:46b_phone_report;key:Escape;wait:0.6;shot:46c_phone_after"
 # After the end: the result stays, the turns go on, and a save of the longer game can be loaded.
+$flags.play_on = @("--size=1280x720", "--seed=9")   # an idle Rome lives to the last turn here
 $runs.play_on = "until:SMOKE:READY,60;wait:1;key:S;wait:1;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1.5;shot:95_over;click:830,595;wait:1.5;shot:95b_played_on;click:640,556;wait:0.8;click:1108,82;wait:0.8;shot:95c_goal;key:Escape;wait:0.4;key:E;until:SMOKE:CAMPAIGN_SEASON=61,30;wait:5;shot:95d_turn_after"
 $runs.greece = "until:SMOKE:READY,60;wait:1;key:G;wait:1.2;key:L;wait:0.4;key:E;wait:4;click:$(Spot greece athenai);wait:0.6;click:98,444;wait:0.8;shot:88_athens;key:Escape;wait:0.4;click:864,28;wait:0.8;click:974,76;wait:0.6;shot:89_houses;key:Escape;wait:0.3;key:F;until:SMOKE:CAMPAIGN_FINISHED,150;wait:1;shot:90_hellas_finished"
 
@@ -274,7 +281,7 @@ $runs.mods = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;w
 # Generations: the king of Macedon finds a teacher for his heir; then a mod puts a boy on the throne and a regent rules.
 $hellasKing = "click:$menuNew;wait:0.6;click:951,72;wait:0.5;click:951,72;wait:0.5;click:951,72;wait:0.5;click:$(Spot2 greece pella);wait:0.4;click:$start;wait:1.6;key:Enter;wait:0.5;click:864,28;wait:0.8"
 $flags.heirs = @("--size=1280x720", "--seed=7")
-$runs.heirs = "until:SMOKE:READY,60;wait:1;$hellasKing;click:1098,114;wait:0.6;shot:99_houses_heir;click:694,182;wait:0.8;shot:99b_heir;click:1000,458;wait:0.8;shot:99c_taught"
+$runs.heirs = "until:SMOKE:READY,60;wait:1;$hellasKing;click:211,457;wait:0.6;click:976,76;wait:0.6;shot:99_houses_heir;click:778,175;wait:0.8;shot:99b_heir;click:1000,458;wait:0.8;shot:99c_taught"
 $boy = "JSON.stringify({format:'imperium_mod/1',id:'smoke',version:'1',name:{ru:'Mod',en:'Smoke test'},scenarios:{greece:{politics:{generations:{adult:21}},countries:[{key:'macedon',ruler:{name:0,house:'argeads',years:16,skills:[3,3,3,3]}}]}}})"
 $flags.regent = @("--size=1280x720", "--seed=3")
 $runs.regent = "until:SMOKE:READY,60;wait:1;click:306,524;wait:0.8;click:640,396;wait:0.4;js:window.IMPERIUM_MOD=$boy;wait:1.5;key:Escape;wait:0.4;$hellasKing;click:1188,114;wait:0.8;shot:99d_regent"
@@ -322,7 +329,7 @@ Expect $logs.sally 'SMOKE:AFTERMATH' 1 "END OF THE SALLY"
 Expect $logs.fire 'SMOKE:ORDER fire x1' 1 "BURNING ARROWS"
 Expect $logs.fire 'SMOKE:ORDER plain x1' 1 "PLAIN ARROWS AFTER A CONTINUE"
 Expect $logs.fire 'SMOKE:AFTERMATH' 1 "END OF THE NIGHT"
-Expect $logs.city 'SMOKE:PLAN regiments=2 side=1 enemy=storm' 1 "PLAN OF THE CITY"
+Expect $logs.city 'SMOKE:PLAN regiments=3 side=1 enemy=storm' 1 "PLAN OF THE CITY"
 Expect $logs.city 'SMOKE:AFTERMATH' 1 "END OF THE DEFENCE"
 foreach ($name in 'storm', 'city', 'sally') { Expect $logs[$name] 'refused' 0 "NO ORDER REFUSED AT THE WALL ($name)" }
 Expect $logs.touch_battle 'SMOKE:FRAME 3' 2 "FRAME WITH A FINGER"

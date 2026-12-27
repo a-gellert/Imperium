@@ -1068,13 +1068,28 @@ CampaignView Campaign::Impl::build_view() const {
             cv.games_cost_milli = games_cost(c);
             cv.games_ready = c.games_season == 0 ? 0 : c.games_season + 4;
             for (const CampaignHouse& h : c.houses) {
-                cv.houses.push_back(CampaignHouseView{h.key, politics.interests[static_cast<std::size_t>(h.interest)], h.influence, h.favour, h.plot, h.privileges, 0, 0, 0, 0});
+                cv.houses.emplace_back();
                 CampaignHouseView& hv = cv.houses.back();
+                hv.key = h.key;
+                hv.interest = politics.interests[static_cast<std::size_t>(h.interest)];
+                hv.influence = h.influence;
+                hv.favour = h.favour;
+                hv.plot = h.plot;
+                hv.privileges = h.privileges;
                 const std::uint32_t index = static_cast<std::uint32_t>(cv.houses.size() - 1);
                 hv.gift_milli = gift_cost(c, index);
                 hv.loan_milli = h.loan_milli;
                 hv.loan_payment_milli = h.loan_payment_milli;
                 hv.loan_offer_milli = loan_offer(c, index);
+                hv.seat = h.seat;
+                hv.claim = house_claim(c, index);
+                hv.content = house_content(h);
+                hv.fulfilled = h.fulfilled;
+                if (h.dreams) {
+                    hv.dream = goal_progress(c, h.dream);
+                    hv.dream_goal = h.dream.count;
+                }
+                if (c.is_player) hv.mood = house_mood(c, index);
             }
             auto vote_view = [](const CampaignVote& vote) { return CampaignVoteView{vote.scores, vote.people, vote.yes, vote.no, vote.passes}; };
             for (std::size_t i = 0; i < politics.laws.size(); ++i) {
@@ -1192,7 +1207,9 @@ CampaignView Campaign::Impl::build_view() const {
                     if (can.ok()) pv.troops.push_back(u.key);
                     else if (can.error().key != "foreign_troops" && can.error().key != "replaced_by") {
                         pv.troops.push_back(u.key + "|" + can.error().key + "|" + can.error().detail);
-                    }
+                    } else continue;
+                    pv.troop_gold.push_back(static_cast<std::int32_t>(recruit_cost(player_country, p, u)));
+                    pv.troop_xp.push_back(recruit_experience(player_country, p, u));
                 }
             }
         }
@@ -1628,6 +1645,11 @@ std::uint64_t Campaign::Impl::compute_checksum() const {
             u32(static_cast<std::uint32_t>(p.office));
             u32(p.target);
             i32(p.victories);
+        }
+    }
+    for (const CampaignCountryState& c : countries) {
+        for (const CampaignHouse& house : c.houses) {
+            if (house.fulfilled) u32(0x44524d00U + house.seat);  // nothing of it in the sums of older campaigns
         }
     }
     if (politics.generations.enabled) {

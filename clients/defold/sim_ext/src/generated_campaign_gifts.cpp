@@ -170,8 +170,11 @@ void Campaign::Impl::open_gates(u32 cid, const CampaignProvinceState& taken, u32
 // Regiments that any people can put into the field.
 void Campaign::Impl::levy_plain(u32 cid, u32 province_id, std::int32_t number) {
     std::vector<const CampaignUnitType*> plain;
+    const CampaignCountryState& c = country(cid);
     for (const CampaignUnitType& u : unit_types) {
-        if (!u.mercenary && u.siege == 0 && u.cultures.empty() && u.need_goods.empty() && u.need_reform.empty() && u.cost_gold_milli > 0 && u.upkeep_gold_milli <= 4000) plain.push_back(&u);
+        // Where the peoples fight each in its own way, everybody brings his own arms.
+        const bool known = realm.musters.empty() ? u.cultures.empty() : u.raised_by(c.key, c.culture) && national_unit(cid, u.key).empty();
+        if (!u.mercenary && u.siege == 0 && known && u.need_goods.empty() && u.need_reform.empty() && u.cost_gold_milli > 0 && u.upkeep_gold_milli <= 4000) plain.push_back(&u);
     }
     if (plain.empty()) return;
     for (std::int32_t i = 0; i < number; ++i) (void)place_regiment(cid, province_id, *plain[(province_id + season + static_cast<u32>(i)) % plain.size()], 20);

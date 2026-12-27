@@ -1055,5 +1055,6 @@
  "pol.event.gr_marriage_sea.2": "Keep her at court",
  "pol.event.gr_marriage_sea.3": "Give the groom a basket",
  "pol.event.gr_marriage_sea": "A bride of character",
- "pol.event.gr_marriage_sea.text": "A Molossian princess keeps tame snakes in a basket. Two suitors have already left, the third is still holding out."
+ "pol.event.gr_marriage_sea.text": "A Molossian princess keeps tame snakes in a basket. Two suitors have already left, the third is still holding out.",
+ "pol.demand.more_stables": "New stables: +1 level of stables"
 }

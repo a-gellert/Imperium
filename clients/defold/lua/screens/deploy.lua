@@ -22,6 +22,7 @@ local ARM = { slingers = "shot", archers = "shot", javelineers = "shot", velites
 	persian_bows = "shot", rhodian_slingers = "shot", thracian_peltasts = "shot", camel_archers = "horseshot",
 	thessalian_cavalry = "horse", companions = "horse", cataphracts = "horse",
 	horse_archers = "horseshot", numidian_cavalry = "horseshot", scythian_archers = "horseshot",
+	soliferrum = "shot", tarentine_cavalry = "horseshot", equites = "horse", scythed_chariots = "horse",
 	light_cavalry = "horse", shock_cavalry = "horse", noble_cavalry = "horse", chariots = "horse",
 	war_elephants = "beast", war_dogs = "beast", ballista = "engine" }
 local ORDERS = {

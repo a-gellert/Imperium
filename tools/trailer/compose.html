@@ -1,0 +1,144 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:Cinzel;src:url(/font/Cinzel.ttf);font-weight:400 900}
+body{margin:0;background:#000}canvas{width:1920px;height:1080px}</style></head><body><canvas id="c" width="1920" height="1080"></canvas><script>
+'use strict';
+const W = 1920, H = 1080, c = document.getElementById('c'), g = c.getContext('2d', { alpha: false });
+g.imageSmoothingQuality = 'high';
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), out3 = (x) => 1 - (1 - clamp(x)) ** 3, smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const hash = (i, k) => { const s = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
+// ---------------------------------------------------------------- the plan, seconds; bars of the music are 2.669 s
+const HIT = [0.82, 2.16, 3.49, 4.83, 6.16, 8.83, 11.5, 14.16, 16.83, 19.5, 20.39, 21.28, 22.17, 24.84, 25.17, 25.5, 25.83, 26.15];
+const SHOTS = [
+  { t: 0, end: 3.49, draw: intro },
+  { t: 3.49, end: 6.16, clip: 'world', dark: 0.12 },
+  { t: 6.16, end: 8.83, clip: 'march' },
+  { t: 8.83, end: 11.5, clip: 'clash', zoom: 1.08, left: 62 },
+  { t: 11.5, end: 14.16, clip: 'melee', zoom: 1.05, left: 40 },
+  { t: 14.16, end: 15.5, clip: 'ram' },
+  { t: 15.5, end: 16.83, clip: 'gate', from: 0.7, zoom: 1.24, low: true },
+  { t: 16.83, end: 17.85, clip: 'night' },
+  { t: 17.85, end: 19.5, clip: 'fire', from: 0.5, zoom: 1.2, low: true },
+  { t: 19.5, end: 20.39, clip: 'reforms', page: true },
+  { t: 20.39, end: 21.28, clip: 'houses', page: true },
+  { t: 21.28, end: 22.17, clip: 'diplomacy', page: true },
+  { t: 22.17, end: 24.84, clip: 'italy' },
+  { t: 24.84, end: 25.17, clip: 'rout', from: 0.5, zoom: 1.2, left: 60 },
+  { t: 25.17, end: 25.5, clip: 'fire', from: 1.9, zoom: 1.35, low: true },
+  { t: 25.5, end: 25.83, clip: 'melee', from: 1.8, zoom: 1.2 },
+  { t: 25.83, end: 26.15, img: 'frieze_battle' },
+  { t: 26.15, end: 30, draw: logo },
+];
+const TITLES = [
+  { t: 0.82, end: 2.0, text: '278 BC', size: 190, y: 470 },
+  { t: 2.16, end: 3.42, text: 'THE WORLD HAS NO MASTER', size: 104, y: 470 },
+  { t: 3.55, end: 4.75, text: '19 POWERS', size: 140 },
+  { t: 4.83, end: 6.08, text: 'ONE WILL RULE', size: 140 },
+  { t: 6.4, end: 8.65, text: 'LEAD EVERY BATTLE', size: 108 },
+  { t: 9.1, end: 11.35, text: '51 KINDS OF TROOPS', size: 108 },
+  { t: 14.3, end: 16.7, text: 'STORM THE WALLS', size: 116 },
+  { t: 17.0, end: 19.35, text: 'BURN THEIR ENGINES', size: 108 },
+  { t: 19.53, end: 20.37, text: 'REFORM THE STATE', size: 100 },
+  { t: 20.42, end: 21.26, text: 'TAME THE GREAT HOUSES', size: 92 },
+  { t: 21.31, end: 22.15, text: 'MAKE ALLIES. BREAK THEM.', size: 88 },
+  { t: 22.4, end: 24.7, text: 'BUILD AN EMPIRE', size: 124 },
+];
+// ---------------------------------------------------------------- pictures
+const img = {}, frames = {};
+const load = async (url) => createImageBitmap(await (await fetch(url)).blob());
+const glow = new OffscreenCanvas(64, 64); { const x = glow.getContext('2d'), r = x.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,226,150,1)'); r.addColorStop(0.25, 'rgba(255,150,50,.8)'); r.addColorStop(1, 'rgba(255,70,10,0)'); x.fillStyle = r; x.fillRect(0, 0, 64, 64); }
+window.prepare = async () => {
+  for (const n of ['march', 'frieze_battle']) img[n] = await load('/art/' + n + '.png');
+  img.emblem = await load('/emblem.png');
+  await document.fonts.load('800 100px Cinzel'); await document.fonts.ready;
+  const list = await (await fetch('/list')).json(), names = [...new Set(SHOTS.map((s) => s.clip).filter(Boolean))], miss = names.filter((n) => !list[n]);
+  for (const n of names.filter((n) => list[n])) { frames[n] = []; for (let i = 0; i < list[n]; i += 8) frames[n].push(...await Promise.all(Array.from({ length: Math.min(8, list[n] - i) }, (_, k) => fetch(`/clip/${n}/${String(i + k).padStart(4, '0')}.jpg`).then((r) => r.blob())))); }
+  return miss.join(',') || 'ok';
+};
+// ---------------------------------------------------------------- parts
+function sky(t, power = 1) {
+  g.fillStyle = '#060302'; g.fillRect(0, 0, W, H);
+  const r = g.createRadialGradient(W / 2, 830, 60, W / 2, 780, 1250), k = power * (0.92 + 0.08 * Math.sin(t * 5.1) * Math.sin(t * 3.3));
+  r.addColorStop(0, `rgba(255,190,90,${k})`); r.addColorStop(0.18, `rgba(240,120,36,${0.95 * k})`); r.addColorStop(0.45, `rgba(150,42,14,${0.8 * k})`); r.addColorStop(1, 'rgba(8,3,2,0)');
+  g.fillStyle = r; g.fillRect(0, 0, W, H);
+  g.save(); g.globalCompositeOperation = 'multiply';  // smoke
+  for (let i = 0; i < 16; i++) { const x = ((hash(i, 1) * 2600 + t * (30 + 50 * hash(i, 2))) % 2900) - 500, y = 200 + hash(i, 3) * 620, s = 420 + hash(i, 4) * 520, q = g.createRadialGradient(x, y, 0, x, y, s); q.addColorStop(0, 'rgba(60,24,14,.5)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(x - s, y - s, 2 * s, 2 * s); }
+  g.restore();
+}
+// the shield wall of the vase paintings: nine men make a block that repeats
+function wall(t, y, scale, speed, alpha, shade) {
+  const sx = 938, sw = 1332, w = sw * scale, h = 624 * scale, step = t * speed, x0 = (step % w) - w;
+  g.save(); g.globalAlpha = alpha;
+  if (shade) g.filter = `brightness(${shade})`;
+  for (let i = 0; i < 6; i++) { const bob = Math.abs(Math.sin(t * Math.PI / 0.667 + i)) * 7 * scale; g.drawImage(img.march, sx, 0, 1392, 624, x0 + i * w, y - bob, 1392 * scale, h); }
+  g.restore();
+}
+function ground(y, a = 1) { const q = g.createLinearGradient(0, y - 40, 0, H); q.addColorStop(0, 'rgba(5,2,1,0)'); q.addColorStop(0.3, `rgba(5,2,1,${a})`); q.addColorStop(1, `rgba(5,2,1,${a})`); g.fillStyle = q; g.fillRect(0, y - 40, W, H - y + 40); }
+function embers(t, n, alpha, seed = 0) {
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < n; i++) {
+    const life = 2.2 + 3 * hash(i, 5 + seed), p = ((t + hash(i, 6) * life) % life) / life, near = hash(i, 9) > 0.9;
+    const x = hash(i, 7 + seed) * 2100 - 90 + Math.sin(t * (0.8 + hash(i, 8)) + i) * 46 + p * 150, y = H + 40 - p * (700 + 600 * hash(i, 10)), s = near ? 18 + 16 * hash(i, 11) : 4 + 9 * hash(i, 11);
+    g.globalAlpha = alpha * Math.sin(p * Math.PI) * (near ? 0.35 : 0.9) * (0.7 + 0.3 * Math.sin(t * 17 + i * 3)); g.drawImage(glow, x - s, y - s, 2 * s, 2 * s);
+  }
+  g.restore();
+}
+function gold(y, s) { const q = g.createLinearGradient(0, y - s * 0.75, 0, y + s * 0.1); q.addColorStop(0, '#fff8e2'); q.addColorStop(0.35, '#fbdc97'); q.addColorStop(0.62, '#e2a243'); q.addColorStop(1, '#a8621d'); return q; }
+function words(text, x, y, size, alpha, track, blur) {
+  g.save(); g.textAlign = 'center'; g.globalAlpha = alpha; g.font = `800 ${size}px Cinzel`; g.letterSpacing = track + 'px';
+  if (blur > 0.3) g.filter = `blur(${blur.toFixed(1)}px)`;
+  const fit = Math.min(1, 1760 / g.measureText(text).width); g.translate(x + track / 2, y); g.scale(fit, fit);
+  g.shadowColor = 'rgba(0,0,0,.95)'; g.shadowBlur = 34; g.shadowOffsetY = 8; g.lineJoin = 'round'; g.strokeStyle = 'rgba(20,8,3,.95)'; g.lineWidth = size * 0.085; g.strokeText(text, 0, 0);
+  g.shadowColor = 'rgba(255,150,50,.55)'; g.shadowBlur = 26; g.shadowOffsetY = 0; g.fillStyle = gold(0, size); g.fillText(text, 0, 0);
+  g.restore();
+}
+function title(t) {
+  for (const s of TITLES) {
+    if (t < s.t || t > s.end) continue;
+    const a = clamp((t - s.t) / 0.1), z = clamp((s.end - t) / 0.12), k = out3((t - s.t) / 0.28), y = s.y || 905, life = (t - s.t) / (s.end - s.t);
+    if (!s.y) { const q = g.createLinearGradient(0, 640, 0, H); q.addColorStop(0, 'rgba(6,3,2,0)'); q.addColorStop(0.55, `rgba(6,3,2,${0.72 * a * z})`); q.addColorStop(1, `rgba(6,3,2,${0.9 * a * z})`); g.fillStyle = q; g.fillRect(0, 640, W, H - 640); }
+    g.save(); g.translate(W / 2, y); const m = 1.35 - 0.35 * k + 0.035 * life; g.scale(m, m); words(s.text, 0, 0, s.size, a * z, s.size * (0.03 + 0.05 * life), (1 - k) * 14); g.restore();
+  }
+}
+function intro(t) {
+  const up = smooth(t / 1.6); sky(t, 0.25 + 0.75 * up);
+  wall(t + 3, 470, 0.62, 60, 0.55 * up, 0.35); wall(t, 560, 0.95, 105, up, 0.8);
+  ground(1010); embers(t, 120, up);
+  g.fillStyle = `rgba(0,0,0,${1 - smooth(t / 1.1)})`; g.fillRect(0, 0, W, H);
+}
+function logo(t) {
+  const u = t - 26.15, k = out3(u / 0.5); sky(t, 0.75); wall(t, 700, 0.62, 45, 0.9, 0.5); ground(960);
+  g.fillStyle = 'rgba(6,3,2,.42)'; g.fillRect(0, 0, W, H); embers(t, 150, 1, 3);
+  g.save(); g.globalCompositeOperation = 'lighter'; const r = 200 + 1500 * out3(u / 0.9), a = clamp(1 - u / 0.9); g.strokeStyle = `rgba(255,190,100,${0.6 * a})`; g.lineWidth = 26 * a + 1; g.beginPath(); g.arc(W / 2, 330, r, 0, 7); g.stroke();
+  const h = g.createRadialGradient(W / 2, 330, 40, W / 2, 330, 620); h.addColorStop(0, `rgba(255,170,70,${0.4 + 0.3 * a})`); h.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = h; g.fillRect(0, 0, W, H); g.restore();
+  g.save(); g.translate(W / 2, 310); const m = 1.8 - 0.8 * k + u * 0.012; g.scale(m, m); g.globalAlpha = clamp(u / 0.08);
+  g.shadowColor = '#000'; g.shadowBlur = 50; const ring = g.createLinearGradient(-150, -150, 150, 150); ring.addColorStop(0, '#fbe7b0'); ring.addColorStop(0.35, '#c18737'); ring.addColorStop(0.6, '#f8dda0'); ring.addColorStop(1, '#8e5a22'); g.fillStyle = ring; g.beginPath(); g.arc(0, 0, 158, 0, 7); g.fill(); g.shadowBlur = 0;
+  const red = g.createRadialGradient(-50, -60, 10, 0, 0, 150); red.addColorStop(0, '#b23a26'); red.addColorStop(0.55, '#6d1f14'); red.addColorStop(1, '#2c0c08'); g.fillStyle = red; g.beginPath(); g.arc(0, 0, 143, 0, 7); g.fill(); g.drawImage(img.emblem, -98, -98, 196, 196); g.restore();
+  g.save(); g.translate(W / 2, 690); const q = 1.5 - 0.5 * k + u * 0.01; g.scale(q, q); words('IMPERIUM', 0, 0, 236, clamp(u / 0.08), 14 + u * 3, (1 - k) * 16); g.restore();
+  const v = t - 27.49; if (v > 0) words('RULE THE ANCIENT WORLD', W / 2, 815, 64, clamp(v / 0.35), 8 + v * 2, (1 - clamp(v / 0.35)) * 8);
+  if (t > 29.2) { g.fillStyle = `rgba(0,0,0,${smooth((t - 29.2) / 0.75)})`; g.fillRect(0, 0, W, H); }
+}
+window.frame = async (n, fps, type = 'image/jpeg') => {
+  const t = n / fps, s = SHOTS.find((x) => t >= x.t - 1e-6 && t < x.end) || SHOTS[SHOTS.length - 1], u = t - s.t;
+  let hit = 0; for (const h of HIT) if (t >= h) hit = Math.max(hit, Math.exp(-(t - h) * (h === 6.16 || h === 26.15 ? 4 : 8)) * (h === 6.16 || h === 26.15 ? 1.6 : h < 6 ? 0.6 : 1));
+  const cut = Math.exp(-u * 9);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none';
+  if (s.draw) s.draw(t);
+  else {
+    const src = s.img ? img[s.img] : await createImageBitmap(frames[s.clip][Math.min(frames[s.clip].length - 1, Math.round((u + (s.from || 0)) * 30))]);
+    const sh = s.page ? 0 : hit * 12, z = (s.zoom || 1.02) * (1 + (s.page ? 0.05 : 0.12) * cut) + (s.page ? 0 : u * 0.012), dx = Math.sin(t * 71) * sh, dy = Math.cos(t * 83) * sh;
+    g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+    g.save(); g.translate(W / 2 + dx + (s.left || 0), H / 2 + dy - (s.low ? H / 2 * (z - 1) - 20 : 0)); g.scale(z, z);
+    if (s.img) { const k = H / 624 * 1.12; g.drawImage(src, -src.width * k / 2 - 200 * u, -312 * k, src.width * k, 624 * k); } else g.drawImage(src, -W / 2, -H / 2, W, H);
+    g.restore();
+    if (s.dark) { g.fillStyle = `rgba(8,4,2,${s.dark})`; g.fillRect(0, 0, W, H); }
+    g.save(); g.globalCompositeOperation = 'soft-light'; g.fillStyle = `rgba(255,150,60,${s.page ? 0.1 : 0.3})`; g.fillRect(0, 0, W, H); g.restore();
+    const v = g.createRadialGradient(W / 2, H / 2, 480, W / 2, H / 2, 1180); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(4,2,1,${s.page ? 0.45 : 0.8})`); g.fillStyle = v; g.fillRect(0, 0, W, H);
+    embers(t, s.page ? 24 : 80, s.page ? 0.4 : 0.8, 1);
+  }
+  title(t);
+  if (hit > 0.02 && t > 0.8) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,${Math.round(190 + 40 * hit)},${Math.round(110 + 80 * hit)},${Math.min(0.55, (s.t > 5 ? 0.42 : 0.16) * hit ** 1.6)})`; g.fillRect(0, 0, W, H); g.restore(); }
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, 66); g.fillRect(0, H - 66, W, 66);
+  const blob = await new Promise((r) => c.toBlob(r, type, 0.96));
+  await fetch('/out/' + n, { method: 'POST', body: blob });
+};
+</script></body></html>

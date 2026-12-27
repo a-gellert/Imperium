@@ -8,6 +8,7 @@ local l10n = require("lua.l10n")
 local saves = require("lua.saves")
 local mods = require("lua.mods")
 local newgame = require("lua.screens.newgame")
+local tips = require("lua.ui.tips")
 
 local M = {}
 local T, F = fmt.t, fmt.f
@@ -20,6 +21,7 @@ function M.new(app)
 	S.shade = kit.box({ parent = S.root, x = 640, y = 360, w = 1280, h = 720, image = "vignette", slice = 24, color = theme.white })
 	S.dim = kit.box({ parent = S.root, x = 640, y = 360, w = 4000, h = 4000, image = "white", color = theme.overlay })
 	S.dyn = kit.layer(S.root)
+	S.tip_root = kit.layer(S.root)
 	S.refresh = function() M.refresh(S) end
 	S.go = function(page)
 		S.page = page
@@ -81,7 +83,19 @@ local function draw_main(S, G)
 	end
 end
 
+-- The explanation under the cursor or the finger; returns true when there is one.
+function M.tip_at(S, x, y)
+	local zone = kit.tip_at(x, y)
+	if zone ~= S.tip_zone then
+		kit.delete(S.tip_note)
+		S.tip_note, S.tip_zone = zone and tips.draw(S.tip_root, zone, x, y) or nil, zone
+	end
+	return zone ~= nil
+end
+
 function M.refresh(S)
+	kit.delete(S.tip_note)
+	S.tip_note, S.tip_zone = nil, nil
 	kit.delete(S.group)
 	S.group = kit.group(S.dyn, 0, 0)
 	local v = kit.view

@@ -409,6 +409,18 @@ Object.assign(TROOPS, {
   libyan_spears: () => S.union(S.sub(S.circle(25, 34, 21), S.sub(S.poly([[25, 26], [36, 46], [14, 46]]), S.circle(25, 38, 2))), spear(55, 62, 55, 2)),
   camel_archers: () => S.union(S.poly([[8, 60], [10, 36], [20, 22], [30, 34], [40, 24], [46, 34], [50, 14], [62, 12], [60, 20], [55, 22], [52, 44], [46, 60], [41, 60], [41, 46], [18, 46], [14, 60]]), S.arc(14, 18, 14, 3.4, -0.45 * Math.PI, 0.45 * Math.PI)),
   persian_bows: () => TROOPS.archers(),
+  equites: () => TROOPS.light_cavalry(),
+  thureophoroi: () => S.union(S.sub(S.ellipse(24, 32, 15, 25), S.line(24, 14, 24, 50, 3.4)), sword(52, 62, 52, 4)),
+  hypaspists: () => TROOPS.bodyguard(),
+  machimoi: () => TROOPS.spearmen(),
+  oathsworn: () => TROOPS.gaesatae(),
+  painted_warriors: () => TROOPS.swordsmen(),
+  soliferrum: TROOP_JAVELINS,
+  retinue: () => TROOPS.bodyguard(),
+  carthaginian_band: () => TROOPS.libyan_spears(),
+  apple_bearers: () => S.union(S.sub(S.circle(24, 34, 20), S.circle(24, 34, 9)), spear(54, 52, 54, 2), S.circle(54, 57, 5)),
+  scythed_chariots: () => S.union(TROOPS.chariots(), S.poly([[2, 44], [16, 40], [16, 48]]), S.poly([[62, 44], [44, 40], [44, 48]])),
+  tarentine_cavalry: () => TROOPS.numidian_cavalry(),
 });
 for (const [key, shape] of Object.entries(TROOPS)) UI['troop_' + key] = () => mark(64, shape());
 

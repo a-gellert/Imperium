@@ -133,11 +133,14 @@ void Campaign::Impl::add_person(u32 country_id, u32 house, std::int32_t age, Rng
         if (rng.bounded(5) == 0) s += 1;
     }
     p.skills[rng.bounded(4)] += 1;
+    const CampaignHouse& home = country(country_id).houses[house];
+    if (home.lean >= 0 && rng.bounded(100) < 60) p.skills[static_cast<std::size_t>(home.lean)] += 1;  // what fathers teach
     std::vector<const PolTrait*> born;
     for (const PolTrait& t : politics.traits) {
         if (t.on.empty() && !t.gift.given) born.push_back(&t);
     }
     if (!born.empty()) p.trait = born[rng.bounded(static_cast<u32>(born.size()))]->key;
+    if (!home.temper.empty() && rng.bounded(100) < 40) p.trait = home.temper;
     people.push_back(std::move(p));
 }
 
@@ -231,6 +234,7 @@ RealmEffects Campaign::Impl::politics_effects(const CampaignCountryState& c) con
     }
     sum += ruler_effects(c);
     for (const CampaignHouse& h : c.houses) {
+        if (house_content(h)) sum += h.perk;
         const RealmEffects& e = politics.interest_effects[static_cast<std::size_t>(h.interest)];
         const int sign = h.favour >= 60 ? 1 : h.favour < 30 ? -1 : 0;
         const int weight = h.influence >= 45 ? 2 : 1;
@@ -333,7 +337,8 @@ void Campaign::Impl::fill_offices(u32 cid, bool all) {
         for (CampaignPerson& p : people) {
             if (p.country != cid || p.office != Office::None || minor(p)) continue;
             const CampaignHouse& h = c.houses[p.house];
-            const i64 score = (office == Office::General ? command_worth(p) : 10 * skill(p, skill_for(office))) + std::max(0, 55 - h.favour) / 2 - std::max(0, h.influence - 45) / 2;
+            const i64 score = (office == Office::General ? command_worth(p) : 10 * skill(p, skill_for(office))) + std::max(0, 55 - h.favour) / 2 - std::max(0, h.influence - 45) / 2 +
+                              (h.claim == office && (office != Office::Governor || target == h.seat) ? 9 : 0);
             if (score > best_score) {
                 best_score = score;
                 best = &p;
@@ -630,6 +635,73 @@ void Campaign::Impl::ai_political_event(CampaignCountryState& c) {
     resolve_political_event(c, best);
 }
 
+// --- the great houses ---
+
+// A house that got what it dreamt of asks for less afterwards.
+bool Campaign::Impl::house_content(const CampaignHouse& h) const { return h.favour >= (h.fulfilled ? 50 : 60); }
+
+int Campaign::Impl::house_claim(const CampaignCountryState& c, u32 h) const {
+    const CampaignHouse& house = c.houses[h];
+    if (house.claim == Office::None) return 0;
+    int found = 0;
+    for (const CampaignPerson& p : people) {
+        if (p.country != c.id || p.office != house.claim || (house.claim == Office::Governor && p.target != house.seat)) continue;
+        if (p.house == h) return 1;
+        if (static_cast<std::int32_t>(p.house) == house.rival) found = -1;
+    }
+    return found;
+}
+
+// Where the favour of a house is heading; the parts are shown to the player as they are.
+std::vector<std::pair<std::string, std::int32_t>> Campaign::Impl::house_mood(const CampaignCountryState& c, u32 h) const {
+    const CampaignHouse& house = c.houses[h];
+    std::vector<std::pair<std::string, std::int32_t>> parts;
+    auto add = [&](const char* key, i64 v) {
+        if (v != 0) parts.emplace_back(key, static_cast<std::int32_t>(v));
+    };
+    // Moods of a house come and go: a new wind every two years.
+    Rng wind = Rng::derive(seed, RngTask::Ai, season / 8, kSeasonStream + 100 * c.id + h);
+    add("base", 42);
+    add("wind", static_cast<std::int32_t>(wind.bounded(41)) - 20);
+    i64 posts = 0, rights = 0;
+    for (const CampaignPerson& p : people) {
+        if (p.country != c.id || p.house != h) continue;
+        posts += p.office == Office::Ruler ? 14 : council(p.office) ? 9 : p.office != Office::None ? 6 : 0;
+    }
+    for (const std::string& key : house.privileges) {
+        if (const PolPrivilege* p = politics.privilege(key)) rights += p->favour;
+    }
+    add("offices", posts);
+    add("privileges", rights);
+    if (house.loan_milli > 0) add("creditor", 4);
+    add("laws", law_content(c, house.interest));
+    add("strength", -(std::max(0, house.influence - 25) * 2 / 3));
+    add("concord", (c.concord - 50) / 10);
+    add("claim", 7 * house_claim(c, h));
+    const CampaignPerson* lord = reigning(c.id);
+    if (lord && static_cast<std::int32_t>(lord->house) == house.rival) add("rival", -8);
+    if (lord && static_cast<std::int32_t>(lord->house) == house.kin) add("kin", 5);
+    if (house.seat != 0) {
+        const CampaignProvinceState& home = province(house.seat);
+        if (home.owner != c.id) add("seat_lost", -12);
+        else if (home.controller != c.id) add("seat_taken", -6);
+        else add("seat", home.prosperity >= 110 ? 4 : home.prosperity < 60 ? -4 : 0);
+    }
+    if (house.fulfilled) add("dream", 14);
+    return parts;
+}
+
+void Campaign::Impl::run_dreams(CampaignCountryState& c) {
+    for (std::size_t h = 0; h < c.houses.size(); ++h) {
+        CampaignHouse& house = c.houses[h];
+        if (!house.dreams || house.fulfilled || goal_progress(c, house.dream) < house.dream.count) continue;
+        house.fulfilled = true;
+        add_house_log(c.id, "dream:" + c.key + ":" + std::to_string(h));
+        change_authority(c.id, 4, "dream");
+        apply_outcome(c, house.dream.reward, static_cast<u32>(h), 0, house.seat != 0 ? house.seat : effective_capital(c.id));
+    }
+}
+
 // --- the political season (P8) ---
 
 void Campaign::Impl::run_political_season(CampaignCountryState& c) {
@@ -678,24 +750,23 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
     i64 mood = 0;
     for (std::size_t h = 0; h < c.houses.size(); ++h) {
         CampaignHouse& house = c.houses[h];
-        std::int32_t strength = 15, content = 42;
-        // Moods of a house come and go: a new wind every two years.
-        Rng wind = Rng::derive(seed, RngTask::Ai, season / 8, kSeasonStream + 100 * c.id + static_cast<u32>(h));
-        content += static_cast<std::int32_t>(wind.bounded(41)) - 20;
+        std::int32_t strength = 15, content = 0;
+        for (const auto& part : house_mood(c, static_cast<u32>(h))) content += part.second;
         for (const CampaignPerson& p : people) {
             if (p.country != c.id || p.house != h) continue;
-            if (p.office == Office::Ruler) strength += 18, content += 14;
-            else if (council(p.office)) strength += 9, content += 9;
-            else if (p.office != Office::None) strength += 7, content += 6;
+            if (p.office == Office::Ruler) strength += 18;
+            else if (council(p.office)) strength += 9;
+            else if (p.office != Office::None) strength += 7;
             strength += std::min(6, 2 * p.victories);
         }
         for (const std::string& key : house.privileges) {
-            if (const PolPrivilege* p = politics.privilege(key)) strength += p->influence, content += p->favour;
+            if (const PolPrivilege* p = politics.privilege(key)) strength += p->influence;
         }
-        if (house.loan_milli > 0) strength += 6, content += 4;  // a creditor is listened to
-        content += law_content(c, house.interest);
-        content -= std::max(0, house.influence - 25) * 2 / 3;
-        content += (c.concord - 50) / 10;
+        if (house.loan_milli > 0) strength += 6;  // a creditor is listened to
+        if (house.seat != 0) {  // the wealth of the city of their fathers is their strength
+            const CampaignProvinceState& home = province(house.seat);
+            strength += home.owner != c.id ? -8 : home.controller != c.id ? -4 : std::min(5, home.prosperity / 40);
+        }
         house.influence = step(house.influence, std::min(100, strength), 2);
         house.favour = step(house.favour, clamp32(content, 0, 100), 3);
         mood += house.favour;
@@ -713,6 +784,7 @@ void Campaign::Impl::run_political_season(CampaignCountryState& c) {
     c.concord = step(c.concord, std::max<i64>(0, std::min<i64>(100, harmony)), 3);
 
     run_demand(c, rng);
+    run_dreams(c);
     for (std::size_t i = 0; i < c.ambitions.size();) {
         const PolGoal* g = politics.ambition(c.ambitions[i]);
         if (g && goal_progress(c, *g) < g->count) {
@@ -829,7 +901,10 @@ void Campaign::Impl::civil_strife(CampaignCountryState& c, u32 h) {
         if (p.office != Office::Ruler) p.office = Office::None, p.target = 0;
     }
     CampaignProvinceState* weakest = nullptr;
+    // The city of their fathers rises first.
+    if (house.seat != 0 && province(house.seat).owner == c.id && house.seat != effective_capital(c.id)) weakest = &province(house.seat);
     for (CampaignProvinceState& p : provinces) {
+        if (house.seat != 0 && weakest && weakest->id == house.seat) break;
         if (p.owner == c.id && p.id != effective_capital(c.id) && (!weakest || p.loyalty < weakest->loyalty)) weakest = &p;
     }
     if (weakest) weakest->loyalty = std::max(0, weakest->loyalty - 35);
@@ -959,7 +1034,10 @@ Status Campaign::Impl::exec_privilege(u32 actor, u32 house, const std::string& k
         std::sort(own.begin(), own.end());
         c.houses[house].favour = std::min(100, c.houses[house].favour + 15);
         for (std::size_t h = 0; h < c.houses.size(); ++h) {
-            if (h != house) c.houses[h].favour = std::max(0, c.houses[h].favour - 3);
+            if (h == house) continue;
+            // Rivals take it as an insult, friends are glad.
+            const std::int32_t by = static_cast<std::int32_t>(h) == c.houses[house].rival ? -8 : static_cast<std::int32_t>(h) == c.houses[house].kin ? 3 : -3;
+            c.houses[h].favour = clamp32(c.houses[h].favour + by, 0, 100);
         }
     } else {
         if (it == own.end()) return Status::err(perr(ErrorCode::InvalidArgument, "privilege", "privilege_not_held", key));

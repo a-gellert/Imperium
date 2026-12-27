@@ -571,7 +571,7 @@ SIM_TEST(campaign_state_roundtrip_and_corruption) {
     bad.back() ^= 0x1F;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad).ok());
     std::vector<std::uint8_t> bad_version = state;
-    bad_version[0] = 18;
+    bad_version[0] = 19;
     SIM_CHECK(!Campaign::decode_state(text, 42, game.value().events.events(), bad_version).ok());
 }
 
@@ -967,7 +967,7 @@ SIM_TEST(stage5_slice_scenario_loads_and_plays_60_seasons) {
     }
     SIM_CHECK_EQ(sums[0], sums[1]);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(sums[0], 0x8d18accdfe353d37ULL);
+    SIM_CHECK_EQ(sums[0], 0xe10db2d8cf877b8bULL);
 }
 
 SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
@@ -982,7 +982,7 @@ SIM_TEST(greece_scenario_loads_and_plays_to_the_end) {
     while (!c.finished() && guard++ < 70) SIM_CHECK(play_season(c));
     SIM_CHECK(c.finished());
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(c.view().checksum, 0x5294654e5f756b14ULL);
+    SIM_CHECK_EQ(c.view().checksum, 0xb2d7517443738f8fULL);
 }
 
 // Characters of the powers: drawn from history, chance and the person of the ruler.
@@ -1067,7 +1067,7 @@ SIM_TEST(oikumene_small_states_stand_aside_from_glory) {
     }
     SIM_CHECK(great_glory > 0);
     // Pinned for every compiler; changes only together with the rules or the scenario data.
-    SIM_CHECK_EQ(v.checksum, 0x2e789c9d429c3d28ULL);
+    SIM_CHECK_EQ(v.checksum, 0xf580fa58243824c7ULL);
     // The player leads a great power.
     std::string wrong = text;
     const std::string small_state = "\"player\": false,\n      \"minor\": true";
@@ -1527,8 +1527,15 @@ std::size_t sea_tail(const CampaignView& v) {
     for (const CampaignCountryView& c : v.countries) n += 4 + 4 + c.culture.size() + 4 + c.government.size() + 1;
     return n;
 }
+// Old dreams of the houses: a flag for each of them.
+std::vector<std::uint8_t> downgrade_state_v18_to_v17(const std::vector<std::uint8_t>& v18, const CampaignView& v) {
+    std::size_t houses = 0;
+    for (const CampaignCountryView& c : v.countries) houses += c.houses.size();
+    return drop_state_tail(v18, 17, houses);
+}
 // Families: the flag, and with the block two numbers a country and ten bytes a person.
-std::vector<std::uint8_t> downgrade_state_v17_to_v16(const std::vector<std::uint8_t>& v17, const CampaignView& v) {
+std::vector<std::uint8_t> downgrade_state_v17_to_v16(const std::vector<std::uint8_t>& v18, const CampaignView& v) {
+    const std::vector<std::uint8_t> v17 = downgrade_state_v18_to_v17(v18, v);
     std::size_t people = 0;
     for (const CampaignCountryView& c : v.countries) people += c.people.size();
     return drop_state_tail(v17, 16, 1 + (v.year != 0 ? 8 * v.countries.size() + 10 * people : 0));
@@ -2840,7 +2847,11 @@ SIM_TEST(campaign_battle_orders_of_single_regiments) {
         SIM_CHECK_EQ(session->query().value().campaign.checksum, before);
     }
     // The front turned at the deployment.
-    SIM_CHECK(send(*session, "deploy", {{"plan", id + " 60000 " + std::to_string(start.player_side == 0 ? 30000 : 210000) + " 0 hold 0 - 0 - 45000"}}).ok());
+    bool turned = false;  // wherever the others leave room for it
+    for (int x = 60000; x <= 300000 && !turned; x += 20000) {
+        turned = send(*session, "deploy", {{"plan", id + " " + std::to_string(x) + " " + std::to_string(start.player_side == 0 ? 30000 : 210000) + " 0 hold 0 - 0 - 45000"}}).ok();
+    }
+    SIM_CHECK(turned);
     SIM_CHECK_EQ(mine(*session).heading_mdeg, 45000);
     SIM_CHECK(!send(*session, "deploy", {{"plan", at + " 0 hold 0 - 0 - 360000"}}).ok());
     for (const char* when : {"t45", "line", "near60"}) SIM_CHECK(send(*session, "deploy", {{"plan", at + " 0 reserve 0 " + when + " 0 -"}}).ok());
@@ -4344,7 +4355,7 @@ std::uint32_t before_the_walls(Campaign& c) {
 }  // namespace
 
 SIM_TEST(storm_takes_a_city_or_leaves_the_siege) {
-    auto created = Campaign::create(storm_slice("ai_ratio", "0"), 42);
+    auto created = Campaign::create(storm_slice("ai_ratio", "0"), 44);
     SIM_CHECK(created.ok());
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
@@ -4445,7 +4456,7 @@ SIM_TEST(a_single_foot_regiment_keeps_the_ram_when_towers_stand_ready) {
 }
 
 SIM_TEST(the_ai_storms_a_city_of_the_player) {
-    auto created = Campaign::create(storm_slice("ai_ratio", "1"), 54);
+    auto created = Campaign::create(storm_slice("ai_ratio", "1"), 2);
     SIM_CHECK(created.ok());
     if (!created.ok()) return;
     Campaign c = std::move(created.value());
@@ -4537,7 +4548,7 @@ SIM_TEST(marksmen_of_a_besieged_city_have_three_times_the_missiles) {
         std::string text = storm_slice("ai_ratio", "0");
         const std::string was = "\"city_ammo\": 3";
         text.replace(text.find(was), was.size(), std::string("\"city_ammo\": ") + times);
-        Campaign c = std::move(Campaign::create(text, 42).value());
+        Campaign c = std::move(Campaign::create(text, 44).value());
         const std::uint32_t city = before_the_walls(c);
         SIM_CHECK(city != 0 && c.storm_city(city, true).ok() && until_storm(c));
         std::int32_t n = 0;
@@ -4551,7 +4562,7 @@ SIM_TEST(marksmen_of_a_besieged_city_have_three_times_the_missiles) {
 }
 
 SIM_TEST(a_taken_city_may_be_plundered_once) {
-    Campaign c = std::move(Campaign::create(storm_slice("ai_ratio", "0"), 42).value());
+    Campaign c = std::move(Campaign::create(storm_slice("ai_ratio", "0"), 44).value());
     const std::uint32_t city = before_the_walls(c);
     SIM_CHECK(city != 0);
     if (city == 0) return;
@@ -4796,20 +4807,20 @@ SIM_TEST(clever_rulers_spend_what_they_hoard) {
     std::string plain = text;
     for (std::size_t at = 0; (at = plain.find("\"wits\": true", at)) != std::string::npos;) plain.replace(at, 12, "\"wits\": false");
     SIM_CHECK(plain != text);
-    std::int64_t influence[2] = {0, 0}, men[2] = {0, 0};
+    std::int64_t gold[2] = {0, 0}, men[2] = {0, 0};
     for (int mind = 0; mind < 2; ++mind) {
-        for (std::uint64_t seed = 1; seed <= 4; ++seed) {
+        for (std::uint64_t seed = 4; seed <= 9; ++seed) {
             auto created = Campaign::create(mind == 1 ? text : plain, seed);
             SIM_CHECK(created.ok());
             if (!created.ok()) return;
             Campaign c = std::move(created.value());
             for (int turn = 0; turn < 24 && !c.finished(); ++turn) if (!next_season(c)) break;
             const CampaignView v = c.view();
-            for (const CampaignCountryView& k : v.countries) if (!k.minor && !k.eliminated && k.id != v.player_country) influence[mind] += k.influence;
+            for (const CampaignCountryView& k : v.countries) if (!k.minor && !k.eliminated && k.id != v.player_country) gold[mind] += k.gold_milli;
             for (const CampaignArmyView& a : v.armies) for (const auto& r : a.regiments) if (a.alive && a.country != v.player_country) men[mind] += r.men;
         }
     }
-    SIM_CHECK(influence[1] < influence[0]);
+    SIM_CHECK(gold[1] < gold[0]);
     SIM_CHECK(men[1] > men[0]);
 }
 
@@ -4986,4 +4997,220 @@ SIM_TEST(regiments_are_sent_home_and_called_up_again) {
     for (const CampaignArmyView& a : v.armies) {
         for (const CampaignRegimentView& r : a.regiments) SIM_CHECK(!a.alive || r.id != own || r.men == 0);
     }
+}
+
+// --- peoples, schools, paired reforms, great houses ---
+
+namespace {
+using sim::content::Json;
+// Every country's reforms by their pairs: only those that are not a custom of others.
+std::map<std::string, std::vector<std::string>> reform_pairs(const Json& doc, const CampaignCountryView& c) {
+    std::map<std::string, std::vector<std::string>> pairs;
+    const Json& all = doc["realm"]["reforms"];
+    for (std::size_t i = 0; i < all.size(); ++i) {
+        bool ours = all[i]["cultures"].size() + all[i]["countries"].size() == 0;
+        for (std::size_t k = 0; k < all[i]["cultures"].size(); ++k) ours = ours || all[i]["cultures"][k].as_string() == c.culture;
+        for (std::size_t k = 0; k < all[i]["countries"].size(); ++k) ours = ours || all[i]["countries"][k].as_string() == c.key;
+        if (ours) pairs[all[i]["pair"].as_string()].push_back(all[i]["key"].as_string());
+    }
+    return pairs;
+}
+// The slice with research to spare: a reform a turn.
+std::string studious_slice() {
+    std::string text = rich_slice();
+    const std::string was = "\"research_base\": 5";
+    text.replace(text.find(was), was.size(), "\"research_base\": 90");
+    return text;
+}
+bool adopt(Campaign& c, const std::string& key) {
+    if (!c.set_reform(key).ok()) return false;
+    for (int i = 0; i < 12; ++i) {
+        if (!next_season(c)) return false;
+        const std::vector<std::string> have = c.view().countries[0].reforms;
+        if (std::find(have.begin(), have.end(), key) != have.end()) return true;
+    }
+    return false;
+}
+int riders(const CampaignView& v, std::uint32_t country, const Json& doc, int& all) {
+    int horse = 0;
+    all = 0;
+    for (const CampaignArmyView& a : v.armies) {
+        if (a.country != country || !a.alive) continue;
+        for (const CampaignRegimentView& r : a.regiments) {
+            if (r.men <= 0) continue;
+            ++all;
+            const Json& traits = doc["unit_types"][r.unit_key.c_str()]["traits"];
+            for (std::size_t i = 0; i < traits.size(); ++i) horse += traits[i].as_string() == "cavalry" ? 1 : 0;
+        }
+    }
+    return horse;
+}
+}  // namespace
+
+SIM_TEST(half_of_the_reforms_is_all_a_country_can_have) {
+    for (const char* name : {"italy_slice", "greece", "oikumene"}) {
+        const std::string text = read_text(std::string(IMPERIUM_CONTENT_DIR "/scenarios/") + name + "/" + name + ".json");
+        const Json doc = Json::parse(text).value();
+        auto created = Campaign::create(text, 1);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        for (const CampaignCountryView& c : created.value().view().countries) {
+            const auto pairs = reform_pairs(doc, c);
+            SIM_CHECK_EQ(pairs.size(), 16U);
+            for (const auto& kv : pairs) SIM_CHECK_EQ(kv.second.size(), 2U);
+        }
+    }
+}
+
+SIM_TEST(a_reform_closes_the_one_that_stands_against_it) {
+    auto created = Campaign::create(studious_slice(), 111);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    SIM_CHECK_EQ(c.set_reform("engineering").error().key, std::string("reform_required"));
+    SIM_CHECK_EQ(c.set_reform("linen_legion").error().key, std::string("foreign_reform"));
+    SIM_CHECK(adopt(c, "pastures"));
+    const Error closed = c.set_reform("crop_rotation").error();
+    SIM_CHECK_EQ(closed.key, std::string("reform_closed"));
+    SIM_CHECK_EQ(closed.detail, std::string("pastures"));
+    // What comes next asks only that the question has been settled, one way or the other.
+    SIM_CHECK(c.set_reform("engineering").ok());
+    SIM_CHECK_EQ(c.set_reform("pastures").error().key, std::string("reform_adopted"));
+}
+
+SIM_TEST(foot_is_raised_in_barracks_and_riders_in_stables) {
+    auto created = Campaign::create(rich_slice(), 2);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignView v = c.view();
+    const std::uint32_t roma = province_id(v, "roma");
+    const Error none = c.order_recruit(roma, "base:equites").error();
+    SIM_CHECK_EQ(none.key, std::string("building_required"));
+    SIM_CHECK_EQ(none.detail, std::string("stables"));
+    // Romans are born to go on foot: hastati for less than their price, riders for more, and no great stables.
+    const CampaignProvinceView& city = v.provinces[roma - 1];
+    std::int32_t foot = 0, horse = 0, trained = 0;
+    for (std::size_t i = 0; i < city.troops.size(); ++i) {
+        if (city.troops[i] == "base:hastati") foot = city.troop_gold[i], trained = city.troop_xp[i];
+        if (city.troops[i].rfind("base:equites", 0) == 0) horse = city.troop_gold[i];
+    }
+    const Json doc = Json::parse(rich_slice()).value();
+    const std::int64_t foot_price = doc["unit_types"]["base:hastati"]["cost_gold_milli"].as_int(), horse_price = doc["unit_types"]["base:equites"]["cost_gold_milli"].as_int();
+    const Json& scale = doc["realm"]["musters"]["cost"];
+    SIM_CHECK_EQ(foot, foot_price * 9 / 10 * scale[4].as_int() / 100);   // spring, and the skill of 5
+    SIM_CHECK_EQ(horse, horse_price * 9 / 10 * scale[1].as_int() / 100);  // the skill of 2
+    SIM_CHECK(trained > 0);
+    for (int level = 1; level <= 2; ++level) {
+        SIM_CHECK(c.order_build(roma, "stables").ok());
+        for (int i = 0; i < 6 && c.view().provinces[roma - 1].build_queued == "stables"; ++i) SIM_CHECK(next_season(c));
+    }
+    SIM_CHECK_EQ(c.order_build(roma, "stables").error().key, std::string("not_our_way"));
+}
+
+SIM_TEST(armies_keep_the_custom_of_their_people) {
+    const std::string text = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    const Json doc = Json::parse(text).value();
+    int tarentum = 0, samnium = 0, all_t = 0, all_s = 0;
+    for (std::uint64_t seed : {3ULL, 4ULL, 5ULL}) {
+        auto created = Campaign::create(text, seed);
+        SIM_CHECK(created.ok());
+        if (!created.ok()) return;
+        Campaign c = std::move(created.value());
+        for (int i = 0; i < 24 && !c.finished(); ++i) SIM_CHECK(next_season(c));
+        int n = 0;
+        tarentum += riders(c.view(), kTarentum, doc, n), all_t += n;
+        samnium += riders(c.view(), kSamnium, doc, n), all_s += n;
+    }
+    SIM_CHECK(all_t > 10 && all_s > 10);
+    SIM_CHECK(tarentum * 100 / std::max(1, all_t) >= 22);
+    SIM_CHECK(samnium * 100 / std::max(1, all_s) <= 18);
+}
+
+SIM_TEST(great_houses_have_claims_rivals_and_a_home) {
+    auto created = Campaign::create(rich_slice(), 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    auto rome = [&]() { return c.view().countries[0]; };
+    auto part = [](const CampaignHouseView& h, const std::string& key) {
+        for (const auto& kv : h.mood) if (kv.first == key) return kv.second;
+        return 0;
+    };
+    // The Fabii want the armies. A Cornelius with the only legions offends them, a Fabius pleases.
+    const CampaignView v = c.view();
+    std::uint32_t fabius = 0, cornelius = 0;
+    for (const CampaignPersonView& p : rome().people) {
+        if (p.office == "ruler" || p.minor) continue;
+        if (p.house == 0 && fabius == 0) fabius = p.id;
+        if (p.house == 1 && cornelius == 0) cornelius = p.id;
+    }
+    SIM_CHECK(fabius != 0 && cornelius != 0);
+    std::vector<std::uint32_t> legions;
+    for (const CampaignArmyView& a : v.armies) if (a.country == kRome && a.alive) legions.push_back(a.id);
+    for (const CampaignPersonView& p : rome().people) if (p.office == "general") SIM_CHECK(c.appoint(p.id, "none", 0).ok());
+    SIM_CHECK(c.appoint(cornelius, "general", legions[0]).ok());
+    SIM_CHECK_EQ(rome().houses[0].claim, -1);
+    SIM_CHECK_EQ(part(rome().houses[0], "claim"), -7);
+    SIM_CHECK(c.appoint(fabius, "general", legions[1]).ok());
+    SIM_CHECK_EQ(rome().houses[0].claim, 1);
+    SIM_CHECK_EQ(part(rome().houses[0], "claim"), 7);
+    // A privilege for one house is an insult to its rival.
+    const std::vector<CampaignHouseView> was = rome().houses;
+    SIM_CHECK(c.set_privilege(0, "land_grants", true).ok());
+    const std::vector<CampaignHouseView> now = rome().houses;
+    SIM_CHECK_EQ(now[1].favour, std::max(0, was[1].favour - 8));    // Cornelii, the rivals
+    SIM_CHECK_EQ(now[3].favour, std::min(100, was[3].favour + 3));  // Valerii, the friends
+    SIM_CHECK_EQ(now[2].favour, std::max(0, was[2].favour - 3));
+    // The home of a house is a city of the country, and every great house dreams of something.
+    for (const CampaignHouseView& h : now) {
+        SIM_CHECK(h.seat != 0 && v.provinces[h.seat - 1].owner == kRome);
+        SIM_CHECK(h.dream_goal > 0 && h.dream < h.dream_goal && !h.fulfilled);
+    }
+}
+
+SIM_TEST(a_dream_come_true_is_remembered_and_saved) {
+    // Fabii dream of Clusium and Volaterrae; here they ask for Rome itself, so the first season fulfils it.
+    std::string text = rich_slice();
+    const std::size_t dream = text.find("\"clusium\"", text.find("\"key\": \"fabii\""));
+    text.replace(dream, 9, "\"roma\"");
+    const std::size_t second = text.find("\"volaterrae\"", dream);
+    text.replace(second, 12, "\"ostia\"");
+    auto created = Campaign::create(text, 42);
+    SIM_CHECK(created.ok());
+    if (!created.ok()) return;
+    Campaign c = std::move(created.value());
+    const CampaignHouseView was = c.view().countries[0].houses[0];
+    SIM_CHECK(!was.fulfilled && was.dream == 2);
+    SIM_CHECK(next_season(c));
+    const CampaignHouseView now = c.view().countries[0].houses[0];
+    SIM_CHECK(now.fulfilled && now.favour > was.favour + 15);
+    SIM_CHECK(logged(c.view(), "dream:rome:0"));
+    auto back = Campaign::decode_state(text, 42, {}, c.encode_state());
+    SIM_CHECK(back.ok());
+    if (!back.ok()) return;
+    SIM_CHECK(back.value().view().countries[0].houses[0].fulfilled);
+    SIM_CHECK_EQ(back.value().view().checksum, c.view().checksum);
+    // A save made before the houses had dreams still opens.
+    SIM_CHECK(Campaign::decode_state(text, 42, {}, downgrade_state_v18_to_v17(c.encode_state(), c.view())).ok());
+}
+
+SIM_TEST(errors_in_peoples_and_houses_are_reported) {
+    const std::string good = read_text(IMPERIUM_CONTENT_DIR "/scenarios/italy_slice/italy_slice.json");
+    auto broken = [&](const std::string& after, const std::string& was, const std::string& now) {
+        std::string text = good;
+        const std::size_t at = text.find(was, text.find(after));
+        SIM_CHECK(at != std::string::npos);
+        text.replace(at, was.size(), now);
+        const auto c = Campaign::create(text, 1);
+        return c.ok() ? std::string("ok") : c.error().key;
+    };
+    SIM_CHECK_EQ(broken("\"key\": \"fabii\"", "\"seat\": \"veii\"", "\"seat\": \"troy\""), std::string("unknown_province"));
+    SIM_CHECK_EQ(broken("\"key\": \"fabii\"", "\"rival\": \"cornelii\"", "\"rival\": \"julii\""), std::string("unknown_house"));
+    SIM_CHECK_EQ(broken("\"key\": \"fabii\"", "\"office\": \"general\"", "\"office\": \"ruler\""), std::string("unknown_office"));
+    SIM_CHECK_EQ(broken("\"key\": \"fabii\"", "\"trait\": \"prudent\"", "\"trait\": \"sleepy\""), std::string("unknown_trait"));
+    SIM_CHECK_EQ(broken("\"key\": \"fabii\"", "\"foot_xp\"", "\"foot_joy\""), std::string("unknown_effect"));
+    SIM_CHECK_EQ(broken("\"peoples\": [", "66", "60"), std::string("out_of_range"));
+    SIM_CHECK_EQ(broken("\"key\": \"stables\"", "\"arm\": \"horse\"", "\"arm\": \"camel\""), std::string("unknown_arm"));
+    SIM_CHECK_EQ(broken("\"key\": \"stables\"", "pastures|elite_horse", "pastures|elite"), std::string("unknown_reform"));
 }

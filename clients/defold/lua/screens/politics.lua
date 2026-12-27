@@ -20,6 +20,7 @@ local INTEREST_ICON = { land = "farm", war = "war", trade = "trade", faith = "pi
 local SKILL_ICON = { "battle", "gold", "piety", "embassy" }
 local OFFICE_SKILL = { treasurer = 2, priest = 3, envoy = 4, general = 1, governor = 2 }
 
+local function signed(v) return (v > 0 and "+" or "") .. tostring(v) end
 local function politics(S, cv) return api.scenario_info(S, cv).politics end
 local function by_lang(t) return t and (t[l10n.lang()] or t.en) end
 
@@ -117,104 +118,244 @@ local function privilege_picker(S, cv, realm, me, win, house)
 	end)
 end
 
+-- What the scenario says about a house: its seat, claim, rival, friend, gift and old dream.
+local function house_data(S, cv, me, index)
+	local d = country_data(S, cv, me)
+	return d and d.houses and d.houses[index + 1] or {}
+end
+
+local function house_by_key(S, cv, me, key)
+	local d = country_data(S, cv, me)
+	for i, h in ipairs(d and d.houses or {}) do
+		if h.key == key then return M.house_name(S, cv, me, i - 1), i end
+	end
+	return nil
+end
+
+-- "hold Gades and Ebusus", "5 flourishing towns": an old dream in words.
+local function dream_text(S, cv, dream)
+	if not dream then return "" end
+	if dream.type == "own" then
+		local by, names = {}, {}
+		for _, p in ipairs(cv.provinces or {}) do by[p.key] = p end
+		for _, k in ipairs(dream.list or {}) do names[#names + 1] = by[k] and fmt.province(by[k]) or k end
+		return F(#names == 1 and "cl.dream.own1" or "cl.dream.own", "hold %s", table.concat(names, T("cl.dream.and", " and ")))
+	elseif dream.type == "build" then
+		return F("cl.dream.build", "%s: %d levels in all cities", fmt.building(dream.param), dream.count or 1)
+	end
+	return F("cl.dream." .. dream.type, dream.type .. " %d", dream.count or 1)
+end
+M.dream_text = dream_text
+
+-- Where the favour is heading and why; nil for a campaign saved before the houses had moods.
+local function mood_of(h)
+	local sum = 0
+	for _, part in ipairs(h.mood or {}) do sum = sum + part.value end
+	return #(h.mood or {}) > 0 and math.max(0, math.min(100, sum)) or nil
+end
+
+local function house_card(S, cv, me, win, h, index, x, w)
+	local pol = politics(S, cv)
+	local data = house_data(S, cv, me, index)
+	local top, bottom = 160, -252
+	ui.card(win, x + w / 2, (top + bottom) / 2, w, top - bottom, (h.plot or 0) > 0 and theme.rgb(200, 60, 40, 0.3) or nil)
+	local L, W = x + 12, w - 24
+	kit.box({ parent = win, x = x + 22, y = top - 24, w = 26, h = 30, image = "shield", color = HOUSE_COLOR[index + 1] })
+	ui.text(win, x + 42, top - 16, w - 84, M.house_name(S, cv, me, index), { font = "heading", scale = 0.62 })
+	ui.text(win, x + 42, top - 36, w - 84, T("pol.interest." .. h.interest, h.interest) ..
+		((h.loan_milli or 0) > 0 and " · " .. F("cl.pol.creditor", "we owe %s", fmt.milli(h.loan_milli)) or ""), { color = (h.loan_milli or 0) > 0 and BAD or theme.ink_soft, scale = 0.86 })
+	kit.icon(win, x + w - 24, top - 24, 28, INTEREST_ICON[h.interest] or "influence")
+	local y = top - 52
+	local tale = by_lang(data.tale)
+	if tale then
+		local t = ui.text(win, L, y, W, tale, { color = theme.ink_soft, scale = 0.8, wrap = true, h = 66 })
+		y = y - math.min(66, kit.text_height(t, W)) - 14
+	else
+		y = y - 12
+	end
+	-- influence and favour, with the way the favour is going
+	local function gauge(label, value, color, tail, tail_color)
+		ui.text(win, L, y, 92, label, { color = theme.ink_soft, scale = 0.86 })
+		local right = tail and 66 or 30
+		ui.bar(win, L + 96, y, W - 100 - right, value / 100, color)
+		ui.text(win, x + w - 12, y, right, tail or tostring(value), { pivot = gui.PIVOT_E, color = tail_color, scale = 0.94 })
+		y = y - 20
+	end
+	gauge(T("cl.pol.influence", "Influence"), h.influence, theme.rgb(150, 126, 190))
+	local goes = mood_of(h)
+	local arrow = goes and goes ~= h.favour
+	gauge(T("cl.pol.favour", "Favour"), h.favour, h.favour >= 60 and theme.green or (h.favour >= 30 and theme.gold or theme.red),
+		arrow and string.format("%d → %d", h.favour, goes) or nil, arrow and (goes > h.favour and GOOD or BAD) or nil)
+	if goes then
+		tips.area({ parent = win, x = x + w / 2, y = y + 20, w = w, h = 20, group = "modal" }, function()
+			local rows = {}
+			for _, part in ipairs(h.mood) do
+				if part.key ~= "base" then rows[#rows + 1] = { T("cl.mood." .. part.key, part.key), signed(part.value), good = part.value > 0 } end
+			end
+			return { title = F("cl.mood.title", "Favour %d, heading for %d", h.favour, goes), rows = rows, note = T("cl.mood.note", "It moves by no more than 3 a turn.") }
+		end)
+	end
+	y = y - 2
+	-- what the house does for the state right now
+	local interest = goal_of(pol.interests, h.interest)
+	local gifts = {}
+	for k, v in pairs(interest and interest.effects or {}) do gifts[k] = v * (h.influence >= 45 and 2 or 1) end
+	for k, v in pairs(data.perk or {}) do gifts[k] = (gifts[k] or 0) + v end
+	local content = h.content == nil and h.favour >= 60 or h.content == true
+	local mood, color = F("cl.pol.would_give", "Content houses give: %s", ui.effects_text(gifts)), theme.ink_faint
+	if (h.plot or 0) > 0 then mood, color = F("cl.pol.plot", "Plotting! Strife in %d season(s)", 4 - h.plot), theme.red
+	elseif content then mood, color = F("cl.pol.supports", "Supports: %s", ui.effects_text(gifts)), GOOD
+	elseif h.favour < 30 then mood, color = T("cl.pol.harms", "Hinders the state"), BAD end
+	local mt = ui.text(win, L, y + 6, W, mood, { color = color, scale = 0.82, wrap = true, h = 34 })
+	y = y + 6 - math.max(15, math.min(34, kit.text_height(mt, W))) - 12
+	-- the post they claim, the city of their fathers, who is with them and who against
+	local function fact(icon, str, col, on_click)
+		kit.icon(win, L + 8, y, 17, icon)
+		ui.text(win, L + 22, y, W - 24, str, { scale = 0.84, color = col or theme.ink_soft })
+		if on_click then kit.button({ parent = win, x = x + w / 2, y = y, w = w - 8, h = 20, text = "", group = "modal", style = "ghost", on_click = on_click }) end
+		y = y - 20
+	end
+	if data.office then
+		local state = h.claim == 1 and T("cl.claimed.own", "theirs") or h.claim == -1 and T("cl.claimed.rival", "a rival has it!") or T("cl.claimed.none", "not theirs")
+		fact(({ general = "battle", treasurer = "gold", priest = "piety", envoy = "embassy", governor = "capital" })[data.office] or "influence",
+			F("cl.pol.claims", "Claim: %s — %s", T("cl.claim_of." .. data.office, data.office), state), h.claim == 1 and GOOD or h.claim == -1 and BAD or nil, function()
+				S.pol_house = index
+				ui.open(S, "people", true)
+			end)
+	end
+	if (h.seat or 0) > 0 and data.seat then
+		local home = api.province(cv, h.seat)
+		local lost = home and home.owner ~= me.id
+		fact("city", F("cl.pol.seat", "Home: %s", home and fmt.province(home) or "?") .. (lost and " · " .. T("cl.pol.seat_lost", "lost!") or ""), lost and BAD or nil, function()
+			api.close(S)
+			api.campaign.select_province(S, h.seat)
+		end)
+	end
+	local rival, friend = data.rival and house_by_key(S, cv, me, data.rival), data.friend and house_by_key(S, cv, me, data.friend)
+	if rival or friend then
+		local with, against = friend and F("cl.pol.friend", "with %s", friend), rival and F(friend and "cl.pol.rival" or "cl.pol.rival_only", "against %s", rival)
+		fact("alliance", with and against and with .. ", " .. against or with or against)
+	end
+	-- the old dream
+	if data.dream and (h.dream_goal or 0) > 0 then
+		local str = h.fulfilled and F("cl.pol.dream_done", "The dream has come true: %s", dream_text(S, cv, data.dream)) or F("cl.pol.dream", "Dream: %s (%d/%d)", dream_text(S, cv, data.dream), math.min(h.dream or 0, h.dream_goal), h.dream_goal)
+		kit.icon(win, L + 8, y - 1, 17, "glory", not h.fulfilled and vmath.vector4(1, 1, 1, 0.6) or nil)
+		local dt = ui.text(win, L + 22, y + 8, W - 24, str, { scale = 0.82, color = h.fulfilled and GOOD or theme.gold_soft, wrap = true, h = 34 })
+		y = y - math.max(20, math.min(34, kit.text_height(dt, W - 24)) + 6)
+	end
+	-- what they ask for now
+	local d = me.demand
+	if d and (d.key or "") ~= "" and (me.demand_house or 0) == index then
+		local left = math.max(0, (me.demand_until or 0) - cv.season)
+		kit.box({ parent = win, x = x + w / 2, y = y - 9, w = w - 12, h = 40, image = "bar", slice = 7, color = theme.rgb(196, 62, 44, 0.32) })
+		ui.text(win, L + 4, y, W - 8, F("cl.pol.asks", "Demands: %s", T("pol.demand." .. d.key, d.key)), { scale = 0.86, color = theme.cream })
+		ui.text(win, L + 4, y - 17, W - 8, F("cl.pol.asks_when", "%d/%d · %d {turn|turns} left", math.min(d.progress or 0, d.count or 1), d.count or 1, left), { scale = 0.8, color = left <= 2 and BAD or theme.ink_soft })
+		local goal = goal_of(pol.demands, d.key)
+		tips.area({ parent = win, x = x + w / 2, y = y - 9, w = w - 12, h = 40, group = "modal" }, function()
+			return { title = T("pol.demand." .. d.key, d.key), rows = { { T("cl.pol.if_done", "Fulfilled"), "", good = true } }, note = outcome_text(cv, me, goal and goal.reward) .. ". " .. T("cl.pol.demand_fail", "Ignored: favour −15") }
+		end)
+		y = y - 42
+	end
+	for _, key in ipairs(h.privileges or {}) do
+		if y < bottom + 46 then break end
+		kit.icon(win, L + 8, y, 16, "law")
+		ui.text(win, L + 22, y, W - 50, T("pol.priv." .. key, key), { scale = 0.84 })
+		local ok = api.preview_ok(S, "revoke_privilege", { house = tostring(index), privilege = key })
+		kit.button({ parent = win, x = x + w - 24, y = y, w = 26, h = 20, text = "", icon = "cross", group = "modal", enabled = ok and api.planning(S), on_click = function()
+			if api.campaign.command(S, "revoke_privilege", { house = tostring(index), privilege = key }, T("cl.pol.revoked", "Taken back: concord −8, the house is furious")) then ui.open(S, "houses", true) end
+		end })
+		y = y - 21
+	end
+	local can = api.planning(S)
+	local election = (me.next_election or 0) > 0
+	ui.button(win, election and x + w * 0.27 or x + w / 2, bottom + 22, election and w * 0.48 or w - 24, 30, T("cl.pol.grant", "Privilege"), "normal", can and #(h.privileges or {}) < 2, function()
+		S.pol_grant = index
+		ui.open(S, "houses", true)
+	end)
+	if election then
+		local backed = me.backed_house == index
+		local ok = backed or api.preview_ok(S, "back_house", { house = tostring(index) })
+		ui.button(win, x + w * 0.755, bottom + 22, w * 0.44, 30, T("cl.pol.back", "Back it"), backed and "active" or "normal", ok and can, function()
+			if not backed and api.campaign.command(S, "back_house", { house = tostring(index) }, T("cl.pol.backed", "You back this house at the elections (5 influence)")) then ui.open(S, "houses", true) end
+		end)
+	end
+end
+
+-- The second page: grand ambitions of the state and the old dreams of its houses.
+local function goals_page(S, cv, me, win)
+	local pol = politics(S, cv)
+	ui.heading(win, -526, 160, 510, F("cl.pol.ambitions", "Grand ambitions · achieved: %d", #(me.ambitions_done or {})))
+	local y = 128
+	for _, a in ipairs(me.ambitions or {}) do
+		local goal = goal_of(pol.ambitions, a.key)
+		ui.card(win, -271, y - 18, 510, 62)
+		kit.icon(win, -502, y - 18, 34, "glory")
+		ui.text(win, -474, y - 4, 380, T("pol.amb." .. a.key, a.key), { scale = 0.98 })
+		ui.text(win, -26, y - 4, 60, string.format("%d/%d", math.min(a.progress, a.count), a.count), { pivot = gui.PIVOT_E })
+		ui.bar(win, -474, y - 22, 180, math.min(1, a.progress / math.max(1, a.count)), theme.gold)
+		ui.text(win, -282, y - 22, 256, outcome_text(cv, me, goal and goal.reward), { color = GOOD, scale = 0.84 })
+		y = y - 72
+	end
+	for i, key in ipairs(me.ambitions_done or {}) do
+		if y < -220 then break end
+		kit.icon(win, -510, y, 18, "check")
+		ui.text(win, -494, y, 470, T("pol.amb." .. key, key), { scale = 0.86, color = theme.ink_soft })
+		y = y - 22
+	end
+	ui.heading(win, 16, 160, 510, T("cl.pol.dreams", "What the houses dream of"))
+	y = 128
+	for i, h in ipairs(me.houses or {}) do
+		local data = house_data(S, cv, me, i - 1)
+		if data.dream then
+			ui.card(win, 271, y - 18, 510, 62)
+			kit.box({ parent = win, x = 40, y = y - 18, w = 26, h = 30, image = "shield", color = HOUSE_COLOR[i] })
+			ui.text(win, 66, y - 4, 390, M.house_name(S, cv, me, i - 1) .. ": " .. dream_text(S, cv, data.dream), { scale = 0.98 })
+			if h.fulfilled then kit.icon(win, 506, y - 6, 20, "check") else ui.text(win, 516, y - 4, 60, string.format("%d/%d", math.min(h.dream or 0, h.dream_goal or 1), h.dream_goal or 1), { pivot = gui.PIVOT_E }) end
+			ui.text(win, 66, y - 23, 440, h.fulfilled and T("cl.pol.grateful", "The house will never forget it") or T("cl.pol.dream_gives", "favour +30, glory +8, concord +6, and the house is loyal for good"), { scale = 0.84, color = h.fulfilled and GOOD or theme.ink_soft })
+			y = y - 72
+		end
+	end
+	ui.text(win, 16, y - 4, 510, T("cl.pol.dream_hint", "A dream has no term. A house that has got what it wanted asks for less and gives its gift more readily."), { color = theme.ink_soft, scale = 0.86, wrap = true, h = 40 })
+end
+
 function M.houses(S, cv, realm, me, win)
 	if S.pol_grant then return privilege_picker(S, cv, realm, me, win, S.pol_grant) end
 	local pol = politics(S, cv)
 	-- the state
 	local ruler = M.holder(me, "ruler")
-	ui.text(win, -526, 206, 520, T("pol.gov." .. (me.government or ""), me.government or ""), { scale = 1.05 })
+	ui.text(win, -526, 212, 400, T("pol.gov." .. (me.government or ""), me.government or ""), { scale = 1.02 })
 	local when = (me.next_election or 0) > 0 and F("cl.pol.election_in", "elections in %d season(s)", math.max(0, me.next_election - cv.season)) or T("cl.pol.for_life", "rules for life")
 	local leaders = pol.leaders ~= nil
-	ui.text(win, -526, 184, 520, (ruler and F("cl.pol.ruler", "%s rules, %s", M.person_name(S, cv, me, ruler.house, ruler.name), when) or when) ..
+	ui.text(win, -526, 190, 400, (ruler and F("cl.pol.ruler", "%s rules, %s", M.person_name(S, cv, me, ruler.house, ruler.name), when) or when) ..
 		(leaders and " · " .. F("cl.pol.authority_short", "authority %d", me.authority or 0) or ""), { color = theme.ink_soft })
 	if (cv.year or 0) ~= 0 and (me.next_election or 0) == 0 then
 		local heir = person_by_id(me, me.heir or 0)
-		ui.button(win, -116, 206, 260, 24, heir and F("cl.fam.heir_short", "Heir: %s, %d", first_name(S, cv, me, heir.name), heir.years) or T("cl.fam.no_heir_short", "No heir!"),
+		ui.button(win, -14, 212, 210, 24, heir and F("cl.fam.heir_short", "Heir: %s, %d", first_name(S, cv, me, heir.name), heir.years) or T("cl.fam.no_heir_short", "No heir!"),
 			heir and "normal" or "dark", true, function()
 				S.pol_family, S.pol_person = true, heir and heir.id or nil
 				ui.open(S, "people", true)
 			end)
 	end
 	local concord = me.concord or 0
-	ui.text(win, 20, 206, 300, F("cl.pol.concord", "Concord %d of 100", concord), { scale = 1.05, color = concord < 30 and BAD or nil })
-	ui.bar(win, 20, 184, 300, concord / 100, concord >= 75 and theme.green or (concord >= 30 and theme.gold or theme.red))
+	ui.text(win, 104, 212, 220, F("cl.pol.concord", "Concord %d of 100", concord), { scale = 1.02, color = concord < 30 and BAD or nil })
+	ui.bar(win, 104, 190, 214, concord / 100, concord >= 75 and theme.green or (concord >= 30 and theme.gold or theme.red))
 	local ok_games = api.preview_ok(S, "hold_games", {})
 	local wait = (me.games_ready or 0) > cv.season and F("cl.pol.games_wait", "Games: in %d season(s)", me.games_ready - cv.season)
-	ui.button(win, 428, 194, 194, 38, wait or F("cl.pol.games", "Games: %d gold", math.floor((me.games_cost_milli or 0) / 1000)), "normal", ok_games and api.planning(S), function()
+	ui.button(win, 434, 212, 184, 30, wait or F("cl.pol.games", "Games: %d gold", math.floor((me.games_cost_milli or 0) / 1000)), "normal", ok_games and api.planning(S), function()
 		if api.campaign.command(S, "hold_games", {}, T("cl.pol.games_done", "The people cheer: concord +10")) then ui.open(S, "houses", true) end
 	end, "glory")
-
-	-- the houses
-	local n = #(me.houses or {})
-	local w = (1052 - (n - 1) * 12) / math.max(1, n)
-	for i, h in ipairs(me.houses or {}) do
-		local x = -526 + (i - 1) * (w + 12)
-		local index = i - 1
-		ui.card(win, x + w / 2, 38, w, 236, (h.plot or 0) > 0 and theme.rgb(200, 60, 40, 0.3) or nil)
-		kit.box({ parent = win, x = x + 22, y = 130, w = 26, h = 30, image = "shield", color = HOUSE_COLOR[i] })
-		ui.text(win, x + 42, 138, w - 90, M.house_name(S, cv, me, index), { font = "heading", scale = 0.62 })
-		ui.text(win, x + 42, 118, w - 90, T("pol.interest." .. h.interest, h.interest) ..
-			((h.loan_milli or 0) > 0 and " · " .. F("cl.pol.creditor", "we owe %s", fmt.milli(h.loan_milli)) or ""), { color = (h.loan_milli or 0) > 0 and BAD or theme.ink_soft, scale = 0.86 })
-		kit.icon(win, x + w - 24, 128, 28, INTEREST_ICON[h.interest] or "influence")
-		ui.text(win, x + 14, 94, 100, T("cl.pol.influence", "Influence"), { color = theme.ink_soft, scale = 0.88 })
-		ui.bar(win, x + 116, 94, w - 162, h.influence / 100, theme.rgb(150, 126, 190))
-		ui.text(win, x + w - 12, 94, 34, tostring(h.influence), { pivot = gui.PIVOT_E })
-		ui.text(win, x + 14, 72, 100, T("cl.pol.favour", "Favour"), { color = theme.ink_soft, scale = 0.88 })
-		ui.bar(win, x + 116, 72, w - 162, h.favour / 100, h.favour >= 60 and theme.green or (h.favour >= 30 and theme.gold or theme.red))
-		ui.text(win, x + w - 12, 72, 34, tostring(h.favour), { pivot = gui.PIVOT_E })
-		local interest = goal_of(pol.interests, h.interest)
-		local mood, color = T("cl.pol.neutral", "Waits and watches"), theme.ink_soft
-		if (h.plot or 0) > 0 then mood, color = F("cl.pol.plot", "Plotting! Strife in %d season(s)", 4 - h.plot), theme.red
-		elseif h.favour >= 60 then mood, color = F("cl.pol.supports", "Supports: %s", ui.effects_text(interest and interest.effects)), GOOD
-		elseif h.favour < 30 then mood, color = T("cl.pol.harms", "Hinders the state"), BAD end
-		ui.text(win, x + 14, 56, w - 28, mood, { color = color, scale = 0.84, wrap = true, h = 34 })
-		local y = 12
-		for _, key in ipairs(h.privileges or {}) do
-			ui.text(win, x + 14, y, w - 50, T("pol.priv." .. key, key), { scale = 0.84 })
-			local ok = api.preview_ok(S, "revoke_privilege", { house = tostring(index), privilege = key })
-			kit.button({ parent = win, x = x + w - 24, y = y, w = 26, h = 22, text = "", icon = "cross", group = "modal", enabled = ok and api.planning(S), on_click = function()
-				if api.campaign.command(S, "revoke_privilege", { house = tostring(index), privilege = key }, T("cl.pol.revoked", "Taken back: concord −8, the house is furious")) then ui.open(S, "houses", true) end
-			end })
-			y = y - 23
-		end
-		local can = api.planning(S)
-		ui.button(win, x + w * 0.27, -58, w * 0.48, 30, T("cl.pol.grant", "Privilege"), "normal", can and #(h.privileges or {}) < 2, function()
-			S.pol_grant = index
+	for i, title in ipairs({ T("cl.pol.tab_houses", "Houses"), T("cl.pol.tab_goals", "Goals") }) do
+		local on = (i == 2) == (S.pol_goals == true)
+		ui.button(win, 342 + i * 61, 181, 118 / 2, 24, title, on and "active" or "normal", true, function()
+			S.pol_goals = i == 2
 			ui.open(S, "houses", true)
-		end)
-		if (me.next_election or 0) > 0 then
-			local backed = me.backed_house == index
-			local ok = backed or api.preview_ok(S, "back_house", { house = tostring(index) })
-			ui.button(win, x + w * 0.755, -58, w * 0.44, 30, T("cl.pol.back", "Back it"), backed and "active" or "normal", ok and can, function()
-				if not backed and api.campaign.command(S, "back_house", { house = tostring(index) }, T("cl.pol.backed", "You back this house at the elections (5 influence)")) then ui.open(S, "houses", true) end
-			end)
-		end
+		end, nil, i == 2 and "tab_goals" or nil)
 	end
-
-	-- what the houses want
-	ui.heading(win, -526, -100, 500, T("cl.pol.demand", "Demand of a house"))
-	local d = me.demand
-	if d and d.key ~= "" then
-		local goal = goal_of(pol.demands, d.key)
-		ui.text(win, -526, -124, 500, F("cl.pol.demand_who", "%s: %s", M.house_name(S, cv, me, me.demand_house or 0), T("pol.demand." .. d.key, d.key)), { scale = 1.02 })
-		ui.text(win, -526, -146, 500, F("cl.pol.demand_when", "Seasons left: %d. Fulfilled: %s", math.max(0, (me.demand_until or 0) - cv.season), outcome_text(cv, me, goal and goal.reward)), { color = theme.ink_soft, scale = 0.86 })
-		ui.text(win, -526, -166, 500, T("cl.pol.demand_fail", "Ignored: favour −15"), { color = BAD, scale = 0.86 })
-	else
-		ui.text(win, -526, -124, 500, T("cl.pol.no_demand", "Nobody asks for anything. For now."), { color = theme.ink_faint })
-	end
-	ui.text(win, -526, -200, 500, T("cl.pol.hint", "Offices and privileges make a house strong. A strong house without favour begins to plot."), { color = theme.ink_soft, scale = 0.84, wrap = true, h = 40 })
-
-	-- grand ambitions
-	ui.heading(win, 10, -100, 516, F("cl.pol.ambitions", "Grand ambitions · achieved: %d", #(me.ambitions_done or {})))
-	local y = -124
-	for _, a in ipairs(me.ambitions or {}) do
-		local goal = goal_of(pol.ambitions, a.key)
-		kit.icon(win, 22, y - 8, 26, "glory")
-		ui.text(win, 42, y, 420, T("pol.amb." .. a.key, a.key), { scale = 0.92 })
-		ui.text(win, 526, y, 60, string.format("%d/%d", math.min(a.progress, a.count), a.count), { pivot = gui.PIVOT_E })
-		ui.text(win, 42, y - 17, 480, outcome_text(cv, me, goal and goal.reward), { color = GOOD, scale = 0.8 })
-		y = y - 42
-	end
+	if S.pol_goals then return goals_page(S, cv, me, win) end
+	local n = #(me.houses or {})
+	local gap = 10
+	local w = (1052 - (n - 1) * gap) / math.max(1, n)
+	for i, h in ipairs(me.houses or {}) do house_card(S, cv, me, win, h, i - 1, -526 + (i - 1) * (w + gap), w) end
 end
 
 -- ---------------------------------------------------------------------- people
@@ -237,8 +378,6 @@ local function office_text(S, cv, p)
 	end
 	return T("cl.office." .. p.office, p.office)
 end
-
-local function signed(v) return (v > 0 and "+" or "") .. tostring(v) end
 
 -- What every trait of a man gives: to the army he leads and to the state while he is in power.
 function traits_card(pol, p, win, x, y, w)
@@ -408,6 +547,10 @@ function M.people(S, cv, realm, me, win)
 		for _, p in ipairs(list) do
 			if p.id == id then return p end
 		end
+	end
+	if S.pol_house then
+		for _, p in ipairs(list) do if p.house == S.pol_house and p.office ~= "ruler" then S.pol_person = p.id break end end
+		S.pol_house = nil
 	end
 	local sel = in_list(S.pol_person or 0) or (family and in_list(me.heir or 0)) or (not family and ruler) or list[1]
 	if not sel then

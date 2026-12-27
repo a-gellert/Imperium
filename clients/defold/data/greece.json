@@ -171,40 +171,247 @@
         "war": 5
       }
     ],
+    "musters": {
+      "cost": [
+        140,
+        115,
+        100,
+        88,
+        76
+      ],
+      "xp": [
+        0,
+        0,
+        0,
+        10,
+        20
+      ],
+      "level": [
+        1,
+        2,
+        3,
+        3,
+        3
+      ],
+      "peoples": [
+        {
+          "key": "attic",
+          "cultures": [
+            "ionian"
+          ],
+          "skill": [
+            3,
+            4,
+            3
+          ],
+          "mix": [
+            50,
+            36,
+            14
+          ],
+          "reforms": [
+            "philosophers",
+            "city_league"
+          ]
+        },
+        {
+          "key": "spartan",
+          "cultures": [
+            "laconian"
+          ],
+          "skill": [
+            5,
+            2,
+            1
+          ],
+          "mix": [
+            72,
+            20,
+            8
+          ],
+          "reforms": [
+            "drill",
+            "agoge",
+            "stern_morals"
+          ]
+        },
+        {
+          "key": "boeotian",
+          "cultures": [
+            "boeotian"
+          ],
+          "skill": [
+            5,
+            3,
+            3
+          ],
+          "mix": [
+            58,
+            20,
+            22
+          ],
+          "reforms": [
+            "drill",
+            "hired_spears"
+          ]
+        },
+        {
+          "key": "dorian",
+          "cultures": [
+            "dorian"
+          ],
+          "skill": [
+            4,
+            3,
+            2
+          ],
+          "mix": [
+            64,
+            26,
+            10
+          ],
+          "reforms": [
+            "drill",
+            "city_league"
+          ]
+        },
+        {
+          "key": "thessalian",
+          "cultures": [
+            "thessalian"
+          ],
+          "skill": [
+            4,
+            2,
+            5
+          ],
+          "mix": [
+            46,
+            16,
+            38
+          ],
+          "reforms": [
+            "pastures",
+            "elite_horse",
+            "hammer_anvil"
+          ]
+        },
+        {
+          "key": "phalanx",
+          "cultures": [
+            "macedonian"
+          ],
+          "skill": [
+            5,
+            2,
+            4
+          ],
+          "mix": [
+            54,
+            16,
+            30
+          ],
+          "reforms": [
+            "drill",
+            "hammer_anvil"
+          ]
+        },
+        {
+          "key": "epirote",
+          "cultures": [
+            "epirote"
+          ],
+          "skill": [
+            4,
+            3,
+            4
+          ],
+          "mix": [
+            48,
+            22,
+            30
+          ],
+          "reforms": [
+            "drill",
+            "royal_foundations"
+          ]
+        }
+      ]
+    },
     "reforms": [
       {
         "key": "crop_rotation",
         "branch": "economy",
         "cost": 12,
+        "pair": "fields",
         "requires": [],
         "effects": {
           "grain": 1
         }
       },
       {
+        "key": "pastures",
+        "branch": "economy",
+        "cost": 12,
+        "pair": "fields",
+        "requires": [],
+        "effects": {
+          "gold": 1,
+          "horse_discount": 10
+        }
+      },
+      {
         "key": "coinage",
         "branch": "economy",
         "cost": 16,
+        "pair": "dues",
         "requires": [],
         "effects": {
           "tax_pct": 5
         }
       },
       {
+        "key": "tax_in_kind",
+        "branch": "economy",
+        "cost": 16,
+        "pair": "dues",
+        "requires": [],
+        "effects": {
+          "grain": 1,
+          "upkeep_discount": 5
+        }
+      },
+      {
         "key": "engineering",
         "branch": "economy",
         "cost": 20,
+        "pair": "works",
         "requires": [
           "crop_rotation"
         ],
         "effects": {
-          "build_discount": 10
+          "build_discount": 10,
+          "prosperity": 3
+        }
+      },
+      {
+        "key": "corvee",
+        "branch": "economy",
+        "cost": 20,
+        "pair": "works",
+        "requires": [
+          "crop_rotation"
+        ],
+        "effects": {
+          "build_discount": 25,
+          "loyalty": -1
         }
       },
       {
         "key": "navigation",
         "branch": "economy",
         "cost": 22,
+        "pair": "routes",
         "requires": [
           "coinage"
         ],
@@ -213,9 +420,23 @@
         }
       },
       {
+        "key": "caravans",
+        "branch": "economy",
+        "cost": 22,
+        "pair": "routes",
+        "requires": [
+          "coinage"
+        ],
+        "effects": {
+          "gold": 1,
+          "prosperity": 4
+        }
+      },
+      {
         "key": "land_survey",
         "branch": "economy",
         "cost": 32,
+        "pair": "land",
         "requires": [
           "engineering",
           "coinage"
@@ -226,27 +447,68 @@
         }
       },
       {
+        "key": "colonies",
+        "branch": "economy",
+        "cost": 32,
+        "pair": "land",
+        "requires": [
+          "engineering",
+          "coinage"
+        ],
+        "effects": {
+          "growth": 2,
+          "recruits_pct": 10,
+          "loyalty": 1
+        }
+      },
+      {
         "key": "drill",
         "branch": "war",
         "cost": 12,
+        "pair": "training",
         "requires": [],
         "effects": {
-          "morale": 3
+          "morale": 3,
+          "foot_xp": 5
+        }
+      },
+      {
+        "key": "war_bands",
+        "branch": "war",
+        "cost": 12,
+        "pair": "training",
+        "requires": [],
+        "effects": {
+          "recruit_xp": 10,
+          "recruits_pct": 5
         }
       },
       {
         "key": "military_roads",
         "branch": "war",
         "cost": 16,
+        "pair": "supply",
         "requires": [],
         "effects": {
           "upkeep_discount": 8
         }
       },
       {
+        "key": "foraging",
+        "branch": "war",
+        "cost": 16,
+        "pair": "supply",
+        "requires": [],
+        "effects": {
+          "morale": 2,
+          "recruit_discount": 10
+        }
+      },
+      {
         "key": "siegecraft",
         "branch": "war",
         "cost": 22,
+        "pair": "walls",
         "requires": [
           "drill"
         ],
@@ -255,9 +517,22 @@
         }
       },
       {
+        "key": "border_forts",
+        "branch": "war",
+        "cost": 22,
+        "pair": "walls",
+        "requires": [
+          "drill"
+        ],
+        "effects": {
+          "defence": 3
+        }
+      },
+      {
         "key": "professional_army",
         "branch": "war",
         "cost": 26,
+        "pair": "army",
         "requires": [
           "drill",
           "military_roads"
@@ -268,9 +543,24 @@
         }
       },
       {
+        "key": "citizen_levy",
+        "branch": "war",
+        "cost": 26,
+        "pair": "army",
+        "requires": [
+          "drill",
+          "military_roads"
+        ],
+        "effects": {
+          "recruits_pct": 30,
+          "foot_discount": 15
+        }
+      },
+      {
         "key": "veterans",
         "branch": "war",
         "cost": 34,
+        "pair": "chosen",
         "requires": [
           "professional_army"
         ],
@@ -280,18 +570,44 @@
         }
       },
       {
+        "key": "elite_horse",
+        "branch": "war",
+        "cost": 34,
+        "pair": "chosen",
+        "requires": [
+          "professional_army"
+        ],
+        "effects": {
+          "horse_xp": 25,
+          "horse_discount": 15
+        }
+      },
+      {
         "key": "census",
         "branch": "state",
         "cost": 12,
+        "pair": "people",
         "requires": [],
         "effects": {
-          "recruits_pct": 10
+          "recruits_pct": 10,
+          "tax_pct": 2
+        }
+      },
+      {
+        "key": "clans",
+        "branch": "state",
+        "cost": 12,
+        "pair": "people",
+        "requires": [],
+        "effects": {
+          "loyalty": 1
         }
       },
       {
         "key": "priesthood",
         "branch": "state",
         "cost": 16,
+        "pair": "temples",
         "requires": [],
         "effects": {
           "piety": 1,
@@ -299,9 +615,21 @@
         }
       },
       {
+        "key": "philosophers",
+        "branch": "state",
+        "cost": 16,
+        "pair": "temples",
+        "requires": [],
+        "effects": {
+          "research": 2,
+          "tolerance": 10
+        }
+      },
+      {
         "key": "citizenship",
         "branch": "state",
         "cost": 24,
+        "pair": "rights",
         "requires": [
           "census"
         ],
@@ -311,9 +639,23 @@
         }
       },
       {
+        "key": "capital_rule",
+        "branch": "state",
+        "cost": 24,
+        "pair": "rights",
+        "requires": [
+          "census"
+        ],
+        "effects": {
+          "tax_pct": 8,
+          "influence": 1
+        }
+      },
+      {
         "key": "tolerance",
         "branch": "state",
         "cost": 22,
+        "pair": "faiths",
         "requires": [
           "priesthood"
         ],
@@ -322,9 +664,23 @@
         }
       },
       {
+        "key": "one_faith",
+        "branch": "state",
+        "cost": 22,
+        "pair": "faiths",
+        "requires": [
+          "priesthood"
+        ],
+        "effects": {
+          "faith": 5,
+          "morale": 2
+        }
+      },
+      {
         "key": "public_games",
         "branch": "state",
         "cost": 30,
+        "pair": "crowd",
         "requires": [
           "citizenship"
         ],
@@ -332,6 +688,135 @@
           "loyalty": 1,
           "influence": 1,
           "prosperity": 5
+        }
+      },
+      {
+        "key": "stern_morals",
+        "branch": "state",
+        "cost": 30,
+        "pair": "crowd",
+        "requires": [
+          "citizenship"
+        ],
+        "effects": {
+          "morale": 3,
+          "upkeep_discount": 6
+        }
+      },
+      {
+        "key": "city_league",
+        "branch": "custom",
+        "cost": 28,
+        "pair": "custom_polis",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "boeotian"
+        ],
+        "requires": [
+          "drill",
+          "census"
+        ],
+        "effects": {
+          "influence": 1,
+          "trade": 2,
+          "defence": 1
+        }
+      },
+      {
+        "key": "hired_spears",
+        "branch": "custom",
+        "cost": 28,
+        "pair": "custom_polis",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "boeotian"
+        ],
+        "requires": [
+          "drill",
+          "census"
+        ],
+        "effects": {
+          "recruit_discount": 12,
+          "foot_xp": 15
+        }
+      },
+      {
+        "key": "hammer_anvil",
+        "branch": "custom",
+        "cost": 28,
+        "pair": "custom_hammer",
+        "cultures": [
+          "epirote",
+          "thessalian"
+        ],
+        "countries": [
+          "macedon"
+        ],
+        "requires": [
+          "drill",
+          "census"
+        ],
+        "effects": {
+          "horse_xp": 15,
+          "morale": 3
+        }
+      },
+      {
+        "key": "royal_foundations",
+        "branch": "custom",
+        "cost": 28,
+        "pair": "custom_hammer",
+        "cultures": [
+          "epirote",
+          "thessalian"
+        ],
+        "countries": [
+          "macedon"
+        ],
+        "requires": [
+          "drill",
+          "census"
+        ],
+        "effects": {
+          "prosperity": 6,
+          "growth": 1,
+          "tolerance": 20
+        }
+      },
+      {
+        "key": "agoge",
+        "branch": "custom",
+        "cost": 28,
+        "pair": "custom_agoge",
+        "cultures": [
+          "laconian"
+        ],
+        "requires": [
+          "drill",
+          "census"
+        ],
+        "effects": {
+          "foot_xp": 25,
+          "recruits_pct": -10
+        }
+      },
+      {
+        "key": "free_perioeci",
+        "branch": "custom",
+        "cost": 28,
+        "pair": "custom_agoge",
+        "cultures": [
+          "laconian"
+        ],
+        "requires": [
+          "drill",
+          "census"
+        ],
+        "effects": {
+          "recruits_pct": 20,
+          "gold": 1
         }
       }
     ],
@@ -485,7 +970,7 @@
             "gold": 60,
             "seasons": 2,
             "upkeep": 1,
-            "reform": "military_roads",
+            "reform": "military_roads|caravans",
             "effects": {
               "tax_pct": 20,
               "prosperity": 10
@@ -510,7 +995,7 @@
             "seasons": 3,
             "upkeep": 2,
             "population": 20000,
-            "reform": "engineering",
+            "reform": "engineering|corvee",
             "effects": {
               "growth": 4,
               "loyalty": 2,
@@ -562,11 +1047,24 @@
               "research": 5,
               "influence": 1
             }
+          },
+          {
+            "gold": 125,
+            "seasons": 4,
+            "upkeep": 4,
+            "population": 24000,
+            "reform": "philosophers",
+            "effects": {
+              "research": 9,
+              "influence": 1,
+              "prosperity": 5
+            }
           }
         ]
       },
       {
         "key": "barracks",
+        "arm": "foot",
         "levels": [
           {
             "gold": 36,
@@ -579,17 +1077,47 @@
             "seasons": 2,
             "upkeep": 2,
             "effects": {
-              "recruit_xp": 25
+              "foot_xp": 25
             }
           },
           {
             "gold": 90,
             "seasons": 3,
             "upkeep": 3,
-            "reform": "professional_army",
+            "reform": "professional_army|citizen_levy",
             "effects": {
-              "recruit_xp": 50,
-              "recruit_discount": 10
+              "foot_xp": 50,
+              "foot_discount": 10
+            }
+          }
+        ]
+      },
+      {
+        "key": "stables",
+        "arm": "horse",
+        "levels": [
+          {
+            "gold": 40,
+            "seasons": 2,
+            "upkeep": 1,
+            "effects": {}
+          },
+          {
+            "gold": 60,
+            "seasons": 2,
+            "upkeep": 2,
+            "effects": {
+              "horse_xp": 25
+            }
+          },
+          {
+            "gold": 95,
+            "seasons": 3,
+            "upkeep": 3,
+            "reform": "pastures|elite_horse",
+            "effects": {
+              "horse_xp": 50,
+              "horse_discount": 10
             }
           }
         ]
@@ -619,7 +1147,7 @@
             "seasons": 4,
             "upkeep": 2,
             "population": 24000,
-            "reform": "siegecraft",
+            "reform": "siegecraft|border_forts",
             "effects": {
               "defence": 6,
               "loyalty": 1
@@ -1952,6 +2480,18 @@
         "interest": "war",
         "type": "build",
         "param": "barracks",
+        "relative": true,
+        "reward": {
+          "favour": 20,
+          "concord": 4,
+          "influence": 3
+        }
+      },
+      {
+        "key": "more_stables",
+        "interest": "war",
+        "type": "build",
+        "param": "stables",
         "relative": true,
         "reward": {
           "favour": 20,
@@ -4520,12 +5060,21 @@
       "god": "mars",
       "reforms": [
         "drill",
-        "military_roads",
-        "siegecraft",
-        "professional_army",
         "census",
+        "foraging",
+        "coinage",
+        "siegecraft",
+        "crop_rotation",
+        "professional_army",
+        "citizenship",
+        "elite_horse",
+        "engineering",
         "veterans",
-        "coinage"
+        "one_faith",
+        "priesthood",
+        "caravans",
+        "stern_morals",
+        "land_survey"
       ],
       "laws": [
         "army:paid",
@@ -4594,13 +5143,21 @@
       ],
       "god": "jupiter",
       "reforms": [
-        "drill",
-        "census",
-        "military_roads",
-        "professional_army",
-        "veterans",
-        "crop_rotation",
-        "coinage"
+        "war_bands",
+        "clans",
+        "foraging",
+        "pastures",
+        "tax_in_kind",
+        "citizen_levy",
+        "border_forts",
+        "elite_horse",
+        "capital_rule",
+        "corvee",
+        "caravans",
+        "priesthood",
+        "one_faith",
+        "stern_morals",
+        "colonies"
       ],
       "laws": [
         "army:levy",
@@ -4672,14 +5229,20 @@
       "god": "mercury",
       "reforms": [
         "coinage",
-        "navigation",
         "crop_rotation",
-        "engineering",
-        "land_survey",
-        "priesthood",
         "census",
+        "navigation",
+        "philosophers",
+        "engineering",
+        "drill",
         "citizenship",
-        "public_games"
+        "tolerance",
+        "military_roads",
+        "land_survey",
+        "public_games",
+        "border_forts",
+        "professional_army",
+        "veterans"
       ],
       "tall": true,
       "laws": [
@@ -4753,14 +5316,20 @@
       "god": "minerva",
       "reforms": [
         "crop_rotation",
+        "clans",
+        "border_forts",
+        "drill",
         "priesthood",
+        "tax_in_kind",
         "engineering",
-        "census",
+        "military_roads",
         "citizenship",
-        "siegecraft",
+        "caravans",
+        "citizen_levy",
+        "colonies",
         "tolerance",
         "public_games",
-        "drill"
+        "veterans"
       ],
       "tall": true,
       "laws": [
@@ -4837,14 +5406,19 @@
       "reforms": [
         "census",
         "coinage",
-        "priesthood",
+        "philosophers",
         "drill",
-        "citizenship",
-        "public_games",
-        "siegecraft",
-        "tolerance",
+        "capital_rule",
+        "crop_rotation",
+        "navigation",
         "military_roads",
-        "professional_army"
+        "corvee",
+        "tolerance",
+        "siegecraft",
+        "professional_army",
+        "land_survey",
+        "public_games",
+        "veterans"
       ],
       "laws": [
         "courts:debt_relief",
@@ -4918,12 +5492,17 @@
         "census",
         "crop_rotation",
         "coinage",
+        "military_roads",
         "siegecraft",
         "citizenship",
-        "military_roads",
-        "professional_army",
         "engineering",
-        "land_survey"
+        "professional_army",
+        "priesthood",
+        "land_survey",
+        "navigation",
+        "tolerance",
+        "public_games",
+        "veterans"
       ],
       "alliances": 1,
       "embassies": true,
@@ -5023,7 +5602,13 @@
       "grain_milli": 1000,
       "seasons": 1,
       "needs": {
-        "building": "barracks"
+        "building": "barracks",
+        "cultures": [
+          "boeotian",
+          "thessalian",
+          "macedonian",
+          "epirote"
+        ]
       }
     },
     "base:spearmen": {
@@ -5072,7 +5657,13 @@
       "seasons": 2,
       "needs": {
         "building": "workshop",
-        "goods": "iron"
+        "goods": "iron",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "boeotian",
+          "laconian"
+        ]
       }
     },
     "base:pikemen": {
@@ -5099,7 +5690,12 @@
       "needs": {
         "building": "barracks",
         "level": 2,
-        "reform": "drill"
+        "reform": "drill",
+        "cultures": [
+          "boeotian",
+          "epirote",
+          "thessalian"
+        ]
       }
     },
     "base:slingers": {
@@ -5160,7 +5756,13 @@
       "grain_milli": 1000,
       "seasons": 1,
       "needs": {
-        "building": "barracks"
+        "building": "barracks",
+        "cultures": [
+          "ionian",
+          "dorian",
+          "thessalian",
+          "epirote"
+        ]
       }
     },
     "base:javelineers": {
@@ -5217,7 +5819,7 @@
       "grain_milli": 2000,
       "seasons": 2,
       "needs": {
-        "building": "barracks",
+        "building": "stables",
         "goods": "horses"
       }
     },
@@ -5244,9 +5846,13 @@
       "grain_milli": 2000,
       "seasons": 2,
       "needs": {
-        "building": "barracks",
+        "building": "stables",
         "level": 2,
-        "goods": "horses"
+        "goods": "horses",
+        "cultures": [
+          "boeotian",
+          "epirote"
+        ]
       }
     },
     "base:horse_archers": {
@@ -5279,9 +5885,13 @@
       "grain_milli": 2000,
       "seasons": 2,
       "needs": {
-        "building": "barracks",
-        "level": 3,
-        "goods": "horses"
+        "building": "stables",
+        "level": 2,
+        "goods": "horses",
+        "cultures": [
+          "thessalian",
+          "macedonian"
+        ]
       }
     },
     "base:war_elephants": {
@@ -5306,9 +5916,13 @@
       "grain_milli": 5000,
       "seasons": 2,
       "experience": 20,
-      "mercenary": true,
       "needs": {
-        "via": "ionian"
+        "building": "stables",
+        "level": 2,
+        "countries": [
+          "epirus",
+          "macedon"
+        ]
       }
     },
     "base:war_dogs": {
@@ -5715,7 +6329,7 @@
       "seasons": 2,
       "replaces": "base:shock_cavalry",
       "needs": {
-        "building": "barracks",
+        "building": "stables",
         "goods": "horses",
         "cultures": [
           "thessalian"
@@ -5746,7 +6360,7 @@
       "seasons": 2,
       "replaces": "base:shock_cavalry",
       "needs": {
-        "building": "barracks",
+        "building": "stables",
         "level": 2,
         "goods": "horses",
         "cultures": [
@@ -5850,6 +6464,66 @@
       },
       "experience": 35,
       "mercenary": true
+    },
+    "base:thureophoroi": {
+      "men": 100,
+      "attack_milli": 10000,
+      "defense_milli": 8000,
+      "start_morale_milli": 66000,
+      "speed_mm_per_tick": 76,
+      "traits": [],
+      "tactics_role": "swordsmen",
+      "armour_milli": 2000,
+      "pierce_milli": 2000,
+      "charge_pct": 12,
+      "mass": 95,
+      "discipline": 64,
+      "stamina": 112,
+      "agility": 105,
+      "rough_pct": 8,
+      "cost_gold_milli": 42000,
+      "upkeep_gold_milli": 3000,
+      "grain_milli": 1000,
+      "seasons": 1,
+      "replaces": "base:swordsmen",
+      "needs": {
+        "building": "barracks",
+        "cultures": [
+          "ionian",
+          "dorian"
+        ]
+      }
+    },
+    "base:hypaspists": {
+      "men": 80,
+      "attack_milli": 16000,
+      "defense_milli": 13000,
+      "start_morale_milli": 90000,
+      "speed_mm_per_tick": 68,
+      "traits": [
+        "guard"
+      ],
+      "tactics_role": "guard",
+      "armour_milli": 5000,
+      "pierce_milli": 4000,
+      "charge_pct": 20,
+      "mass": 125,
+      "discipline": 94,
+      "stamina": 112,
+      "agility": 90,
+      "cost_gold_milli": 84000,
+      "upkeep_gold_milli": 7000,
+      "grain_milli": 2000,
+      "seasons": 2,
+      "experience": 25,
+      "replaces": "base:bodyguard",
+      "needs": {
+        "building": "barracks",
+        "level": 3,
+        "cultures": [
+          "macedonian"
+        ]
+      }
     }
   },
   "countries": [
@@ -5876,6 +6550,23 @@
           "name": {
             "en": "Alcmaeonids",
             "ru": "Алкмеониды"
+          },
+          "seat": "chalkis",
+          "office": "envoy",
+          "rival": "philaids",
+          "friend": "eumolpids",
+          "skill": "charm",
+          "trait": "ambitious",
+          "perk": {
+            "trade": 1
+          },
+          "dream": {
+            "type": "trades",
+            "count": 4
+          },
+          "tale": {
+            "ru": "Прокляты за убийство у алтаря, дважды изгнаны. Дали Афинам Клисфена и Перикла.",
+            "en": "Cursed for a murder at the altar, twice exiled. They gave Athens Cleisthenes and Pericles."
           }
         },
         {
@@ -5884,6 +6575,26 @@
           "name": {
             "en": "Philaids",
             "ru": "Филаиды"
+          },
+          "seat": "naxos",
+          "office": "general",
+          "rival": "alcmaeonids",
+          "friend": "eteobutads",
+          "skill": "command",
+          "trait": "brave",
+          "perk": {
+            "defence": 1
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "korinthos"
+            ],
+            "count": 1
+          },
+          "tale": {
+            "ru": "Мильтиад победил при Марафоне и умер в тюрьме за долг городу. Семья заплатила и припоминает это до сих пор.",
+            "en": "Miltiades won at Marathon and died in prison for a debt to the city. The family paid and still brings it up."
           }
         },
         {
@@ -5892,6 +6603,22 @@
           "name": {
             "en": "Eteobutads",
             "ru": "Этеобутады"
+          },
+          "seat": "athenai",
+          "office": "treasurer",
+          "friend": "philaids",
+          "skill": "stewardship",
+          "trait": "prudent",
+          "perk": {
+            "tax_pct": 4
+          },
+          "dream": {
+            "type": "flourishing",
+            "count": 5
+          },
+          "tale": {
+            "ru": "Само имя значит «настоящие Бутады». Жрицу Афины берут только из них.",
+            "en": "The very name means the true Butads. The priestess of Athena comes from them alone."
           }
         },
         {
@@ -5900,6 +6627,22 @@
           "name": {
             "en": "Eumolpids",
             "ru": "Эвмолпиды"
+          },
+          "seat": "athenai",
+          "office": "priest",
+          "friend": "alcmaeonids",
+          "skill": "zeal",
+          "trait": "devout",
+          "perk": {
+            "piety": 2
+          },
+          "dream": {
+            "type": "piety",
+            "count": 75
+          },
+          "tale": {
+            "ru": "Верховные жрецы Элевсина. За все века никто из них не проговорился, что показывают посвящённым.",
+            "en": "High priests of Eleusis. In all these ages none of them has let slip what the initiates are shown."
           }
         }
       ],
@@ -5931,6 +6674,23 @@
           "name": {
             "en": "Agiads",
             "ru": "Агиады"
+          },
+          "seat": "sparte",
+          "office": "general",
+          "rival": "eurypontids",
+          "friend": "talthybiads",
+          "skill": "command",
+          "trait": "brave",
+          "perk": {
+            "foot_xp": 10
+          },
+          "dream": {
+            "type": "victories",
+            "count": 12
+          },
+          "tale": {
+            "ru": "Старший из двух царских домов. Леонид был отсюда, и спорить о старшинстве с тех пор неловко.",
+            "en": "The elder of the two royal houses. Leonidas came from here, and since then it is awkward to argue about it."
           }
         },
         {
@@ -5939,6 +6699,26 @@
           "name": {
             "en": "Eurypontids",
             "ru": "Эврипонтиды"
+          },
+          "seat": "messene",
+          "office": "treasurer",
+          "rival": "agiads",
+          "skill": "stewardship",
+          "trait": "prudent",
+          "perk": {
+            "tax_pct": 5
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "patrai",
+              "sikyon"
+            ],
+            "count": 2
+          },
+          "tale": {
+            "ru": "Второй царский дом. Агесилай хромал, спал на соломе и водил войско до самых Сард.",
+            "en": "The second royal house. Agesilaus limped, slept on straw and led the army as far as Sardis."
           }
         },
         {
@@ -5947,6 +6727,22 @@
           "name": {
             "en": "Talthybiads",
             "ru": "Талфибиады"
+          },
+          "seat": "olympia",
+          "office": "envoy",
+          "friend": "agiads",
+          "skill": "zeal",
+          "trait": "devout",
+          "perk": {
+            "influence": 1
+          },
+          "dream": {
+            "type": "concord",
+            "count": 75
+          },
+          "tale": {
+            "ru": "Потомственные глашатаи. Когда Спарта убила послов царя, этот дом напомнил, что за такое платят.",
+            "en": "Heralds by birth. When Sparta killed the envoys of the King, this house recalled that such things are paid for."
           }
         }
       ],
@@ -5979,6 +6775,26 @@
           "name": {
             "en": "Cadmeids",
             "ru": "Кадмеиды"
+          },
+          "seat": "thebai",
+          "office": "general",
+          "rival": "leontiads",
+          "friend": "ismeniads",
+          "skill": "command",
+          "trait": "brave",
+          "perk": {
+            "morale": 3
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "sparte"
+            ],
+            "count": 1
+          },
+          "tale": {
+            "ru": "Ведут род от посеянных зубов дракона. На пирах это многое объясняет.",
+            "en": "They descend from the sown teeth of the dragon. At banquets this explains a lot."
           }
         },
         {
@@ -5987,6 +6803,23 @@
           "name": {
             "en": "Ismeniads",
             "ru": "Исмениады"
+          },
+          "seat": "orchomenos",
+          "office": "envoy",
+          "rival": "leontiads",
+          "friend": "cadmeids",
+          "skill": "charm",
+          "trait": "eloquent",
+          "perk": {
+            "trade": 1
+          },
+          "dream": {
+            "type": "trades",
+            "count": 4
+          },
+          "tale": {
+            "ru": "Исмений брал персидское золото, чтобы воевать со Спартой. Спартанцы его за это и казнили.",
+            "en": "Ismenias took Persian gold to fight Sparta. The Spartans put him to death for it."
           }
         },
         {
@@ -5995,6 +6828,22 @@
           "name": {
             "en": "Leontiads",
             "ru": "Леонтиады"
+          },
+          "seat": "opous",
+          "office": "treasurer",
+          "rival": "ismeniads",
+          "skill": "stewardship",
+          "trait": "greedy",
+          "perk": {
+            "tax_pct": 5
+          },
+          "dream": {
+            "type": "treasury",
+            "count": 500
+          },
+          "tale": {
+            "ru": "Леонтиад открыл ворота спартанцам. Ключей от города этому дому больше не дают.",
+            "en": "Leontiades opened the gates to the Spartans. This house is no longer trusted with the keys."
           }
         },
         {
@@ -6003,6 +6852,22 @@
           "name": {
             "en": "Aegeids",
             "ru": "Эгиды"
+          },
+          "seat": "delphoi",
+          "office": "priest",
+          "friend": "cadmeids",
+          "skill": "zeal",
+          "trait": "devout",
+          "perk": {
+            "piety": 2
+          },
+          "dream": {
+            "type": "piety",
+            "count": 75
+          },
+          "tale": {
+            "ru": "Водят посольства в Дельфы. Родня у них есть даже в Спарте, и говорят об этом шёпотом.",
+            "en": "They lead the embassies to Delphi. They have kin even in Sparta and mention it in a whisper."
           }
         }
       ],
@@ -6031,6 +6896,23 @@
           "name": {
             "en": "Temenids",
             "ru": "Темениды"
+          },
+          "seat": "argos",
+          "office": "general",
+          "rival": "bacchiads",
+          "friend": "phoronids",
+          "skill": "command",
+          "trait": "ambitious",
+          "perk": {
+            "morale": 3
+          },
+          "dream": {
+            "type": "victories",
+            "count": 10
+          },
+          "tale": {
+            "ru": "Потомки Геракла. Македонские цари набиваются им в родню, и Темениды каждый раз думают.",
+            "en": "Heirs of Heracles. The kings of Macedon ask to be counted as kin, and every time the Temenids think it over."
           }
         },
         {
@@ -6039,6 +6921,26 @@
           "name": {
             "en": "Bacchiads",
             "ru": "Бакхиады"
+          },
+          "seat": "korinthos",
+          "office": "envoy",
+          "rival": "temenids",
+          "friend": "oligaethids",
+          "skill": "charm",
+          "trait": "eloquent",
+          "perk": {
+            "trade": 1
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "kerkyra"
+            ],
+            "count": 1
+          },
+          "tale": {
+            "ru": "Правили Коринфом, пока сын хромой Лабды не выгнал их всех. Керкиру основали они.",
+            "en": "They ruled Corinth until the son of lame Labda drove them all out. Corcyra was founded by them."
           }
         },
         {
@@ -6047,6 +6949,22 @@
           "name": {
             "en": "Oligaethids",
             "ru": "Олигефиды"
+          },
+          "seat": "sikyon",
+          "office": "treasurer",
+          "friend": "bacchiads",
+          "skill": "stewardship",
+          "trait": "prudent",
+          "perk": {
+            "prosperity": 5
+          },
+          "dream": {
+            "type": "great_works",
+            "count": 4
+          },
+          "tale": {
+            "ru": "Пиндар воспел их победы на играх. Оду читают гостям вслух, целиком.",
+            "en": "Pindar sang their victories at the games. Guests have the ode read to them, all of it."
           }
         },
         {
@@ -6055,6 +6973,22 @@
           "name": {
             "en": "Phoronids",
             "ru": "Форониды"
+          },
+          "seat": "epidauros",
+          "office": "priest",
+          "friend": "temenids",
+          "skill": "zeal",
+          "trait": "devout",
+          "perk": {
+            "piety": 2
+          },
+          "dream": {
+            "type": "piety",
+            "count": 75
+          },
+          "tale": {
+            "ru": "Фороней первым развёл огонь и собрал людей в город. Огонь с тех пор не гас.",
+            "en": "Phoroneus was the first to light a fire and gather people into a city. The fire has burnt ever since."
           }
         }
       ],
@@ -6083,6 +7017,23 @@
           "name": {
             "en": "House of Jason",
             "ru": "Дом Ясона"
+          },
+          "seat": "pherai",
+          "office": "general",
+          "rival": "aleuads",
+          "friend": "scopads",
+          "skill": "command",
+          "trait": "ambitious",
+          "perk": {
+            "horse_xp": 12
+          },
+          "dream": {
+            "type": "cities",
+            "count": 8
+          },
+          "tale": {
+            "ru": "Ясон из Фер говорил, что голоден, когда не правит. Аппетит достался наследникам.",
+            "en": "Jason of Pherae used to say he was hungry when he did not rule. The heirs have his appetite."
           }
         },
         {
@@ -6091,6 +7042,23 @@
           "name": {
             "en": "Aleuads",
             "ru": "Алевады"
+          },
+          "seat": "larissa",
+          "office": "treasurer",
+          "rival": "iasonids",
+          "friend": "scopads",
+          "skill": "stewardship",
+          "trait": "generous",
+          "perk": {
+            "horse_discount": 8
+          },
+          "dream": {
+            "type": "flourishing",
+            "count": 5
+          },
+          "tale": {
+            "ru": "Лучшие кони Греции и короткая память: что они первыми позвали персов, здесь не вспоминают.",
+            "en": "The best horses in Greece and a short memory: that they were the first to call in the Persians is not mentioned."
           }
         },
         {
@@ -6099,6 +7067,22 @@
           "name": {
             "en": "Scopads",
             "ru": "Скопады"
+          },
+          "seat": "pharsalos",
+          "office": "envoy",
+          "friend": "aleuads",
+          "skill": "charm",
+          "trait": "greedy",
+          "perk": {
+            "tax_pct": 4
+          },
+          "dream": {
+            "type": "treasury",
+            "count": 500
+          },
+          "tale": {
+            "ru": "Однажды крыша рухнула на весь род посреди пира. Уцелел поэт, которому недоплатили.",
+            "en": "Once the roof came down on the whole family in the middle of a feast. The poet they had underpaid survived."
           }
         }
       ]
@@ -6126,6 +7110,27 @@
           "name": {
             "en": "Argeads",
             "ru": "Аргеады"
+          },
+          "seat": "pella",
+          "office": "general",
+          "rival": "lyncestids",
+          "friend": "antipatrids",
+          "skill": "command",
+          "trait": "ambitious",
+          "perk": {
+            "morale": 3
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "larissa",
+              "thebai"
+            ],
+            "count": 2
+          },
+          "tale": {
+            "ru": "Цари от Геракла. В постели здесь умирают редко, поэтому наследников держат про запас.",
+            "en": "Kings from Heracles on. Few of them die in bed, so heirs are kept in reserve."
           }
         },
         {
@@ -6134,6 +7139,26 @@
           "name": {
             "en": "Lyncestids",
             "ru": "Линкестиды"
+          },
+          "seat": "lynkos",
+          "office": "governor",
+          "rival": "argeads",
+          "friend": "orestids",
+          "skill": "command",
+          "trait": "ambitious",
+          "perk": {
+            "recruits_pct": 8
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "buthroton"
+            ],
+            "count": 1
+          },
+          "tale": {
+            "ru": "Горные князья, которые сами когда-то были царями. Пеллу они терпят.",
+            "en": "Princes of the hills who used to be kings themselves. Pella is something they put up with."
           }
         },
         {
@@ -6142,6 +7167,22 @@
           "name": {
             "en": "Antipatrids",
             "ru": "Антипатриды"
+          },
+          "seat": "olynthos",
+          "office": "treasurer",
+          "friend": "argeads",
+          "skill": "stewardship",
+          "trait": "prudent",
+          "perk": {
+            "tax_pct": 5
+          },
+          "dream": {
+            "type": "treasury",
+            "count": 500
+          },
+          "tale": {
+            "ru": "Когда царь пьян, Антипатр трезв. На этом держится половина царства.",
+            "en": "When the king is drunk, Antipater is sober. Half of the kingdom rests on that."
           }
         },
         {
@@ -6150,6 +7191,23 @@
           "name": {
             "en": "Orestids",
             "ru": "Орестиды"
+          },
+          "seat": "aigai",
+          "office": "priest",
+          "friend": "lyncestids",
+          "skill": "zeal",
+          "trait": "devout",
+          "perk": {
+            "piety": 1,
+            "faith": 1
+          },
+          "dream": {
+            "type": "concord",
+            "count": 75
+          },
+          "tale": {
+            "ru": "Ведут род от Ореста и ссорятся из-за этого со всеми, кто читал трагиков.",
+            "en": "They claim descent from Orestes and quarrel over it with everybody who has read the tragedians."
           }
         }
       ],
@@ -6178,6 +7236,27 @@
           "name": {
             "en": "Aeacids",
             "ru": "Эакиды"
+          },
+          "seat": "dodone",
+          "office": "general",
+          "rival": "chaonids",
+          "friend": "selloi",
+          "skill": "command",
+          "trait": "brave",
+          "perk": {
+            "morale": 3
+          },
+          "dream": {
+            "type": "own",
+            "list": [
+              "aigai",
+              "lynkos"
+            ],
+            "count": 2
+          },
+          "tale": {
+            "ru": "Ведут род от Ахилла и живут так, будто это обязывает.",
+            "en": "They descend from Achilles and live as if it were a duty."
           }
         },
         {
@@ -6186,6 +7265,23 @@
           "name": {
             "en": "Chaonids",
             "ru": "Хаониды"
+          },
+          "seat": "buthroton",
+          "office": "treasurer",
+          "rival": "aeacids",
+          "skill": "stewardship",
+          "trait": "ambitious",
+          "perk": {
+            "recruits_pct": 8
+          },
+          "dream": {
+            "type": "build",
+            "count": 5,
+            "param": "port"
+          },
+          "tale": {
+            "ru": "До Эакидов в Эпире правили они. Об этом вспоминают, когда царь просит людей на войну.",
+            "en": "They ruled Epirus before the Aeacids. It comes to mind whenever the king asks for men."
           }
         },
         {
@@ -6194,6 +7290,22 @@
           "name": {
             "en": "Selloi",
             "ru": "Селлы"
+          },
+          "seat": "dodone",
+          "office": "priest",
+          "friend": "aeacids",
+          "skill": "zeal",
+          "trait": "devout",
+          "perk": {
+            "piety": 2
+          },
+          "dream": {
+            "type": "concord",
+            "count": 75
+          },
+          "tale": {
+            "ru": "Спят на земле, не моют ног и слушают, что шепчет дуб Зевса в Додоне.",
+            "en": "They sleep on the ground, never wash their feet and listen to what the oak of Zeus whispers at Dodona."
           }
         }
       ],
@@ -6294,7 +7406,8 @@
         "market",
         "temple_minerva",
         "port",
-        "walls"
+        "walls",
+        "barracks"
       ],
       "goods": "silver",
       "fortress": true,
@@ -6774,7 +7887,8 @@
         "temple_ceres",
         "barracks",
         "walls",
-        "farm"
+        "farm",
+        "stables"
       ],
       "goods": "grain",
       "fortress": true,
@@ -6895,7 +8009,8 @@
         "market",
         "temple_jupiter",
         "barracks",
-        "walls"
+        "walls",
+        "stables"
       ],
       "goods": "timber",
       "fortress": true,
@@ -7010,7 +8125,8 @@
         "market",
         "temple_jupiter",
         "barracks",
-        "walls"
+        "walls",
+        "stables"
       ],
       "goods": "wool",
       "fortress": true
@@ -7127,13 +8243,13 @@
         },
         {
           "id": 2,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:peltasts",
+          "men": 80,
           "experience": 0
         },
         {
           "id": 3,
-          "unit": "base:swordsmen",
+          "unit": "base:marines",
           "men": 100,
           "experience": 0
         }
@@ -7149,20 +8265,20 @@
       "regiments": [
         {
           "id": 4,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 5,
-          "unit": "base:peltasts",
+          "unit": "base:archers",
           "men": 80,
           "experience": 0
         },
         {
           "id": 6,
-          "unit": "base:light_cavalry",
-          "men": 60,
+          "unit": "base:hoplites",
+          "men": 100,
           "experience": 0
         }
       ]
@@ -7189,8 +8305,8 @@
         },
         {
           "id": 9,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:slingers",
+          "men": 80,
           "experience": 0
         }
       ]
@@ -7211,8 +8327,8 @@
         },
         {
           "id": 11,
-          "unit": "base:slingers",
-          "men": 80,
+          "unit": "base:hoplites",
+          "men": 100,
           "experience": 0
         },
         {
@@ -7239,8 +8355,8 @@
         },
         {
           "id": 14,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
@@ -7251,8 +8367,8 @@
         },
         {
           "id": 43,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:slingers",
+          "men": 80,
           "experience": 0
         }
       ]
@@ -7273,8 +8389,8 @@
         },
         {
           "id": 17,
-          "unit": "base:slingers",
-          "men": 80,
+          "unit": "base:hoplites",
+          "men": 100,
           "experience": 0
         },
         {
@@ -7285,8 +8401,8 @@
         },
         {
           "id": 44,
-          "unit": "base:light_cavalry",
-          "men": 60,
+          "unit": "base:hoplites",
+          "men": 100,
           "experience": 0
         }
       ]
@@ -7307,13 +8423,13 @@
         },
         {
           "id": 20,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:slingers",
+          "men": 80,
           "experience": 0
         },
         {
           "id": 21,
-          "unit": "base:swordsmen",
+          "unit": "base:thureophoroi",
           "men": 100,
           "experience": 0
         }
@@ -7335,14 +8451,14 @@
         },
         {
           "id": 23,
-          "unit": "base:slingers",
-          "men": 80,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 24,
-          "unit": "base:light_cavalry",
-          "men": 60,
+          "unit": "base:thureophoroi",
+          "men": 100,
           "experience": 0
         }
       ]
@@ -7363,14 +8479,14 @@
         },
         {
           "id": 26,
-          "unit": "base:peltasts",
-          "men": 80,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 27,
-          "unit": "base:light_cavalry",
-          "men": 60,
+          "unit": "base:peltasts",
+          "men": 80,
           "experience": 0
         },
         {
@@ -7391,14 +8507,14 @@
       "regiments": [
         {
           "id": 28,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 29,
-          "unit": "base:slingers",
-          "men": 80,
+          "unit": "base:hoplites",
+          "men": 100,
           "experience": 0
         },
         {
@@ -7409,8 +8525,8 @@
         },
         {
           "id": 46,
-          "unit": "base:light_cavalry",
-          "men": 60,
+          "unit": "base:spearmen",
+          "men": 100,
           "experience": 0
         }
       ]
@@ -7425,19 +8541,19 @@
       "regiments": [
         {
           "id": 31,
-          "unit": "base:hoplites",
+          "unit": "base:phalangites",
           "men": 100,
           "experience": 0
         },
         {
           "id": 32,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 33,
-          "unit": "base:swordsmen",
+          "unit": "base:spearmen",
           "men": 100,
           "experience": 0
         }
@@ -7453,14 +8569,14 @@
       "regiments": [
         {
           "id": 34,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:slingers",
+          "men": 80,
           "experience": 0
         },
         {
           "id": 35,
-          "unit": "base:slingers",
-          "men": 80,
+          "unit": "base:phalangites",
+          "men": 100,
           "experience": 0
         },
         {
@@ -7487,14 +8603,14 @@
         },
         {
           "id": 38,
-          "unit": "base:hoplites",
-          "men": 100,
+          "unit": "base:light_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 39,
-          "unit": "base:swordsmen",
-          "men": 100,
+          "unit": "base:peltasts",
+          "men": 80,
           "experience": 0
         }
       ]
@@ -7509,20 +8625,20 @@
       "regiments": [
         {
           "id": 40,
-          "unit": "base:hoplites",
+          "unit": "base:pikemen",
           "men": 100,
           "experience": 0
         },
         {
           "id": 41,
-          "unit": "base:slingers",
-          "men": 80,
+          "unit": "base:shock_cavalry",
+          "men": 60,
           "experience": 0
         },
         {
           "id": 42,
-          "unit": "base:light_cavalry",
-          "men": 60,
+          "unit": "base:hoplites",
+          "men": 100,
           "experience": 0
         }
       ]

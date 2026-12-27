@@ -574,5 +574,17 @@
   "unit.persian_bows": "Persian bowmen",
   "country.rebels_league": "League of Defectors",
   "country.rebels_crown": "New Kingdom",
-  "country.rebels_generals": "Realm of the Generals"
+  "country.rebels_generals": "Realm of the Generals",
+  "unit.equites": "Equites",
+  "unit.thureophoroi": "Thureophoroi",
+  "unit.hypaspists": "Hypaspists",
+  "unit.machimoi": "Machimoi",
+  "unit.oathsworn": "Soldurii",
+  "unit.painted_warriors": "Painted warriors",
+  "unit.soliferrum": "Soliferrum throwers",
+  "unit.retinue": "Retinue",
+  "unit.carthaginian_band": "Sacred Band of Carthage",
+  "unit.apple_bearers": "Apple-bearers",
+  "unit.scythed_chariots": "Scythed chariots",
+  "unit.tarentine_cavalry": "Tarentine cavalry"
 }
