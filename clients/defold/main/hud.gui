@@ -11,6 +11,42 @@ fonts {
   name: "heading"
   font: "/fonts/heading.font"
 }
+fonts {
+  name: "main_ja"
+  font: "/fonts/ui_ja.font"
+}
+fonts {
+  name: "label_ja"
+  font: "/fonts/label_ja.font"
+}
+fonts {
+  name: "heading_ja"
+  font: "/fonts/heading_ja.font"
+}
+fonts {
+  name: "main_ko"
+  font: "/fonts/ui_ko.font"
+}
+fonts {
+  name: "label_ko"
+  font: "/fonts/label_ko.font"
+}
+fonts {
+  name: "heading_ko"
+  font: "/fonts/heading_ko.font"
+}
+fonts {
+  name: "main_zh"
+  font: "/fonts/ui_zh.font"
+}
+fonts {
+  name: "label_zh"
+  font: "/fonts/label_zh.font"
+}
+fonts {
+  name: "heading_zh"
+  font: "/fonts/heading_zh.font"
+}
 textures {
   name: "ui"
   texture: "/assets/ui.atlas"

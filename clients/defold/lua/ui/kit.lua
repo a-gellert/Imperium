@@ -3,8 +3,111 @@
 -- a modal stack for input focus and tiny tween helpers. No game rules here.
 
 local theme = require("lua.ui.theme")
+local l10n = require("lua.l10n")
 
 local M = {}
+
+-- Font sets with their own glyphs: Japanese, Korean and Chinese use the CJK fonts declared in hud.gui.
+local CJK = { ja = "ja", ko = "ko", zh = "zh" }
+local node_font = setmetatable({}, { __mode = "k" })  -- node -> logical font ("main" / "label" / "heading")
+
+function M.font_id(base)
+	local script = CJK[l10n.lang()]
+	return script and (base .. "_" .. script) or base
+end
+
+-- Moves every live text node to the font set of the current language (called after L / language setting).
+function M.refresh_fonts()
+	for node, base in pairs(node_font) do
+		pcall(gui.set_font, node, M.font_id(base))
+	end
+end
+
+-- UTF-8 code points of a string. Defold's line break only knows spaces, so Japanese and Chinese
+-- (and long Korean words) are wrapped here by width, with the usual punctuation rules.
+local function utf8_chars(s)
+	local out = {}
+	for ch in string.gmatch(s, "[%z\1-\127\194-\244][\128-\191]*") do out[#out + 1] = ch end
+	return out
+end
+local NO_LINE_START = {}
+for _, ch in ipairs(utf8_chars("、。，．！？：；）」』】〕〉》”’…ー・,.;:!?)")) do NO_LINE_START[ch] = true end
+local NO_LINE_END = {}
+for _, ch in ipairs(utf8_chars("（「『【〔〈《“‘(")) do NO_LINE_END[ch] = true end
+
+local function cjk_units(text, korean)
+	local chars = utf8_chars(text)
+	local units, buf = {}, ""
+	local function push(u) if u ~= "" then units[#units + 1] = u end end
+	local function flush() push(buf); buf = "" end
+	for i, ch in ipairs(chars) do
+		if ch == "\n" then flush(); units[#units + 1] = "\n"
+		elseif ch == " " then flush(); units[#units + 1] = " "
+		elseif korean then
+			-- Korean breaks at spaces; keep a word as one unit, a too long word is split below.
+			buf = buf .. ch
+		else
+			local prev = chars[i - 1] or ""
+			local nextc = chars[i + 1] or ""
+			if NO_LINE_START[ch] and #units > 0 and units[#units] ~= "\n" and units[#units] ~= " " then
+				units[#units] = units[#units] .. ch
+			elseif NO_LINE_END[prev] and #units > 0 and units[#units] ~= "\n" and units[#units] ~= " " then
+				units[#units] = units[#units] .. ch
+			elseif string.match(ch, "^[%w]$") and string.match(prev, "^[%w]$") and #units > 0 then
+				units[#units] = units[#units] .. ch  -- keep Latin words and numbers together
+			else
+				units[#units + 1] = ch
+			end
+		end
+	end
+	flush()
+	return units
+end
+
+function M.wrap_text(node, text, max_w)
+	local lang = l10n.lang()
+	if lang ~= "ja" and lang ~= "ko" and lang ~= "zh" then return text end
+	if not text or text == "" or max_w <= 0 then return text end
+	local font = gui.get_font_resource(gui.get_font(node))
+	if not font then return text end
+	local function width(s)
+		local m = resource.get_text_metrics(font, s)
+		return m and m.width or 0
+	end
+	local units = cjk_units(text, lang == "ko")
+	local lines, line = {}, ""
+	local function flush_line()
+		line = string.gsub(line, " +$", "")
+		lines[#lines + 1] = line
+		line = ""
+	end
+	local function add_unit(u)
+		if u == "\n" then flush_line() return true end
+		if line == "" and u == " " then return true end
+		if line == "" or width(line .. u) <= max_w then
+			line = line .. u
+			return true
+		end
+		return false
+	end
+	for _, u in ipairs(units) do
+		if not add_unit(u) then
+			if u == " " then
+				flush_line()
+			elseif width(u) > max_w then
+				-- a single very long word: break it between characters
+				for _, ch in ipairs(utf8_chars(u)) do
+					if not add_unit(ch) then flush_line(); line = ch end
+				end
+			else
+				flush_line()
+				add_unit(u)
+			end
+		end
+	end
+	if line ~= "" or #lines == 0 then flush_line() end
+	return table.concat(lines, "\n")
+end
 
 -- The part of the plane the window shows. Screens are drawn for 1280x720; a window of another shape
 -- shows more of the plane at the sides or above, and the screens dock their parts to these edges.
@@ -139,13 +242,19 @@ end
 function M.text(o)
 	local n = gui.new_text_node(v3(o.x or 0, o.y or 0), o.text or "")
 	if o.parent then gui.set_parent(n, o.parent) end
-	gui.set_font(n, o.font or "main")
+	local base = o.font or "main"
+	node_font[n] = base
+	gui.set_font(n, M.font_id(base))
 	gui.set_color(n, o.color or theme.ink)
 	gui.set_pivot(n, o.pivot or gui.PIVOT_W)
 	local s = o.scale or 1
 	gui.set_scale(n, vmath.vector3(s, s, 1))
 	gui.set_size(n, v3((o.w or 200) / s, (o.h or 20) / s))
 	gui.set_line_break(n, o.wrap == true)
+	if o.wrap == true and CJK[l10n.lang()] then
+		local wrapped = M.wrap_text(n, o.text or "", (o.w or 200) / s)
+		if wrapped ~= (o.text or "") then gui.set_text(n, wrapped) end
+	end
 	gui.set_outline(n, o.outline or theme.clear)
 	gui.set_shadow(n, o.shadow or theme.clear)
 	gui.set_inherit_alpha(n, true)

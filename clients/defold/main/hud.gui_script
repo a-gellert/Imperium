@@ -30,8 +30,8 @@ function App:load_settings()
 	self.settings = ok and type(t) == "table" and t or {}
 	self.settings.seen = self.settings.seen or {}
 	sounds.set_level(self.settings.sound or 1)
-	-- the first launch speaks the language of the device
-	l10n.set_lang(self.settings.lang or (string.find(sys.get_sys_info().language or "", "^ru") and "ru" or "en"))
+	-- the first launch speaks the language of the device (any of the ten locales, otherwise English)
+	l10n.set_lang(self.settings.lang or l10n.normalize(sys.get_sys_info().language))
 end
 
 function App:store_settings()
@@ -157,6 +157,7 @@ end
 
 function App:toggle_language()
 	l10n.toggle()
+	kit.refresh_fonts()
 	self:store_settings()
 	if self.screen == "menu" then menu.refresh(self.menu)
 	elseif self.screen == "campaign" then campaign.refresh(self.campaign)

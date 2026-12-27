@@ -1,0 +1,61 @@
+{
+  "cl.reforms.head": {
+    "es": "Adoptadas %1$d de %2$d · +%3$d {punto|puntos} por turno · %4$d guardados · cada reforma encarece la siguiente; ahora +%5$d%%",
+    "pt": "Adotadas %1$d de %2$d · +%3$d {ponto|pontos} por turno · %4$d guardados · cada reforma encarece a seguinte; agora +%5$d%%",
+    "de": "Übernommen %1$d von %2$d · +%3$d {Punkt|Punkte} pro Runde · %4$d gespart · jede Reform macht die nächste teurer, jetzt +%5$d%%",
+    "fr": "Adoptées %1$d sur %2$d · +%3$d {point|points} par tour · %4$d en réserve · chaque réforme renchérit la suivante, maintenant +%5$d%%",
+    "it": "Adottate %1$d di %2$d · +%3$d {punto|punti} a turno · %4$d risparmiati · ogni riforma rende più cara la successiva, ora +%5$d%%",
+    "ja": "改革 %1$d/%2$d を採用 · 毎ターン +%3$d {ポイント|ポイント} · 貯蓄 %4$d · 改革のたびに次が高くなり、現在 +%5$d%%",
+    "ko": "개혁 %1$d/%2$d 채택 · 턴당 +%3$d {점|점} · 저축 %4$d · 개혁할수록 다음 비용이 올라 현재 +%5$d%%",
+    "zh": "已采纳 %1$d/%2$d 项改革 · 每回合 +%3$d {点|点} · 已储存 %4$d · 每项改革都会让下一项更贵，当前 +%5$d%%"
+  },
+  "cl.reforms.hint": {
+    "es": "%1$d puntos guardados · +%2$d por turno · %3$d de %4$d adoptadas · Coste +%5$d%%",
+    "pt": "%1$d pontos guardados · +%2$d por turno · %3$d de %4$d adotadas · Custo +%5$d%%",
+    "de": "%1$d gesparte Punkte · +%2$d pro Runde · %3$d von %4$d übernommen · Kosten +%5$d%%",
+    "fr": "%1$d points en réserve · +%2$d par tour · %3$d sur %4$d adoptées · Coût +%5$d%%",
+    "it": "%1$d punti risparmiati · +%2$d a turno · %3$d di %4$d adottate · Costo +%5$d%%",
+    "ja": "貯蓄 %1$d ポイント · 毎ターン +%2$d · %3$d/%4$d 採用 · コスト +%5$d%%",
+    "ko": "저축 %1$d점 · 턴당 +%2$d · %3$d/%4$d 채택 · 비용 +%5$d%%",
+    "zh": "已储存 %1$d 点 · 每回合 +%2$d · 已采纳 %3$d/%4$d · 费用 +%5$d%%"
+  },
+  "cl.reforms.first": {
+    "es": "Requisito: %s", "pt": "Requisito: %s", "de": "Voraussetzung: %s", "fr": "Prérequis : %s",
+    "it": "Requisito: %s", "ja": "前提: %s", "ko": "선행: %s", "zh": "前置：%s"
+  },
+  "cl.reforms.custom": {
+    "es": "La tradición de nuestro pueblo", "pt": "A tradição do nosso povo", "de": "Der Brauch unseres Volkes",
+    "fr": "La tradition de notre peuple", "it": "La tradizione del nostro popolo", "ja": "我が民の道",
+    "ko": "우리 민족의 길", "zh": "吾民之道"
+  },
+
+  "ui.goods.grain": { "ja": "穀物" },
+  "ui.building.farm": { "it": "fattoria" },
+  "ui.building.walls": { "es": "murallas", "pt": "muralhas", "de": "Stadtmauern", "fr": "remparts", "it": "mura", "ja": "城壁", "ko": "성벽", "zh": "城墙" },
+  "ui.building.temple": { "ja": "神殿", "ko": "신전", "zh": "神庙" },
+
+  "cl.reform.allied_cohorts": { "ko": "연합 코호트", "zh": "同盟步兵队" },
+  "cl.reform.capital_rule": { "ja": "首都統治" },
+  "cl.reform.chief_oath": { "ja": "族長への誓い" },
+  "cl.reform.citizen_levy": { "ja": "市民徴兵", "ko": "시민 징집", "zh": "公民征召" },
+  "cl.reform.cleruch_lots": { "ja": "入植兵の土地", "ko": "클레루코스의 토지", "zh": "屯田份地" },
+  "cl.reform.crop_rotation": { "ko": "윤작" },
+  "cl.reform.drill": { "ja": "調練", "ko": "훈련", "zh": "操练" },
+  "cl.reform.elite_horse": { "ja": "選抜騎兵", "ko": "정예 기병", "zh": "精锐骑兵" },
+  "cl.reform.engineering": { "ja": "工学", "zh": "工程学" },
+  "cl.reform.free_assembly": { "ja": "自由民の集会", "ko": "자유민의 의회" },
+  "cl.reform.free_perioeci": { "ja": "自由ペリオイコイ", "ko": "자유 페리오이코이", "zh": "自由佩里奥伊科伊" },
+  "cl.reform.hired_captains": { "ja": "雇われ隊長", "ko": "고용된 대장", "zh": "受雇队长" },
+  "cl.reform.hired_spears": { "ja": "傭兵槍兵", "ko": "용병 창병", "zh": "雇佣矛兵" },
+  "cl.reform.mountain_forts": { "zh": "山地要塞" },
+  "cl.reform.navigation": { "ja": "航海術" },
+  "cl.reform.noble_riders": { "ja": "騎兵の供出", "ko": "기병 공급", "zh": "以地养骑" },
+  "cl.reform.one_faith": { "ja": "単一信仰", "ko": "단일 신앙", "zh": "独尊一教" },
+  "cl.reform.priesthood": { "ja": "祭司団", "ko": "사제단", "zh": "祭司团" },
+  "cl.reform.public_games": { "ja": "公開競技", "ko": "공공 경기", "zh": "公共竞技" },
+  "cl.reform.royal_foundations": { "ja": "王立建設", "ko": "왕실 건설", "zh": "皇家建筑" },
+  "cl.reform.tolerance": { "ja": "寛容", "ko": "관용" },
+  "cl.reform.war_bands": { "ja": "戦士団", "ko": "전사단", "zh": "战团" },
+  "cl.reform.winter_camps": { "ja": "冬営地", "ko": "겨울 진영", "zh": "冬营" },
+  "cl.reform.city_league": { "ko": "도시 동맹" }
+}

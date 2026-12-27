@@ -342,15 +342,17 @@ end
 
 -- ---------------------------------------------------------------------- names of the states
 
-local widths = {}  -- advance of a letter of the heading font at scale 1
+local widths = {}  -- advance of a letter, by font (a language change swaps the font)
 local function advance(node, ch)
-	if not widths[ch] then
+	local font_id = gui.get_font(node)
+	local key = tostring(font_id) .. "\1" .. ch
+	if not widths[key] then
 		-- between two letters, so that a space has a width too
-		local font = gui.get_font_resource(gui.get_font(node))
-		local a = resource.get_text_metrics(font, "И" .. ch .. "И").width
-		widths[ch] = a - resource.get_text_metrics(font, "ИИ").width
+		local font = gui.get_font_resource(font_id)
+		local a = resource.get_text_metrics(font, " " .. ch .. " ").width
+		widths[key] = a - resource.get_text_metrics(font, "  ").width
 	end
-	return widths[ch]
+	return widths[key]
 end
 
 -- Map cells of every province, once for a map.

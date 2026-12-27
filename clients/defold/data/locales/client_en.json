@@ -947,7 +947,7 @@
  "cl.glory.politics": "politics",
  "cl.glory.sea_battle": "victory at sea",
  "cl.glory.vassal": "a new vassal",
- "cl.goal.ambitions": "Grand ambitions give the most glory. See them, the houses and their demands in Realm → Houses.",
+ "cl.goal.ambitions": "Grand ambitions give the most glory. See them, the houses and their demands in Realm › Houses.",
  "cl.goal.capital": "Do not lose Rome: if it falls to the enemy for good, the campaign is over.",
  "cl.goal.conquest": "Conquest feeds glory: every 4th turn %d more for each city above those you started with (up to %d).",
  "cl.goal.deeds": "Deeds bring glory at once: %d for a victory, %d for a captured city, %d for a capital, and %d or %d more when peace makes them yours.",

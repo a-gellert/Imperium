@@ -317,7 +317,7 @@ function M.draw(S, G)
 		return
 	end
 	draw_powers(S, G, e, d, chosen, TOP)
-	draw_goals(G, e, d, chosen, TOP - 226)
+	draw_goals(G, e, d, chosen, TOP - 236)
 	if #d.levels > 0 and e.start then draw_levels(S, G, d, RY + 114) end
 	kit.button({ id = "start", parent = G, x = RX + RW / 2, y = RY + 38, w = RW - 40, h = 50, style = "primary", scale = 1.25, icon = "glory",
 		text = e.tutorial and T("cl.camp.start_tutorial", "Start the tutorial") or T("cl.camp.start", "Start a new game"),

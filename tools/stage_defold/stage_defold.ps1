@@ -83,7 +83,8 @@ Copy-Item (Join-Path $repo "content\scenarios\greece\greece.json") (Join-Path $d
 Copy-Item (Join-Path $repo "content\scenarios\oikumene\oikumene.json") (Join-Path $data "oikumene.json") -Force
 $locales = Join-Path $data "locales"
 New-Item -ItemType Directory -Force -Path $locales | Out-Null
-Copy-Item (Join-Path $repo "content\base\locales\en.json") (Join-Path $locales "en.json") -Force
-Copy-Item (Join-Path $repo "content\base\locales\ru.json") (Join-Path $locales "ru.json") -Force
+Get-ChildItem (Join-Path $repo "content\base\locales") -Filter "*.json" | ForEach-Object {
+    Copy-Item $_.FullName (Join-Path $locales $_.Name) -Force
+}
 
 Write-Host ("staged {0} sources, headers in {1}" -f $sources.Count, $inc)

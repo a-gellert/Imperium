@@ -25,7 +25,7 @@ function M.war_text(war)
 	local out = {}
 	for _, k in ipairs(WAR) do
 		local v = war and war[k]
-		if v and v ~= 0 then out[#out + 1] = string.format(T("cl.war." .. k, k .. " %s"), signed(v)) end
+		if v and v ~= 0 then out[#out + 1] = fmt.subst(T("cl.war." .. k, k .. " %s"), signed(v)) end
 	end
 	return table.concat(out, ", ")
 end

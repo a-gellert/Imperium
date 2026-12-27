@@ -44,7 +44,7 @@ local function effects_text(effects)
 	for _, k in ipairs(EFFECTS) do
 		local v = effects and effects[k]
 		if v and v ~= 0 then
-			out[#out + 1] = string.format(T("cl.eff." .. k, k .. " %s"), string.find(k, "discount") and tostring(v) or signed(v))
+			out[#out + 1] = fmt.subst(T("cl.eff." .. k, k .. " %s"), string.find(k, "discount") and tostring(v) or signed(v))
 		end
 	end
 	return #out > 0 and table.concat(out, ", ") or T("cl.realm.no_effects", "opens new regiments")
@@ -592,8 +592,9 @@ local function reform_half(S, cv, realm, me, win, q, r, x, y, w, h)
 	local ink = current and b.enabled and theme.button.active.text or closed and theme.with_alpha(theme.ink_faint, 0.7) or not open and not done and theme.ink_faint or nil
 	local l = -w / 2 + 9
 	if done then kit.icon(b.node, w / 2 - 15, h / 2 - 14, 18, "check") end
-	text(b.node, l, h / 2 - 12, w - (done and 40 or 18), reform_name(r.key), { scale = 0.92, color = ink })
-	local et = text(b.node, l, h / 2 - 20, w - 14, effects_text(r.effects), { scale = 0.72, color = ink or theme.ink_soft, wrap = true, h = 26 })
+	local tn = text(b.node, l, h / 2 - 12, w - (done and 40 or 18), reform_name(r.key), { scale = 0.9, color = ink })
+	kit.fit_text(tn, w - (done and 40 or 18) - 6, 0.9, 0.56)
+	local et = text(b.node, l, h / 2 - 21, w - 14, effects_text(r.effects), { scale = 0.64, color = ink or theme.ink_soft, wrap = true, h = 24 })
 	gui.set_leading(et, 0.86)
 	local got = math.min(bank, cost)
 	local turns = research > 0 and math.max(1, math.ceil((cost - got) / research)) or nil
@@ -607,10 +608,12 @@ local function reform_half(S, cv, realm, me, win, q, r, x, y, w, h)
 			text(b.node, l, -h / 2 + 10, 60, F("cl.reforms.cost", "%d pts", cost), { scale = 0.82, color = theme.ink_soft })
 			if turns then text(b.node, w / 2 - 8, -h / 2 + 10, w - 74, late and T("cl.reforms.too_late", "too late") or F("cl.reforms.turns", "%d {turn|turns}", turns), { pivot = gui.PIVOT_E, scale = 0.82, color = late and theme.red_dark or theme.good }) end
 		else
-			text(b.node, l, -h / 2 + 10, w - 16, F("cl.reforms.first", "First: %s", wait), { scale = 0.74, color = theme.ink_faint })
+			local fn = text(b.node, l, -h / 2 + 10, w - 16, F("cl.reforms.first", "First: %s", wait), { scale = 0.68, color = theme.ink_faint })
+			kit.fit_text(fn, w - 18, 0.68, 0.46)
 		end
 	elseif closed then
-		text(b.node, l, -h / 2 + 10, w - 16, T("cl.reforms.closed", "closed for good"), { scale = 0.78, color = ink })
+		local cn = text(b.node, l, -h / 2 + 10, w - 16, T("cl.reforms.closed", "closed for good"), { scale = 0.72, color = ink })
+		kit.fit_text(cn, w - 18, 0.72, 0.5)
 	end
 	tips.area({ parent = win, x = x, y = y, w = w, h = h, group = "modal" }, function()
 		local rows = {}
@@ -641,7 +644,8 @@ local function reforms(S, cv, realm, me, win)
 		adopted, #list, research, bank, (realm.reform_step_pct or 0) * adopted), { color = theme.ink })
 	text(win, -526, 196, 1050, all > #list and F("cl.reforms.pairs", "%d reforms stand in pairs, one against another. Choose one of the two: the other is closed for good.", all)
 		or T("cl.reforms.switch", "Switching keeps your points. Estimates use the current research rate."), { scale = 0.88, color = theme.ink_soft })
-	local cw, h, pitch = 344, 66, 69
+	-- Five rows of paired reforms and the custom of the people below them fit the window height.
+	local cw, h, pitch = 344, 64, 66
 	local custom
 	for ci, branch in ipairs({ "economy", "war", "state" }) do
 		local cx = -526 + (ci - 1) * 354
@@ -653,7 +657,7 @@ local function reforms(S, cv, realm, me, win)
 			elseif q.branch == "custom" then custom = q end
 		end
 		heading(win, cx, 173, cw, T("cl.reforms." .. branch, branch) .. "   " .. settled .. "/" .. #mine)
-		local y = 125
+		local y = 127
 		for _, q in ipairs(mine) do
 			if #q == 2 then
 				local w = (cw - 14) / 2

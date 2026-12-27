@@ -76,7 +76,7 @@ local function outcome_text(cv, me, o, other)
 		local v = o and o[k]
 		if v and v ~= 0 then
 			if k == "gold" then v = v > 0 and math.floor(v * (5 + cities) / 10) or -math.floor(-v * (5 + cities) / 10) end
-			out[#out + 1] = k == "death" and T("cl.out.death", "death") or string.format(T("cl.out." .. k, k .. " %s"), (v > 0 and "+" or "") .. v)
+			out[#out + 1] = k == "death" and T("cl.out.death", "death") or fmt.subst(T("cl.out." .. k, k .. " %s"), (v > 0 and "+" or "") .. v)
 		end
 	end
 	if o and other and (o.relation or 0) ~= 0 then

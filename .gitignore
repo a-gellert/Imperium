@@ -20,3 +20,8 @@ clients/defold/.editor_settings
 .idea/
 Thumbs.db
 desktop.ini
+
+# Signing keys and passwords stay outside the repository
+*.keystore
+*.jks
+*.keystore.pass.txt

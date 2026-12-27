@@ -1,0 +1,145 @@
+{
+  "cl.camp.goal_glory": {
+    "es": "La mayor gloria al terminar el turno %1$d o antes: controla %2$d de las %3$d ciudades capitales durante %4$d {turno|turnos} seguidos.",
+    "pt": "A maior glória no fim do turno %1$d ou antes: controle %2$d das %3$d cidades capitais por %4$d {turno|turnos} seguidos.",
+    "de": "Der größte Ruhm am Ende von Runde %1$d oder früher: Kontrolliere %2$d der %3$d Hauptstädte %4$d {Runde|Runden} hintereinander.",
+    "fr": "La plus grande gloire à la fin du tour %1$d ou avant : contrôle %2$d des %3$d capitales pendant %4$d {tour|tours} de suite.",
+    "it": "La massima gloria alla fine del turno %1$d o prima: controlla %2$d delle %3$d capitali per %4$d {turno|turni} di fila.",
+    "ja": "ターン %1$d の終了時かそれ以前に最も栄光を得るには、%3$d の首都都市のうち %2$d を %4$d {ターン|ターン} 連続で確保する。",
+    "ko": "턴 %1$d이 끝날 때 또는 그 전에 가장 큰 영광을 얻으려면 %3$d개 수도 도시 중 %2$d개를 %4$d {턴|턴} 연속으로 확보하세요.",
+    "zh": "在第 %1$d 回合结束或更早时获得最多荣耀：连续 %4$d {回合|回合} 控制 %3$d 座首都中的 %2$d 座。"
+  },
+  "cl.goal.early": {
+    "es": "O gana antes: controla %1$d de los %2$d capitales regionales durante %3$d {turno|turnos} seguidos.",
+    "pt": "Ou vença antes: controle %1$d dos %2$d capitais regionais por %3$d {turno|turnos} seguidos.",
+    "de": "Oder gewinne früher: Kontrolliere %1$d der %2$d Regionalhauptstädte %3$d {Runde|Runden} hintereinander.",
+    "fr": "Ou gagne plus tôt : contrôle %1$d des %2$d capitales régionales pendant %3$d {tour|tours} de suite.",
+    "it": "Oppure vinci prima: controlla %1$d delle %2$d capitali regionali per %3$d {turno|turni} di fila.",
+    "ja": "または早期勝利: %2$d の地域首都のうち %1$d を %3$d {ターン|ターン} 連続で確保する。",
+    "ko": "또는 조기 승리: %2$d개 지역 수도 중 %1$d개를 %3$d {턴|턴} 연속으로 확보하세요.",
+    "zh": "或提前获胜：连续 %3$d {回合|回合} 控制 %2$d 座地区首府中的 %1$d 座。"
+  },
+  "cl.goal.forts": {
+    "es": "Al terminar el turno %1$d, controla al menos %2$d de estas fortalezas: %3$s.",
+    "pt": "No fim do turno %1$d, controle pelo menos %2$d destas fortalezas: %3$s.",
+    "de": "Am Ende von Runde %1$d kontrolliere mindestens %2$d dieser Festungen: %3$s.",
+    "fr": "À la fin du tour %1$d, contrôle au moins %2$d de ces forteresses : %3$s.",
+    "it": "Alla fine del turno %1$d, controlla almeno %2$d di queste fortezze: %3$s.",
+    "ja": "ターン %1$d の終了時に、これらの要塞のうち %2$d 以上を確保する: %3$s。",
+    "ko": "턴 %1$d이 끝날 때 이 요새 중 %2$d곳 이상을 확보하세요: %3$s.",
+    "zh": "在第 %1$d 回合结束时，控制这些要塞中的至少 %2$d 座：%3$s。"
+  },
+  "cl.camp.goal_forts": {
+    "es": "Al terminar el turno %1$d, controla al menos %2$d de estas fortalezas: %3$s. No pierdas Roma.",
+    "pt": "No fim do turno %1$d, controle pelo menos %2$d destas fortalezas: %3$s. Não perca Roma.",
+    "de": "Am Ende von Runde %1$d kontrolliere mindestens %2$d dieser Festungen: %3$s. Verliere nicht Rom.",
+    "fr": "À la fin du tour %1$d, contrôle au moins %2$d de ces forteresses : %3$s. Ne perds pas Rome.",
+    "it": "Alla fine del turno %1$d, controlla almeno %2$d di queste fortezze: %3$s. Non perdere Roma.",
+    "ja": "ターン %1$d の終了時に、これらの要塞のうち %2$d 以上を確保する: %3$s。ローマを失わないこと。",
+    "ko": "턴 %1$d이 끝날 때 이 요새 중 %2$d곳 이상을 확보하세요: %3$s. 로마를 잃지 마세요.",
+    "zh": "在第 %1$d 回合结束时，控制这些要塞中的至少 %2$d 座：%3$s。不要失去罗马。"
+  },
+  "cl.goal.line_forts": {
+    "es": "Objetivo: Roma y %d fortalezas — tienes %d",
+    "pt": "Objetivo: Roma e %d fortalezas — você tem %d",
+    "de": "Ziel: Rom und %d Festungen — du hältst %d",
+    "fr": "Objectif : Rome et %d forteresses — tu en tiens %d",
+    "it": "Obiettivo: Roma e %d fortezze — ne tieni %d",
+    "ja": "目標: ローマと要塞 %d — 確保 %d",
+    "ko": "목표: 로마와 요새 %d곳 — 확보 %d곳",
+    "zh": "目标：罗马与 %d 座要塞 — 已控制 %d 座"
+  },
+  "cl.goal.line_glory": {
+    "es": "Objetivo: más gloria — puesto %d de %d",
+    "pt": "Objetivo: mais glória — você está em %dº de %d",
+    "de": "Ziel: meiste Ehre — Platz %d von %d",
+    "fr": "Objectif : plus de gloire — tu es %d sur %d",
+    "it": "Obiettivo: più gloria — sei %d su %d",
+    "ja": "目標: 栄光第1位 — 現在 %d位 / %d",
+    "ko": "목표: 최고 영광 — 현재 %d위 / %d",
+    "zh": "目标：荣耀第一 — 当前第 %d 名，共 %d 名"
+  },
+  "cl.goal.line_on": {
+    "es": "La partida sigue: puesto %d de %d en gloria",
+    "pt": "A partida continua: %dº de %d em glória",
+    "de": "Das Spiel läuft weiter: Platz %d von %d bei der Ehre",
+    "fr": "La partie continue : %d sur %d pour la gloire",
+    "it": "La partita continua: %d su %d per la gloria",
+    "ja": "プレイ続行中: 栄光 %d位 / %d",
+    "ko": "게임 계속: 영광 %d위 / %d",
+    "zh": "游戏继续：荣耀第 %d 名，共 %d 名"
+  },
+  "cl.goal.first_step": {
+    "es": "Primer paso: selecciona uno de tus estandartes (clic izquierdo) y luego haz clic derecho en una provincia resaltada para marchar allí.",
+    "pt": "Primeiro passo: selecione um dos seus estandartes (clique esquerdo) e clique com o botão direito numa província destacada para marchar até lá.",
+    "de": "Erster Schritt: Wähle eines deiner Feldzeichen (Linksklick) und klicke dann mit rechts auf eine markierte Provinz, um dorthin zu marschieren.",
+    "fr": "Premier pas : sélectionne l'un de tes étendards (clic gauche), puis fais un clic droit sur une province en surbrillance pour y marcher.",
+    "it": "Primo passo: seleziona una delle tue insegne (clic sinistro), poi fai clic destro su una provincia evidenziata per marciarci.",
+    "ja": "まず、自分の軍旗を1つ選び（左クリック）、次に強調表示された州を右クリックしてそこへ行軍します。",
+    "ko": "첫 단계: 아군 군기를 하나 선택한 뒤(왼쪽 클릭) 강조 표시된 주를 오른쪽 클릭해 행군하세요.",
+    "zh": "第一步：选中自己的军旗（左键单击），再右键单击高亮行省，向那里进军。"
+  },
+  "cl.goal.first_step.touch": {
+    "es": "Primer paso: toca uno de tus ejércitos y luego una provincia resaltada; confirma la marcha.",
+    "pt": "Primeiro passo: toque num dos seus exércitos e depois numa província destacada; confirme a marcha.",
+    "de": "Erster Schritt: Tippe auf eine deiner Armeen und dann auf eine markierte Provinz; bestätige den Marsch.",
+    "fr": "Premier pas : touche l'une de tes armées, puis une province en surbrillance, et confirme la marche.",
+    "it": "Primo passo: tocca uno dei tuoi eserciti, poi una provincia evidenziata e conferma la marcia.",
+    "ja": "まず自分の軍を1つタップし、次に強調表示された州をタップして行軍を確定します。",
+    "ko": "첫 단계: 아군 군대를 탭한 뒤 강조 표시된 주를 탭하고 행군을 확인하세요.",
+    "zh": "第一步：轻点自己的一支军队，再轻点高亮行省，确认行军。"
+  },
+  "cl.goal.ambitions": {
+    "es": "Las grandes ambiciones dan la mayor gloria. Consulta las ambiciones, las casas y sus exigencias en Reino › Casas.",
+    "pt": "As grandes ambições dão a maior glória. Veja as ambições, as casas e suas exigências em Reino › Casas.",
+    "de": "Große Ambitionen bringen den meisten Ruhm. Sieh sie dir mit den Häusern und ihren Forderungen unter Reich › Häuser an.",
+    "fr": "Les grandes ambitions donnent le plus de gloire. Retrouve-les avec les maisons et leurs exigences dans Royaume › Maisons.",
+    "it": "Le grandi ambizioni danno la massima gloria. Trova ambizioni, casate e richieste in Regno › Casate.",
+    "ja": "壮大な野望ほど多くの栄光をもたらす。野望と諸家の要求は「国家 › 諸家」で確認できる。",
+    "ko": "원대한 야망일수록 더 큰 영광을 준다. 야망과 가문의 요구는 '국가 › 가문'에서 확인할 수 있다.",
+    "zh": "远大志向带来最多荣耀。可在“国家 › 家族”中查看志向、家族及其要求。"
+  },
+  "cl.goal.result": {
+    "es": "La campaña ha terminado. Gana %s. Ya no hay límite de turnos: la partida sigue mientras tu estado siga en pie.",
+    "pt": "A campanha terminou. Venceu %s. Não há mais limite de turnos: o jogo continua enquanto seu estado existir.",
+    "de": "Die Kampagne ist beendet, Sieger ist %s. Es gibt kein Rundenlimit mehr: Das Spiel läuft weiter, solange dein Staat besteht.",
+    "fr": "La campagne est terminée, le vainqueur est %s. Il n'y a plus de limite de tours : la partie continue tant que ton État tient debout.",
+    "it": "La campagna è finita, vince %s. Non c'è più un limite di turni: il gioco continua finché il tuo stato resiste.",
+    "ja": "キャンペーンは終了し、勝者は %s。ターン制限はなくなり、国家が存続する限りゲームは続く。",
+    "ko": "캠페인이 끝났습니다. 승자는 %s입니다. 이제 턴 제한은 없으며, 국가가 존속하는 한 게임은 계속됩니다.",
+    "zh": "战役结束，获胜者是 %s。此后不再有回合限制：只要你的国家还在，游戏就会继续。"
+  },
+  "cl.goal.works": {
+    "es": "Los edificios de nivel III dan gloria mientras tengas como máximo %d de ellos.",
+    "pt": "Edifícios de nível III dão glória enquanto você tiver no máximo %d deles.",
+    "de": "Gebäude der Stufe III bringen Ruhm, solange du höchstens %d davon hast.",
+    "fr": "Les bâtiments de niveau III rapportent de la gloire tant que tu n'en as pas plus de %d.",
+    "it": "Gli edifici di livello III danno gloria finché ne possiedi al massimo %d.",
+    "ja": "レベル III の建物は、%d 個以下であれば栄光をもたらす。",
+    "ko": "3등급 건물은 %d개 이하일 때 영광을 줍니다.",
+    "zh": "三级建筑在数量不超过 %d 座时提供荣耀。"
+  },
+  "cl.goal.capital": {
+    "es": "No pierdas Roma: si cae definitivamente en manos del enemigo, la campaña termina.",
+    "pt": "Não perca Roma: se ela cair em mãos inimigas de vez, a campanha acaba.",
+    "de": "Verliere Rom nicht: Fällt es dauerhaft an den Feind, ist die Kampagne vorbei.",
+    "fr": "Ne perds pas Rome : si elle tombe durablement aux mains de l'ennemi, la campagne est perdue.",
+    "it": "Non perdere Roma: se cade definitivamente in mano nemica, la campagna finisce.",
+    "ja": "ローマを失ってはならない。敵の手に完全に落ちれば、キャンペーンは終了する。",
+    "ko": "로마를 잃지 마세요. 로마가 적의 손에 완전히 넘어가면 캠페인이 끝납니다.",
+    "zh": "不要失去罗马：一旦它彻底落入敌手，战役即告失败。"
+  },
+  "cl.goal.short": {
+    "es": "La gloria llega con las victorias, las ciudades conquistadas, los grandes edificios y las ciudades prósperas.",
+    "pt": "A glória vem de vitórias, cidades conquistadas, grandes edifícios e cidades prósperas.",
+    "de": "Ruhm kommt durch Siege, eroberte Städte, große Bauwerke und blühende Städte.",
+    "fr": "La gloire vient des victoires, des villes prises, des grands bâtiments et des cités prospères.",
+    "it": "La gloria viene da vittorie, città conquistate, grandi edifici e città fiorenti.",
+    "ja": "栄光は勝利、占領した都市、大規模な建物、繁栄する都市から生まれる。",
+    "ko": "영광은 승리, 점령한 도시, 큰 건물, 번영하는 도시에서 나옵니다.",
+    "zh": "荣耀来自胜利、攻占的城市、宏伟建筑和繁荣城镇。"
+  },
+  "cl.goal.title": { "es": "Tu objetivo", "pt": "Seu objetivo", "de": "Dein Ziel", "fr": "Ton objectif", "it": "Il tuo obiettivo", "ja": "目標", "ko": "목표", "zh": "你的目标" },
+  "cl.goal.less": { "es": "En resumen", "pt": "Em resumo", "de": "Kurz gesagt", "fr": "En bref", "it": "In breve", "ja": "要約", "ko": "요약", "zh": "简而言之" },
+  "cl.goal.more": { "es": "Cómo se cuenta la gloria", "pt": "Como a glória é contada", "de": "So wird Ruhm gezählt", "fr": "Comment la gloire est comptée", "it": "Come si calcola la gloria", "ja": "栄光の数え方", "ko": "영광 계산법", "zh": "荣耀如何计算" }
+}

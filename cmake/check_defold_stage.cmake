@@ -79,7 +79,7 @@ foreach(scenario italy_slice greece oikumene)
 endforeach()
 
 # Base package locale texts bundled for the client HUD.
-foreach(lang en ru)
+foreach(lang en ru es pt de fr it ja ko zh)
     execute_process(COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol
         "${REPO}/content/base/locales/${lang}.json" "${REPO}/clients/defold/data/locales/${lang}.json"
         RESULT_VARIABLE diff)

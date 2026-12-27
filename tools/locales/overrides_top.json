@@ -1,0 +1,65 @@
+{
+  "cl.date.bc": {
+    "es": "%s %d a. C.", "pt": "%s %d a.C.", "de": "%s %d v. Chr.", "fr": "%s %d av. J.-C.",
+    "it": "%s %d a.C.", "ja": "紀元前%2$d年 %1$s", "ko": "기원전 %2$d년 %1$s", "zh": "公元前%2$d年 %1$s"
+  },
+  "cl.date.ad": {
+    "es": "%s %d d. C.", "pt": "%s %d d.C.", "de": "%s %d n. Chr.", "fr": "%s %d apr. J.-C.",
+    "it": "%s %d d.C.", "ja": "西暦%2$d年 %1$s", "ko": "서기 %2$d년 %1$s", "zh": "公元%2$d年 %1$s"
+  },
+  "cl.top.season": {
+    "es": "Turno %1$d de %2$d · %3$s", "pt": "Turno %1$d de %2$d · %3$s", "de": "Runde %1$d von %2$d · %3$s",
+    "fr": "Tour %1$d sur %2$d · %3$s", "it": "Turno %1$d di %2$d · %3$s", "ja": "ターン %1$d/%2$d · %3$s",
+    "ko": "턴 %1$d/%2$d · %3$s", "zh": "第 %1$d / %2$d 回合 · %3$s"
+  },
+  "cl.top.season_year": {
+    "es": "%1$s %2$d a. C. · turno %3$d/%4$d", "pt": "%1$s %2$d a.C. · turno %3$d/%4$d",
+    "de": "%1$s %2$d v. Chr. · Runde %3$d/%4$d", "fr": "%1$s %2$d av. J.-C. · tour %3$d/%4$d",
+    "it": "%1$s %2$d a.C. · turno %3$d/%4$d", "ja": "紀元前%2$d年 %1$s · ターン %3$d/%4$d",
+    "ko": "기원전 %2$d년 %1$s · 턴 %3$d/%4$d", "zh": "公元前%2$d年 %1$s · 第 %3$d/%4$d 回合"
+  },
+  "cl.top.turn_on": {
+    "es": "turno %d", "pt": "turno %d", "de": "Runde %d", "fr": "tour %d", "it": "turno %d",
+    "ja": "ターン %d", "ko": "턴 %d", "zh": "第 %d 回合"
+  },
+  "cl.slots.turn1": {
+    "es": "Turno %d", "pt": "Turno %d", "de": "Runde %d", "fr": "Tour %d", "it": "Turno %d",
+    "ja": "ターン %d", "ko": "턴 %d", "zh": "第 %d 回合"
+  },
+  "cl.slots.turn": {
+    "es": "Turno %d de %d", "pt": "Turno %d de %d", "de": "Runde %d von %d", "fr": "Tour %d sur %d",
+    "it": "Turno %d di %d", "ja": "ターン %d/%d", "ko": "턴 %d/%d", "zh": "第 %d / %d 回合"
+  },
+  "cl.report.title": {
+    "es": "%s, turno %d", "pt": "%s, turno %d", "de": "%s, Runde %d", "fr": "%s, tour %d",
+    "it": "%s, turno %d", "ja": "%s、ターン %d", "ko": "%s, 턴 %d", "zh": "%s，第 %d 回合"
+  },
+  "cl.report.title_year": {
+    "es": "%1$s %2$d a. C., turno %3$d", "pt": "%1$s %2$d a.C., turno %3$d", "de": "%1$s %2$d v. Chr., Runde %3$d",
+    "fr": "%1$s %2$d av. J.-C., tour %3$d", "it": "%1$s %2$d a.C., turno %3$d",
+    "ja": "紀元前%2$d年 %1$s、ターン %3$d", "ko": "기원전 %2$d년 %1$s, 턴 %3$d", "zh": "公元前%2$d年 %1$s，第 %3$d 回合"
+  },
+  "cl.report.quiet_turn": {
+    "es": "Un turno tranquilo: %s de oro", "pt": "Um turno tranquilo: %s de ouro", "de": "Eine ruhige Runde: %s Gold",
+    "fr": "Un tour tranquille : %s or", "it": "Un turno tranquillo: %s oro", "ja": "静かなターン: %s 金",
+    "ko": "조용한 턴: %s 금", "zh": "平静的一回合：%s 金币"
+  },
+  "cl.diplo.trade_until": {
+    "es": "Comercio hasta el turno %d", "pt": "Comércio até o turno %d", "de": "Handel bis Runde %d",
+    "fr": "Commerce jusqu'au tour %d", "it": "Commercio fino al turno %d", "ja": "ターン %d まで交易",
+    "ko": "턴 %d까지 교역", "zh": "贸易持续至第 %d 回合"
+  },
+  "cl.diplo.truce_until": {
+    "es": "tregua hasta el turno %d", "pt": "trégua até o turno %d", "de": "Waffenstillstand bis Runde %d",
+    "fr": "trêve jusqu'au tour %d", "it": "tregua fino al turno %d", "ja": "ターン %d まで休戦",
+    "ko": "턴 %d까지 휴전", "zh": "停战持续至第 %d 回合"
+  },
+  "cl.why.per_turn": {
+    "es": "Cada turno", "pt": "Todo turno", "de": "Jede Runde", "fr": "Chaque tour",
+    "it": "Ogni turno", "ja": "毎ターン", "ko": "매 턴", "zh": "每回合"
+  },
+  "cl.guide.end.title": {
+    "es": "Terminar el turno", "pt": "Encerrar o turno", "de": "Runde beenden", "fr": "Terminer le tour",
+    "it": "Fine del turno", "ja": "ターンを終える", "ko": "턴 종료", "zh": "结束回合"
+  }
+}

@@ -5,7 +5,7 @@
 
 local M = {}
 
-local LOCALES = { "en", "ru" }
+local LOCALES = { "en", "ru", "es", "pt", "de", "fr", "it", "ja", "ko", "zh" }
 local tables = {}
 local available = {}
 local current = "en"
@@ -187,7 +187,8 @@ function M.init(default_lang)
 		M.load_resource("/data/locales/client_" .. lang .. ".json", lang)
 		M.load_resource("/data/locales/politics_" .. lang .. ".json", lang)
 	end
-	if default_lang and available[default_lang] then
+	default_lang = M.normalize(default_lang)
+	if default_lang ~= "" and available[default_lang] then
 		current = default_lang
 	else
 		current = available.en and "en" or "en"
@@ -195,6 +196,7 @@ function M.init(default_lang)
 end
 
 function M.set_lang(lang)
+	lang = M.normalize(lang)
 	if available[lang] then current = lang end
 end
 
@@ -249,11 +251,56 @@ function M.text(key, fallback)
 	return key
 end
 
+-- Formats a template with either plain (%s, %d) or indexed (%1$s, %2$d) specifiers. Indexed
+-- specifiers let a translation put the arguments in its own word order.
+function M.subst(tmpl, ...)
+	local args = { ... }
+	local out, i, next_arg = {}, 1, 0
+	while i <= #tmpl do
+		local p = string.find(tmpl, "%", i, true)
+		if not p then out[#out + 1] = string.sub(tmpl, i) break end
+		if p > i then out[#out + 1] = string.sub(tmpl, i, p - 1) end
+		if string.sub(tmpl, p + 1, p + 1) == "%" then
+			out[#out + 1] = "%"
+			i = p + 2
+		else
+			local idx, spec, e = string.match(tmpl, "^%%(%d+)%$([+%-]?[%d%.]*[ds])()", p)
+			if idx then
+				local v = args[tonumber(idx)]
+				if v ~= nil then
+					local ok, s = pcall(string.format, "%" .. spec, v)
+					out[#out + 1] = ok and s or tostring(v)
+				end
+				i = e
+			else
+				local sp, e2 = string.match(tmpl, "^%%([+%-]?[%d%.]*[ds])()", p)
+				if sp then
+					next_arg = next_arg + 1
+					local v = args[next_arg]
+					if v ~= nil then
+						local ok, s = pcall(string.format, "%" .. sp, v)
+						out[#out + 1] = ok and s or tostring(v)
+					end
+					i = e2
+				else
+					out[#out + 1] = "%"
+					i = p + 1
+				end
+			end
+		end
+	end
+	return table.concat(out)
+end
+
 function M.format(key, ...)
-	local tmpl = M.text(key)
-	local ok, res = pcall(string.format, tmpl, ...)
-	if ok then return res end
-	return tmpl
+	return M.subst(M.text(key), ...)
+end
+
+-- "zh-CN", "pt_BR", "es-419" -> the base language code used by the locale files.
+function M.normalize(lang)
+	local s = string.lower(tostring(lang or ""))
+	s = string.match(s, "^([a-z]+)") or ""
+	return s
 end
 
 -- Truncates to max_chars UTF-8 code points; appends '.' when shortened.

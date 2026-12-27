@@ -26,6 +26,14 @@
     "definitions/rosters/carthaginian_roster.json",
     "definitions/schools/carthaginian.json",
     "locales/en.json",
-    "locales/ru.json"
+    "locales/ru.json",
+    "locales/es.json",
+    "locales/pt.json",
+    "locales/de.json",
+    "locales/fr.json",
+    "locales/it.json",
+    "locales/ja.json",
+    "locales/ko.json",
+    "locales/zh.json"
   ]
 }

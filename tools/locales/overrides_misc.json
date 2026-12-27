@@ -1,0 +1,74 @@
+{
+  "cl.city.policy": {
+    "es": "Régimen · autonomía %d%%", "pt": "Regime · autonomia %d%%", "de": "Herrschaft · Autonomie %d%%",
+    "fr": "Régime · autonomie %d%%", "it": "Regime · autonomia %d%%", "ja": "政体 · 自治 %d%%", "ko": "정체 · 자치 %d%%", "zh": "政体 · 自治 %d%%"
+  },
+  "cl.loyalty.policy": { "es": "Régimen", "pt": "Regime", "de": "Herrschaft", "fr": "Régime", "it": "Regime", "ja": "政体", "ko": "정체", "zh": "政体" },
+  "cl.people.at_home": { "es": "Gobierna desde la capital", "pt": "Governa a partir da capital", "de": "Regiert von der Hauptstadt aus", "fr": "Gouverne depuis la capitale", "it": "Governa dalla capitale", "ja": "首都から統治", "ko": "수도에서 통치", "zh": "在首都执政" },
+  "cl.reform.capital_rule": { "es": "Gobierno de la capital", "pt": "Governo da capital", "de": "Herrschaft der Hauptstadt", "fr": "Gouvernement de la capitale", "it": "Governo della capitale", "ja": "首都統治", "ko": "수도 통치", "zh": "首都统治" },
+  "pol.gov.oligarchy": { "es": "Gobierno de los nobles: elecciones cada 12 turnos", "pt": "Governo dos nobres: eleições a cada 12 turnos", "de": "Herrschaft des Adels: Wahlen alle 12 Runden", "fr": "Gouvernement des nobles : élections tous les 12 tours", "it": "Governo dei nobili: elezioni ogni 12 turni", "ja": "貴族の統治: 12ターンごとに選挙", "ko": "귀족의 통치: 12턴마다 선거", "zh": "贵族统治：每 12 回合选举" },
+  "pol.law.constitution.oligarchy": { "es": "Gobierno de los nobles", "pt": "Governo dos nobres", "de": "Herrschaft des Adels", "fr": "Gouvernement des nobles", "it": "Governo dei nobili", "ja": "貴族の統治", "ko": "귀족의 통치", "zh": "贵族统治" },
+  "pol.event.discord.3": { "es": "Gobierno por la fuerza", "pt": "Governo pela força", "de": "Herrschaft mit Gewalt", "fr": "Gouvernement par la force", "it": "Governo con la forza", "ja": "実力による統治", "ko": "힘으로 통치", "zh": "以武力统治" },
+  "pol.event.stoic_king.1": { "es": "Gobernar con esa palabra", "pt": "Governar por essa palavra", "de": "Nach diesem Wort regieren", "fr": "Gouverner par ce mot", "it": "Governare con quella parola", "ja": "その言葉で統治する", "ko": "그 말로 통치하기", "zh": "凭那句话统治" },
+  "cl.chr.genius_mastermind": {
+    "es": "%s: un maestro de la intriga gobierna, %s. Su oro ya está en casas de otros hombres",
+    "pt": "%s: um mestre da intriga governa, %s. Seu ouro já está nas casas de outros homens",
+    "de": "%s: Ein Meister der Intrige regiert, %s. Sein Gold liegt schon in den Häusern anderer",
+    "fr": "%s : un maître de l'intrigue gouverne, %s. Son or est déjà dans les maisons d'autres hommes",
+    "it": "%s: un maestro dell'intrigo governa, %s. Il suo oro è già nelle case di altri uomini",
+    "ja": "%s: 陰謀の達人が統治する、%s。彼の金はすでに他人の家にある",
+    "ko": "%s: 음모의 대가가 통치합니다, %s. 그의 금은 이미 다른 이들의 집에 있습니다",
+    "zh": "%s：一位权谋大师掌权，%s。他的金币早已流入其他家族。"
+  },
+  "cl.err.policy_cooldown": { "es": "La forma de gobierno cambió recientemente", "pt": "O regime mudou recentemente", "de": "Die Herrschaftsform wurde vor Kurzem geändert", "fr": "Le régime a changé récemment", "it": "Il regime è cambiato di recente", "ja": "政体は最近変更されたばかりです", "ko": "정체가 최근에 바뀌었습니다", "zh": "政体最近刚变更过" },
+
+  "cl.diplo.tab.near": { "es": "Vecinos", "pt": "Vizinhos", "de": "Nachbarn", "fr": "Voisins", "it": "Vicini", "ja": "隣国", "ko": "이웃", "zh": "邻国" },
+  "cl.disband.pay": { "es": "%s de oro, %s de grano por turno", "pt": "%s de ouro, %s de grão por turno", "de": "%s Gold, %s Getreide pro Runde", "fr": "%s or, %s grain par tour", "it": "%s oro, %s grano a turno", "ja": "金 %s、食料 %s / ターン", "ko": "턴당 금 %s, 식량 %s", "zh": "每回合 %s 金币、%s 粮食" },
+  "cl.msg.played_on": { "es": "Ya no hay límite de turnos", "pt": "Não há mais limite de turnos", "de": "Es gibt kein Rundenlimit mehr", "fr": "Il n'y a plus de limite de tours", "it": "Non c'è più un limite di turni", "ja": "ターン制限はなくなりました", "ko": "이제 턴 제한이 없습니다", "zh": "此后不再有回合限制" },
+  "cl.deploy.hint": {
+    "es": "Haz clic en un regimiento para darle una orden o dibuja un marco alrededor de varios. Con el botón derecho trazas la línea en la que se forman. Q y E los giran; la rueda acerca la cámara.",
+    "pt": "Clique num regimento para dar-lhe uma ordem ou desenhe uma moldura em volta de vários. Com o botão direito você traça a linha em que eles se alinham. Q e E giram os regimentos; a roda aproxima a câmera.",
+    "de": "Klicke auf ein Regiment, um ihm einen Befehl zu geben, oder ziehe einen Rahmen um mehrere. Mit der rechten Taste ziehst du die Linie, entlang der sie sich aufstellen. Q und E drehen sie, das Mausrad zoomt heran.",
+    "fr": "Clique sur un régiment pour lui donner un ordre ou trace un cadre autour de plusieurs. Le bouton droit trace la ligne le long de laquelle ils s'alignent. Q et E les font pivoter, la molette rapproche la caméra.",
+    "it": "Fai clic su un reggimento per dargli un ordine o traccia un riquadro attorno a più unità. Con il tasto destro tracci la linea lungo cui si schierano. Q ed E li fanno ruotare, la rotellina avvicina la visuale.",
+    "ja": "連隊をクリックして命令を与えるか、複数の連隊を枠で囲みます。右ボタンで、並ぶ線を引けます。Q/E で向きを変え、ホイールで拡大します。",
+    "ko": "연대를 클릭해 명령을 내리거나 여러 연대를 사각형으로 선택하세요. 오른쪽 버튼으로 정렬할 선을 그립니다. Q와 E로 방향을 돌리고, 휠로 확대합니다.",
+    "zh": "点击一个团下达命令，或框选多个团。按住右键拖拽可画出各团展开的战线。Q/E 旋转方向，滚轮缩放视野。"
+  },
+
+  "cl.pause.load": { "ja": "ロード", "ko": "불러오기", "zh": "读取" },
+  "cl.slots.btn_load": { "ja": "ロード", "ko": "불러오기", "zh": "读取" },
+
+  "cl.guide.houses.note": {
+    "zh": "每个家族都有自己的家乡、对手、自认为应得的职位和一个夙愿。满意的家族会帮助国家；强大而受辱的家族则会密谋。把鼠标停在好感度上可以看到它的构成。"
+  },
+  "cl.pol.hint": {
+    "zh": "官职和特权能让家族稳固。失去宠信的强势家族会开始密谋。"
+  },
+  "cl.loyalty.house": { "zh": "满意的家族" },
+  "cl.loan.sure": { "zh": "家族会记恨你：好感 −45，和谐 −12。再次点击取消" },
+  "cl.err.already_backed": { "zh": "你已经支持了一个家族" },
+  "pol.event.rose_city.text": {
+    "zh": "泥瓦匠从顶部开工，保证一年后铺到地面。长老们反对说，我们的祖先从未建造过这样的房屋。"
+  },
+  "pol.event.gr_hostage_prince.text": {
+    "zh": "底比斯要求送一位王子作为人质。他们说，他将住在伊巴密浓达家中。"
+  },
+  "pol.event.dowry": { "zh": "两大家族的联姻" },
+  "pol.event.war_loot.2": { "zh": "归家族" },
+  "cl.need.or": { "zh": "或" },
+  "cl.siege.sally.title": { "ko": "출격" },
+  "cl.battle.end.sally_over": {
+    "ja": "出撃は退けられ、攻城兵器は無事だ",
+    "ko": "출격이 격퇴되었고 공성 병기는 그대로입니다",
+    "zh": "出击被击退，攻城器械仍在"
+  },
+  "cl.siege.fire_ours": {
+    "es": "Las máquinas de asedio están en llamas: ¡resiste!",
+    "pt": "As máquinas de cerco estão em chamas: aguente!",
+    "de": "Die Belagerungsmaschinen brennen: Durchhalten!",
+    "ja": "攻城兵器が燃えています。持ちこたえろ！",
+    "ko": "공성 병기가 불타고 있습니다. 버티세요!",
+    "zh": "攻城器械着火了：坚持住！"
+  }
+}
