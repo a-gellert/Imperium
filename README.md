@@ -248,7 +248,10 @@ powershell -ExecutionPolicy Bypass -File tools\smoke\run_smoke.ps1
   пехота с копьями. Проверка: `node tests/unit_tables_test.js`.
 - Новый знак в текстах (буква другого языка, кавычка) должен быть в `extra_characters` шрифтов, иначе вместо него «~».
   Проверка: `node tests/font_test.js`.
-- Звук: `node tools/audio/gen_audio.js` собирает `clients/defold/assets/sounds/*.ogg` и `main/sounds.go`; играет `lua/sounds.lua`,
+- Звук: боевые звуки (`clash1–3`, `impact`, `melee`, `cry_*`, `horn_*`, `volley`, `arrows_hit`, `ram`, `crash`, `blaze`,
+  `wind`, `march`, `hooves`, `victory`, `defeat`) собраны из записей Freesound под CC0 скриптом `node tools/audio/build_samples.js`
+  (авторы и ссылки — [tools/audio/SAMPLES.md](tools/audio/SAMPLES.md)); `node tools/audio/gen_audio.js` синтезирует интерфейс
+  (`click`, `order`, `pick`, `refuse`) и пишет `main/sounds.go`, не перезаписывая записанные `.ogg`. Играет `lua/sounds.lua`,
   громкость — в «Настройках». Солдаты и стрелы: `node tools/art/gen_art.js --battle-only`.
 - Смоук печатает `SMOKE:CAMPAIGN_CHECKSUM=...` (сезон 1) и `SMOKE:CAMPAIGN_FINAL_CHECKSUM=...`
   (доигрыш); `run_smoke.ps1` сравнивает их с `simulator --scenario italy_slice|greece|oikumene --seed 42
@@ -358,7 +361,7 @@ content/examples/campanian_guard/  пример мода (§9): манифест
 tests/          фикстуры пакетов (tests/fixtures/packages), профили (tests/profiles), агрегатор sim_tests,
                 проверка копий ядра в sim_ext (cmake/check_defold_stage.cmake)
 tools/          battle_lab (+ fixtures/two_fords.json), strategy_lab, packc, simulator (кампания: сезон/партии),
-                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), audio/ (gen_audio.js), art/ (gen_art.js, vases.js, canvas.js, png.js),
+                stage_defold/, smoke/ (web_smoke.js, run_smoke.ps1), audio/ (gen_audio.js, build_samples.js, SAMPLES.md), art/ (gen_art.js, vases.js, canvas.js, png.js),
                 editor/ (editor.html — редактор данных, test_editor.js)
 clients/defold/ Клиент Defold: main/ (hud.gui + hud.gui_script — приложение), lua/screens/ (menu, campaign, battle, fleet…; бой: camera, hand — жесты, drill — построения, cards, deploy, command),
                 lua/ui/ (theme, kit, pages, fmt), lua/ (gateway, store, l10n, chronicle, mods, json_tree), assets/ (арт и атласы),

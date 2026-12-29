@@ -55,4 +55,5 @@ app_icon_48x48 = /assets/imperium_icon.png
 app_icon_36x36 = /assets/imperium_icon.png
 push_icon_small = /assets/imperium_icon.png
 push_icon_large = /assets/imperium_icon.png
+minimum_sdk_version = 24
 

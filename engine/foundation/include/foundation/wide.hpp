@@ -1,9 +1,9 @@
 #pragma once
 // Portable 128-bit helpers used for wide intermediate products.
-// GCC/Clang use the native type; MSVC x64 uses the compiler intrinsics.
+// Use native operations where available and 64-bit arithmetic on targets like ARMv7.
 
 #include <cstdint>
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(__clang__)
 #include <intrin.h>
 #endif
 
@@ -15,13 +15,22 @@ struct U128 {
 };
 
 inline U128 mul_u64(uint64_t a, uint64_t b) {
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(__clang__)
     uint64_t hi = 0;
     uint64_t lo = _umul128(a, b, &hi);
     return U128{lo, hi};
-#else
+#elif defined(__SIZEOF_INT128__)
     unsigned __int128 p = static_cast<unsigned __int128>(a) * static_cast<unsigned __int128>(b);
     return U128{static_cast<uint64_t>(p), static_cast<uint64_t>(p >> 64)};
+#else
+    // Four 32x32 products. Sum the middle word in 64 bits to keep both carries.
+    const uint64_t a0 = a & UINT32_MAX, a1 = a >> 32;
+    const uint64_t b0 = b & UINT32_MAX, b1 = b >> 32;
+    const uint64_t low = a0 * b0;
+    const uint64_t cross1 = a0 * b1, cross2 = a1 * b0;
+    const uint64_t middle = (low >> 32) + (cross1 & UINT32_MAX) + (cross2 & UINT32_MAX);
+    return U128{(middle << 32) | (low & UINT32_MAX),
+                a1 * b1 + (cross1 >> 32) + (cross2 >> 32) + (middle >> 32)};
 #endif
 }
 
@@ -49,9 +58,9 @@ inline uint64_t div_u128_u64(U128 n, uint64_t d, uint64_t* remainder) {
         *remainder = 0;
         return UINT64_MAX;
     }
-#if defined(_MSC_VER) && !defined(__clang__)
+#if defined(_MSC_VER) && defined(_M_X64) && !defined(__clang__)
     return _udiv128(n.hi, n.lo, d, remainder);
-#elif defined(_WIN32) && defined(__clang__)
+#elif !defined(__SIZEOF_INT128__) || (defined(_WIN32) && defined(__clang__))
     // Defold's Windows linker does not ship the Clang __udivti3 runtime.
     if (n.hi == 0) {
         *remainder = n.lo % d;

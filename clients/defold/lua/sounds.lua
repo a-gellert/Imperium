@@ -1,4 +1,4 @@
--- sounds.lua — what is heard. The files are made by tools/audio/gen_audio.js and lie in main/sounds.go.
+-- sounds.lua — what is heard. The interface is synthesized by tools/audio/gen_audio.js; battle sounds are cut from CC0 recordings by tools/audio/build_samples.js (credits in tools/audio/SAMPLES.md). The files lie in main/sounds.go.
 -- Short sounds are played once, with a little variation; the noise of the field (wind, marching, hooves,
 -- the fight) goes on in loops whose loudness follows what M.field is told.
 

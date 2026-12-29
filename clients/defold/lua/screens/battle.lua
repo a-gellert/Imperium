@@ -911,6 +911,7 @@ end
 -- A charge comes home: the first ranks burst in, the enemy reels.
 local function shock(S, u, e)
 	u.shock = 1
+	S.hear("cry_charge", u, u.horse and 0.9 or 0.7, 0.08)
 	S.hear("impact", u, u.horse and 1 or 0.75)
 	camera.bump(S, u.horse and 5 or 3)
 	local ch, sh = math.cos(u.heading), math.sin(u.heading)

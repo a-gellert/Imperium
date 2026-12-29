@@ -1,11 +1,14 @@
-// Sounds of the game, made from nothing but arithmetic: no samples, no licences, the same bytes of PCM every time.
+// Synthesized sounds of the game, made from nothing but arithmetic: no samples, no licences, the same bytes of PCM every time.
 //   node tools/audio/gen_audio.js [--wav <dir>]
 // Writes clients/defold/assets/sounds/*.ogg (needs ffmpeg in PATH) and main/sounds.go, the object that holds them.
+// Battle sounds are recorded instead (tools/audio/build_samples.js, credits in SAMPLES.md): their .ogg files are kept
+// as they are and only the entry in sounds.go is written here, so the order of components stays the same.
 // --wav keeps the raw files for listening. What plays when is decided by clients/defold/lua/sounds.lua.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..', '..'), CLIENT = path.join(ROOT, 'clients', 'defold');
+const RECORDED = new Set(Object.keys(require('./build_samples.js').RECIPES));
 const OUT = path.join(CLIENT, 'assets', 'sounds');
 const RATE = 22050, TAU = Math.PI * 2;
 
@@ -258,6 +261,11 @@ function main() {
   fs.mkdirSync(OUT, { recursive: true });
   let total = 0, n = 0, go = '';
   for (const [name, make] of Object.entries(SOUNDS)) {
+    go += `embedded_components {\n  id: "${name}"\n  type: "sound"\n  data: "sound: \\"/assets/sounds/${name}.ogg\\"\\n"\n  "looping: ${LOOPS.has(name) ? 1 : 0}\\n"\n  "group: \\"${LOOPS.has(name) ? 'field' : 'effects'}\\"\\n"\n  "gain: 1.0\\n"\n  ""\n}\n`;
+    if (RECORDED.has(name)) {
+      console.log(`${name.padEnd(12)} recorded sample, kept`);
+      continue;
+    }
     reseed(1000 + ++n * 77);
     let x = make();
     const mean = x.reduce((s, v) => s + v, 0) / x.length;
@@ -273,11 +281,10 @@ function main() {
     const rms = Math.sqrt(x.reduce((s, v) => s + v * v, 0) / x.length), size = fs.statSync(ogg).size;
     total += size;
     console.log(`${name.padEnd(12)} ${(x.length / RATE).toFixed(2)} s  rms ${(20 * Math.log10(rms)).toFixed(1)} dB  ${(size / 1024).toFixed(1)} KB`);
-    go += `embedded_components {\n  id: "${name}"\n  type: "sound"\n  data: "sound: \\"/assets/sounds/${name}.ogg\\"\\n"\n  "looping: ${LOOPS.has(name) ? 1 : 0}\\n"\n  "group: \\"${LOOPS.has(name) ? 'field' : 'effects'}\\"\\n"\n  "gain: 1.0\\n"\n  ""\n}\n`;
     if (at < 0) fs.unlinkSync(file);
   }
   if (at < 0) fs.rmdirSync(dir);
   fs.writeFileSync(path.join(CLIENT, 'main', 'sounds.go'), go);
-  console.log(`${n} sounds, ${(total / 1024).toFixed(0)} KB`);
+  console.log(`${n} synthesized, ${RECORDED.size} recorded kept, ${(total / 1024).toFixed(0)} KB synthesized`);
 }
 main();

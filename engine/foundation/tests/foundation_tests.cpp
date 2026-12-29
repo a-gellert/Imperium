@@ -46,6 +46,18 @@ SIM_TEST(wide_products) {
     SIM_CHECK_EQ(div_u128_u64(mul_u64(1ULL << 40, 1ULL << 40), 1ULL << 17, &rem), 1ULL << 63);
 }
 
+SIM_TEST(wide_carries) {
+    const U128 square = mul_u64(UINT64_MAX, UINT64_MAX);
+    SIM_CHECK_EQ(square.lo, 1ULL);
+    SIM_CHECK_EQ(square.hi, UINT64_MAX - 1);
+
+    // The first shift of the high word needs a 65th bit.
+    uint64_t rem = 0;
+    const U128 numerator{0, UINT64_MAX - 1};
+    SIM_CHECK_EQ(div_u128_u64(numerator, UINT64_MAX, &rem), UINT64_MAX - 1);
+    SIM_CHECK_EQ(rem, UINT64_MAX - 1);
+}
+
 SIM_TEST(rng_published_sequence) {
     // Published SplitMix64 test vector for state 0.
     Rng r = Rng::from_seed(0);
